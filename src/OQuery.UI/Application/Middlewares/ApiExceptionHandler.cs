@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using System.Data.Common;
 using System.Text.Json;
+using OQuery.UI.Services;
 
 namespace OQuery.UI.Application.Middlewares;
 
@@ -13,6 +14,10 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
     {
         var (statusCode, title) = exception switch
         {
+            ResultGridConcurrencyException =>
+                (StatusCodes.Status409Conflict, "Concurrency conflict"),
+            ResultGridCycleException or ResultGridValidationException =>
+                (StatusCodes.Status400BadRequest, "Invalid result-grid operation"),
             DbException =>
                 (StatusCodes.Status503ServiceUnavailable, "Database operation failed"),
             MetadataNotFoundException =>

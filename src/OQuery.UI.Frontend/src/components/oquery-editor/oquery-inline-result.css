@@ -8,14 +8,18 @@
   overflow: hidden;
   z-index: 2;
   margin-left: 0;
+  border: 1px solid #2c3450;
   border-left: 3px solid #2f7ae5;
+  border-radius: 4px;
   background: #1b2030;
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
   font-size: 12px;
   color: #d9dee8;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
 }
 
 .query-oquery-inline-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -25,6 +29,34 @@
   box-sizing: border-box;
   font-weight: 600;
   background: #252d42;
+  border-bottom: 1px solid #2c3450;
+}
+
+/* A thin indeterminate bar along the header signals a running query without moving any rows. */
+.query-oquery-inline-result.is-loading .query-oquery-inline-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #2f7ae5, transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: query-oquery-inline-progress 1.1s linear infinite;
+}
+
+@keyframes query-oquery-inline-progress {
+  from { background-position: -40% 0; }
+  to { background-position: 140% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .query-oquery-inline-result.is-loading .query-oquery-inline-head::after {
+    animation: none;
+    background: #2f7ae5;
+    background-size: 100% 100%;
+  }
 }
 
 .query-oquery-inline-title {
@@ -55,6 +87,11 @@
 .query-oquery-inline-mode[aria-pressed="true"] {
   background: #2f7ae5;
   color: #ffffff;
+}
+
+.query-oquery-inline-mode.active {
+  color: #ffffff;
+  background: #394766;
 }
 
 .query-oquery-inline-copy {
@@ -107,6 +144,15 @@
   box-sizing: border-box;
   overflow: auto;
   background: #1b2030;
+  scrollbar-width: thin;
+  scrollbar-color: #3a4560 transparent;
+  transition: opacity .15s ease;
+}
+
+/* The previous page stays visible while the next one loads, dimmed and non-interactive. */
+.query-oquery-inline-result.is-loading .query-oquery-inline-body {
+  opacity: .5;
+  pointer-events: none;
 }
 
 .query-oquery-inline-body table {
@@ -125,11 +171,70 @@
   border-bottom: 1px solid #2c3450;
 }
 
+.query-oquery-inline-body th {
+  font-weight: 600;
+  color: #aab6cc;
+  letter-spacing: .02em;
+}
+
+.query-oquery-inline-body th.is-select,
+.query-oquery-inline-body td.is-select {
+  width: 28px;
+  padding: 0 0 0 8px;
+}
+
 .query-oquery-inline-body thead th {
   position: sticky;
   top: 0;
   z-index: 1;
   background: #252d42;
+  border-bottom: 1px solid #3a4560;
+}
+
+.query-oquery-inline-body tbody tr:nth-child(even) td {
+  background: #1e2435;
+}
+
+.query-oquery-inline-body tbody tr:hover td {
+  background: #283250;
+}
+
+.query-oquery-inline-body tbody tr:hover td.is-changed {
+  background: #56461f;
+}
+
+.query-oquery-inline-body td.is-empty {
+  padding: 8px 10px;
+  color: #9aa6bd;
+  font-style: italic;
+  white-space: normal;
+}
+
+.query-oquery-inline-body td.is-changed {
+  background: #493b1e;
+  box-shadow: inset 3px 0 0 #e4a941;
+}
+
+.query-oquery-inline-cell-input {
+  width: 100%;
+  min-width: 90px;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  font: inherit;
+}
+
+.query-oquery-inline-cell-input:hover {
+  border-color: #3a4560;
+}
+
+.query-oquery-inline-cell-input:focus {
+  background: #121725;
+  border-color: #6f8fd6;
+  outline: 0;
 }
 
 .query-oquery-inline-sql {
@@ -163,8 +268,13 @@
   font-size: 11px;
 }
 
+.query-oquery-inline-pager-label {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .query-oquery-inline-pager button {
-  padding: 1px 6px;
+  padding: 1px 8px;
   color: #cbd4e4;
   background: transparent;
   border: 1px solid #3a4560;
@@ -173,7 +283,39 @@
   font: inherit;
 }
 
+.query-oquery-inline-pager button:hover:not(:disabled) {
+  background: #293650;
+  color: #ffffff;
+}
+
 .query-oquery-inline-pager button:disabled {
   cursor: default;
   opacity: .45;
+}
+
+.query-oquery-inline-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 22px;
+  padding: 0 8px;
+  border-top: 1px solid #2c3450;
+  color: #d7b96a;
+  font-size: 11px;
+}
+
+.query-oquery-inline-edit-actions button {
+  padding: 1px 7px;
+  color: #dce5f5;
+  background: #293650;
+  border: 1px solid #4d6090;
+  border-radius: 2px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.query-oquery-inline-edit-actions button:disabled {
+  cursor: not-allowed;
+  opacity: .5;
 }

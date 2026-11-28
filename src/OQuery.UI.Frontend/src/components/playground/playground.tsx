@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import Icon, { type IconName } from "../shared/icon/icon";
 import { Heading, PageHeader } from "../main-layout/main-layout";
 import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-editor";
+import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
 import { getOqueryContextBlocks } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
@@ -15,6 +16,7 @@ import {
   executeContextFromText,
   executeQueryFromText,
   fetchSavedPlaygrounds,
+  INLINE_PAGE_SIZE,
   savePlayground,
 } from "./playground-slice";
 import {
@@ -27,6 +29,8 @@ import {
 import { builtinFilterOperators } from "../oquery-editor/filter-operators";
 import CopilotThread from "./copilot-chat/copilot-thread";
 import type { HeaderAction } from "../shared/page-header/page-header-actions";
+import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange } from "../../services/result-grid-service";
+import type { InlineRowSelection } from "../oquery-editor/oquery-inline-result";
 
 const ENTITY_ROW_HEIGHT = 28;
 const FIELD_ROW_HEIGHT = 24;
@@ -154,6 +158,31 @@ function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: { 
       <div className="playground-name-actions">
         <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>
         <button type="button" className="button danger" onClick={onConfirm}>{confirmLabel}</button>
+      </div>
+    </div>
+  </div>;
+}
+
+function DeletePreviewDialog({ selectedCount, steps, progress, onConfirm, onCancel }: {
+  selectedCount: number;
+  steps: { entityName: string; sql: string }[];
+  progress: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return <div className="playground-name-backdrop" onClick={progress ? undefined : onCancel}>
+    <div className="playground-name-dialog playground-delete-preview" role="dialog" aria-modal="true" aria-labelledby="delete-preview-title" onClick={(event) => event.stopPropagation()}>
+      <h2 id="delete-preview-title">Review cascade delete</h2>
+      <p>{progress || `This will delete ${selectedCount} selected row${selectedCount === 1 ? "" : "s"} and related records.`}</p>
+      <div className="playground-delete-preview-list">
+        {steps.map((step, index) => <section key={`${step.entityName}-${index}`} className="playground-delete-preview-item">
+          <strong>{step.entityName}</strong>
+          <span>Records included in cascade plan</span>
+        </section>)}
+      </div>
+      <div className="playground-name-actions">
+        {!progress && <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>}
+        <button type="button" className="button danger" onClick={onConfirm} disabled={Boolean(progress)}>{progress || "Delete all"}</button>
       </div>
     </div>
   </div>;
@@ -403,6 +432,14 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [notice, setNotice] = useState<Notice | null>(null);
   const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletePreview, setDeletePreview] = useState<{
+    contextName: string;
+    entityName: string;
+    rows: Record<string, string>[];
+    selectedCount: number;
+    steps: { entityName: string; sql: string }[];
+  } | null>(null);
+  const [deleteProgress, setDeleteProgress] = useState("");
   const noticeId = notice?.id;
   const noticePinned = notice?.pinned;
   // Hides the notice after the timeout. Pinning cancels the timer, so the notice stays until closed.
@@ -673,14 +710,89 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     inlineRequests.current.set("__entry__", request);
   };
   const cancelInlineResult = (contextName: string) => {
+    if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
+    clearInlineChanges(contextName);
     inlineRequests.current.get(contextName)?.abort();
     inlineRequests.current.delete(contextName);
   };
+  const clearInlineResultWithConfirm = (contextName: string) => {
+    if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
+    clearInlineChanges(contextName);
+    dispatch(clearInlineResult(contextName));
+  };
   const changeInlineResultPage = (contextName: string, page: number) => {
     if (!projectId || !domainId) return;
+    // Pending edits are keyed by row index, so they would land on the wrong rows after paging.
+    if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
+    clearInlineChanges(contextName);
     const text = editorRef.current?.getText() ?? activeTab.text;
-    const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId, page, pageSize: 20 }));
+    const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId, page, pageSize: INLINE_PAGE_SIZE }));
     inlineRequests.current.set(contextName, request);
+  };
+  const saveInlineChanges = async (contextName: string, changes: ResultGridCellChange[]) => {
+    if (!projectId || !domainId) return;
+    const result = inlineResults[contextName]?.result;
+    if (!result || changes.length === 0) return;
+    const keyColumns = result.keyColumns ?? [];
+    if (keyColumns.length === 0 || changes.some((change) => keyColumns.some((column) => !(column in change.keyValues)))) {
+      notify("This result does not include all primary-key columns required to save changes.", "error");
+      return;
+    }
+    const rows = [...new Set(changes.map((change) => change.rowIndex))].map((rowIndex) => {
+      const rowChanges = changes.filter((change) => change.rowIndex === rowIndex);
+      return {
+        keyValues: rowChanges[0]!.keyValues,
+        originalValues: Object.fromEntries(rowChanges.map((change) => [change.column, change.originalValue])),
+        values: Object.fromEntries(rowChanges.map((change) => [change.column, change.value])),
+      };
+    });
+    try {
+      await updateResultGrid(projectId, domainId, result.name, rows);
+      clearInlineChanges(contextName);
+      notify(`Saved ${changes.length} cell${changes.length === 1 ? "" : "s"}.`, "success");
+      const request = dispatch(executeContextFromText({
+        text: editorRef.current?.getText() ?? activeTab.text,
+        context: contextName,
+        projectId,
+        domainId,
+        page: result.page ?? 1,
+        pageSize: result.pageSize ?? INLINE_PAGE_SIZE,
+      }));
+      inlineRequests.current.set(contextName, request);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Unable to save grid changes.", "error");
+    }
+  };
+  const deleteInlineRows = async (contextName: string, selected: InlineRowSelection[]) => {
+    if (!projectId || !domainId) return;
+    const result = inlineResults[contextName]?.result;
+    if (!result || selected.length === 0) return;
+    const keyColumns = result.keyColumns ?? [];
+    if (keyColumns.length === 0 || selected.some((row) => keyColumns.some((column) => !(column in row.keyValues)))) {
+      notify("This result does not include all primary-key columns required to delete rows.", "error");
+      return;
+    }
+    const rows = selected.map(({ keyValues }) => keyValues);
+    try {
+      const preview = await previewResultGridDelete(projectId, domainId, result.name, rows);
+      setDeletePreview({ contextName, entityName: result.name, rows, selectedCount: selected.length, steps: preview.steps });
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
+    }
+  };
+  const confirmDeletePreview = async () => {
+    if (!deletePreview || !projectId || !domainId) return;
+    setDeleteProgress("Deleting selected records…");
+    try {
+      const deleted = await deleteResultGridRows(projectId, domainId, deletePreview.entityName, deletePreview.rows);
+      clearInlineChanges(deletePreview.contextName);
+      notify(`Deleted ${deleted.deletedRows} record${deleted.deletedRows === 1 ? "" : "s"}.`, "success");
+      dispatch(clearInlineResult(deletePreview.contextName));
+      setDeletePreview(null);
+    } catch (error) {
+      setDeleteProgress("");
+      notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
+    }
   };
 
   return <div className="playground-shell">
@@ -689,6 +801,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
       {reloadConfirmOpen && <ConfirmDialog title="Discard unsaved changes?" message="Reloading replaces the editor with the saved playground. Unsaved changes will be lost." confirmLabel="Discard and reload" onConfirm={() => { setReloadConfirmOpen(false); performReload(); }} onCancel={() => setReloadConfirmOpen(false)} />}
+      {deletePreview && <DeletePreviewDialog selectedCount={deletePreview.selectedCount} steps={deletePreview.steps} progress={deleteProgress} onConfirm={confirmDeletePreview} onCancel={() => { setDeleteProgress(""); setDeletePreview(null); }} />}
       {notice && <div className={`playground-toast ${notice.kind}`} role="status" aria-live="polite">
         <Icon name={notice.kind === "error" ? "close" : "check"} size={14} />
         <span>{notice.text}</span>
@@ -744,9 +857,11 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onExecuteQuery={runEntry}
           onExecuteContext={runContext}
           inlineResults={inlineResults}
-          onClearInlineResult={(name) => dispatch(clearInlineResult(name))}
+          onClearInlineResult={clearInlineResultWithConfirm}
           onCancelInlineResult={cancelInlineResult}
           onPageChangeInlineResult={changeInlineResultPage}
+          onSaveInlineChanges={saveInlineChanges}
+          onDeleteInlineRows={deleteInlineRows}
         />
       </div>
       {(message || runState.error) && <p className="playground-message error">{message || runState.error}</p>}

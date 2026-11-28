@@ -45,6 +45,11 @@ export const apiUrls = {
     toStringText: `${backendApiUrl}/dynamic-query/query/to-string-from-text`,
     toStringContextText: (context: string) => `${backendApiUrl}/dynamic-query/query/to-string-from-text/${encodeURIComponent(context)}`,
   },
+  resultGrid: {
+    update: `${backendApiUrl}/result-grid/cells`,
+    deletePreview: `${backendApiUrl}/result-grid/delete/preview`,
+    delete: `${backendApiUrl}/result-grid/rows`,
+  },
   analytics: {
     adminSummary: `${backendApiUrl}/analytics/admin/summary`,
     adminUrls: `${backendApiUrl}/analytics/admin/urls`,

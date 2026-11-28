@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OQueryEditor from "./oquery-editor";
+import { buildInlineResultView } from "./oquery-inline-result";
 import * as monacoMock from "./monaco-test-double";
 
 vi.mock("monaco-editor", () => import("./monaco-test-double"));
@@ -39,6 +40,26 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+});
+
+describe("inline grid keyboard isolation", () => {
+  it("does not let keys pressed in a grid cell bubble past the grid", () => {
+    const view = buildInlineResultView("User", {
+      status: "succeeded",
+      result: { columns: ["Id"], rows: [["1"]], totalRecords: 1, keyColumns: ["Id"] },
+      sql: null,
+      error: "",
+    }, "data", false, () => undefined, () => undefined);
+    document.body.append(view.node);
+    const outside = vi.fn();
+    document.addEventListener("keydown", outside);
+    const input = view.node.querySelector("input.query-oquery-inline-cell-input") as HTMLInputElement;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+    document.removeEventListener("keydown", outside);
+    view.node.remove();
+
+    expect(outside).not.toHaveBeenCalled();
+  });
 });
 
 describe("OQueryEditor (Monaco)", () => {
@@ -330,6 +351,24 @@ describe("OQueryEditor (Monaco)", () => {
 
     expect(editor.model.getValue()).toBe("User:\nabc");
     expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(1);
+  });
+
+  it("keeps the result zone in place while paging and shows the loading state", () => {
+    const tenRows = Array.from({ length: 10 }, (_, index) => [String(index + 1)]);
+    const pageResult = (rows: string[][], page: number, status: "loading" | "succeeded" = "succeeded") => ({
+      status,
+      result: { columns: ["Id"], rows, totalRecords: 12, page, pageSize: 10, keyColumns: ["Id"] },
+      sql: null,
+      error: "",
+    });
+    render({ initialText: "User:", inlineResults: { User: pageResult(tenRows, 1) } });
+    const editor = currentEditor() as unknown as { zoneCount: number };
+    const zonesBeforePaging = editor.zoneCount;
+
+    render({ initialText: "User:", inlineResults: { User: pageResult(tenRows, 1, "loading") } });
+    render({ initialText: "User:", inlineResults: { User: pageResult([["11"], ["12"]], 2) } });
+
+    expect(editor.zoneCount).toBe(zonesBeforePaging);
   });
 
   it("inserts a new line below an inline result before following content on Alt+Enter", () => {

@@ -10,7 +10,7 @@ import { getOqueryEnterEdit } from "./oquery-editor-enter";
 import { normalizeOqueryEditorText } from "./oquery-editor-text";
 import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange } from "./oquery-monaco-adapters";
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
-import { buildInlineResultView, type InlineResultMode, type InlineResultView } from "./oquery-inline-result";
+import { buildInlineResultView, type InlineCellChange, type InlineResultMode, type InlineResultView, type InlineRowSelection } from "./oquery-inline-result";
 import type { OQueryErrorPosition } from "./oquery-validation";
 
 type OQueryEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value" | "onBlur"> & {
@@ -51,6 +51,9 @@ type OQueryEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onCh
   onExecuteContext?: (contextName: string) => void;
   onCancelInlineResult?: (contextName: string) => void;
   onPageChangeInlineResult?: (contextName: string, page: number) => void;
+  onSaveInlineChanges?: (contextName: string, changes: InlineCellChange[]) => void | Promise<void>;
+  onDiscardInlineChanges?: (contextName: string) => void;
+  onDeleteInlineRows?: (contextName: string, rows: InlineRowSelection[]) => void;
   inlineResults?: Record<string, InlineQueryResult>;
   onClearInlineResult?: (contextName: string) => void;
 };
@@ -252,11 +255,15 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           },
           () => latestRef.current.onCancelInlineResult?.(contextName),
           (page) => latestRef.current.onPageChangeInlineResult?.(contextName, page),
+          (changes) => latestRef.current.onSaveInlineChanges?.(contextName, changes),
+          () => latestRef.current.onDiscardInlineChanges?.(contextName),
+          (rows) => latestRef.current.onDeleteInlineRows?.(contextName, rows),
         );
         // Monaco resets the width of a zone's own DOM node on every layout, so the result is
-        // placed inside a host element that Monaco owns and sized explicitly.
-        const host = document.createElement("div");
-        host.append(view.node);
+        // placed inside a host element that Monaco owns and sized explicitly. The host is reused
+        // across rebuilds so the zone keeps its identity and is not detached when the grid re-renders.
+        const host = cached?.host ?? document.createElement("div");
+        host.replaceChildren(view.node);
         cached = { entry, mode, collapsed, view, host };
         views.set(contextName, cached);
       }
@@ -586,6 +593,8 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
     // Captured before Monaco's own handlers so OQuery Enter and Run-selection
     // behavior takes precedence; other keys fall through to Monaco.
     const onKeyDown = (event: KeyboardEvent) => {
+      // Keys typed inside an inline grid belong to the grid, not to the editor's Enter handling.
+      if (event.target instanceof Element && event.target.closest(".query-oquery-inline-result")) return;
       const editor = editorRef.current;
       const model = modelRef.current;
       if (!editor || !model || latestRef.current.disabled) return;

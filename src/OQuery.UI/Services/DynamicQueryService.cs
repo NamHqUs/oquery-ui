@@ -9,6 +9,7 @@ public sealed class DynamicQueryService(
     IDbConnectionService dbConnectionService,
     IProjectService projectService,
     IFunctionDefinitionService functionDefinitionService,
+    IDatabaseService databaseService,
     ILogger<DynamicQueryService> logger) : IDynamicQueryService
 {
     public string GetQueryRequestString(QueryDefinition query)
@@ -64,6 +65,20 @@ public sealed class DynamicQueryService(
        
         logger.LogInformation("Dynamic query returned {TotalRecords} total records.", result.TotalRecords);
 
+        var resultEntity = metadataProvider.GetEntity(preparedQuery.Entity);
+        var resultTable = databaseService.GetDatabaseSchema().Tables
+            .FirstOrDefault(table => string.Equals(table.Name, resultEntity.DbTable, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(resultEntity.DbSchema)
+                    || string.Equals(table.Schema, resultEntity.DbSchema, StringComparison.OrdinalIgnoreCase)));
+        var resultFields = metadataProvider.GetFields(resultEntity);
+        var keyColumns = resultTable?.Columns
+            .Where(column => column.IsPrimaryKey)
+            .Select(column => resultFields.FirstOrDefault(field =>
+                string.Equals(field.DbColumn ?? field.Name, column.Name, StringComparison.OrdinalIgnoreCase)))
+            .Where(field => field is not null)
+            .Select(field => field!.Name)
+            .ToArray();
+
         var data = new TableDataDto(
             Name: preparedQuery.Entity,
             Columns: result.Columns.ToArray(),
@@ -72,7 +87,8 @@ public sealed class DynamicQueryService(
                 ? skip / take + 1
                 : null,
             PageSize: query.Take,
-            TotalRecords: result.TotalRecords);
+            TotalRecords: result.TotalRecords,
+            KeyColumns: keyColumns);
 
         logger.LogInformation(data.ToString());
         return data;

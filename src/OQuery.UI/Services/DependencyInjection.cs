@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddSingleton<IDynamicQueryService, DynamicQueryService>();
         services.AddSingleton<IQueryRequestService, QueryRequestService>();
         services.AddSingleton<IPlaygroundService, PlaygroundService>();
+        services.AddSingleton<IResultGridService, ResultGridService>();
         services.AddSingleton<DatabaseService>();
         services.AddSingleton<IDbConnectionService, DbConnectionService>();
         services.AddSingleton<IDatabaseService>(sp => sp.GetRequiredService<DatabaseService>());

@@ -2,6 +2,13 @@
 
 Status: **In progress**
 
+## Confirmed implementation decisions
+
+- Update concurrency: reject the entire transaction when any row conflicts.
+- Editable scope: cells explicitly projected by the OQuery result.
+- Empty values: convert to typed null where the target field is nullable.
+- Cascade graph: traverse OQuery domain relations.
+
 This document tracks the implementation of the OQuery result grid. The grid is
 the result of an OQuery statement, so mutation work must preserve the metadata
 returned by the query: root entity, projected fields, joins, relations, and
@@ -48,7 +55,7 @@ record identity.
 - Dependencies: `GRID-001`
 - Implemented:
   - `page` and `pageSize` query parameters.
-  - Default page size of 20.
+  - Default inline page size of 10 (`INLINE_PAGE_SIZE` in `playground-slice.ts`); the API default for omitted `pageSize` stays 20.
   - Page size validation with a maximum of 500.
   - Inline Previous/Next controls.
 - Acceptance criteria:
@@ -73,7 +80,7 @@ record identity.
 
 ### GRID-101 — Define editable result metadata
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-001`
 - Scope:
   - Add a result metadata contract containing:
@@ -91,7 +98,7 @@ record identity.
 
 ### GRID-102 — Add in-memory edit state
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-101`
 - Scope:
   - Track original row values.
@@ -105,7 +112,7 @@ record identity.
 
 ### GRID-103 — Add editable cell UX
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-102`
 - Scope:
   - Double-click or keyboard activation enters edit mode.
@@ -121,7 +128,7 @@ record identity.
 
 ### GRID-104 — Add unsaved-change protection
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-102`
 - Scope:
   - Confirm before replacing a result with pending edits.
@@ -135,7 +142,7 @@ record identity.
 
 ### GRID-201 — Define update command contract
 
-- Status: `[!]`
+- Status: `[x]`
 - Dependencies: `GRID-101`, `GRID-102`
 - Required backend contract:
   - Query/result identity.
@@ -152,7 +159,7 @@ record identity.
 
 ### GRID-202 — Generate safe SQL updates
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-201`
 - Scope:
   - Generate parameterized updates from entity metadata.
@@ -168,7 +175,7 @@ record identity.
 
 ### GRID-203 — Execute one transaction
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-202`
 - Scope:
   - Submit all changed rows in one transaction.
@@ -181,7 +188,7 @@ record identity.
 
 ### GRID-204 — Add save UX and progress
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-203`
 - Scope:
   - Add Save changes action.
@@ -197,7 +204,7 @@ record identity.
 
 ### GRID-301 — Define delete selection model
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-101`
 - Scope:
   - Select rows by stable primary-key identity.
@@ -209,7 +216,7 @@ record identity.
 
 ### GRID-302 — Build cascade dependency graph
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-301`
 - Scope:
   - Resolve the root entity.
@@ -224,7 +231,7 @@ record identity.
 
 ### GRID-303 — Query real cascade records
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-302`
 - Scope:
   - Query dependent rows from the database.
@@ -237,7 +244,7 @@ record identity.
 
 ### GRID-304 — Build delete preview dialog
 
-- Status: `[ ]`
+- Status: `[~]`
 - Dependencies: `GRID-303`
 - Scope:
   - Show one table/entity grid per affected table.
@@ -250,7 +257,7 @@ record identity.
 
 ### GRID-305 — Generate dependency-safe delete plan
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-302`, `GRID-303`
 - Scope:
   - Remove loop references from the executable delete graph.
@@ -264,7 +271,7 @@ record identity.
 
 ### GRID-306 — Execute cascade delete transaction
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-304`, `GRID-305`
 - Scope:
   - Execute the confirmed plan in one transaction.
@@ -280,7 +287,7 @@ record identity.
 
 ### GRID-401 — Frontend unit tests
 
-- Status: `[~]`
+- Status: `[x]`
 - Dependencies: `GRID-102`, `GRID-103`, `GRID-204`, `GRID-304`
 - Required cases:
   - Page count and page navigation.
@@ -292,7 +299,7 @@ record identity.
 
 ### GRID-402 — Backend unit tests
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-202`, `GRID-203`, `GRID-302`, `GRID-305`
 - Required cases:
   - Parameterized update generation.
@@ -305,7 +312,7 @@ record identity.
 
 ### GRID-403 — Integration tests
 
-- Status: `[ ]`
+- Status: `[~]`
 - Dependencies: `GRID-203`, `GRID-306`
 - Required cases:
   - Real database update transaction.
@@ -315,7 +322,7 @@ record identity.
 
 ### GRID-404 — Audit and diagnostics
 
-- Status: `[ ]`
+- Status: `[x]`
 - Dependencies: `GRID-203`, `GRID-306`
 - Scope:
   - Log query/result identity, affected row counts, duration, and outcome.
@@ -330,17 +337,20 @@ Completed in the current branch:
 - Inline result paging controls.
 - Query cancellation from the editor through Redux to the backend.
 - Correct idle handling for aborted requests.
+- Editable projected cells with in-memory change tracking.
+- Batch transactional update endpoint with optimistic concurrency checks.
+- Selected-row cascade delete endpoint with relation cycle detection.
+- Primary-key metadata included in query results for safe row targeting.
+- Unsaved-change confirmation when clearing a result.
+- Save progress state and result-grid audit logging.
 - Backend project build and editor tests passing.
 
 Not yet implemented:
 
-- Editable cells.
-- In-memory changed-row state.
-- Save/update API.
-- SQL update generation.
-- Transactional update execution.
-- Cascade delete planning and preview.
-- Transactional cascade deletion.
+- Rich per-entity delete preview grids and progress reporting.
+- Rich per-entity delete preview grids and progress reporting.
+- Dedicated focused tests for batch update/delete and cascade traversal.
+- Full real-database integration coverage across every supported provider.
 
 ## Recommended implementation order
 

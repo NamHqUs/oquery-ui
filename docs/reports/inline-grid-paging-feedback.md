@@ -1,0 +1,18 @@
+# Inline grid: paging, flicker, and styling
+
+## Developer notes
+
+- **Default page size is 10.** `INLINE_PAGE_SIZE` in `playground-slice.ts` is the default for `executeContextFromText` and `executeQueryFromText`. The page-change and save paths in `playground.tsx` use it too. The API default for an omitted `pageSize` is unchanged (20).
+- **Paging does not flicker.** Two causes were fixed in `oquery-editor.tsx`:
+  - Each rebuild created a new host element, so Monaco removed and re-added the view zone. The host is now reused and only its child is replaced.
+  - Paged grids reserved the height of the current page's row count, so the last page changed the zone height. Paged grids now reserve the full page height (`resultPageSize`), so the zone height is stable across pages.
+- **Loading keeps the previous page visible.** The grid is dimmed, non-interactive, and shows an indeterminate bar in the header (`is-loading`). Rows are not swapped out until the new page arrives.
+- **Pending edits are discarded on page change**, after the same confirmation used by Clear. Edits are keyed by row index, so keeping them would attach them to the wrong rows on the new page.
+- **Styling:** zebra rows, row hover, a narrow select column, sticky header, an empty-state message, a range label in the pager (`1–10 of 123 · Page 1 of 13`), and a thin scrollbar.
+
+## Testing feedback
+
+- `oquery-editor.spec.tsx`: new test "keeps the result zone in place while paging and shows the loading state" asserts the zone count does not change across loading and page 2. Before this change, each page change re-added the zone, so the test would fail on the old code.
+- `vite build` passes.
+- The 12 failing tests in `oquery-language.spec.ts` and `api-services.spec.ts` fail identically on the original code. They are unrelated to this change.
+- Not verified in a browser. Please check the visual result and that paging does not visibly jump in a real Monaco instance.

@@ -212,6 +212,9 @@ calls below.
 | `OQueryEditorService` | Sub-domain selection | Provides the resolved sub-domain, functions, and operators. |
 | `POST /dynamic-query/query/from-text/{context}?projectId={projectId}&domainId={domainId}&page={page}&pageSize={pageSize}` | Inline context run (`executeContextFromText`) | Executes text for a selected context. `pageSize` defaults to 20 and the response includes `Page`, `PageSize`, and `TotalRecords`; the request can be cancelled through the browser abort signal. |
 | Context SQL preview (`oqueryContextToSql`) | Inline context run | Converts the context text to SQL for the inline result. |
+| `PATCH /result-grid/cells` | Save changed result cells | Validates projected fields and primary keys, then updates all changed rows in one transaction with optimistic concurrency checks. |
+| `POST /result-grid/delete/preview` | Delete confirmation | Builds a domain-relation cascade plan for the selected primary-key rows. |
+| `DELETE /result-grid/rows` | Confirm delete | Executes the cascade plan in one transaction. |
 
 Saved queries are loaded by `fetchQueryRequests` (`saved-queries-slice.ts`),
 which uses `QueryService`. Callers must not call

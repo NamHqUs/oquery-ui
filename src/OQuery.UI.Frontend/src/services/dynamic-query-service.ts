@@ -57,6 +57,7 @@ export type QueryResult = {
   totalRecords: number;
   page?: number | null;
   pageSize?: number | null;
+  keyColumns?: string[];
 };
 
 /** Executes OQuery text and returns the result rows. */

@@ -15,10 +15,54 @@ export const INLINE_MAX_ROWS = 20;
 
 export type InlineResultMode = "data" | "sql";
 export type InlineResultView = { node: HTMLElement; height: number };
+export type InlineCellChange = {
+  rowIndex: number;
+  column: string;
+  value: string;
+  originalValue: string;
+  keyValues: Record<string, string>;
+};
+export type InlineRowSelection = { rowIndex: number; keyValues: Record<string, string> };
+
+const pendingChanges = new Map<string, Map<string, InlineCellChange>>();
+const viewsWithChangedOnly = new Map<string, boolean>();
+const selectedRows = new Map<string, Map<number, InlineRowSelection>>();
+
+export function clearInlineChanges(contextName: string): void {
+  pendingChanges.delete(contextName);
+  viewsWithChangedOnly.delete(contextName);
+  selectedRows.delete(contextName);
+}
+
+export function hasInlineChanges(contextName: string): boolean {
+  return (pendingChanges.get(contextName)?.size ?? 0) > 0;
+}
+
+function changeKey(rowIndex: number, column: string): string {
+  return `${rowIndex}\u0000${column}`;
+}
+
+function changesFor(contextName: string): Map<string, InlineCellChange> {
+  let changes = pendingChanges.get(contextName);
+  if (!changes) {
+    changes = new Map();
+    pendingChanges.set(contextName, changes);
+  }
+  return changes;
+}
+
+function changedRows(changes: Map<string, InlineCellChange>): Set<number> {
+  return new Set([...changes.values()].map((change) => change.rowIndex));
+}
+
+function resultPageSize(entry: InlineQueryResult): number {
+  const result = entry.result;
+  return result?.pageSize && result.pageSize > 0 ? result.pageSize : result?.rows.length ?? 0;
+}
 
 function pageCount(entry: InlineQueryResult): number {
-  const result = entry.result;
-  return result?.pageSize && result.pageSize > 0 ? Math.max(1, Math.ceil(result.totalRecords / result.pageSize)) : 1;
+  const pageSize = resultPageSize(entry);
+  return pageSize > 0 && entry.result ? Math.max(1, Math.ceil(entry.result.totalRecords / pageSize)) : 1;
 }
 
 function statusText(entry: InlineQueryResult): string {
@@ -101,22 +145,34 @@ export function buildInlineResultView(
   onModeChange: (mode: InlineResultMode) => void,
   onCancel?: () => void,
   onPageChange?: (page: number) => void,
+  onSaveChanges?: (changes: InlineCellChange[]) => void | Promise<void>,
+  onDiscardChanges?: () => void,
+  onDeleteRows?: (rows: InlineRowSelection[]) => void,
 ): InlineResultView {
   const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
+  const changes = changesFor(contextName);
+  const pages = pageCount(entry);
+  // A paged grid always reserves its full page height, so moving between pages never resizes the zone.
+  const tableRows = showTable ? (pages > 1 ? resultPageSize(entry) : entry.result!.rows.length) : 0;
   const bodyRows = mode === "sql"
     ? INLINE_MAX_ROWS + 1
     : showTable
-      ? Math.min(Math.max(entry.result!.rows.length, 1), INLINE_MAX_ROWS) + 1
+      ? Math.min(Math.max(tableRows, 1), INLINE_MAX_ROWS) + 1
       : 2;
   const bodyHeight = bodyRows * INLINE_ROW_HEIGHT;
-  const pages = pageCount(entry);
-  const height = collapsed ? INLINE_HEAD_HEIGHT : INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_ROW_HEIGHT : 0);
+  const height = collapsed ? INLINE_HEAD_HEIGHT : INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_ROW_HEIGHT : 0) + (changes.size > 0 ? INLINE_ROW_HEIGHT : 0);
 
+  const loading = entry.status === "loading";
   const node = document.createElement("div");
-  node.className = "query-oquery-inline-result";
+  node.className = loading ? "query-oquery-inline-result is-loading" : "query-oquery-inline-result";
+  node.setAttribute("aria-busy", String(loading));
   node.style.height = `${height}px`;
   // Wheel over the result scrolls the result, not the editor behind it.
   node.addEventListener("wheel", (event) => event.stopPropagation(), { passive: true });
+  // Keys typed in the grid (Enter, Delete, arrows, ...) stay in the grid and never reach the editor or page shortcuts.
+  for (const type of ["keydown", "keyup", "keypress"] as const) {
+    node.addEventListener(type, (event) => event.stopPropagation());
+  }
   // Monaco captures the pointer on mousedown, which would redirect the click away from the buttons.
   for (const type of ["pointerdown", "mousedown"] as const) {
     node.addEventListener(type, (event) => event.stopPropagation());
@@ -135,6 +191,19 @@ export function buildInlineResultView(
   clear.setAttribute("aria-label", `Clear ${contextName} result`);
   clear.addEventListener("click", onClear);
   head.append(buildModeToggle(contextName, mode, onModeChange), title);
+  if (changes.size > 0 && mode === "data") {
+    const changedOnly = document.createElement("button");
+    changedOnly.type = "button";
+    changedOnly.className = "query-oquery-inline-mode";
+    changedOnly.textContent = "Changed";
+    changedOnly.title = "Show only changed rows";
+    changedOnly.addEventListener("click", () => {
+      changedOnly.classList.toggle("active");
+      viewsWithChangedOnly.set(contextName, changedOnly.classList.contains("active"));
+      onModeChange("data");
+    });
+    head.append(changedOnly);
+  }
   if (entry.status === "loading" && onCancel) {
     const cancel = document.createElement("button");
     cancel.type = "button";
@@ -166,6 +235,10 @@ export function buildInlineResultView(
     const table = document.createElement("table");
     const thead = document.createElement("thead");
     const headRow = document.createElement("tr");
+    const selectHeader = document.createElement("th");
+    selectHeader.className = "is-select";
+    selectHeader.textContent = "";
+    headRow.append(selectHeader);
     for (const column of columns) {
       const th = document.createElement("th");
       th.textContent = column;
@@ -176,16 +249,63 @@ export function buildInlineResultView(
     if (rows.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = Math.max(columns.length, 1);
+      td.colSpan = Math.max(columns.length, 1) + 1;
+      td.className = "is-empty";
       td.textContent = "No records matched this query.";
       tr.append(td);
       tbody.append(tr);
     }
-    for (const row of rows) {
+    const showChangedOnly = viewsWithChangedOnly.get(contextName) === true;
+    const selection = selectedRows.get(contextName) ?? new Map<number, InlineRowSelection>();
+    selectedRows.set(contextName, selection);
+    for (const [rowIndex, row] of rows.entries()) {
+      if (showChangedOnly && !changedRows(changes).has(rowIndex)) continue;
       const tr = document.createElement("tr");
+      const selectCell = document.createElement("td");
+      selectCell.className = "is-select";
+      const selector = document.createElement("input");
+      selector.type = "checkbox";
+      selector.checked = selection.has(rowIndex);
+      selector.setAttribute("aria-label", `Select row ${rowIndex + 1}`);
+      selector.addEventListener("change", () => {
+        if (selector.checked) {
+          selection.set(rowIndex, {
+            rowIndex,
+            keyValues: Object.fromEntries((entry.result?.keyColumns ?? []).map((keyColumn) => {
+              const keyIndex = columns.indexOf(keyColumn);
+              return [keyColumn, row[keyIndex] ?? ""];
+            })),
+          });
+        } else selection.delete(rowIndex);
+        onModeChange("data");
+      });
+      selectCell.append(selector);
+      tr.append(selectCell);
       columns.forEach((_, columnIndex) => {
         const td = document.createElement("td");
-        td.textContent = row[columnIndex] ?? "";
+        const column = columns[columnIndex]!;
+        const originalValue = row[columnIndex] ?? "";
+        const change = changes.get(changeKey(rowIndex, column));
+        const value = change?.value ?? originalValue;
+        if (change) td.classList.add("is-changed");
+        const input = document.createElement("input");
+        input.className = "query-oquery-inline-cell-input";
+        input.value = value;
+        input.setAttribute("aria-label", `${column} row ${rowIndex + 1}`);
+        input.addEventListener("change", () => {
+          const nextValue = input.value;
+          const key = changeKey(rowIndex, column);
+          if (nextValue === originalValue) changes.delete(key);
+          else {
+            const keyValues = Object.fromEntries((entry.result?.keyColumns ?? []).map((keyColumn) => {
+              const keyIndex = columns.indexOf(keyColumn);
+              return [keyColumn, row[keyIndex] ?? ""];
+            }));
+            changes.set(key, { rowIndex, column, value: nextValue, originalValue, keyValues });
+          }
+          onModeChange("data");
+        });
+        td.append(input);
         tr.append(td);
       });
       tbody.append(tr);
@@ -196,22 +316,72 @@ export function buildInlineResultView(
 
   node.append(head);
   if (!collapsed) node.append(body);
+  if (!collapsed && changes.size > 0 && mode === "data") {
+    const actions = document.createElement("div");
+    actions.className = "query-oquery-inline-edit-actions";
+    const summary = document.createElement("span");
+    summary.textContent = `${changes.size} changed cell${changes.size === 1 ? "" : "s"}`;
+    const discard = document.createElement("button");
+    discard.type = "button";
+    discard.textContent = "Discard";
+    discard.addEventListener("click", () => {
+      changes.clear();
+      onDiscardChanges?.();
+      onModeChange("data");
+    });
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Save changes";
+    save.disabled = !onSaveChanges;
+    save.title = onSaveChanges ? "Save changed cells" : "Saving is not available";
+    save.addEventListener("click", async () => {
+      if (!onSaveChanges) return;
+      save.disabled = true;
+      save.textContent = "Saving…";
+      try {
+        await onSaveChanges([...changes.values()]);
+      } finally {
+        save.disabled = false;
+        save.textContent = "Save changes";
+      }
+    });
+    actions.append(summary, discard, save);
+    node.append(actions);
+  }
+  const selection = selectedRows.get(contextName);
+  if (!collapsed && selection && selection.size > 0 && mode === "data" && onDeleteRows) {
+    const deleteActions = document.createElement("div");
+    deleteActions.className = "query-oquery-inline-edit-actions query-oquery-inline-delete-actions";
+    const summary = document.createElement("span");
+    summary.textContent = `${selection.size} row${selection.size === 1 ? "" : "s"} selected`;
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.textContent = "Delete selected";
+    deleteButton.addEventListener("click", () => onDeleteRows([...selection.values()]));
+    deleteActions.append(summary, deleteButton);
+    node.append(deleteActions);
+  }
   if (!collapsed && pages > 1 && entry.result) {
     const pager = document.createElement("div");
     pager.className = "query-oquery-inline-pager";
     const currentPage = entry.result.page ?? 1;
+    const pageSize = resultPageSize(entry);
+    const total = entry.result.totalRecords;
     const previous = document.createElement("button");
     previous.type = "button";
-    previous.textContent = "Previous";
+    previous.textContent = "‹ Previous";
     previous.disabled = currentPage <= 1;
     previous.addEventListener("click", () => onPageChange?.(currentPage - 1));
     const next = document.createElement("button");
     next.type = "button";
-    next.textContent = "Next";
+    next.textContent = "Next ›";
     next.disabled = currentPage >= pages;
     next.addEventListener("click", () => onPageChange?.(currentPage + 1));
     const label = document.createElement("span");
-    label.textContent = `Page ${currentPage} of ${pages}`;
+    label.className = "query-oquery-inline-pager-label";
+    const first = (currentPage - 1) * pageSize + 1;
+    const last = Math.min(currentPage * pageSize, total);
+    label.textContent = `${first}–${last} of ${total} · Page ${currentPage} of ${pages}`;
     pager.append(previous, label, next);
     node.append(pager);
   }

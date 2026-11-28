@@ -900,6 +900,34 @@
   gap: 8px;
 }
 
+.playground-delete-preview {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.playground-delete-preview-list {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.playground-delete-preview-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 1px solid #252b38;
+  border-radius: 4px;
+  background: #151923;
+  font-size: 12px;
+}
+
+.playground-delete-preview-item span {
+  color: #8993a5;
+  font-size: 11px;
+}
+
 .playground-list {
   position: relative;
   flex: 1;

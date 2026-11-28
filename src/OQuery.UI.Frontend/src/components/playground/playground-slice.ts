@@ -42,7 +42,9 @@ export const deletePlayground = createAsyncThunk(
   },
 );
 
-type ContextPayload = { name?: unknown; columns?: unknown; rows?: unknown; totalRecords?: unknown; page?: unknown; pageSize?: unknown } | null;
+export const INLINE_PAGE_SIZE = 10;
+
+type ContextPayload = { name?: unknown; columns?: unknown; rows?: unknown; totalRecords?: unknown; page?: unknown; pageSize?: unknown; keyColumns?: unknown } | null;
 
 // Maps an execute response (name, column names, rows of cell values) to a QueryResult.
 function toQueryResult(payload: ContextPayload): QueryResult {
@@ -56,12 +58,15 @@ function toQueryResult(payload: ContextPayload): QueryResult {
     totalRecords: payload.totalRecords,
     page: typeof payload.page === "number" ? payload.page : null,
     pageSize: typeof payload.pageSize === "number" ? payload.pageSize : null,
+    keyColumns: Array.isArray(payload.keyColumns) && payload.keyColumns.every((value) => typeof value === "string")
+      ? payload.keyColumns
+      : [],
   };
 }
 
 export const executeContextFromText = createAsyncThunk(
   "playground/executeContextFromText",
-  async ({ text, context, projectId, domainId, page = 1, pageSize = 20 }: { text: string; context: string; projectId: string; domainId: string; page?: number; pageSize?: number }, { rejectWithValue, signal }) => {
+  async ({ text, context, projectId, domainId, page = 1, pageSize = INLINE_PAGE_SIZE }: { text: string; context: string; projectId: string; domainId: string; page?: number; pageSize?: number }, { rejectWithValue, signal }) => {
     try {
       const [payload, sql] = await Promise.all([
         dynamicQueryService.executeOQueryContext(text, context, projectId, domainId, page, pageSize, signal),
@@ -77,7 +82,7 @@ export const executeContextFromText = createAsyncThunk(
 // Run posts the whole tab text; the API detects the entry point and returns its context name, which keys the inline result.
 export const executeQueryFromText = createAsyncThunk(
   "playground/executeQueryFromText",
-  async ({ text, projectId, domainId, page = 1, pageSize = 20 }: { text: string; projectId: string; domainId: string; page?: number; pageSize?: number }, { rejectWithValue, signal }) => {
+  async ({ text, projectId, domainId, page = 1, pageSize = INLINE_PAGE_SIZE }: { text: string; projectId: string; domainId: string; page?: number; pageSize?: number }, { rejectWithValue, signal }) => {
     try {
       const [payload, sql] = await Promise.all([
         dynamicQueryService.executeOQueryText(text, projectId, domainId, page, pageSize, signal),

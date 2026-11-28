@@ -1,7 +1,7 @@
 
 using System.Text;
 
-public record TableDataDto(string Name, string[] Columns, string[][] Rows, int? Page, int? PageSize, long TotalRecords)
+public record TableDataDto(string Name, string[] Columns, string[][] Rows, int? Page, int? PageSize, long TotalRecords, string[]? KeyColumns = null)
 {
     public override string ToString()
     {
@@ -12,6 +12,7 @@ public record TableDataDto(string Name, string[] Columns, string[][] Rows, int? 
         sb.AppendLine($"Page: {Page}");
         sb.AppendLine($"PageSize: {PageSize}");
         sb.AppendLine($"TotalRecords: {TotalRecords}");
+        sb.AppendLine($"KeyColumns: {string.Join(",", KeyColumns ?? [])}");
         return sb.ToString();
     }
 }

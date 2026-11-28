@@ -39,6 +39,7 @@ internal sealed class DynamicQueryServiceTests
             new FakeDbConnectionService(),
             new FakeProjectService(),
             new FakeFunctionDefinitionService(),
+            new FakeDatabaseService(),
             NullLogger<DynamicQueryService>.Instance);
 
     private static DomainDto CreateTestDomain()
@@ -119,5 +120,13 @@ internal sealed class DynamicQueryServiceTests
         public FunctionDefinitionDto Create(FunctionDefinitionDto dto) => throw new NotSupportedException();
         public FunctionDefinitionDto Update(string functionName, FunctionDefinitionDto dto) => throw new NotSupportedException();
         public void Delete(string functionName) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeDatabaseService : IDatabaseService
+    {
+        public void Connect(string provider, string connectionString) => throw new NotSupportedException();
+        public DatabaseSchema GetDatabaseSchema() => new([], []);
+        public DatabaseTableData GetTableData(string tableName, string? schema = null, int? limit = null)
+            => throw new NotSupportedException();
     }
 }
