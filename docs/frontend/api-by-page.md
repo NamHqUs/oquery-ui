@@ -210,7 +210,7 @@ calls below.
 | --- | --- | --- |
 | `ProjectService.listDomainNames(projectId)` | Sub-domain selector load | Provides selector options. |
 | `OQueryEditorService` | Sub-domain selection | Provides the resolved sub-domain, functions, and operators. |
-| `POST /dynamic-query/query/from-text/{context}?projectId={projectId}&domainId={domainId}` | Inline context run (`executeContextFromText`) | Executes text for a selected context. |
+| `POST /dynamic-query/query/from-text/{context}?projectId={projectId}&domainId={domainId}&page={page}&pageSize={pageSize}` | Inline context run (`executeContextFromText`) | Executes text for a selected context. `pageSize` defaults to 20 and the response includes `Page`, `PageSize`, and `TotalRecords`; the request can be cancelled through the browser abort signal. |
 | Context SQL preview (`oqueryContextToSql`) | Inline context run | Converts the context text to SQL for the inline result. |
 
 Saved queries are loaded by `fetchQueryRequests` (`saved-queries-slice.ts`),

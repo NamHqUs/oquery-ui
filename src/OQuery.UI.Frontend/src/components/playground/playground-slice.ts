@@ -42,7 +42,7 @@ export const deletePlayground = createAsyncThunk(
   },
 );
 
-type ContextPayload = { name?: unknown; columns?: unknown; rows?: unknown; totalRecords?: unknown } | null;
+type ContextPayload = { name?: unknown; columns?: unknown; rows?: unknown; totalRecords?: unknown; page?: unknown; pageSize?: unknown } | null;
 
 // Maps an execute response (name, column names, rows of cell values) to a QueryResult.
 function toQueryResult(payload: ContextPayload): QueryResult {
@@ -54,15 +54,17 @@ function toQueryResult(payload: ContextPayload): QueryResult {
     columns: payload.columns,
     rows: payload.rows,
     totalRecords: payload.totalRecords,
+    page: typeof payload.page === "number" ? payload.page : null,
+    pageSize: typeof payload.pageSize === "number" ? payload.pageSize : null,
   };
 }
 
 export const executeContextFromText = createAsyncThunk(
   "playground/executeContextFromText",
-  async ({ text, context, projectId, domainId }: { text: string; context: string; projectId: string; domainId: string }, { rejectWithValue }) => {
+  async ({ text, context, projectId, domainId, page = 1, pageSize = 20 }: { text: string; context: string; projectId: string; domainId: string; page?: number; pageSize?: number }, { rejectWithValue, signal }) => {
     try {
       const [payload, sql] = await Promise.all([
-        dynamicQueryService.executeOQueryContext(text, context, projectId, domainId),
+        dynamicQueryService.executeOQueryContext(text, context, projectId, domainId, page, pageSize, signal),
         dynamicQueryService.oqueryContextToSql(text, context, projectId, domainId).catch(() => null),
       ]);
       return { result: toQueryResult(payload), sql: typeof sql === "string" ? sql : null };
@@ -75,10 +77,10 @@ export const executeContextFromText = createAsyncThunk(
 // Run posts the whole tab text; the API detects the entry point and returns its context name, which keys the inline result.
 export const executeQueryFromText = createAsyncThunk(
   "playground/executeQueryFromText",
-  async ({ text, projectId, domainId }: { text: string; projectId: string; domainId: string }, { rejectWithValue }) => {
+  async ({ text, projectId, domainId, page = 1, pageSize = 20 }: { text: string; projectId: string; domainId: string; page?: number; pageSize?: number }, { rejectWithValue, signal }) => {
     try {
       const [payload, sql] = await Promise.all([
-        dynamicQueryService.executeOQueryText(text, projectId, domainId),
+        dynamicQueryService.executeOQueryText(text, projectId, domainId, page, pageSize, signal),
         dynamicQueryService.oqueryTextToSql(text, projectId, domainId).catch(() => null),
       ]);
       return { result: toQueryResult(payload), sql: typeof sql === "string" ? sql : null };
@@ -138,6 +140,10 @@ const playgroundSlice = createSlice({
         markInlineSucceeded(state, action.meta.arg.context, action.payload.result, action.payload.sql);
       })
       .addCase(executeContextFromText.rejected, (state, action) => {
+        if (action.meta.aborted) {
+          delete state.inlineResults[action.meta.arg.context];
+          return;
+        }
         markInlineFailed(state, action.meta.arg.context, String(action.payload || action.error.message || "Unable to execute context."));
       })
       .addCase(executeQueryFromText.pending, (state) => {
@@ -148,6 +154,10 @@ const playgroundSlice = createSlice({
         state.run = { status: "idle", error: "" };
       })
       .addCase(executeQueryFromText.rejected, (state, action) => {
+        if (action.meta.aborted) {
+          state.run = { status: "idle", error: "" };
+          return;
+        }
         state.run = { status: "failed", error: String(action.payload || action.error.message || "Unable to run query.") };
       })
       .addCase(fetchSavedPlaygrounds.pending, (state) => {

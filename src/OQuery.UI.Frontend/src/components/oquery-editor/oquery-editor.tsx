@@ -49,6 +49,8 @@ type OQueryEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onCh
   onExecuteSelectedText?: (text: string, contextName?: string) => void;
   onExecuteQuery?: () => void;
   onExecuteContext?: (contextName: string) => void;
+  onCancelInlineResult?: (contextName: string) => void;
+  onPageChangeInlineResult?: (contextName: string, page: number) => void;
   inlineResults?: Record<string, InlineQueryResult>;
   onClearInlineResult?: (contextName: string) => void;
 };
@@ -247,7 +249,10 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
             inlineModesRef.current.set(contextName, nextMode);
             views.delete(contextName);
             syncInlineZones();
-          });
+          },
+          () => latestRef.current.onCancelInlineResult?.(contextName),
+          (page) => latestRef.current.onPageChangeInlineResult?.(contextName, page),
+        );
         // Monaco resets the width of a zone's own DOM node on every layout, so the result is
         // placed inside a host element that Monaco owns and sized explicitly.
         const host = document.createElement("div");

@@ -15,6 +15,8 @@ public interface IDynamicQueryService
         string contextName,
         string projectId,
         string domainId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? page = null,
+        int? pageSize = null);
     string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId);
 }

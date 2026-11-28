@@ -378,6 +378,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const runStatus = runState.status;
   const dispatch = useDispatch();
   const editorRef = useRef<OQueryEditorHandle>(null);
+  const inlineRequests = useRef(new Map<string, { abort: () => void }>());
   const nextTabNumber = useRef(2);
   const copilotSlotRef = useRef<HTMLDivElement>(null);
   const entitiesRef = useRef<HTMLElement>(null);
@@ -657,7 +658,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     setMessage("");
-    dispatch(executeContextFromText({ text: editorRef.current?.getText() ?? activeTab.text, context: contextName, projectId, domainId }));
+    const request = dispatch(executeContextFromText({ text: editorRef.current?.getText() ?? activeTab.text, context: contextName, projectId, domainId }));
+    inlineRequests.current.set(contextName, request);
   };
   // Run executes the first context block, the entry point of the query.
   // Run posts the whole tab text; the API detects the entry point and the result renders under its context block.
@@ -667,7 +669,18 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     setMessage("");
-    dispatch(executeQueryFromText({ text: editorRef.current?.getText() ?? activeTab.text, projectId, domainId }));
+    const request = dispatch(executeQueryFromText({ text: editorRef.current?.getText() ?? activeTab.text, projectId, domainId }));
+    inlineRequests.current.set("__entry__", request);
+  };
+  const cancelInlineResult = (contextName: string) => {
+    inlineRequests.current.get(contextName)?.abort();
+    inlineRequests.current.delete(contextName);
+  };
+  const changeInlineResultPage = (contextName: string, page: number) => {
+    if (!projectId || !domainId) return;
+    const text = editorRef.current?.getText() ?? activeTab.text;
+    const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId, page, pageSize: 20 }));
+    inlineRequests.current.set(contextName, request);
   };
 
   return <div className="playground-shell">
@@ -732,6 +745,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onExecuteContext={runContext}
           inlineResults={inlineResults}
           onClearInlineResult={(name) => dispatch(clearInlineResult(name))}
+          onCancelInlineResult={cancelInlineResult}
+          onPageChangeInlineResult={changeInlineResultPage}
         />
       </div>
       {(message || runState.error) && <p className="playground-message error">{message || runState.error}</p>}

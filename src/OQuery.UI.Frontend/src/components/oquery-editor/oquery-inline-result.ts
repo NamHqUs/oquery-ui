@@ -11,10 +11,15 @@ export type InlineQueryResult = {
 
 export const INLINE_ROW_HEIGHT = 22;
 export const INLINE_HEAD_HEIGHT = 28;
-export const INLINE_MAX_ROWS = 8;
+export const INLINE_MAX_ROWS = 20;
 
 export type InlineResultMode = "data" | "sql";
 export type InlineResultView = { node: HTMLElement; height: number };
+
+function pageCount(entry: InlineQueryResult): number {
+  const result = entry.result;
+  return result?.pageSize && result.pageSize > 0 ? Math.max(1, Math.ceil(result.totalRecords / result.pageSize)) : 1;
+}
 
 function statusText(entry: InlineQueryResult): string {
   if (entry.status === "loading") return "running…";
@@ -94,6 +99,8 @@ export function buildInlineResultView(
   collapsed: boolean,
   onClear: () => void,
   onModeChange: (mode: InlineResultMode) => void,
+  onCancel?: () => void,
+  onPageChange?: (page: number) => void,
 ): InlineResultView {
   const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
   const bodyRows = mode === "sql"
@@ -102,7 +109,8 @@ export function buildInlineResultView(
       ? Math.min(Math.max(entry.result!.rows.length, 1), INLINE_MAX_ROWS) + 1
       : 2;
   const bodyHeight = bodyRows * INLINE_ROW_HEIGHT;
-  const height = collapsed ? INLINE_HEAD_HEIGHT : INLINE_HEAD_HEIGHT + bodyHeight;
+  const pages = pageCount(entry);
+  const height = collapsed ? INLINE_HEAD_HEIGHT : INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_ROW_HEIGHT : 0);
 
   const node = document.createElement("div");
   node.className = "query-oquery-inline-result";
@@ -127,6 +135,14 @@ export function buildInlineResultView(
   clear.setAttribute("aria-label", `Clear ${contextName} result`);
   clear.addEventListener("click", onClear);
   head.append(buildModeToggle(contextName, mode, onModeChange), title);
+  if (entry.status === "loading" && onCancel) {
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "query-oquery-inline-cancel";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", onCancel);
+    head.append(cancel);
+  }
   if (mode === "sql" && entry.sql) head.append(buildCopyButton(contextName, entry.sql));
   head.append(clear);
 
@@ -180,5 +196,24 @@ export function buildInlineResultView(
 
   node.append(head);
   if (!collapsed) node.append(body);
+  if (!collapsed && pages > 1 && entry.result) {
+    const pager = document.createElement("div");
+    pager.className = "query-oquery-inline-pager";
+    const currentPage = entry.result.page ?? 1;
+    const previous = document.createElement("button");
+    previous.type = "button";
+    previous.textContent = "Previous";
+    previous.disabled = currentPage <= 1;
+    previous.addEventListener("click", () => onPageChange?.(currentPage - 1));
+    const next = document.createElement("button");
+    next.type = "button";
+    next.textContent = "Next";
+    next.disabled = currentPage >= pages;
+    next.addEventListener("click", () => onPageChange?.(currentPage + 1));
+    const label = document.createElement("span");
+    label.textContent = `Page ${currentPage} of ${pages}`;
+    pager.append(previous, label, next);
+    node.append(pager);
+  }
   return { node, height };
 }

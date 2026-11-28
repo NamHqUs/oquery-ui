@@ -33,8 +33,10 @@ public sealed class DynamicQueryController(
         [FromBody] QueryDefinition query,
         [FromQuery] string projectId,
         [FromQuery] string domainId,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
         CancellationToken cancellationToken)
-        => Ok(await dynamicQueryService.ExecuteQueryAsync(query, projectId, domainId, cancellationToken));
+        => Ok(await dynamicQueryService.ExecuteQueryAsync(ApplyPaging(query, page, pageSize), projectId, domainId, cancellationToken));
 
     [HttpPost("to-string-from-text")]
     public async Task<IActionResult> GetSqlQueryStringFromText(
@@ -64,11 +66,13 @@ public sealed class DynamicQueryController(
     public async Task<IActionResult> ExecuteQueryFromText(
         [FromQuery] string projectId,
         [FromQuery] string domainId,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
         CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var text = await reader.ReadToEndAsync(cancellationToken);
-        var query = dynamicQueryService.ParseQueryRequestString(text);
+        var query = ApplyPaging(dynamicQueryService.ParseQueryRequestString(text), page, pageSize);
         return Ok(await dynamicQueryService.ExecuteQueryAsync(query, projectId, domainId, cancellationToken));
     }
 
@@ -77,11 +81,23 @@ public sealed class DynamicQueryController(
         [FromRoute] string contextName,
         [FromQuery] string projectId,
         [FromQuery] string domainId,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
         CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var text = await reader.ReadToEndAsync(cancellationToken);
-        return Ok(await dynamicQueryService.ExecuteContextQueryAsync(text, contextName, projectId, domainId, cancellationToken));
+        return Ok(await dynamicQueryService.ExecuteContextQueryAsync(text, contextName, projectId, domainId, cancellationToken, page, pageSize));
+    }
+
+    private static QueryDefinition ApplyPaging(QueryDefinition query, int? page, int? pageSize)
+    {
+        if (page is null && pageSize is null)
+            return query;
+
+        var size = pageSize is > 0 and <= 500 ? pageSize.Value : 20;
+        var number = page is > 0 ? page.Value : 1;
+        return query with { Take = size, Skip = (number - 1) * size };
     }
 
 

@@ -11,20 +11,23 @@ function textBody(text: string): RequestInit {
   return { method: "POST", headers: { "Content-Type": "text/plain" }, body: text };
 }
 
-function withScope(url: string, projectId: string, domainId: string) {
-  return `${url}?projectId=${encodeURIComponent(projectId)}&domainId=${encodeURIComponent(domainId)}`;
+function withScope(url: string, projectId: string, domainId: string, page?: number, pageSize?: number) {
+  const query = new URLSearchParams({ projectId, domainId });
+  if (page !== undefined) query.set("page", String(page));
+  if (pageSize !== undefined) query.set("pageSize", String(pageSize));
+  return `${url}?${query.toString()}`;
 }
 
 export function executeDefinition(definition: object, projectId: string, domainId: string) {
   return requestJson(withScope(apiUrls.dynamicQuery.execute, projectId, domainId), jsonBody(definition));
 }
 
-export function executeOQueryText(text: string, projectId: string, domainId: string) {
-  return requestJson(withScope(apiUrls.dynamicQuery.executeText, projectId, domainId), textBody(text));
+export function executeOQueryText(text: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal) {
+  return requestJson(withScope(apiUrls.dynamicQuery.executeText, projectId, domainId, page, pageSize), { ...textBody(text), signal });
 }
 
-export function executeOQueryContext(text: string, context: string, projectId: string, domainId: string) {
-  return requestJson(withScope(apiUrls.dynamicQuery.executeContextText(context), projectId, domainId), textBody(text));
+export function executeOQueryContext(text: string, context: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal) {
+  return requestJson(withScope(apiUrls.dynamicQuery.executeContextText(context), projectId, domainId, page, pageSize), { ...textBody(text), signal });
 }
 
 export function definitionToSql(definition: object, projectId: string, domainId: string): Promise<string> {
@@ -52,6 +55,8 @@ export type QueryResult = {
   columns: string[];
   rows: string[][];
   totalRecords: number;
+  page?: number | null;
+  pageSize?: number | null;
 };
 
 /** Executes OQuery text and returns the result rows. */

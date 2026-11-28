@@ -83,9 +83,17 @@ public sealed class DynamicQueryService(
         string contextName,
         string projectId,
         string domainId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? page = null,
+        int? pageSize = null)
     {
         var definition = QueryDefinitionOQueryParser.Parse(text, contextName);
+        if (page is not null || pageSize is not null)
+        {
+            var size = pageSize is > 0 and <= 500 ? pageSize.Value : 20;
+            var number = page is > 0 ? page.Value : 1;
+            definition = definition with { Take = size, Skip = (number - 1) * size };
+        }
         return ExecuteQueryAsync(definition, projectId, domainId, cancellationToken);
     }
 

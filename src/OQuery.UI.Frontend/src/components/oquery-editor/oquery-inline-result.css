@@ -87,6 +87,22 @@
   padding: 2px 6px;
 }
 
+.query-oquery-inline-cancel {
+  flex: none;
+  padding: 2px 7px;
+  color: #ffcf8a;
+  background: transparent;
+  border: 1px solid #73552f;
+  border-radius: 3px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.query-oquery-inline-cancel:hover {
+  color: #fff1d6;
+  background: #4a3520;
+}
+
 .query-oquery-inline-body {
   box-sizing: border-box;
   overflow: auto;
@@ -134,4 +150,30 @@
 
 .query-oquery-inline-message.error {
   color: #ff8a8a;
+}
+
+.query-oquery-inline-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 22px;
+  border-top: 1px solid #2c3450;
+  color: #9aa6bd;
+  font-size: 11px;
+}
+
+.query-oquery-inline-pager button {
+  padding: 1px 6px;
+  color: #cbd4e4;
+  background: transparent;
+  border: 1px solid #3a4560;
+  border-radius: 2px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.query-oquery-inline-pager button:disabled {
+  cursor: default;
+  opacity: .45;
 }
