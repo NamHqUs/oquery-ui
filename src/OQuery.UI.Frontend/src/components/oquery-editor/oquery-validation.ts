@@ -37,7 +37,32 @@ export function getOquerySyntaxError(
   }
   return getOqueryFilterSyntaxError(text, filterOperators)
     ?? getOqueryDistinctSyntaxError(text, functionDefinitions)
+    ?? getOqueryUpdateSyntaxError(text)
     ?? getOqueryExpressionSyntaxError(text, functionDefinitions, suggestionEntities, rootEntityName);
+}
+
+// Mirrors the server's Update parser: one "Field = value" per indented line, text values in angle brackets.
+function getOqueryUpdateSyntaxError(text: string): string | null {
+  const lines = text.split(/\r?\n/);
+  for (const [index, rawLine] of lines.entries()) {
+    if (!/^update\s*$/i.test(rawLine.trim())) continue;
+    let assignments = 0;
+    for (let next = index + 1; next < lines.length; next++) {
+      const line = lines[next]!.replace(/#.*$/, "");
+      if (!line.trim()) continue;
+      if (!/^\s/.test(line)) break;
+      const match = /^\s*([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*?)\s*$/.exec(line);
+      if (!match) return `Line ${next + 1}, column 1: Update assignment must look like "Field = <value>".`;
+      const value = match[2]!;
+      if (!value) return `Line ${next + 1}, column ${line.length}: Update assignment is missing a value.`;
+      if (!/^(?:<.*>|null|true|false|-?\d+(?:\.\d+)?)$/i.test(value))
+        return `Line ${next + 1}, column ${line.indexOf(value) + 1}: text values in Update must use angle brackets, e.g. Name = <abc>.`;
+      assignments++;
+    }
+    if (assignments === 0)
+      return `Line ${index + 1}, column 1: Update needs at least one assignment, e.g. "Name = <value>".`;
+  }
+  return null;
 }
 
 function getOqueryDistinctSyntaxError(

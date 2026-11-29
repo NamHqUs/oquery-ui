@@ -564,11 +564,41 @@ describe("oquery context colors", () => {
 
 describe("oquery editor layout", () => {
   test("home editor overrides the static example highlight margin and border", () => {
-    const css = readFileSync(new URL("../reports/reports.css", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../home/home.css", import.meta.url), "utf8");
     const highlightRule = css.match(/\.new-home-example-editor \.query-oquery-highlight\s*\{([^}]*)\}/)?.[1];
     assert.ok(highlightRule, "The home editor must override static example styling.");
     assert.match(highlightRule, /(?:^|;)\s*margin:\s*0\s*(?:;|$)/);
     assert.match(highlightRule, /(?:^|;)\s*border-left:\s*0\s*(?:;|$)/);
+  });
+});
+
+describe("oquery update clause", () => {
+  test("suggests target fields inside an Update block without functions or clauses", () => {
+    const text = "Sellers:\nWhere Id = <1>\nUpdate\n  ";
+    const labels = getOQueryCompletions(text, text.length, ["Id", "Salary"], [], ["Sellers"], [], "Sellers").items.map((item) => item.label);
+
+    assert.ok(labels.includes("Salary"));
+    assert.ok(!labels.includes("Where"));
+    assert.ok(!labels.includes("Count"));
+  });
+
+  test("offers the Update keyword with the clause keywords", () => {
+    const text = "Sellers:\n  Id\nU";
+    const labels = getOQueryCompletions(text, text.length, ["Id"], [], ["Sellers"], [], "Sellers").items.map((item) => item.label);
+
+    assert.ok(labels.includes("Update"));
+  });
+
+  test("accepts Field = value assignments, including relation paths and angle-bracket text", () => {
+    assert.equal(getOquerySyntaxError("Sellers:\nWhere Id = <1>\nUpdate\n  Members.Salary = 100\n  Name = <Ann>", [], [], [], "Sellers"), null);
+  });
+
+  test("rejects text values without angle brackets", () => {
+    assert.match(getOquerySyntaxError("Sellers:\nWhere Id = <1>\nUpdate\n  Name = Ann", [], [], [], "Sellers") ?? "", /angle brackets/);
+  });
+
+  test("rejects an Update block with no assignments", () => {
+    assert.match(getOquerySyntaxError("Sellers:\nWhere Id = <1>\nUpdate\n", [], [], [], "Sellers") ?? "", /at least one assignment/);
   });
 });
 

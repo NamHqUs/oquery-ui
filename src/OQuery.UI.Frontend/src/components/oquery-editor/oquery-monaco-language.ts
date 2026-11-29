@@ -1,7 +1,7 @@
 export const OQUERY_LANGUAGE_ID = "oquery";
 
 export const OQUERY_KEYWORDS = [
-  "select", "where", "order", "skip", "take", "join", "left", "inner", "right", "full", "on",
+  "select", "where", "order", "skip", "take", "join", "left", "inner", "right", "full", "on", "update",
   "distinct",
   "asc", "desc", "and", "or", "is", "in", "between", "not", "like",
   "null", "true", "false",

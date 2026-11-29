@@ -45,6 +45,7 @@ type CompletionContext =
   | "join"
   | "on"
   | "value"
+  | "assignment"
   | "clause";
 
 const clauseKeywords = [
@@ -53,6 +54,7 @@ const clauseKeywords = [
   ["Order", "Sort results"] as const,
   ["Skip", "Skip rows"] as const,
   ["Take", "Limit rows"] as const,
+  ["Update", "Set fields on the rows Where selects"] as const,
   ["Join", "Inner join a context"] as const,
   ["Inner Join", "Join a context"] as const,
   ["Left Join", "Join a context"] as const,
@@ -314,7 +316,7 @@ function analyzeScope(
     unresolvedSource: false,
   };
   const resolvedRoot = sourceNode(scope, sourceName, false);
-  scope.unresolvedSource = resolvedRoot === null && (currentHeader !== null || cursorBlock !== null);
+  scope.unresolvedSource = entities.length > 0 && resolvedRoot === null && (currentHeader !== null || cursorBlock !== null);
   scope.root = resolvedRoot ?? { type: "context", fields: fallbackFields, collection: false };
   return scope;
 }
@@ -417,6 +419,7 @@ function getCompletionContext(lineBeforeCursor: string, text: string, position: 
   const isContextDeclaration = new RegExp(String.raw`^${identifier}\s+is\s+${identifier}(?:\s*:|\s*$)`, "i").test(trimmed);
 
   if (!text.trim()) return "document";
+  if (isUpdateAssignmentLine(previousLines, lineBeforeCursor)) return "assignment";
   if (/^on(?:\s+|$)/i.test(trimmed) || /\bjoin\s+\S+\s+on(?:\s+|$)/i.test(lower)) return "on";
   if (/\b(?:join|(?:inner|left|right|full)\s+join)(?:\s+|$)/i.test(trimmed)) return "join";
   if (/^where(?:\s+|$)/i.test(trimmed)) {
@@ -510,6 +513,17 @@ function isProjectionDistinctPosition(lineBeforeCursor: string) {
     : lineBeforeCursor.replace(/^\s*select\b/i, ""))
     .trim();
   return projection.length === 0 || /^d/i.test(projection);
+}
+
+// Indented lines under a bare Update line are assignments: they name target fields, not expressions.
+function isUpdateAssignmentLine(previousLines: string[], lineBeforeCursor: string) {
+  if (!/^\s/.test(lineBeforeCursor)) return false;
+  for (let index = previousLines.length - 1; index >= 0; index--) {
+    const line = previousLines[index]!;
+    if (!line.trim()) continue;
+    if (!/^\s/.test(line)) return /^update\s*$/i.test(line.trim());
+  }
+  return false;
 }
 
 function isProjectionAliasPosition(lineBeforeCursor: string) {
@@ -707,14 +721,14 @@ export function getOQueryCompletions(
     entities.forEach((entity) => addCandidate(candidates, entity, "Entity", "entity", 0));
   }
 
-  if (!hasFunctionReceiver && !isAliasPosition && (context === "projection" || context === "where" || context === "on" || context === "order" || context === "value")) {
+  if (!hasFunctionReceiver && !isAliasPosition && (context === "projection" || context === "assignment" || context === "where" || context === "on" || context === "order" || context === "value")) {
     suggestionContext.relations.forEach((relation) => addCandidate(candidates, relation.name, "Relation", "relation", 0));
     suggestionContext.fields.forEach((field) => addCandidate(candidates, field, "Field", "field", 0));
     // A dotted path only offers members of the resolved source, not names in scope at the root.
     if (!relationPath) {
       dynamic.contexts.forEach((name) => addCandidate(candidates, name, "Declared context", "context", 1));
       dynamic.joinAliases.forEach((alias) => addCandidate(candidates, alias, "Join alias", "context", 1));
-      if (isNewLine) addKeywords(candidates, clauseKeywords, 2);
+      if (isNewLine && context !== "assignment") addKeywords(candidates, clauseKeywords, 2);
       dynamic.aliases.forEach((alias) => addCandidate(candidates, alias, "Alias from this query", "alias", 4));
     }
   }
