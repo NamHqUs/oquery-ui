@@ -485,18 +485,30 @@ internal class QueryDefinitionOQueryParserTest : TestBase
     }
 
     [Test]
-    public void ParseRejectsMultipleWhereClausesInOneQuery()
+    public void ParseCombinesMultipleWhereClausesWithAnd()
     {
-        var oquery = """
+        var query = QueryDefinitionOQueryParser.Parse("""
             User: Id
-              Where A = <1>
-              Where B = <2>
-            """;
+              Where A = <1> OR B = <2>
+              Where C = <3>
+            """);
 
-        Assert.That(
-            () => QueryDefinitionOQueryParser.Parse(oquery),
-            Throws.TypeOf<FormatException>()
-                .With.Message.Contains("Multiple Where clauses are not allowed"));
+        Assert.That(query.Filter!.LogicalOperation, Is.EqualTo(LogicalOperator.And));
+        Assert.That(query.Filter.Filters, Has.Count.EqualTo(2));
+        Assert.That(query.Filter.ToText(), Is.EqualTo("(A = <1> OR B = <2>) AND (C = <3>)"));
+    }
+
+    [Test]
+    public void ParseSingleWhereClauseKeepsItsOwnCondition()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            User: Id
+              Where A = <1> AND B = <2>
+            """);
+
+        Assert.That(query.Filter!.LogicalOperation, Is.EqualTo(LogicalOperator.And));
+        Assert.That(query.Filter.Filters, Has.Count.EqualTo(2));
+        Assert.That(query.Filter.ToText(), Is.EqualTo("A = <1> AND B = <2>"));
     }
 
     [Test]
