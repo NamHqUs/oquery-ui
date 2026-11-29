@@ -26,9 +26,18 @@ async function send(url: string, options?: RequestInit): Promise<Response> {
     throw new Error(`Could not reach the API: ${error instanceof Error ? error.message : "network error"}`);
   }
   if (!response.ok) {
-    throw new Error(formatApiError(await response.text(), `Request failed (${response.status}).`));
+    const body = await response.text();
+    throw new ApiHttpError(response.status, body, formatApiError(body, `Request failed (${response.status}).`));
   }
   return response;
+}
+
+/** An API failure that keeps the HTTP status and raw body so callers can handle specific responses. */
+export class ApiHttpError extends Error {
+  constructor(readonly status: number, readonly body: string, message: string) {
+    super(message);
+    this.name = "ApiHttpError";
+  }
 }
 
 

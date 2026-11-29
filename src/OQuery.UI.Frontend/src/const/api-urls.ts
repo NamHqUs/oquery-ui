@@ -39,6 +39,7 @@ export const apiUrls = {
     execute: `${backendApiUrl}/dynamic-query/query`,
     executeText: `${backendApiUrl}/dynamic-query/query/from-text`,
     executeContextText: (context: string) => `${backendApiUrl}/dynamic-query/query/from-text/${encodeURIComponent(context)}`,
+    updateText: `${backendApiUrl}/dynamic-query/query/update-from-text`,
     toString: `${backendApiUrl}/dynamic-query/query/to-string`,
     toOQuery: `${backendApiUrl}/dynamic-query/query/to-oquery`,
     fromOQuery: `${backendApiUrl}/dynamic-query/query/from-oquery`,

@@ -17,31 +17,36 @@
 
 | Run | Result |
 | --- | --- |
-| Baseline before changes (`OQuery.UnitTest`) | 38 passed |
-| Update tests only (`FullyQualifiedName~OQuery.UnitTest.Update`) | 7 passed |
-| Full `OQuery.UnitTest` after changes | 45 passed, 0 failed |
-| Individual dialect builds (Postgres, MySql, SqlServer, Sqlite, Oracle, Db2, Firebird, CockroachDb, SapHana) | all succeeded |
+| Core unit tests (`OQuery.UnitTest`) | 45 passed, 0 failed |
+| Live dialect tests (`OQuery.UI.UnitTest`, `UpdateDialectTests`) against Sqlite, SqlServer, Postgres, Cockroach, MariaDb, Oracle, Db2, Firebird, SapHana | 18 passed, 0 failed (2 per dialect: root update and relation-path update with the multi-row gate) |
+| Frontend `dynamic-query-update.spec.ts` | 3 passed |
+| API end to end (new endpoint, customer 64 with 79 orders) | unconfirmed → HTTP 409 `multiple_rows`, `rowCount: 79`; confirmed → HTTP 200 `affectedRows: 79`; data restored |
+
+Pre-existing failures, not caused by this change: `api-services.spec.ts` (2, expects headers without `X-Client-Page`) and `oquery-editor/oquery-language.spec.ts` (10, editor highlighting and suggestions). Both files are unchanged in this work.
 
 Update test coverage:
 
 1. SQL Server statement text for a root update (`UPDATE [dbo].[Sellers]`, `SET [Name] = @p`, `WHERE EXISTS`).
 2. SQLite root update changes only the rows selected by `Where`.
-3. SQLite relation update (`Sellers` where `Department.Name = HR`, `Members.Salary`) returns a multi-row confirmation error with `RowCount = 3`. It then changes exactly those 3 rows after confirmation.
+3. SQLite relation update returns a multi-row confirmation error with `RowCount = 3`, then changes exactly those 3 rows after confirmation.
 4. Single-row relation update needs no confirmation.
 5. Update without `Where` is rejected and changes nothing.
 6. OQuery text Update clause changes the expected rows.
 7. OQuery text rejects unquoted text values with a message that mentions angle brackets.
+8. Live, all dialects: root update and relation update; unconfirmed multi-row update throws and changes nothing; confirmed update changes all matching rows; every test restores its data.
 
 ## Developer notes
 
-- **Solution build is blocked locally.** `dotnet build OQuery.slnx` fails because the running `OQuery.UI.Api` process (PID 40152 at the time) locks the output DLLs in `src/OQuery.UI.Api/bin`. I did not stop that process. Build the UI after you stop it.
+- **Per-dialect rendering.** `ISqlDialect` now has `SupportsCteBeforeWrite`, `RenderDerivedTable`, and `RenderKeyedUpdate`. Oracle inlines key CTEs and omits `AS` on derived tables. MariaDB uses `INNER JOIN` through a derived table because a subquery over the updated table fails with error 1093. The other dialects use the default `UPDATE ... WHERE EXISTS` form.
+- **API.** `POST /dynamic-query/query/update-from-text?projectId&domainId&confirmMultipleRows=` runs the Update clause. A multi-row update without confirmation returns `409` with `{code: "multiple_rows", rowCount, message}`. The playground shows a confirmation dialog and retries with `confirmMultipleRows=true`. Input that starts with an `Update` line is routed to this endpoint.
+- **Playground check not run in a browser.** The browser tool could not connect in this environment, so I did not drive the UI. The confirm flow is covered by the endpoint test and the frontend spec, and the Vite build succeeds.
+- **Solution build is blocked locally** while the `OQuery.UI.Api` process (your instance) is running, because it locks its output DLLs. Rebuild after you restart that process. Tests and the new API were run from a separate build output.
 - **Multi-row confirmation is a preview, not a lock.** The count and the UPDATE are two statements. Rows that change between them can change the affected count. The UPDATE itself is atomic.
 - **Deep relation paths are rejected.** `A.B.Field` throws `NotSupportedException`. Only one relation hop is supported.
 - **Entities without a key fail fast.** An entity with neither `PrimaryKey` nor an `Id` field throws `InvalidOperationException` before any SQL runs.
-- **OQuery text is case-insensitive for the `update` keyword.** Values are strict: `<text>`, unquoted numbers, `true`, `false`, or `null`. Any other unquoted text is rejected.
 
-## Open items (not done)
+## Open items
 
-1. **Playground UI.** The UI API endpoint and the confirmation dialog are not implemented. The UI API process locks the build output, so this could not be built or verified.
-2. **Read/Modify folder split.** Only the write side has its own folders (`Operations/Common`, `Operations/Modify`). The read path (`Execution/OQueryable*`, `Compilation/Shared`) has not been moved into `Operations/Read`. That is a larger refactor that needs its own review.
-3. **Create and Delete.** Not stubbed yet. They will inherit `ModifyOperation` when added.
+1. **Read/Modify folder split.** Only the write side has its own folders (`Operations/Common`, `Operations/Modify`). The read path (`Execution/OQueryable*`, `Compilation/Shared`) has not been moved into `Operations/Read`. That is a larger refactor that needs its own review.
+2. **Create and Delete.** Not implemented yet. They will inherit `ModifyOperation`.
+3. **Editor spec failures** (`oquery-language.spec.ts`) predate this work and need their own fix.

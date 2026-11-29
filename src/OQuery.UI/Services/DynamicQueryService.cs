@@ -116,6 +116,40 @@ public sealed class DynamicQueryService(
     public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId)
         => GetSqlQueryString(QueryDefinitionOQueryParser.Parse(text, contextName), projectId, domainId);
 
+    public Task<UpdateResultDto> ExecuteUpdateFromTextAsync(
+        string text,
+        string projectId,
+        string domainId,
+        bool confirmMultipleRows,
+        CancellationToken cancellationToken = default)
+    {
+        var definition = QueryDefinitionOQueryParser.Parse(text);
+        if (definition.Update is null)
+            throw new FormatException("The OQuery text has no Update clause.");
+
+        using var connection = dbConnectionService.CreateConnection();
+        var provider = dbConnectionService.GetCurrentProvider();
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        var dialect = SqlDialectFactory.ForProvider(provider);
+        var metadataProvider = CreateMetadataProvider(projectId, domainId, provider);
+        ValidateQueryEntities(definition, metadataProvider, domainId);
+        using var context = new OQueryEngine(
+            connection,
+            metadataProvider,
+            CreateFunctionProvider(dialect),
+            dialect);
+
+        // An update selects its rows by Where only, so projection, sorting, and paging are dropped.
+        var writeQuery = PrepareQuery(
+            definition with { Projections = null, Sorts = null, Take = null, Skip = null },
+            metadataProvider);
+        var affected = context.Query(writeQuery)
+            .Update(definition.Update, confirmMultipleRows);
+
+        logger.LogInformation("Dynamic update affected {AffectedRows} rows.", affected);
+        return Task.FromResult(new UpdateResultDto(affected));
+    }
+
     private IFunctionProvider CreateFunctionProvider(ISqlDialect dialect)
         => new FunctionProvider(
             dialect,

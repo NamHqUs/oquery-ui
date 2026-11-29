@@ -15,6 +15,7 @@ import {
   deletePlayground,
   executeContextFromText,
   executeQueryFromText,
+  executeUpdateFromText,
   fetchSavedPlaygrounds,
   INLINE_PAGE_SIZE,
   savePlayground,
@@ -150,8 +151,11 @@ function UnsavedChangesDialog({ saving, onSave, onDiscard, onCancel }: { saving:
 }
 
 // Generic yes/no dialog rendered in the app's style. Escape or the backdrop cancels.
-function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: { title: string; message: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void }) {
-  return <div className="playground-name-backdrop" onClick={onCancel}>
+function isUpdateText(text: string) {
+  return /^\s*update\b/im.test(text);
+}
+
+function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: { title: string; message: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void }) {  return <div className="playground-name-backdrop" onClick={onCancel}>
     <div className="playground-name-dialog" role="dialog" aria-modal="true" aria-labelledby="playground-confirm-title" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }}>
       <h2 id="playground-confirm-title">{title}</h2>
       <p>{message}</p>
@@ -429,6 +433,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [pendingAction, setPendingAction] = useState<PlaygroundAction | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // An update that would change several rows waits here until the user confirms it.
+  const [pendingUpdate, setPendingUpdate] = useState<{ text: string; rowCount: number } | null>(null);
   const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletePreview, setDeletePreview] = useState<{
@@ -691,13 +697,36 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const request = dispatch(executeContextFromText({ text: editorRef.current?.getText() ?? activeTab.text, context: contextName, projectId, domainId }));
     inlineRequests.current.set(contextName, request);
   };
+  const runUpdate = (text: string, confirmMultipleRows: boolean) => {
+    if (!projectId || !domainId) return;
+    const request = dispatch(executeUpdateFromText({ text, projectId, domainId, confirmMultipleRows }));
+    request.then((action) => {
+      if (executeUpdateFromText.fulfilled.match(action)) {
+        const count = action.payload.affectedRows;
+        notify(`Updated ${count} row${count === 1 ? "" : "s"}.`, "success");
+        return;
+      }
+      if (action.meta.aborted) return;
+      const payload = action.payload as { code?: string; rowCount?: number } | string | undefined;
+      if (payload && typeof payload === "object" && payload.code === "multiple_rows" && typeof payload.rowCount === "number") {
+        setPendingUpdate({ text, rowCount: payload.rowCount });
+        return;
+      }
+      notify(typeof payload === "string" ? payload : action.error.message || "Unable to run update.", "error");
+    });
+  };
   const runEntry = (selectedText?: string, inlineContext?: string, page?: number, pageSize?: number) => {
     if (!projectId || !domainId) {
       notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
+    const text = selectedText ?? editorRef.current?.getText() ?? activeTab.text;
+    if (isUpdateText(text)) {
+      runUpdate(text, false);
+      return;
+    }
     const request = dispatch(executeQueryFromText({
-      text: selectedText ?? editorRef.current?.getText() ?? activeTab.text,
+      text,
       projectId, domainId, inlineContext, selected: selectedText !== undefined, page, pageSize,
     }));
     inlineRequests.current.set(inlineContext ?? "__entry__", request);
@@ -808,6 +837,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
       {reloadConfirmOpen && <ConfirmDialog title="Discard unsaved changes?" message="Reloading replaces the editor with the saved playground. Unsaved changes will be lost." confirmLabel="Discard and reload" onConfirm={() => { setReloadConfirmOpen(false); performReload(); }} onCancel={() => setReloadConfirmOpen(false)} />}
+      {pendingUpdate && <ConfirmDialog title="Confirm update" message={`This update changes ${pendingUpdate.rowCount} rows. Continue?`} confirmLabel="Update rows" onConfirm={() => { const { text } = pendingUpdate; setPendingUpdate(null); runUpdate(text, true); }} onCancel={() => setPendingUpdate(null)} />}
       {deletePreview && <DeletePreviewDialog selectedCount={deletePreview.selectedCount} steps={deletePreview.steps} progress={deleteProgress} onConfirm={confirmDeletePreview} onCancel={() => { setDeleteProgress(""); setDeletePreview(null); }} />}
       {notice && <div className={`playground-toast ${notice.kind}`} role="status" aria-live="polite">
         <Icon name={notice.kind === "error" ? "close" : "check"} size={14} />

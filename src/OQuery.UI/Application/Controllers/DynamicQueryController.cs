@@ -1,3 +1,4 @@
+using OQuery.Operations.Modify;
 using OQuery.UI.Abstracts.Services;
 using System.Text;
 
@@ -90,6 +91,27 @@ public sealed class DynamicQueryController(
         return Ok(await dynamicQueryService.ExecuteContextQueryAsync(text, contextName, projectId, domainId, cancellationToken, page, pageSize));
     }
 
+    // Returns 409 with code "multiple_rows" when the update would change more than one row and
+    // confirmMultipleRows is false; the client asks the user and retries with confirmMultipleRows=true.
+    [HttpPost("update-from-text")]
+    public async Task<IActionResult> ExecuteUpdateFromText(
+        [FromQuery] string projectId,
+        [FromQuery] string domainId,
+        [FromQuery] bool confirmMultipleRows,
+        CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(Request.Body, Encoding.UTF8);
+        var text = await reader.ReadToEndAsync(cancellationToken);
+        try
+        {
+            return Ok(await dynamicQueryService.ExecuteUpdateFromTextAsync(text, projectId, domainId, confirmMultipleRows, cancellationToken));
+        }
+        catch (MultiRowUpdateConfirmationRequiredException exception)
+        {
+            return Conflict(new MultipleRowsConfirmationResponse("multiple_rows", exception.RowCount, exception.Message));
+        }
+    }
+
     private static QueryDefinition ApplyPaging(QueryDefinition query, int? page, int? pageSize)
     {
         if (page is null && pageSize is null)
@@ -102,4 +124,6 @@ public sealed class DynamicQueryController(
 
 
     public sealed record OQueryTextRequest(string? Text);
+
+    public sealed record MultipleRowsConfirmationResponse(string Code, long RowCount, string Message);
 }

@@ -19,4 +19,10 @@ public interface IDynamicQueryService
         int? page = null,
         int? pageSize = null);
     string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId);
+    Task<UpdateResultDto> ExecuteUpdateFromTextAsync(
+        string text,
+        string projectId,
+        string domainId,
+        bool confirmMultipleRows,
+        CancellationToken cancellationToken = default);
 }

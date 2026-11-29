@@ -95,6 +95,20 @@ export const executeQueryFromText = createAsyncThunk(
   },
 );
 
+// Update rejects with a structured payload when more rows would change than the user has confirmed.
+export const executeUpdateFromText = createAsyncThunk(
+  "playground/executeUpdateFromText",
+  async ({ text, projectId, domainId, confirmMultipleRows }: { text: string; projectId: string; domainId: string; confirmMultipleRows: boolean }, { rejectWithValue }) => {
+    try {
+      return await dynamicQueryService.executeOQueryUpdate(text, projectId, domainId, confirmMultipleRows);
+    } catch (error) {
+      if (error instanceof dynamicQueryService.MultipleRowsConfirmationError)
+        return rejectWithValue({ code: "multiple_rows", rowCount: error.rowCount, message: error.message });
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to run update.");
+    }
+  },
+);
+
 function markInlineLoading(state: { inlineResults: Record<string, InlineQueryResult> }, context?: string) {
   if (!context) return;
   const previous = state.inlineResults[context];

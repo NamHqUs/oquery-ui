@@ -1,5 +1,5 @@
 import { apiUrls } from "../const/api-urls";
-import { requestJson, requestText } from "./api-client";
+import { ApiHttpError, requestJson, requestText } from "./api-client";
 
 // Query execution and OQuery/SQL conversion. Redux thunks only store the results of these calls.
 
@@ -28,6 +28,29 @@ export function executeOQueryText(text: string, projectId: string, domainId: str
 
 export function executeOQueryContext(text: string, context: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal) {
   return requestJson(withScope(apiUrls.dynamicQuery.executeContextText(context), projectId, domainId, page, pageSize), { ...textBody(text), signal });
+}
+
+/** Raised when an update would change more than one row and the user has not confirmed it yet. */
+export class MultipleRowsConfirmationError extends Error {
+  constructor(readonly rowCount: number, message: string) {
+    super(message);
+    this.name = "MultipleRowsConfirmationError";
+  }
+}
+
+/** Runs the Update clause of OQuery text. Retry with confirmMultipleRows=true after the user confirms. */
+export async function executeOQueryUpdate(text: string, projectId: string, domainId: string, confirmMultipleRows: boolean): Promise<{ affectedRows: number }> {
+  const url = `${withScope(apiUrls.dynamicQuery.updateText, projectId, domainId)}&confirmMultipleRows=${confirmMultipleRows}`;
+  try {
+    return await requestJson(url, textBody(text));
+  } catch (error) {
+    if (error instanceof ApiHttpError && error.status === 409) {
+      const body = JSON.parse(error.body) as { code?: string; rowCount?: number; message?: string };
+      if (body.code === "multiple_rows" && typeof body.rowCount === "number")
+        throw new MultipleRowsConfirmationError(body.rowCount, body.message ?? "This update changes more than one row.");
+    }
+    throw error;
+  }
 }
 
 export function definitionToSql(definition: object, projectId: string, domainId: string): Promise<string> {
