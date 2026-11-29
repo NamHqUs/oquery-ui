@@ -47,6 +47,11 @@ Update test coverage:
 
 ## Open items
 
-1. **Read/Modify folder split.** Only the write side has its own folders (`Operations/Common`, `Operations/Modify`). The read path (`Execution/OQueryable*`, `Compilation/Shared`) has not been moved into `Operations/Read`. That is a larger refactor that needs its own review.
-2. **Create and Delete.** Not implemented yet. They will inherit `ModifyOperation`.
-3. **Editor spec failures** (`oquery-language.spec.ts`) predate this work and need their own fix.
+1. **Editor spec checks.** Two items in `oquery-language.spec.ts` assert a custom gutter fold overlay and a context-name `<span>` template. The editor uses Monaco's native folding, so neither exists. These need a design decision.
+2. **Create and Delete.** Not implemented. They will inherit `ModifyOperation`.
+3. **Pre-existing frontend failures.** Two `api-services.spec.ts` checks expect headers without `X-Client-Page`.
+
+## Verified since the last report
+
+- **Browser end to end (Playwright, headless Chromium, Examples domain):** typing `Customers:` / `Where Id = 64` / `Update` / `Orders.Status = <E2EConfirm>` and pressing Run shows "This update changes 79 rows. Continue?". Confirming shows "Updated 79 rows.", and the data was restored afterward.
+- **Read path moved** to `Operations/Read` with namespace `OQuery.Operations.Read`. Core tests still pass 45 of 45, and `OQuery.UI` compiles.
