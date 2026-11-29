@@ -155,9 +155,19 @@ visible while the result panel is busy, preventing a temporary page-height
 collapse and scroll jump. Success replaces the displayed result; failure clears
 it and shows the execution error. Editing still clears obsolete results.
 
-In the inline-result editor, **Ctrl+Enter** runs the query. After a result is
+In the Playground editor, **Ctrl+Enter** and a context's gutter Run control
+execute only the selected text when a selection exists. Select a complete,
+valid OQuery, including any contexts it needs. Without a selection they run
+the current or clicked context; Ctrl+Enter outside a context runs the whole tab.
+Paging or refreshing an inline result from a selection reuses that selected
+text. The toolbar Run button continues to execute the whole tab.
+After a result is
 shown, **Alt+Enter** places the caret on a new line below that result so another
 query can be entered without moving the result out of view.
+The inline data grid grows to fit the result page without an internal vertical
+scrollbar; scroll the editor to see it. Column widths are calculated from the
+page's headers and values, with very long content capped and available on hover.
+Wide grids scroll horizontally. SQL previews retain their own scrolling.
 
 ```powershell
 npx vitest run src\components\playground\playground-slice.test.mjs

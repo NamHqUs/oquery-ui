@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OQueryEditor from "./oquery-editor";
-import { buildInlineResultView } from "./oquery-inline-result";
+import { buildInlineResultView, clearInlineChanges, INLINE_HEAD_HEIGHT, INLINE_ROW_HEIGHT } from "./oquery-inline-result";
 import * as monacoMock from "./monaco-test-double";
 
 vi.mock("monaco-editor", () => import("./monaco-test-double"));
@@ -59,6 +59,79 @@ describe("inline grid keyboard isolation", () => {
     view.node.remove();
 
     expect(outside).not.toHaveBeenCalled();
+  });
+});
+
+describe("inline grid layout", () => {
+  it("allocates room for every row and preserves full page height on the last page", () => {
+    const entry = {
+      status: "succeeded" as const,
+      result: { name: "LayoutRows", columns: ["Id"], rows: Array.from({ length: 25 }, (_, i) => [String(i)]), totalRecords: 26, page: 1, pageSize: 25 },
+      sql: null,
+      error: "",
+    };
+    const build = () => buildInlineResultView("LayoutRows", entry, "data", false, () => undefined, () => undefined);
+    const first = build();
+    entry.result.rows = [["25"]];
+    entry.result.page = 2;
+    const last = build();
+
+    expect(first.height).toBeGreaterThanOrEqual(INLINE_HEAD_HEIGHT + 26 * INLINE_ROW_HEIGHT + INLINE_ROW_HEIGHT);
+    expect(last.height).toBe(first.height);
+    expect(first.node.querySelector(".query-oquery-inline-body")?.classList.contains("is-grid")).toBe(true);
+  });
+
+  it("sizes columns from headers and values, caps long text, and allows vertical wheel events through", () => {
+    const view = buildInlineResultView("LayoutWidths", {
+      status: "succeeded",
+      result: { name: "LayoutWidths", columns: ["Id", "Active", "Created", "Description"], rows: [["42", "true", "2026-01-02", "x".repeat(100)]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    }, "data", false, () => undefined, () => undefined);
+    const cols = [...view.node.querySelectorAll("col")];
+    expect(cols.map((col) => col.style.width)).toEqual(["28px", "calc(2ch + 30px)", "calc(6ch + 30px)", "calc(10ch + 30px)", "calc(48ch + 30px)"]);
+    expect(view.node.querySelector<HTMLInputElement>('[aria-label="Description row 1"]')?.title).toBe("x".repeat(100));
+    const outside = vi.fn();
+    document.body.append(view.node);
+    document.body.addEventListener("wheel", outside);
+    view.node.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    view.node.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaX: 10 }));
+    document.body.removeEventListener("wheel", outside);
+    view.node.remove();
+    expect(outside).toHaveBeenCalledTimes(1);
+  });
+
+  it("reserves height for both editing and row selection actions", () => {
+    const context = "LayoutActions";
+    const entry = {
+      status: "succeeded" as const,
+      result: { name: context, columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const build = () => buildInlineResultView(context, entry, "data", false, () => undefined, () => undefined, undefined, undefined, undefined, undefined, () => undefined);
+    const initial = build();
+    const input = initial.node.querySelector<HTMLInputElement>(".query-oquery-inline-cell-input")!;
+    input.value = "2";
+    input.dispatchEvent(new Event("change"));
+    const selector = initial.node.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    selector.checked = true;
+    selector.dispatchEvent(new Event("change"));
+    const changed = build();
+    expect(changed.height).toBe(initial.height + 2 * INLINE_ROW_HEIGHT);
+    expect(changed.node.querySelectorAll(".query-oquery-inline-edit-actions")).toHaveLength(2);
+    clearInlineChanges(context);
+  });
+
+  it("keeps the empty message on one grid row", () => {
+    const view = buildInlineResultView("LayoutEmpty", {
+      status: "succeeded",
+      result: { name: "LayoutEmpty", columns: ["Id"], rows: [], totalRecords: 0 },
+      sql: null,
+      error: "",
+    }, "data", false, () => undefined, () => undefined);
+    expect(view.node.querySelector("table")?.style.minWidth).toBe("calc(36ch + 20px)");
+    expect(view.node.querySelector(".is-empty")?.textContent).toBe("No records matched this query.");
   });
 });
 

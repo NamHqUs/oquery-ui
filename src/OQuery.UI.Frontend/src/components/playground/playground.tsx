@@ -416,7 +416,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   // Snapshot of the tabs as last loaded or saved. Changes compare against it to detect unsaved edits.
   const [baseline, setBaseline] = useState(() => snapshotOf(tabs, ""));
   const [activeTabId, setActiveTabId] = useState("tab-1");
-  const [message, setMessage] = useState("");
   const [loadError, setLoadError] = useState("");
   const [entityWidth, setEntityWidth] = useState(ENTITY_WIDTH.default);
   const [copilotWidth, setCopilotWidth] = useState(COPILOT_WIDTH.default);
@@ -547,7 +546,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify("Choose a project and an active domain before saving.", "error");
       return;
     }
-    setMessage("");
     if (saveExisting()) confirmSave(playgroundName);
     else setNameDraft(playgroundName);
   };
@@ -580,7 +578,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
 
   // Replaces the editor with a New playground or a saved one, and records the result as the clean baseline.
   const applyAction = (action: PlaygroundAction) => {
-    setMessage("");
     dispatch(clearAllInlineResults());
     const source = action.kind === "open" ? action.item.tabs : [];
     const next = (source.length ? source : [{ title: "Untitled query", content: "" }]).map((tab) => ({
@@ -629,7 +626,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
 
   const performDelete = async () => {
     if (!savedPlaygroundId || !projectId || !domainId) return;
-    setMessage("");
     setDeleting(true);
     const result = await dispatch(deletePlayground({ projectId, domainId, id: savedPlaygroundId }));
     setDeleting(false);
@@ -644,7 +640,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   // Refreshes the saved list and reloads the open playground from it.
   const performReload = async () => {
     if (!projectId || !domainId) return;
-    setMessage("");
     const result = await dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
     if (!fetchSavedPlaygrounds.fulfilled.match(result) || !savedPlaygroundId) return;
     const item = result.payload.find((saved) => saved.id === savedPlaygroundId);
@@ -669,7 +664,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const selectTab = (id: string) => {
     if (id === activeTabId) return;
     setActiveTabId(id);
-    setMessage("");
   };
   const addTab = () => {
     const number = nextTabNumber.current++;
@@ -691,23 +685,26 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   // Results render inside the editor, under the context block that produced them.
   const runContext = (contextName: string) => {
     if (!projectId || !domainId) {
-      setMessage("Choose a project and an active domain before running a query.");
+      notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
-    setMessage("");
     const request = dispatch(executeContextFromText({ text: editorRef.current?.getText() ?? activeTab.text, context: contextName, projectId, domainId }));
     inlineRequests.current.set(contextName, request);
   };
-  // Run executes the first context block, the entry point of the query.
-  // Run posts the whole tab text; the API detects the entry point and the result renders under its context block.
-  const runEntry = () => {
+  const runEntry = (selectedText?: string, inlineContext?: string, page?: number, pageSize?: number) => {
     if (!projectId || !domainId) {
-      setMessage("Choose a project and an active domain before running a query.");
+      notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
-    setMessage("");
-    const request = dispatch(executeQueryFromText({ text: editorRef.current?.getText() ?? activeTab.text, projectId, domainId }));
-    inlineRequests.current.set("__entry__", request);
+    const request = dispatch(executeQueryFromText({
+      text: selectedText ?? editorRef.current?.getText() ?? activeTab.text,
+      projectId, domainId, inlineContext, selected: selectedText !== undefined, page, pageSize,
+    }));
+    inlineRequests.current.set(inlineContext ?? "__entry__", request);
+    request.then((action) => {
+      if (executeQueryFromText.rejected.match(action) && !action.meta.aborted)
+        notify(String(action.payload || action.error.message || "Unable to run query."), "error");
+    });
   };
   const cancelInlineResult = (contextName: string) => {
     if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
@@ -725,6 +722,11 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     // Pending edits are keyed by row index, so they would land on the wrong rows after paging.
     if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
     clearInlineChanges(contextName);
+    const selectedText = inlineResults[contextName]?.selectedQueryText;
+    if (selectedText !== undefined) {
+      runEntry(selectedText, contextName, page, INLINE_PAGE_SIZE);
+      return;
+    }
     const text = editorRef.current?.getText() ?? activeTab.text;
     const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId, page, pageSize: INLINE_PAGE_SIZE }));
     inlineRequests.current.set(contextName, request);
@@ -750,6 +752,11 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       await updateResultGrid(projectId, domainId, result.name, rows);
       clearInlineChanges(contextName);
       notify(`Saved ${changes.length} cell${changes.length === 1 ? "" : "s"}.`, "success");
+      const selectedText = inlineResults[contextName]?.selectedQueryText;
+      if (selectedText !== undefined) {
+        runEntry(selectedText, contextName, result.page ?? 1, result.pageSize ?? INLINE_PAGE_SIZE);
+        return;
+      }
       const request = dispatch(executeContextFromText({
         text: editorRef.current?.getText() ?? activeTab.text,
         context: contextName,
@@ -796,7 +803,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
 
   return <div className="playground-shell">
-      <PlaygroundHeading title={savedPlaygroundId ? headerTitleOf(playgroundName) || "Saved playground" : "Query playground"} dirty={isDirty} onRun={runEntry} onNew={() => requestAction({ kind: "new" })} onReload={reloadCurrent} onSave={savePlaygroundClick} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
+      <PlaygroundHeading title={savedPlaygroundId ? headerTitleOf(playgroundName) || "Saved playground" : "Query playground"} dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onReload={reloadCurrent} onSave={savePlaygroundClick} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
       {nameDraft !== null && <PlaygroundNameDialog initial={nameDraft} onConfirm={confirmSave} onCancel={() => { setNameDraft(null); setPendingAction(null); }} />}
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
@@ -854,8 +861,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           suggestionEntitiesMetadata={suggestionData.entitiesMetadata}
           gutterWidth={2}
           fontSize={12}
-          onExecuteQuery={runEntry}
+          onExecuteQuery={() => runEntry()}
           onExecuteContext={runContext}
+          onExecuteSelectedText={(text, contextName) => runEntry(text, contextName)}
           inlineResults={inlineResults}
           onClearInlineResult={clearInlineResultWithConfirm}
           onCancelInlineResult={cancelInlineResult}
@@ -864,7 +872,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onDeleteInlineRows={deleteInlineRows}
         />
       </div>
-      {(message || runState.error) && <p className="playground-message error">{message || runState.error}</p>}
     </section>
     <Splitter hidden={copilotCollapsed} label="Resize AI assistant" onDrag={(delta) => setCopilotWidth((width) => clamp(width - delta, COPILOT_WIDTH.min, COPILOT_WIDTH.max))} />
     <div ref={copilotSlotRef} className="playground-copilot-slot">

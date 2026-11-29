@@ -149,6 +149,11 @@
   transition: opacity .15s ease;
 }
 
+.query-oquery-inline-body.is-grid {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 /* The previous page stays visible while the next one loads, dimmed and non-interactive. */
 .query-oquery-inline-result.is-loading .query-oquery-inline-body {
   opacity: .5;
@@ -157,21 +162,23 @@
 
 .query-oquery-inline-body table {
   border-collapse: collapse;
-  width: max-content;
-  min-width: 100%;
+  table-layout: fixed;
 }
 
 .query-oquery-inline-body th,
 .query-oquery-inline-body td {
+  box-sizing: border-box;
   height: 22px;
   padding: 0 10px;
   white-space: nowrap;
   text-align: left;
-  line-height: 22px;
+  line-height: 20px;
   border-bottom: 1px solid #2c3450;
 }
 
 .query-oquery-inline-body th {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
   color: #aab6cc;
   letter-spacing: .02em;
@@ -181,6 +188,11 @@
 .query-oquery-inline-body td.is-select {
   width: 28px;
   padding: 0 0 0 8px;
+}
+
+.query-oquery-inline-body td.is-select input {
+  margin: 0;
+  vertical-align: middle;
 }
 
 .query-oquery-inline-body thead th {
@@ -204,10 +216,11 @@
 }
 
 .query-oquery-inline-body td.is-empty {
-  padding: 8px 10px;
+  overflow: hidden;
+  padding: 0 10px;
   color: #9aa6bd;
   font-style: italic;
-  white-space: normal;
+  text-overflow: ellipsis;
 }
 
 .query-oquery-inline-body td.is-changed {
@@ -217,7 +230,8 @@
 
 .query-oquery-inline-cell-input {
   width: 100%;
-  min-width: 90px;
+  min-width: 0;
+  height: 20px;
   box-sizing: border-box;
   padding: 2px 4px;
   color: inherit;
@@ -225,6 +239,8 @@
   border: 1px solid transparent;
   border-radius: 2px;
   font: inherit;
+  line-height: normal;
+  vertical-align: middle;
 }
 
 .query-oquery-inline-cell-input:hover {
@@ -258,6 +274,7 @@
 }
 
 .query-oquery-inline-pager {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -294,6 +311,7 @@
 }
 
 .query-oquery-inline-edit-actions {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: flex-end;

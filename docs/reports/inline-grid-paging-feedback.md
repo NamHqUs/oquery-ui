@@ -15,4 +15,10 @@
 - `oquery-editor.spec.tsx`: new test "keeps the result zone in place while paging and shows the loading state" asserts the zone count does not change across loading and page 2. Before this change, each page change re-added the zone, so the test would fail on the old code.
 - `vite build` passes.
 - The 12 failing tests in `oquery-language.spec.ts` and `api-services.spec.ts` fail identically on the original code. They are unrelated to this change.
+## Keyboard isolation in the grid
+
+- Keydown, keyup, and keypress events from the grid node stop at the node, so Enter, Delete, and arrows never reach the document or page shortcuts (`oquery-inline-result.ts`).
+- The editor's capture-phase Enter handler in `oquery-editor.tsx` now ignores events whose target is inside `.query-oquery-inline-result`. Capture runs before the grid's own handlers, so a bubble-phase stop alone would not be enough.
+- Test: "does not let keys pressed in a grid cell bubble past the grid" in `oquery-editor.spec.tsx`.
+
 - Not verified in a browser. Please check the visual result and that paging does not visibly jump in a real Monaco instance.

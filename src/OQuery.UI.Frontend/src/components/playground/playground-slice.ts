@@ -82,7 +82,7 @@ export const executeContextFromText = createAsyncThunk(
 // Run posts the whole tab text; the API detects the entry point and returns its context name, which keys the inline result.
 export const executeQueryFromText = createAsyncThunk(
   "playground/executeQueryFromText",
-  async ({ text, projectId, domainId, page = 1, pageSize = INLINE_PAGE_SIZE }: { text: string; projectId: string; domainId: string; page?: number; pageSize?: number }, { rejectWithValue, signal }) => {
+  async ({ text, projectId, domainId, page = 1, pageSize = INLINE_PAGE_SIZE }: { text: string; projectId: string; domainId: string; page?: number; pageSize?: number; inlineContext?: string; selected?: boolean }, { rejectWithValue, signal }) => {
     try {
       const [payload, sql] = await Promise.all([
         dynamicQueryService.executeOQueryText(text, projectId, domainId, page, pageSize, signal),
@@ -98,18 +98,18 @@ export const executeQueryFromText = createAsyncThunk(
 function markInlineLoading(state: { inlineResults: Record<string, InlineQueryResult> }, context?: string) {
   if (!context) return;
   const previous = state.inlineResults[context];
-  state.inlineResults[context] = { status: "loading", result: previous?.result ?? null, sql: previous?.sql ?? null, error: "" };
+  state.inlineResults[context] = { ...previous, status: "loading", result: previous?.result ?? null, sql: previous?.sql ?? null, error: "" };
 }
 
-function markInlineSucceeded(state: { inlineResults: Record<string, InlineQueryResult> }, context: string | undefined, result: QueryResult, sql: string | null) {
+function markInlineSucceeded(state: { inlineResults: Record<string, InlineQueryResult> }, context: string | undefined, result: QueryResult, sql: string | null, selectedQueryText?: string) {
   if (!context) return;
-  state.inlineResults[context] = { status: "succeeded", result, sql, error: "" };
+  state.inlineResults[context] = { status: "succeeded", result, sql, error: "", ...(selectedQueryText !== undefined ? { selectedQueryText } : {}) };
 }
 
 function markInlineFailed(state: { inlineResults: Record<string, InlineQueryResult> }, context: string | undefined, error: string) {
   if (!context) return;
   const previous = state.inlineResults[context];
-  state.inlineResults[context] = { status: "failed", result: previous?.result ?? null, sql: previous?.sql ?? null, error };
+  state.inlineResults[context] = { ...previous, status: "failed", result: previous?.result ?? null, sql: previous?.sql ?? null, error };
 }
 
 const playgroundSlice = createSlice({
@@ -151,19 +151,22 @@ const playgroundSlice = createSlice({
         }
         markInlineFailed(state, action.meta.arg.context, String(action.payload || action.error.message || "Unable to execute context."));
       })
-      .addCase(executeQueryFromText.pending, (state) => {
+      .addCase(executeQueryFromText.pending, (state, action) => {
         state.run = { status: "running", error: "" };
+        markInlineLoading(state, action.meta.arg.inlineContext);
       })
       .addCase(executeQueryFromText.fulfilled, (state, action) => {
-        markInlineSucceeded(state, action.payload.result.name, action.payload.result, action.payload.sql);
+        markInlineSucceeded(state, action.meta.arg.inlineContext ?? action.payload.result.name, action.payload.result, action.payload.sql, action.meta.arg.selected ? action.meta.arg.text : undefined);
         state.run = { status: "idle", error: "" };
       })
       .addCase(executeQueryFromText.rejected, (state, action) => {
         if (action.meta.aborted) {
           state.run = { status: "idle", error: "" };
+          if (action.meta.arg.inlineContext) delete state.inlineResults[action.meta.arg.inlineContext];
           return;
         }
         state.run = { status: "failed", error: String(action.payload || action.error.message || "Unable to run query.") };
+        markInlineFailed(state, action.meta.arg.inlineContext, state.run.error);
       })
       .addCase(fetchSavedPlaygrounds.pending, (state) => {
         state.saved.status = "loading";

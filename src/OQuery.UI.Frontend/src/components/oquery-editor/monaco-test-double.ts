@@ -164,12 +164,12 @@ class FakeEditor {
     return { dispose: () => undefined };
   }
 
-  readonly viewZones: { afterLineNumber: number }[] = [];
+  readonly viewZones: { afterLineNumber: number; domNode: HTMLElement }[] = [];
 
-  changeViewZones<T>(callback: (accessor: { addZone: (zone: { afterLineNumber: number }) => string; removeZone: (id: string) => void }) => T): T {
+  changeViewZones<T>(callback: (accessor: { addZone: (zone: { afterLineNumber: number; domNode: HTMLElement }) => string; removeZone: (id: string) => void }) => T): T {
     return callback({
       addZone: (zone) => {
-        this.viewZones.push({ afterLineNumber: zone.afterLineNumber });
+        this.viewZones.push({ afterLineNumber: zone.afterLineNumber, domNode: zone.domNode });
         return `zone-${++this.zoneCount}`;
       },
       removeZone: () => undefined,

@@ -330,7 +330,8 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
     const selection = editor.getSelection();
     const blocks = getOqueryContextBlocks(model.getValue());
     if (selection && !selection.isEmpty()) {
-      const selectionContext = blocks.filter((block) => block.startLine <= selection.endLineNumber).pop()?.contextName;
+      const lastSelectedLine = selection.endColumn === 1 ? selection.endLineNumber - 1 : selection.endLineNumber;
+      const selectionContext = blocks.filter((block) => block.startLine <= lastSelectedLine).pop()?.contextName;
       latest.onExecuteSelectedText?.(model.getValueInRange(selection), selectionContext);
       return;
     }

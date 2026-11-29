@@ -7,11 +7,14 @@ export type InlineQueryResult = {
   result: QueryResult | null;
   sql: string | null;
   error: string;
+  selectedQueryText?: string;
 };
 
 export const INLINE_ROW_HEIGHT = 22;
 export const INLINE_HEAD_HEIGHT = 28;
 export const INLINE_MAX_ROWS = 20;
+const INLINE_SCROLLBAR_SPACE = 20;
+const INLINE_MAX_COLUMN_CHARS = 48;
 
 export type InlineResultMode = "data" | "sql";
 export type InlineResultView = { node: HTMLElement; height: number };
@@ -153,22 +156,27 @@ export function buildInlineResultView(
   const changes = changesFor(contextName);
   const pages = pageCount(entry);
   // A paged grid always reserves its full page height, so moving between pages never resizes the zone.
-  const tableRows = showTable ? (pages > 1 ? resultPageSize(entry) : entry.result!.rows.length) : 0;
+  const tableRows = showTable ? (pages > 1 ? Math.max(resultPageSize(entry), entry.result!.rows.length) : entry.result!.rows.length) : 0;
   const bodyRows = mode === "sql"
     ? INLINE_MAX_ROWS + 1
     : showTable
-      ? Math.min(Math.max(tableRows, 1), INLINE_MAX_ROWS) + 1
+      ? Math.max(tableRows, 1) + 1
       : 2;
-  const bodyHeight = bodyRows * INLINE_ROW_HEIGHT;
-  const height = collapsed ? INLINE_HEAD_HEIGHT : INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_ROW_HEIGHT : 0) + (changes.size > 0 ? INLINE_ROW_HEIGHT : 0);
+  const bodyHeight = bodyRows * INLINE_ROW_HEIGHT + (showTable ? INLINE_SCROLLBAR_SPACE : 0);
+  const selection = selectedRows.get(contextName);
+  const hasEditActions = changes.size > 0 && mode === "data";
+  const hasDeleteActions = mode === "data" && !!selection?.size && !!onDeleteRows;
+  const height = collapsed ? INLINE_HEAD_HEIGHT : 2 + INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_ROW_HEIGHT : 0) + (hasEditActions ? INLINE_ROW_HEIGHT : 0) + (hasDeleteActions ? INLINE_ROW_HEIGHT : 0);
 
   const loading = entry.status === "loading";
   const node = document.createElement("div");
   node.className = loading ? "query-oquery-inline-result is-loading" : "query-oquery-inline-result";
   node.setAttribute("aria-busy", String(loading));
   node.style.height = `${height}px`;
-  // Wheel over the result scrolls the result, not the editor behind it.
-  node.addEventListener("wheel", (event) => event.stopPropagation(), { passive: true });
+  // SQL and horizontal grid scrolling stay inside the result; vertical grid scrolling belongs to the editor.
+  node.addEventListener("wheel", (event) => {
+    if (mode === "sql" || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey) event.stopPropagation();
+  }, { passive: true });
   // Keys typed in the grid (Enter, Delete, arrows, ...) stay in the grid and never reach the editor or page shortcuts.
   for (const type of ["keydown", "keyup", "keypress"] as const) {
     node.addEventListener(type, (event) => event.stopPropagation());
@@ -216,7 +224,7 @@ export function buildInlineResultView(
   head.append(clear);
 
   const body = document.createElement("div");
-  body.className = "query-oquery-inline-body";
+  body.className = showTable ? "query-oquery-inline-body is-grid" : "query-oquery-inline-body";
   body.style.height = `${bodyHeight}px`;
 
   if (mode === "sql") {
@@ -233,6 +241,25 @@ export function buildInlineResultView(
   } else {
     const { columns, rows } = entry.result!;
     const table = document.createElement("table");
+    const columnWidths = columns.map((column, columnIndex) => {
+      let width = column.length;
+      for (const [rowIndex, row] of rows.entries()) {
+        const value = changes.get(changeKey(rowIndex, column))?.value ?? row[columnIndex] ?? "";
+        width = Math.max(width, value.length);
+      }
+      return Math.max(1, Math.min(width, INLINE_MAX_COLUMN_CHARS));
+    });
+    const colgroup = document.createElement("colgroup");
+    const selectColumn = document.createElement("col");
+    selectColumn.style.width = "28px";
+    colgroup.append(selectColumn);
+    for (const width of columnWidths) {
+      const col = document.createElement("col");
+      col.style.width = `calc(${width}ch + 30px)`;
+      colgroup.append(col);
+    }
+    table.style.width = `calc(${columnWidths.reduce((sum, width) => sum + width, 0)}ch + ${28 + columns.length * 30}px)`;
+    if (rows.length === 0) table.style.minWidth = "calc(36ch + 20px)";
     const thead = document.createElement("thead");
     const headRow = document.createElement("tr");
     const selectHeader = document.createElement("th");
@@ -242,6 +269,7 @@ export function buildInlineResultView(
     for (const column of columns) {
       const th = document.createElement("th");
       th.textContent = column;
+      th.title = column;
       headRow.append(th);
     }
     thead.append(headRow);
@@ -252,31 +280,33 @@ export function buildInlineResultView(
       td.colSpan = Math.max(columns.length, 1) + 1;
       td.className = "is-empty";
       td.textContent = "No records matched this query.";
+      td.title = td.textContent;
       tr.append(td);
       tbody.append(tr);
     }
     const showChangedOnly = viewsWithChangedOnly.get(contextName) === true;
-    const selection = selectedRows.get(contextName) ?? new Map<number, InlineRowSelection>();
-    selectedRows.set(contextName, selection);
+    const changedRowIndexes = showChangedOnly ? changedRows(changes) : null;
+    const rowSelection = selection ?? new Map<number, InlineRowSelection>();
+    selectedRows.set(contextName, rowSelection);
     for (const [rowIndex, row] of rows.entries()) {
-      if (showChangedOnly && !changedRows(changes).has(rowIndex)) continue;
+      if (changedRowIndexes && !changedRowIndexes.has(rowIndex)) continue;
       const tr = document.createElement("tr");
       const selectCell = document.createElement("td");
       selectCell.className = "is-select";
       const selector = document.createElement("input");
       selector.type = "checkbox";
-      selector.checked = selection.has(rowIndex);
+      selector.checked = rowSelection.has(rowIndex);
       selector.setAttribute("aria-label", `Select row ${rowIndex + 1}`);
       selector.addEventListener("change", () => {
         if (selector.checked) {
-          selection.set(rowIndex, {
+          rowSelection.set(rowIndex, {
             rowIndex,
             keyValues: Object.fromEntries((entry.result?.keyColumns ?? []).map((keyColumn) => {
               const keyIndex = columns.indexOf(keyColumn);
               return [keyColumn, row[keyIndex] ?? ""];
             })),
           });
-        } else selection.delete(rowIndex);
+        } else rowSelection.delete(rowIndex);
         onModeChange("data");
       });
       selectCell.append(selector);
@@ -291,6 +321,7 @@ export function buildInlineResultView(
         const input = document.createElement("input");
         input.className = "query-oquery-inline-cell-input";
         input.value = value;
+        input.title = value;
         input.setAttribute("aria-label", `${column} row ${rowIndex + 1}`);
         input.addEventListener("change", () => {
           const nextValue = input.value;
@@ -310,7 +341,7 @@ export function buildInlineResultView(
       });
       tbody.append(tr);
     }
-    table.append(thead, tbody);
+    table.append(colgroup, thead, tbody);
     body.append(table);
   }
 
@@ -348,7 +379,6 @@ export function buildInlineResultView(
     actions.append(summary, discard, save);
     node.append(actions);
   }
-  const selection = selectedRows.get(contextName);
   if (!collapsed && selection && selection.size > 0 && mode === "data" && onDeleteRows) {
     const deleteActions = document.createElement("div");
     deleteActions.className = "query-oquery-inline-edit-actions query-oquery-inline-delete-actions";
