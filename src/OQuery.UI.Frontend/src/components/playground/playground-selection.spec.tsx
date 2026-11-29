@@ -84,6 +84,49 @@ describe("Playground selected text execution", () => {
     expect(executionCalls[0][1].body).toBe(text);
   });
 
+  it("runs the preceding context on Ctrl+Enter from the blank line below it", async () => {
+    const text = "Products:\nOrderItems:\n";
+    const editor = monacoMock.lastEditor()!;
+    act(() => { editor.model.applyEdit(0, 0, text); editor.setSelectionOffsets(text.length); });
+    await act(async () => {
+      container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
+    expect(executionCalls).toHaveLength(1);
+    expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text/OrderItems?");
+    expect(executionCalls[0][1].body).toBe(text);
+    const sqlCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/to-string-from-text"));
+    expect(sqlCalls).toHaveLength(1);
+    expect(sqlCalls[0][0]).toContain("/dynamic-query/query/to-string-from-text/OrderItems?");
+    expect(sqlCalls[0][1].body).toBe(text);
+  });
+
+  it("runs the whole tab on Ctrl+Enter before the first context", async () => {
+    const text = "\nProducts:\nOrderItems:";
+    const editor = monacoMock.lastEditor()!;
+    act(() => { editor.model.applyEdit(0, 0, text); editor.setSelectionOffsets(0); });
+    await act(async () => {
+      container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
+    expect(executionCalls).toHaveLength(1);
+    expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text?");
+    expect(executionCalls[0][1].body).toBe(text);
+  });
+
+  it("uses the preceding context on a blank line between contexts", async () => {
+    const text = "Products:\n\nOrderItems:";
+    const editor = monacoMock.lastEditor()!;
+    act(() => { editor.model.applyEdit(0, 0, text); editor.setSelectionOffsets("Products:\n".length); });
+    await act(async () => {
+      container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+    });
+    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
+    expect(executionCalls).toHaveLength(1);
+    expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text/Products?");
+    expect(executionCalls[0][1].body).toBe(text);
+  });
+
   it("uses the same selected text when paging its result", async () => {
     const text = "Customers:\n  Name\nOrders:\n  Id";
     const selected = "Orders:\n  Id";

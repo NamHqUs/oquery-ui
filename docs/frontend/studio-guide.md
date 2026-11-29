@@ -158,7 +158,9 @@ it and shows the execution error. Editing still clears obsolete results.
 In the Playground editor, **Ctrl+Enter** and a context's gutter Run control
 execute only the selected text when a selection exists. Select a complete,
 valid OQuery, including any contexts it needs. Without a selection they run
-the current or clicked context; Ctrl+Enter outside a context runs the whole tab.
+the current or clicked context. A blank line after a context belongs to the
+preceding context for Ctrl+Enter; before the first context, Ctrl+Enter runs the
+whole tab.
 Paging or refreshing an inline result from a selection reuses that selected
 text. The toolbar Run button continues to execute the whole tab.
 After a result is
@@ -168,6 +170,9 @@ The inline data grid grows to fit the result page without an internal vertical
 scrollbar; scroll the editor to see it. Column widths are calculated from the
 page's headers and values, with very long content capped and available on hover.
 Wide grids scroll horizontally. SQL previews retain their own scrolling.
+The existing statement-folding chevron also appears for a single-line
+statement with a result. It collapses or expands the result; folding a
+multiline statement also collapses its result.
 
 ```powershell
 npx vitest run src\components\playground\playground-slice.test.mjs

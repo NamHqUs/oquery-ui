@@ -162,6 +162,37 @@ describe("OQueryEditor (Monaco)", () => {
     expect(onExecuteContext).toHaveBeenCalledTimes(1);
   });
 
+  it("uses the existing fold icon for a single-line statement with a result", () => {
+    const result = { status: "succeeded" as const, result: { name: "User", columns: ["Id"], rows: [["1"]], totalRecords: 1 }, sql: null, error: "" };
+    render({ initialText: "User:\nOrders:", inlineResults: { User: result } });
+    const editor = currentEditor();
+    const fold = () => editor.decorations.filter((item) => item.options.firstLineDecorationClassName?.includes("query-oquery-result-fold"));
+    expect(fold()).toHaveLength(1);
+    expect(fold()[0].options.firstLineDecorationClassName).toContain("codicon-folding-expanded");
+    const element = document.createElement("div");
+    element.className = "query-oquery-result-fold";
+    const click = () => editor.emitMouseDown({ target: { type: monacoMock.editor.MouseTargetType.GUTTER_LINE_DECORATIONS, position: { lineNumber: 1 }, element } });
+    act(click);
+    expect(fold()[0].options.firstLineDecorationClassName).toContain("codicon-folding-collapsed");
+    expect(editor.viewZones.at(-1)?.domNode.querySelector("table")).toBeNull();
+    act(click);
+    expect(editor.viewZones.at(-1)?.domNode.querySelector("table")).not.toBeNull();
+    expect(editor.model.getValue()).toBe("User:\nOrders:");
+    render({ initialText: "User:\nOrders:", inlineResults: {} });
+    expect(fold()).toHaveLength(0);
+  });
+
+  it("collapses and expands a multiline result with Monaco's statement fold", () => {
+    const result = { status: "succeeded" as const, result: { name: "User", columns: ["Id"], rows: [["1"]], totalRecords: 1 }, sql: null, error: "" };
+    render({ initialText: "User:\n  Name\nOrders:", inlineResults: { User: result } });
+    const editor = currentEditor();
+    expect(editor.decorations.some((item) => item.options.firstLineDecorationClassName?.includes("query-oquery-result-fold"))).toBe(false);
+    act(() => editor.setFoldedLines([1]));
+    expect(editor.viewZones.at(-1)?.domNode.querySelector("table")).toBeNull();
+    act(() => editor.setFoldedLines([]));
+    expect(editor.viewZones.at(-1)?.domNode.querySelector("table")).not.toBeNull();
+  });
+
   it("reports typed changes, and does not echo text that came from the parent", () => {
     const onTextChange = vi.fn();
     render({ initialText: "Entity: User", onTextChange });

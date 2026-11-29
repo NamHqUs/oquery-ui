@@ -164,6 +164,23 @@ class FakeEditor {
     return { dispose: () => undefined };
   }
 
+  private readonly hiddenAreaListeners = new Set<Listener>();
+  private foldedLines: number[] = [];
+
+  onDidChangeHiddenAreas(listener: Listener) {
+    this.hiddenAreaListeners.add(listener);
+    return { dispose: () => this.hiddenAreaListeners.delete(listener) };
+  }
+
+  saveViewState() {
+    return { contributionsState: { "editor.contrib.folding": { collapsedRegions: this.foldedLines.map((startLineNumber) => ({ startLineNumber, isCollapsed: true })) } } };
+  }
+
+  setFoldedLines(lines: number[]) {
+    this.foldedLines = lines;
+    this.hiddenAreaListeners.forEach((listener) => listener());
+  }
+
   readonly viewZones: { afterLineNumber: number; domNode: HTMLElement }[] = [];
 
   changeViewZones<T>(callback: (accessor: { addZone: (zone: { afterLineNumber: number; domNode: HTMLElement }) => string; removeZone: (id: string) => void }) => T): T {
@@ -176,8 +193,12 @@ class FakeEditor {
     });
   }
 
+  readonly decorations: { range: Range; options: { firstLineDecorationClassName?: string } }[] = [];
   createDecorationsCollection() {
-    return { set: (_decorations: unknown[]) => undefined, clear: () => undefined };
+    return {
+      set: (decorations: typeof this.decorations) => { this.decorations.splice(0, this.decorations.length, ...decorations); },
+      clear: () => { this.decorations.length = 0; },
+    };
   }
 
   readonly contentWidgets = new Set<string>();
@@ -242,7 +263,7 @@ export const editor = {
   setModelMarkers: (model: FakeModel, _owner: string, markers: unknown[]) => {
     model.markers = markers;
   },
-  MouseTargetType: { GUTTER_GLYPH_MARGIN: 2 },
+  MouseTargetType: { GUTTER_GLYPH_MARGIN: 2, GUTTER_LINE_DECORATIONS: 4 },
   ContentWidgetPositionPreference: { EXACT: 0 },
   EndOfLineSequence: { LF: 0, CRLF: 1 },
 };

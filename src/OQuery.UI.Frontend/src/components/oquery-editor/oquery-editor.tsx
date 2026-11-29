@@ -8,7 +8,7 @@ import "./oquery-editor.css";
 import { getOQueryCompletions, type OQuerySuggestionEntity } from "./oquery-completions";
 import { getOqueryEnterEdit } from "./oquery-editor-enter";
 import { normalizeOqueryEditorText } from "./oquery-editor-text";
-import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange } from "./oquery-monaco-adapters";
+import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange, getOqueryFoldingRanges } from "./oquery-monaco-adapters";
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
 import { buildInlineResultView, type InlineCellChange, type InlineResultMode, type InlineResultView, type InlineRowSelection } from "./oquery-inline-result";
 import type { OQueryErrorPosition } from "./oquery-validation";
@@ -130,6 +130,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
   const inlineViewsRef = useRef(new Map<string, { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement }>());
   const inlineModesRef = useRef(new Map<string, InlineResultMode>());
   const inlineCollapsedRef = useRef(new Set<string>());
+  const foldedContextsRef = useRef(new Set<string>());
   const anchorIdsRef = useRef(new Map<string, string>());
   const inlineZoneIdsRef = useRef<string[]>([]);
   const inlineZoneContextsRef = useRef(new Map<string, string>());
@@ -192,7 +193,22 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           },
         }))
       : [];
-    decorationsRef.current?.set([...unknownEntityDecorations, ...contextDecorations, ...errorDecorations, ...runDecorations]);
+    const foldStarts = new Set(getOqueryFoldingRanges(text).map((range) => range.start));
+    const resultFoldDecorations = latestRef.current.showGutter !== false && latestRef.current.showFoldControls !== false
+      ? getOqueryContextLenses(text)
+        .filter((lens) => !foldStarts.has(lens.lineNumber) && latestRef.current.inlineResults?.[lens.contextName]?.result)
+        .map((lens) => {
+          const collapsed = inlineCollapsedRef.current.has(lens.contextName);
+          return {
+            range: new monaco.Range(lens.lineNumber, 1, lens.lineNumber, 1),
+            options: {
+              firstLineDecorationClassName: `codicon codicon-folding-${collapsed ? "collapsed" : "expanded"} query-oquery-result-fold`,
+              linesDecorationsTooltip: `${collapsed ? "Expand" : "Collapse"} ${lens.contextName} result`,
+            },
+          };
+        })
+      : [];
+    decorationsRef.current?.set([...unknownEntityDecorations, ...contextDecorations, ...errorDecorations, ...runDecorations, ...resultFoldDecorations]);
   };
 
   // The grid anchor is a model decoration, so edits above or below it move it with the text.
@@ -243,7 +259,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
       if (!entry) continue;
       const contextName = block.contextName;
       const mode = inlineModesRef.current.get(contextName) ?? "data";
-      const collapsed = inlineCollapsedRef.current.has(contextName);
+      const collapsed = inlineCollapsedRef.current.has(contextName) || foldedContextsRef.current.has(contextName);
       let cached = views.get(contextName);
       if (!cached || cached.entry !== entry || cached.mode !== mode || cached.collapsed !== collapsed) {
         const view = buildInlineResultView(contextName, entry, mode, collapsed,
@@ -336,7 +352,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
       return;
     }
     const cursorLine = selection?.getStartPosition().lineNumber ?? 0;
-    const cursorContext = contextName ?? blocks.find((block) => block.startLine <= cursorLine && cursorLine <= block.endLine)?.contextName;
+    const cursorContext = contextName ?? blocks.filter((block) => block.startLine <= cursorLine).pop()?.contextName;
     if (cursorContext) latest.onExecuteContext?.(cursorContext);
     else latest.onExecuteQuery?.();
   };
@@ -460,6 +476,23 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
     const subscriptions = [
       editor.onDidContentSizeChange(syncAutoHeight),
       editor.onDidLayoutChange(syncInlineZones),
+      editor.onDidChangeHiddenAreas(() => {
+        const foldingState = editor.saveViewState()?.contributionsState["editor.contrib.folding"];
+        const ranges = typeof foldingState === "object" && foldingState !== null && "collapsedRegions" in foldingState
+          ? foldingState.collapsedRegions
+          : undefined;
+        const foldedLines = new Set<number>();
+        if (Array.isArray(ranges)) {
+          for (const range of ranges) {
+            if (typeof range?.startLineNumber === "number" && range.isCollapsed !== false)
+              foldedLines.add(range.startLineNumber);
+          }
+        }
+        foldedContextsRef.current = new Set(getOqueryContextBlocks(model.getValue())
+          .filter((block) => foldedLines.has(block.startLine))
+          .map((block) => block.contextName));
+        syncInlineZones();
+      }),
       model.onDidChangeContent(() => {
         setLineCount(model.getLineCount());
         refreshDecorations();
@@ -473,6 +506,18 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
         latestRef.current.onSelectionChange?.(selection ? model.getValueInRange(selection) : "");
       }),
       editor.onMouseDown((event) => {
+        if (event.target.type === monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS &&
+            event.target.element?.classList.contains("query-oquery-result-fold")) {
+          const lineNumber = event.target.position?.lineNumber;
+          const lens = getOqueryContextLenses(model.getValue()).find((item) => item.lineNumber === lineNumber);
+          if (!lens || !latestRef.current.inlineResults?.[lens.contextName]?.result) return;
+          const collapsed = inlineCollapsedRef.current;
+          if (collapsed.has(lens.contextName)) collapsed.delete(lens.contextName);
+          else collapsed.add(lens.contextName);
+          syncInlineZones();
+          refreshDecorations();
+          return;
+        }
         if (event.target.type === monaco.editor.MouseTargetType.GUTTER_VIEW_ZONE) {
           const zoneId = (event.target.detail as { viewZoneId?: string } | undefined)?.viewZoneId;
           const contextName = zoneId ? inlineZoneContextsRef.current.get(zoneId) : undefined;
@@ -481,6 +526,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           if (collapsed.has(contextName)) collapsed.delete(contextName);
           else collapsed.add(contextName);
           syncInlineZones();
+          refreshDecorations();
           return;
         }
         if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
@@ -523,6 +569,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
       decorationsRef.current?.clear();
       decorationsRef.current = null;
       inlineViewsRef.current.clear();
+      foldedContextsRef.current.clear();
       inlineZoneIdsRef.current = [];
       inlineZoneContextsRef.current.clear();
       inlineZoneLayoutRef.current.clear();
@@ -537,6 +584,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
 
   useEffect(() => {
     syncInlineZones();
+    refreshDecorations();
     // syncInlineZones reads the latest results through latestRef.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inlineResults]);
@@ -555,7 +603,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
     refreshDecorations();
     // refreshDecorations reads the latest props through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [functionDefinitions, errorFunctionName, hasRunContext]);
+  }, [functionDefinitions, errorFunctionName, hasRunContext, showFoldControls, showGutter]);
 
   // Switching domains changes the entity names, so highlights must be recalculated for the new domain.
   const knownEntityKey = suggestionEntitiesMetadata?.map((entity) => entity.name).join("\n");
