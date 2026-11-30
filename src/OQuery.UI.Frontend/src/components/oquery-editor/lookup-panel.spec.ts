@@ -39,6 +39,28 @@ describe("buildLookupPanel", () => {
 
     expect(panel.node.querySelector(".query-oquery-inline-result")).toBe(grid.node);
     expect(panel.height).toBe(28 + grid.height);
+    expect(panel.rootColumn).toBe("SchoolId");
+  });
+
+  it("starts below the root column headers and uses the root relation color", () => {
+    const panel = buildLookupPanel([level(school)], embeddedGrid(["Id"], [["10"]], []), {
+      rootColumn: "SchoolId",
+      onBack: vi.fn(),
+      onClose: vi.fn(),
+    });
+    const root = buildInlineResultView("User", {
+      status: "succeeded",
+      result: { name: "User", columns: ["Id", "SchoolId"], rows: [["1", "10"]], keyColumns: ["Id"] },
+      sql: null,
+      sqlSource: { text: "", columnFilters: { Name: "active" } },
+      error: "",
+    }, "data", false, () => undefined, () => undefined,
+      undefined, undefined, undefined, undefined, undefined, () => undefined, undefined,
+      { targetFor: (column) => column === "SchoolId" ? school : null, onOpen: vi.fn() },
+      undefined, undefined, panel);
+
+    expect(panel.node.style.top).toBe("62px");
+    expect(panel.node.style.getPropertyValue("--lookup-color")).toBe("#fbbf24");
   });
 });
 

@@ -85,8 +85,8 @@ export type InlineLookupOptions = {
   targetFor: (column: string) => LookupTarget | null;
   onOpen: (column: string, target: LookupTarget) => void;
 };
-// The lookup panel is part of the result zone, below the grid. It stays visible when the rows are collapsed.
-export type InlineLookupPanel = { node: HTMLElement; height: number };
+// The lookup panel is part of the result zone, below the grid header. It stays visible when the rows are collapsed.
+export type InlineLookupPanel = { node: HTMLElement; height: number; rootColumn: string };
 // An embedded grid browses a lookup entity inside a lookup panel. It is read-only, has no Data/SQL toggle or row selection,
 // and each header offers an attach icon. `expressionFor` gives the projection expression of a column, such as School.Name.
 export type InlineEmbeddedOptions = {
@@ -496,9 +496,9 @@ export function buildInlineResultView(
   const hasEditActions = changes.size > 0 && mode === "data";
   const hasDeleteActions = mode === "data" && !!selection?.size && !!onDeleteRows;
   const gridHeight = collapsed ? INLINE_HEAD_HEIGHT : 2 + INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_FOOT_HEIGHT : 0) + (hasEditActions ? INLINE_FOOT_HEIGHT : 0) + (hasDeleteActions ? INLINE_FOOT_HEIGHT : 0);
-  // The lookup panel hangs from the column header it was opened from and covers the rows below it; the zone grows only when the panel is taller than the rows.
+  // The lookup panel hangs directly below the column header and covers the filter row and rows below it; the zone grows only when the panel is taller than the rows.
   const overlay = showTable ? lookupPanel : undefined;
-  const overlayTop = INLINE_HEAD_HEIGHT + (collapsed || !showTable ? 0 : INLINE_COLUMN_HEAD_HEIGHT + (showFilters ? INLINE_ROW_HEIGHT : 0));
+  const overlayTop = INLINE_HEAD_HEIGHT + (collapsed || !showTable ? 0 : INLINE_COLUMN_HEAD_HEIGHT);
   const height = overlay ? Math.max(gridHeight, overlayTop + overlay.height + 2) : gridHeight;
 
   const loading = entry.status === "loading";
@@ -699,6 +699,10 @@ export function buildInlineResultView(
       if (!relationColors.has(relation)) relationColors.set(relation, RELATION_COLORS[relationColors.size % RELATION_COLORS.length]!);
       return [column, { relation, color: relationColors.get(relation)! }] as const;
     }));
+    if (lookupPanel) {
+      const relationColor = colorByColumn.get(lookupPanel.rootColumn)?.color;
+      if (relationColor) lookupPanel.node.style.setProperty("--lookup-color", relationColor);
+    }
     const table = document.createElement("table");
     const columnWidths = columns.map((column, columnIndex) => {
       const key = widthKey(contextName, column);
@@ -1059,7 +1063,8 @@ export function buildInlineResultView(
   }
   // Appended last, so the root's own body and controls stay first in document order for the queries above.
   if (overlay) {
-    overlay.node.style.top = `${overlayTop}px`;
+    // Let the popup's colored top border occupy the root header's relation underline.
+    overlay.node.style.top = `${overlayTop - 2}px`;
     node.append(overlay.node);
   }
   setInlineResultLoading(node, loading);

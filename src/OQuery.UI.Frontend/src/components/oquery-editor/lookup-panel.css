@@ -12,7 +12,7 @@
   box-shadow: 0 10px 20px rgba(0, 0, 0, .45);
   color: #d9e3f3;
   background: #171f2e;
-  border-top: 2px solid #8fb0ff;
+  border-top: 2px solid var(--lookup-color, #8fb0ff);
   font-family: system-ui, sans-serif;
   font-size: 12px;
 }

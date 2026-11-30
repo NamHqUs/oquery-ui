@@ -72,7 +72,7 @@ function breadcrumbs(levels: LookupLevel[], options: LookupPanelOptions): HTMLEl
 
 // The panel is a breadcrumb above the embedded grid of the deepest level. The grid is the original result grid,
 // so sorting, filtering, paging, resizing, and scrolling behave the same way.
-export function buildLookupPanel(levels: LookupLevel[], grid: InlineResultView, options: LookupPanelOptions): { node: HTMLElement; height: number } {
+export function buildLookupPanel(levels: LookupLevel[], grid: InlineResultView, options: LookupPanelOptions): { node: HTMLElement; height: number; rootColumn: string } {
   const node = document.createElement("div");
   node.className = "query-oquery-lookup-panel";
   node.setAttribute("aria-label", `Lookup from ${options.rootColumn}`);
@@ -88,5 +88,5 @@ export function buildLookupPanel(levels: LookupLevel[], grid: InlineResultView, 
 
   const height = LOOKUP_HEAD_HEIGHT + grid.height;
   node.style.height = `${height}px`;
-  return { node, height };
+  return { node, height, rootColumn: options.rootColumn };
 }
