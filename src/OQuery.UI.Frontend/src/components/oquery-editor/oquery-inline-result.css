@@ -235,7 +235,7 @@
 /* Relation columns and their ref key share a color; the header carries a bottom bar, the cells carry the text color. */
 .query-oquery-inline-column-label {
   display: inline-block;
-  max-width: calc(100% - 26px);
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -254,33 +254,49 @@
 }
 
 .query-oquery-inline-body th:has(.query-oquery-inline-lookup) .query-oquery-inline-column-label {
-  max-width: calc(100% - 50px);
+  max-width: calc(100% - 24px);
 }
 
-.query-oquery-inline-column-options {
+/* The remove icon is centered in its header cell and appears only while Ctrl is held over that header. It takes no layout space. */
+.query-oquery-inline-column-remove {
   position: absolute;
-  right: 6px;
-  top: 4px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   width: 20px;
   height: 22px;
   border: 0;
   border-radius: 3px;
   padding: 0;
-  background: transparent;
+  background: #293650;
   color: #899ab7;
   font: inherit;
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.query-oquery-inline-column-options:hover,
-.query-oquery-inline-column-options[aria-expanded="true"] {
+.oquery-ctrl-held .query-oquery-inline-body thead th:hover .query-oquery-inline-column-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.query-oquery-inline-column-remove:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.query-oquery-inline-column-remove:hover {
   color: #ffffff;
   background: #344460;
 }
 
 /* Fixed-size header controls must override the global button system's important padding. */
 .query-oquery-inline-result .query-oquery-inline-column-label,
-.query-oquery-inline-result .query-oquery-inline-column-options,
+.query-oquery-inline-result .query-oquery-inline-column-remove,
 .query-oquery-inline-result .query-oquery-inline-lookup {
   padding: 0 !important;
 }
@@ -293,7 +309,7 @@
   position: absolute;
   top: 0;
   right: 0;
-  width: 6px;
+  width: 8px;
   height: 100%;
   cursor: col-resize;
 }
@@ -467,7 +483,10 @@
 }
 
 .query-oquery-inline-pager button {
-  padding: 1px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
   color: #cbd4e4;
   background: transparent;
   border: 1px solid #3a4560;
@@ -523,6 +542,10 @@
 }
 
 .query-oquery-inline-tool {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 3px 6px;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -531,6 +554,21 @@
   font: inherit;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.query-oquery-inline-tool-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: #2f7ae5;
+  color: #ffffff;
+  font-size: 9px;
+  line-height: 12px;
+  text-align: center;
 }
 
 .query-oquery-inline-tool:hover,

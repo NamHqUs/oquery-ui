@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, nextGridSorts, type InlineQueryResult } from "./oquery-inline-result";
+import { buildInlineResultView, clearInlineChanges, fittedColumnWidth, forgetInlineScroll, nextGridSorts, type InlineQueryResult } from "./oquery-inline-result";
+
+describe("fittedColumnWidth", () => {
+  it("is the wider of the header and the widest value, with only cell padding added", () => {
+    expect(fittedColumnWidth("37.8px", 1, false)).toBe("max(37.8px + 12px, 1ch + 22px)");
+  });
+
+  it("adds the lookup icon to the header side only", () => {
+    expect(fittedColumnWidth("37.8px", 10, true)).toBe("max(37.8px + 36px, 10ch + 22px)");
+  });
+});
 
 describe("nextGridSorts", () => {
   it("cycles one column through ascending, descending, and unsorted on plain clicks", () => {
@@ -10,7 +20,16 @@ describe("nextGridSorts", () => {
     expect(nextGridSorts(desc, "Name", false)).toEqual([]);
   });
 
-  describe("inline grid controls", () => {
+  describe("header remove icon modifier", () => {
+  it("marks the document while Control is held and clears it on release", () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Control" }));
+    expect(document.documentElement.classList.contains("oquery-ctrl-held")).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Control" }));
+    expect(document.documentElement.classList.contains("oquery-ctrl-held")).toBe(false);
+  });
+});
+
+describe("inline grid controls", () => {
     const entry: InlineQueryResult = {
       status: "succeeded", sql: "select * from User", error: "",
       result: {
@@ -68,39 +87,31 @@ describe("nextGridSorts", () => {
       button(applied.node, "Show or hide column filters").click();
       const hidden = render({ ...entry, sqlSource: { text: "User: *", columnFilters: { Name: "Alice" } } });
       expect(hidden.node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
-      expect(button(hidden.node, "Show or hide column filters").textContent).toBe("Filters 1");
+      expect(button(hidden.node, "Show or hide column filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
       button(hidden.node, "Clear all column filters").click();
       expect(hidden.actions.filter).toHaveBeenCalledWith({});
     });
 
-    it("routes column menus to existing sort, move, lookup and query removal callbacks", () => {
+    it("removes a column from the query with the header close icon without sorting it", () => {
       const { node, actions } = render();
-      button(node, "Options for SchoolId").click();
-      button(node, "Move left").click();
-      expect(actions.reorder).toHaveBeenCalledWith(["SchoolId", "Id", "Name", "IsMale", "Birthday"]);
-      button(node, "Options for SchoolId").click();
-      button(node, "Browse School / add columns").click();
-      expect(actions.lookup).toHaveBeenCalledWith("SchoolId", { relationName: "School", refEntity: "School" });
-      expect(actions.sort).not.toHaveBeenCalled();
-      button(node, "Options for Name").click();
-      button(node, "Sort descending").click();
-      expect(actions.sort).toHaveBeenCalledWith([{ column: "Name", descending: true }]);
-      button(node, "Options for Name").click();
-      button(node, "Remove from query").click();
+      button(node, "Remove Name from query").click();
       expect(actions.remove).toHaveBeenCalledWith("Name");
+      expect(actions.sort).not.toHaveBeenCalled();
+      expect(node.querySelector(".query-oquery-inline-column-options")).toBeNull();
     });
 
-    it("finds offscreen columns and leaves query mutation controls unavailable for selection-only results", () => {
+    it("moves a header to the target position by dragging it and opens lookups from the header icon", () => {
+      const { node, actions } = render();
+      button(node, "Browse School for SchoolId").click();
+      expect(actions.lookup).toHaveBeenCalledWith("SchoolId", { relationName: "School", refEntity: "School" });
+      expect(actions.sort).not.toHaveBeenCalled();
+    });
+
+    it("hides the close icon for selection-only results and drops the column finder", () => {
       const { node, actions } = render(entry, callbacks(), true);
-      button(node, "Manage result columns").click();
-      const search = node.querySelector<HTMLInputElement>('[aria-label="Find a result column"]')!;
-      search.value = "birthday";
-      search.dispatchEvent(new Event("input"));
-      const list = node.querySelector(".query-oquery-inline-column-list")!;
-      expect(Array.from(list.querySelectorAll<HTMLButtonElement>("button")).filter((item) => !item.hidden).map((item) => item.textContent)).toEqual(["Birthday"]);
-      button(list as HTMLElement, "Options for Birthday").click();
-      expect(node.textContent).not.toContain("Remove from query");
-      expect(node.textContent).not.toContain("Move left");
+      expect(node.querySelector(".query-oquery-inline-column-remove")).toBeNull();
+      expect(node.querySelectorAll("button").length).toBeGreaterThan(0);
+      expect(Array.from(node.querySelectorAll("button")).some((item) => item.getAttribute("aria-label") === "Manage result columns")).toBe(false);
       expect(actions.sort).not.toHaveBeenCalled();
     });
 
@@ -119,6 +130,16 @@ describe("nextGridSorts", () => {
       expect(actions.sort).not.toHaveBeenCalled();
     });
 
+    it("keeps the automatic width when the splitter is only clicked", () => {
+      const widthsOf = (node: HTMLElement) => Array.from(node.querySelectorAll("col")).map((col) => col.style.width);
+      const before = widthsOf(render().node);
+      const grip = render().node.querySelector<HTMLElement>('[aria-label="Resize Id"]')!;
+      grip.dispatchEvent(new MouseEvent("mousedown", { clientX: 100, bubbles: true }));
+      window.dispatchEvent(new MouseEvent("mousemove", { clientX: 105, buttons: 1 }));
+      window.dispatchEvent(new MouseEvent("mouseup"));
+      expect(widthsOf(render().node)).toEqual(before);
+    });
+
     it("keeps keyboard sorting additive and resize widths across rebuilds, with a fit reset", () => {
       const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Id", descending: false }] } });
       button(node, "Sort Name").dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
@@ -127,8 +148,7 @@ describe("nextGridSorts", () => {
       grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
       const resized = render();
       expect(resized.node.querySelectorAll("col")[5]!.style.width).toBe("calc(80px)");
-      button(resized.node, "Options for Birthday").click();
-      button(resized.node, "Fit column width").click();
+      resized.node.querySelector<HTMLElement>('[aria-label="Resize Birthday"]')!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
       expect(render().node.querySelectorAll("col")[5]!.style.width).not.toBe("calc(80px)");
     });
 

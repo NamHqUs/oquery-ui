@@ -80,11 +80,7 @@ describe("inline grid header actions", () => {
     expect(headerOf("SchoolId").querySelector(".query-oquery-inline-lookup")).not.toBeNull();
     expect(headerOf("Id").querySelector(".query-oquery-inline-lookup")).toBeNull();
 
-    const panel = view.node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
-    panel.showPopover = vi.fn();
-    panel.hidePopover = vi.fn();
-    (headerOf("Id").querySelector(".query-oquery-inline-column-options") as HTMLButtonElement).click();
-    (Array.from(panel.querySelectorAll("button")).find((button) => button.textContent === "Remove from query") as HTMLButtonElement).click();
+    (headerOf("Id").querySelector(".query-oquery-inline-column-remove") as HTMLButtonElement).click();
     expect(onRemove).toHaveBeenCalledWith("Id");
   });
 });
@@ -143,12 +139,28 @@ describe("inline grid cell editors", () => {
     const view = buildInlineResultView("ResizeColumns", entry, "data", false, () => undefined, () => undefined);
     const grip = view.node.querySelectorAll(".query-oquery-inline-col-resize")[1] as HTMLElement;
     grip.dispatchEvent(new MouseEvent("mousedown", { clientX: 100, bubbles: true }));
-    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 160 }));
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 160, buttons: 1 }));
     window.dispatchEvent(new MouseEvent("mouseup"));
 
     const rebuilt = buildInlineResultView("ResizeColumns", entry, "data", false, () => undefined, () => undefined);
     const cols = rebuilt.node.querySelectorAll("colgroup col");
-    expect((cols[2] as HTMLElement).style.width).toBe("calc(80px)");
+    expect((cols[2] as HTMLElement).style.width).toBe("calc(60px)");
+  });
+
+  it("ends a drag released outside the window at the next move without a pressed button", () => {
+    const entry = {
+      status: "succeeded" as const,
+      result: { columns: ["Id", "Name"], rows: [["1", "Alice"]], totalRecords: 1, keyColumns: ["Id"] },
+      sql: null,
+      error: "",
+    };
+    const view = buildInlineResultView("ReleaseOutside", entry, "data", false, () => undefined, () => undefined);
+    const grip = view.node.querySelectorAll(".query-oquery-inline-col-resize")[1] as HTMLElement;
+    grip.dispatchEvent(new MouseEvent("mousedown", { clientX: 100, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 160, buttons: 1 }));
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 200, buttons: 0 }));
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 300, buttons: 1 }));
+    expect((view.node.querySelectorAll("col")[2] as HTMLElement).style.width).toBe("60px");
   });
 });
 
@@ -179,7 +191,8 @@ describe("inline grid layout", () => {
       error: "",
     }, "data", false, () => undefined, () => undefined);
     const cols = [...view.node.querySelectorAll("col")];
-    expect(cols.map((col) => col.style.width)).toEqual(["28px", "calc(4ch + 44px)", "calc(6ch + 44px)", "calc(10ch + 44px)", "calc(48ch + 44px)"]);
+    expect(cols[0]!.style.width).toBe("28px");
+    expect(cols[4]!.style.width).toContain("48ch");
     expect(view.node.querySelector<HTMLInputElement>('[aria-label="Description row 1"]')?.title).toBe("x".repeat(100));
     const outside = vi.fn();
     document.body.append(view.node);

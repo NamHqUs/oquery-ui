@@ -23,6 +23,49 @@ const INLINE_COLUMN_HEAD_HEIGHT = 30;
 const INLINE_FOOT_HEIGHT = 28;
 const INLINE_SCROLLBAR_SPACE = 20;
 const INLINE_MAX_COLUMN_CHARS = 48;
+// Padding and icon room each cell needs around its content. Header cells pad 6px per side; value cells also hold
+// an input with 4px side padding and a 1px border on each side.
+const HEADER_CHROME_PX = 12;
+const VALUE_CHROME_PX = 22;
+const LOOKUP_ICON_PX = 24;
+// Header labels use a proportional UI font: 11px for the name and 10px for the sort indicator, with 4px before it.
+const HEADER_FONT = "11px Manrope, sans-serif";
+const SORT_INDICATOR_FONT = "10px Manrope, sans-serif";
+const SORT_INDICATOR_GAP_PX = 4;
+// Used only when no canvas is available to measure text.
+const HEADER_FALLBACK_CH_PER_CHAR = 0.8;
+
+let measureContext: CanvasRenderingContext2D | null | undefined;
+
+function measureTextPx(text: string, font: string): number | null {
+  if (measureContext === undefined) measureContext = document.createElement("canvas").getContext("2d");
+  if (!measureContext) return null;
+  measureContext.font = font;
+  return measureContext.measureText(text).width;
+}
+
+// The header's width as a CSS length: its measured text, plus the sort indicator when the column is sorted.
+function headerCssWidth(label: string, sortIndicator: string | null): string {
+  const textPx = measureTextPx(label, HEADER_FONT);
+  const indicatorPx = sortIndicator === null ? 0 : (measureTextPx(sortIndicator, SORT_INDICATOR_FONT) ?? 0) + SORT_INDICATOR_GAP_PX;
+  if (textPx === null) return `min(${(label.length + (sortIndicator?.length ?? 0)) * HEADER_FALLBACK_CH_PER_CHAR}ch, ${INLINE_MAX_COLUMN_CHARS}ch)`;
+  return `min(${textPx + indicatorPx}px, ${INLINE_MAX_COLUMN_CHARS}ch)`;
+}
+
+// The column is as wide as the wider of its header (text plus padding and lookup icon) and its widest value.
+export function fittedColumnWidth(header: string, valueChars: number, lookupIcon: boolean): string {
+  const headerPx = HEADER_CHROME_PX + (lookupIcon ? LOOKUP_ICON_PX : 0);
+  return `max(${header} + ${headerPx}px, ${valueChars}ch + ${VALUE_CHROME_PX}px)`;
+}
+
+// Header remove icons show only while Ctrl is held. One document-level class carries that state,
+// because the grid stops key events from reaching the editor, so per-grid listeners would miss them.
+if (typeof window !== "undefined") {
+  const setCtrlHeld = (held: boolean) => document.documentElement.classList.toggle("oquery-ctrl-held", held);
+  window.addEventListener("keydown", (event) => { if (event.key === "Control") setCtrlHeld(true); }, true);
+  window.addEventListener("keyup", (event) => { if (event.key === "Control") setCtrlHeld(false); }, true);
+  window.addEventListener("blur", () => setCtrlHeld(false));
+}
 // One color per relation, in order of first appearance. Red is avoided because it marks errors.
 const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
 
@@ -64,7 +107,7 @@ const viewsWithFilters = new Map<string, boolean>();
 const selectedRows = new Map<string, Map<number, InlineRowSelection>>();
 // Column widths the user dragged, keyed by context and column, so a rebuilt grid keeps them.
 const resizedColumnWidths = new Map<string, number>();
-const automaticColumnChars = new Map<string, number>();
+const automaticColumnWidths = new Map<string, { header: string; value: number }>();
 const MIN_COLUMN_WIDTH = 80;
 const DATETIME_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 
@@ -117,25 +160,51 @@ function buildCellEditor(type: string, label: string, edit: string | null, commi
   return input;
 }
 
+// The drag in progress, if any. Starting another drag, or fitting a column, ends it first.
+let endActiveColumnResize: (() => void) | null = null;
+// Pointer movement below this distance (in px) is a click, not a resize.
+const COLUMN_DRAG_START_PX = 8;
+
 // Dragging a header's right edge sets that column's width. The table widens to fit, and the width is kept for later rebuilds.
 function startColumnResize(event: MouseEvent, table: HTMLTableElement, contextName: string, column: string, col: HTMLTableColElement, startWidth: number, grip: HTMLElement) {
   event.preventDefault();
   event.stopPropagation();
+  endActiveColumnResize?.();
   const startX = event.clientX;
+  const originalColWidth = col.style.width;
+  const originalTableWidth = table.style.width;
   let width = startWidth;
+  let dragging = false;
   const move = (moveEvent: MouseEvent) => {
-    width = Math.max(MIN_COLUMN_WIDTH, Math.round(startWidth + moveEvent.clientX - startX));
+    // A release outside the window can be missed, so a move with no button pressed ends the drag.
+    if (moveEvent.buttons === 0) {
+      end();
+      return;
+    }
+    const delta = moveEvent.clientX - startX;
+    if (!dragging && Math.abs(delta) < COLUMN_DRAG_START_PX) return;
+    dragging = true;
+    // The column never jumps to the minimum width on its first step, so a small drag stays near its width.
+    width = Math.max(Math.min(MIN_COLUMN_WIDTH, startWidth), Math.round(startWidth + delta));
     col.style.width = `${width}px`;
     grip.setAttribute("aria-valuenow", String(width));
     table.style.width = "max-content";
   };
-  const up = () => {
+  const end = () => {
     window.removeEventListener("mousemove", move);
-    window.removeEventListener("mouseup", up);
-    resizedColumnWidths.set(widthKey(contextName, column), width);
+    window.removeEventListener("mouseup", end);
+    if (endActiveColumnResize === end) endActiveColumnResize = null;
+    if (dragging) {
+      resizedColumnWidths.set(widthKey(contextName, column), width);
+    } else {
+      // A click is not a resize: the column keeps exactly its automatic width.
+      col.style.width = originalColWidth;
+      table.style.width = originalTableWidth;
+    }
   };
+  endActiveColumnResize = end;
   window.addEventListener("mousemove", move);
-  window.addEventListener("mouseup", up);
+  window.addEventListener("mouseup", end);
 }
 // Last scroll position of each result grid, so a rebuild (for example after an edit) keeps the user's place. Cleared with the result.
 const gridScrolls = new Map<string, { left: number; top: number }>();
@@ -164,8 +233,8 @@ export function restoreInlineScroll(contextName: string, node: HTMLElement): voi
 export function forgetInlineScroll(contextName: string): void {
   gridScrolls.delete(contextName);
   viewsWithFilters.delete(contextName);
-  for (const key of automaticColumnChars.keys()) {
-    if (key.startsWith(`${contextName}\u0000`)) automaticColumnChars.delete(key);
+  for (const key of automaticColumnWidths.keys()) {
+    if (key.startsWith(`${contextName}\u0000`)) automaticColumnWidths.delete(key);
   }
 }
 
@@ -246,6 +315,40 @@ function buildModeToggle(
   }
   return group;
 }
+
+type IconShape = { tag: string; attrs: Record<string, string> };
+
+// Stroke icons on a 24-unit grid. Icon-only buttons carry their accessible name in aria-label.
+function svgIcon(size: number, shapes: IconShape[]): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const { tag, attrs } of shapes) {
+    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
+    svg.append(element);
+  }
+  return svg;
+}
+
+const FILTER_ICON: IconShape[] = [{ tag: "path", attrs: { d: "M22 3H2l8 9.46V19l4 2v-8.54L22 3z" } }];
+const RESET_ICON: IconShape[] = [
+  { tag: "path", attrs: { d: "M3 12a9 9 0 1 0 3-6.7L3 8" } },
+  { tag: "polyline", attrs: { points: "3 3 3 8 8 8" } },
+];
+const CLOSE_ICON: IconShape[] = [
+  { tag: "line", attrs: { x1: "6", y1: "6", x2: "18", y2: "18" } },
+  { tag: "line", attrs: { x1: "18", y1: "6", x2: "6", y2: "18" } },
+];
+const PREVIOUS_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "15 18 9 12 15 6" } }];
+const NEXT_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "9 18 15 12 9 6" } }];
 
 function buildLookupButton(column: string, target: LookupTarget, onOpen: () => void): HTMLButtonElement {
   const button = document.createElement("button");
@@ -404,11 +507,12 @@ export function buildInlineResultView(
   head.append(buildModeToggle(contextName, mode, onModeChange), title);
   const tools = document.createElement("div");
   tools.className = "query-oquery-inline-tools";
-  const toolButton = (text: string, label: string, action: () => void) => {
+  const toolButton = (content: string | Node, label: string, action: () => void) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "query-oquery-inline-tool";
-    button.textContent = text;
+    if (typeof content === "string") button.textContent = content;
+    else button.append(content);
     button.title = label;
     button.setAttribute("aria-label", label);
     button.disabled = loading;
@@ -454,85 +558,26 @@ export function buildInlineResultView(
     return button;
   };
   const fitColumn = (column: string) => {
+    endActiveColumnResize?.();
     resizedColumnWidths.delete(widthKey(contextName, column));
-    automaticColumnChars.delete(widthKey(contextName, column));
+    automaticColumnWidths.delete(widthKey(contextName, column));
     onModeChange("data");
   };
-  const showColumnOptions = (trigger: HTMLButtonElement, column: string) => {
-    const columns = entry.result?.columns ?? [];
-    const index = columns.indexOf(column);
-    const content: HTMLElement[] = [];
-    if (onSortChange) {
-      const sorts = entry.sqlSource?.sorts ?? [];
-      content.push(
-        panelAction("Sort ascending", () => onSortChange([{ column, descending: false }])),
-        panelAction("Sort descending", () => onSortChange([{ column, descending: true }])),
-        panelAction("Add to multi-sort", () => onSortChange(nextGridSorts(sorts, column, true)), sorts.some((sort) => sort.column === column)),
-        panelAction("Clear column sort", () => onSortChange(sorts.filter((sort) => sort.column !== column)), !sorts.some((sort) => sort.column === column)),
-      );
-    }
-    if (lookup && !entry.result?.keyColumns?.includes(column)) {
-      const target = lookup.targetFor(column);
-      if (target) content.push(panelAction(`Browse ${target.refEntity} / add columns`, () => lookup.onOpen(column, target)));
-    }
-    if (onColumnReorder) {
-      const move = (offset: number) => {
-        const next = [...columns];
-        next.splice(index, 1);
-        next.splice(index + offset, 0, column);
-        onColumnReorder(next);
-      };
-      content.push(panelAction("Move left", () => move(-1), index <= 0), panelAction("Move right", () => move(1), index >= columns.length - 1));
-    }
-    content.push(panelAction("Fit column width", () => fitColumn(column)));
-    if (onRemoveColumn) {
-      const remove = panelAction("Remove from query", () => onRemoveColumn(column));
-      remove.classList.add("is-danger");
-      content.push(remove);
-    }
-    const hint = document.createElement("p");
-    hint.className = "query-oquery-inline-panel-hint";
-    hint.textContent = "Drag headers to reorder. Drag an edge to resize; double-click to fit. Shift/Ctrl + click adds a sort key.";
-    content.push(hint);
-    openPanel(trigger, column, content);
-  };
   if (showTable && mode === "data") {
-    const columnsButton = toolButton("Columns", "Manage result columns", () => {
-      const search = document.createElement("input");
-      search.type = "search";
-      search.placeholder = "Find a column…";
-      search.className = "query-oquery-inline-panel-search";
-      search.setAttribute("aria-label", "Find a result column");
-      const list = document.createElement("div");
-      list.className = "query-oquery-inline-column-list";
-      const entries = (entry.result?.columns ?? []).map((column) => {
-        const button = toolButton(column, `Options for ${column}`, () => showColumnOptions(columnsButton, column));
-        button.className = "query-oquery-inline-panel-action";
-        list.append(button);
-        return { column, button };
-      });
-      const empty = document.createElement("p");
-      empty.className = "query-oquery-inline-panel-hint";
-      empty.textContent = "No matching columns.";
-      empty.hidden = true;
-      list.append(empty);
-      search.addEventListener("input", () => {
-        for (const { column, button } of entries) button.hidden = !column.toLocaleLowerCase().includes(search.value.toLocaleLowerCase());
-        empty.hidden = entries.some(({ button }) => !button.hidden);
-      });
-      openPanel(columnsButton, `${contextName} columns`, [search, list]);
-    });
-    columnsButton.setAttribute("aria-haspopup", "dialog");
-    columnsButton.setAttribute("aria-expanded", "false");
-    tools.append(columnsButton);
     if (onFilterChange) {
-      const filters = toolButton(`Filters${filterCount ? ` ${filterCount}` : ""}`, "Show or hide column filters", () => {
+      const filters = toolButton(svgIcon(13, FILTER_ICON), "Show or hide column filters", () => {
         viewsWithFilters.set(contextName, !showFilters);
         onModeChange("data");
       });
       filters.setAttribute("aria-pressed", String(showFilters));
+      if (filterCount) {
+        const badge = document.createElement("span");
+        badge.className = "query-oquery-inline-tool-badge";
+        badge.textContent = String(filterCount);
+        filters.append(badge);
+      }
       tools.append(filters);
-      if (filterCount) tools.append(toolButton("Reset", "Clear all column filters", () => onFilterChange({})));
+      if (filterCount) tools.append(toolButton(svgIcon(13, RESET_ICON), "Clear all column filters", () => onFilterChange({})));
     }
     const sorts = entry.sqlSource?.sorts ?? [];
     if (onSortChange && sorts.length) {
@@ -613,19 +658,23 @@ export function buildInlineResultView(
       return [column, { relation, color: relationColors.get(relation)! }] as const;
     }));
     const table = document.createElement("table");
-    const sortedColumns = new Set((entry.sqlSource?.sorts ?? []).map((sort) => sort.column));
     const columnWidths = columns.map((column, columnIndex) => {
-      // The header carries a sort indicator (for example "▲2") when the column is sorted, so reserve room for it.
-      let width = column.length + (sortedColumns.has(column) ? 3 : 0) + (column.includes(".") ? 3 : 0);
+      const key = widthKey(contextName, column);
+      // Widths are measured once per column, so a refreshed page keeps them until the column is fitted again.
+      const cached = automaticColumnWidths.get(key);
+      if (cached) return cached;
+      let valueChars = 0;
       for (const [rowIndex, row] of rows.entries()) {
         const change = changes.get(changeKey(rowIndex, column));
         const value = change ? change.value ?? "" : row[columnIndex] ?? "";
-        width = Math.max(width, value.length);
+        valueChars = Math.max(valueChars, value.length);
       }
-      const key = widthKey(contextName, column);
-      const chars = automaticColumnChars.get(key) ?? Math.max(4, Math.min(width, INLINE_MAX_COLUMN_CHARS));
-      automaticColumnChars.set(key, chars);
-      return chars;
+      const sorts = entry.sqlSource?.sorts ?? [];
+      const position = sorts.findIndex((sort) => sort.column === column);
+      const sortIndicator = position < 0 ? null : `${sorts[position]!.descending ? "▼" : "▲"}${sorts.length > 1 ? position + 1 : ""}`;
+      const widths = { header: headerCssWidth(column, sortIndicator), value: Math.min(valueChars, INLINE_MAX_COLUMN_CHARS) };
+      automaticColumnWidths.set(key, widths);
+      return widths;
     });
     const colgroup = document.createElement("colgroup");
     const selectColumn = document.createElement("col");
@@ -633,8 +682,10 @@ export function buildInlineResultView(
     colgroup.append(selectColumn);
     const widthParts = columns.map((column, columnIndex) => {
       const dragged = resizedColumnWidths.get(widthKey(contextName, column));
-      const hasLookup = lookup && !keyColumns.includes(column) && lookup.targetFor(column);
-      return dragged !== undefined ? `${dragged}px` : `${columnWidths[columnIndex]}ch + ${hasLookup ? 66 : 44}px`;
+      if (dragged !== undefined) return `${dragged}px`;
+      const hasLookup = !!lookup && !keyColumns.includes(column) && !!lookup.targetFor(column);
+      const { header, value } = columnWidths[columnIndex]!;
+      return fittedColumnWidth(header, value, hasLookup);
     });
     const cols = widthParts.map((part) => {
       const col = document.createElement("col");
@@ -687,12 +738,20 @@ export function buildInlineResultView(
         label.append(indicator);
       }
       th.setAttribute("aria-sort", position < 0 ? "none" : sorts[position]!.descending ? "descending" : "ascending");
-      const options = toolButton("⋯", `Options for ${column}`, () => showColumnOptions(options, column));
-      options.className = "query-oquery-inline-column-options";
-      options.setAttribute("aria-haspopup", "dialog");
-      options.setAttribute("aria-expanded", "false");
-      options.addEventListener("click", (event) => event.stopPropagation());
-      th.append(options);
+      if (onRemoveColumn) {
+        // The close control sits in a sortable header, so its click removes the column without also sorting it.
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "query-oquery-inline-column-remove";
+        remove.title = `Remove ${column} from query`;
+        remove.setAttribute("aria-label", `Remove ${column} from query`);
+        remove.append(svgIcon(12, CLOSE_ICON));
+        remove.addEventListener("click", (event) => {
+          event.stopPropagation();
+          onRemoveColumn(column);
+        });
+        th.append(remove);
+      }
       const grip = document.createElement("span");
       grip.className = "query-oquery-inline-col-resize";
       grip.title = "Drag to resize column";
@@ -922,12 +981,16 @@ export function buildInlineResultView(
     const total = entry.result.totalRecords;
     const previous = document.createElement("button");
     previous.type = "button";
-    previous.textContent = "‹ Previous";
+    previous.setAttribute("aria-label", "Previous page");
+    previous.title = "Previous page";
+    previous.append(svgIcon(13, PREVIOUS_ICON));
     previous.disabled = currentPage <= 1;
     previous.addEventListener("click", () => onPageChange?.(currentPage - 1));
     const next = document.createElement("button");
     next.type = "button";
-    next.textContent = "Next ›";
+    next.setAttribute("aria-label", "Next page");
+    next.title = "Next page";
+    next.append(svgIcon(13, NEXT_ICON));
     next.disabled = currentPage >= pages;
     next.addEventListener("click", () => onPageChange?.(currentPage + 1));
     const label = document.createElement("span");

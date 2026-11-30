@@ -171,17 +171,15 @@ at its vertical edges scrolling returns to the editor. Column widths are calcula
 first displayed page's headers and values, with very long content capped and available on hover.
 Wide grids scroll horizontally. SQL previews retain their own scrolling.
 Sorting, filtering, and paging keep the current grid visible without dimming
-while loading. Column widths stay stable across refreshes; **Fit column width**
-recalculates from the current page. Clearing the result resets automatic sizing.
-Use **Columns** to find any result column, including offscreen columns. Its options
-panel (also available from a header's ellipsis) groups sort, move left/right,
-fit width, lookup, and remove-from-query actions. Drag headers to reorder;
-drag an edge to resize, or double-click it to fit. A focused resize separator
-also accepts Left/Right keys.
+while loading. Column widths stay stable across refreshes; double-clicking a
+column edge recalculates its width from the current page. Clearing the result resets automatic sizing.
+Drag headers to reorder; drag an edge to resize, or double-click it to fit. A focused
+resize separator also accepts Left/Right keys. Holding Ctrl while hovering a header shows
+a remove icon in the center of that header; clicking it removes the column from the query.
 Click a column label to cycle sorting; Shift/Ctrl adds sort keys. The **Sort**
-summary shows priority and can clear all sorting. **Filters** reveals a compact
-filter row; Enter or blur applies a changed filter. Hiding filters preserves
-them; **Reset** clears them.
+summary shows priority and can clear all sorting. The filter icon reveals a compact
+filter row, with a count badge when filters are applied; Enter or blur applies a changed filter. Hiding filters preserves
+them; the reset icon clears them. Paging uses icon-only previous and next buttons.
 The lookup icon opens related data with searchable **Add field** buttons,
 already-added indicators, and a ten-record preview. Add multiple fields without
 closing, then choose **Done**. Editing, Boolean NULL states, datetime controls,
