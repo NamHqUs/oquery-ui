@@ -181,15 +181,17 @@ class FakeEditor {
     this.hiddenAreaListeners.forEach((listener) => listener());
   }
 
-  readonly viewZones: { afterLineNumber: number; domNode: HTMLElement }[] = [];
+  readonly viewZones: { afterLineNumber: number; domNode: HTMLElement; heightInPx?: number }[] = [];
+  readonly laidOutZones: string[] = [];
 
-  changeViewZones<T>(callback: (accessor: { addZone: (zone: { afterLineNumber: number; domNode: HTMLElement }) => string; removeZone: (id: string) => void }) => T): T {
+  changeViewZones<T>(callback: (accessor: { addZone: (zone: { afterLineNumber: number; domNode: HTMLElement; heightInPx?: number }) => string; removeZone: (id: string) => void; layoutZone: (id: string) => void }) => T): T {
     return callback({
       addZone: (zone) => {
-        this.viewZones.push({ afterLineNumber: zone.afterLineNumber, domNode: zone.domNode });
+        this.viewZones.push(zone);
         return `zone-${++this.zoneCount}`;
       },
       removeZone: () => undefined,
+      layoutZone: (id) => this.laidOutZones.push(id),
     });
   }
 

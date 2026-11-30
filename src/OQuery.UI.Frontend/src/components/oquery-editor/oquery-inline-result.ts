@@ -16,9 +16,11 @@ export type InlineQueryResult = {
   selectedQueryText?: string;
 };
 
-export const INLINE_ROW_HEIGHT = 22;
-export const INLINE_HEAD_HEIGHT = 28;
+export const INLINE_ROW_HEIGHT = 26;
+export const INLINE_HEAD_HEIGHT = 34;
 export const INLINE_MAX_ROWS = 20;
+const INLINE_COLUMN_HEAD_HEIGHT = 30;
+const INLINE_FOOT_HEIGHT = 28;
 const INLINE_SCROLLBAR_SPACE = 20;
 const INLINE_MAX_COLUMN_CHARS = 48;
 // One color per relation, in order of first appearance. Red is avoided because it marks errors.
@@ -58,10 +60,12 @@ export function nextGridSorts(current: GridSort[], column: string, additive: boo
 
 const pendingChanges = new Map<string, Map<string, InlineCellChange>>();
 const viewsWithChangedOnly = new Map<string, boolean>();
+const viewsWithFilters = new Map<string, boolean>();
 const selectedRows = new Map<string, Map<number, InlineRowSelection>>();
 // Column widths the user dragged, keyed by context and column, so a rebuilt grid keeps them.
 const resizedColumnWidths = new Map<string, number>();
-const MIN_COLUMN_WIDTH = 40;
+const automaticColumnChars = new Map<string, number>();
+const MIN_COLUMN_WIDTH = 80;
 const DATETIME_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 
 function widthKey(contextName: string, column: string): string {
@@ -114,7 +118,7 @@ function buildCellEditor(type: string, label: string, edit: string | null, commi
 }
 
 // Dragging a header's right edge sets that column's width. The table widens to fit, and the width is kept for later rebuilds.
-function startColumnResize(event: MouseEvent, table: HTMLTableElement, contextName: string, column: string, col: HTMLTableColElement, startWidth: number) {
+function startColumnResize(event: MouseEvent, table: HTMLTableElement, contextName: string, column: string, col: HTMLTableColElement, startWidth: number, grip: HTMLElement) {
   event.preventDefault();
   event.stopPropagation();
   const startX = event.clientX;
@@ -122,6 +126,7 @@ function startColumnResize(event: MouseEvent, table: HTMLTableElement, contextNa
   const move = (moveEvent: MouseEvent) => {
     width = Math.max(MIN_COLUMN_WIDTH, Math.round(startWidth + moveEvent.clientX - startX));
     col.style.width = `${width}px`;
+    grip.setAttribute("aria-valuenow", String(width));
     table.style.width = "max-content";
   };
   const up = () => {
@@ -144,6 +149,7 @@ export function restoreInlineScroll(contextName: string, node: HTMLElement): voi
     body.scrollTop = saved.top;
   };
   apply();
+  if (body.isConnected && body.clientWidth > 0) return;
   // Monaco inserts the zone later, and inserting a node resets its scroll. The position is applied again
   // once the grid has a real size, which happens only after it is attached.
   const observer = new ResizeObserver(() => {
@@ -157,6 +163,23 @@ export function restoreInlineScroll(contextName: string, node: HTMLElement): voi
 
 export function forgetInlineScroll(contextName: string): void {
   gridScrolls.delete(contextName);
+  viewsWithFilters.delete(contextName);
+  for (const key of automaticColumnChars.keys()) {
+    if (key.startsWith(`${contextName}\u0000`)) automaticColumnChars.delete(key);
+  }
+}
+
+export function setInlineResultLoading(node: HTMLElement, loading: boolean): void {
+  node.classList.toggle("is-loading", loading);
+  node.setAttribute("aria-busy", String(loading));
+  const cancel = node.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel");
+  if (cancel) cancel.hidden = !loading;
+  // The filter row sits in the table head, so only the rows become inert; the filter keeps focus while the grid reloads.
+  const body = node.querySelector<HTMLElement>(".query-oquery-inline-body");
+  const rows = body?.querySelector<HTMLElement>("tbody") ?? null;
+  if (body) body.inert = loading && !rows;
+  if (rows) rows.inert = loading;
+  for (const button of Array.from(node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-tools button"))) button.disabled = loading;
 }
 
 export function clearInlineChanges(contextName: string): void {
@@ -249,9 +272,6 @@ function buildLookupButton(column: string, target: LookupTarget, onOpen: () => v
     svg.append(element);
   }
   button.append(svg);
-  const label = document.createElement("span");
-  label.textContent = "Lookup";
-  button.append(label);
   // The button sits in a sortable header, so its click must not also sort the column.
   button.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -327,24 +347,34 @@ export function buildInlineResultView(
   // The zone is as tall as its content, capped at INLINE_MAX_ROWS; longer grids scroll inside the body.
   const sqlLines = (entry.sql ?? "").split("\n").length;
   const dataRows = Math.min(Math.max(entry.result?.rows.length ?? 0, 1), INLINE_MAX_ROWS);
-  const headerRows = onFilterChange ? 2 : 1;
+  const appliedFilters = entry.sqlSource?.columnFilters ?? {};
+  const filterCount = Object.values(appliedFilters).filter((value) => value.trim() !== "").length;
+  const showFilters = !!onFilterChange && (viewsWithFilters.get(contextName) ?? filterCount > 0);
   const bodyRows = mode === "sql"
     ? Math.min(Math.max(sqlLines, 1), INLINE_MAX_ROWS)
-    : showTable ? dataRows + headerRows : 1;
-  const bodyHeight = bodyRows * INLINE_ROW_HEIGHT + (showTable ? INLINE_SCROLLBAR_SPACE : 0);
+    : showTable ? dataRows : 1;
+  const bodyHeight = bodyRows * INLINE_ROW_HEIGHT + (showTable ? INLINE_COLUMN_HEAD_HEIGHT + (showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE : 0);
   const selection = selectedRows.get(contextName);
   const hasEditActions = changes.size > 0 && mode === "data";
   const hasDeleteActions = mode === "data" && !!selection?.size && !!onDeleteRows;
-  const height = collapsed ? INLINE_HEAD_HEIGHT : 2 + INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_ROW_HEIGHT : 0) + (hasEditActions ? INLINE_ROW_HEIGHT : 0) + (hasDeleteActions ? INLINE_ROW_HEIGHT : 0);
+  const height = collapsed ? INLINE_HEAD_HEIGHT : 2 + INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_FOOT_HEIGHT : 0) + (hasEditActions ? INLINE_FOOT_HEIGHT : 0) + (hasDeleteActions ? INLINE_FOOT_HEIGHT : 0);
 
   const loading = entry.status === "loading";
   const node = document.createElement("div");
   node.className = loading ? "query-oquery-inline-result is-loading" : "query-oquery-inline-result";
   node.setAttribute("aria-busy", String(loading));
+  node.style.setProperty("--inline-row-height", `${INLINE_ROW_HEIGHT}px`);
+  node.style.setProperty("--inline-head-height", `${INLINE_HEAD_HEIGHT}px`);
+  node.style.setProperty("--inline-column-head-height", `${INLINE_COLUMN_HEAD_HEIGHT}px`);
+  node.style.setProperty("--inline-foot-height", `${INLINE_FOOT_HEIGHT}px`);
   node.style.height = `${height}px`;
-  // SQL and horizontal grid scrolling stay inside the result; vertical grid scrolling belongs to the editor.
+  // Full pages scroll inside the capped grid; at its vertical edges, scrolling returns to the editor.
   node.addEventListener("wheel", (event) => {
-    if (mode === "sql" || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey) event.stopPropagation();
+    const gridBody = node.querySelector<HTMLElement>(".query-oquery-inline-body");
+    const canScroll = gridBody && event.target instanceof Node && gridBody.contains(event.target) && (
+      event.deltaY < 0 ? gridBody.scrollTop > 0 : gridBody.scrollTop + gridBody.clientHeight < gridBody.scrollHeight
+    );
+    if (mode === "sql" || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey || canScroll) event.stopPropagation();
   }, { passive: true });
   // Keys typed in the grid (Enter, Delete, arrows, ...) stay in the grid and never reach the editor or page shortcuts.
   for (const type of ["keydown", "keyup", "keypress"] as const) {
@@ -372,12 +402,159 @@ export function buildInlineResultView(
   clear.setAttribute("aria-label", `Clear ${contextName} result`);
   clear.addEventListener("click", onClear);
   head.append(buildModeToggle(contextName, mode, onModeChange), title);
+  const tools = document.createElement("div");
+  tools.className = "query-oquery-inline-tools";
+  const toolButton = (text: string, label: string, action: () => void) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "query-oquery-inline-tool";
+    button.textContent = text;
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.disabled = loading;
+    button.addEventListener("click", action);
+    return button;
+  };
+  // Native popovers escape Monaco's clipped view zone and provide outside-click/Escape dismissal.
+  const panel = document.createElement("div");
+  panel.className = "query-oquery-inline-popover";
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "dialog");
+  let panelTrigger: HTMLButtonElement | null = null;
+  const openPanel = (trigger: HTMLButtonElement, label: string, content: HTMLElement[]) => {
+    panel.replaceChildren();
+    panel.setAttribute("aria-label", label);
+    const heading = document.createElement("div");
+    heading.className = "query-oquery-inline-popover-head";
+    const name = document.createElement("strong");
+    name.textContent = label;
+    const close = toolButton("×", "Close column options", () => panel.hidePopover());
+    heading.append(name, close);
+    panel.append(heading, ...content);
+    panelTrigger?.setAttribute("aria-expanded", "false");
+    panelTrigger = trigger;
+    trigger.setAttribute("aria-expanded", "true");
+    panel.showPopover();
+    const rect = trigger.getBoundingClientRect();
+    const panelHeight = panel.getBoundingClientRect().height;
+    panel.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8))}px`;
+    panel.style.top = `${Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - panelHeight - 8))}px`;
+    panel.querySelector<HTMLElement>("input, button:not(.query-oquery-inline-tool)")?.focus();
+  };
+  panel.addEventListener("toggle", (event) => {
+    if ((event as ToggleEvent).newState === "closed") panelTrigger?.setAttribute("aria-expanded", "false");
+  });
+  const panelAction = (text: string, action: () => void, disabled = false) => {
+    const button = toolButton(text, text, () => {
+      panel.hidePopover();
+      action();
+    });
+    button.className = "query-oquery-inline-panel-action";
+    button.disabled = disabled || loading;
+    return button;
+  };
+  const fitColumn = (column: string) => {
+    resizedColumnWidths.delete(widthKey(contextName, column));
+    automaticColumnChars.delete(widthKey(contextName, column));
+    onModeChange("data");
+  };
+  const showColumnOptions = (trigger: HTMLButtonElement, column: string) => {
+    const columns = entry.result?.columns ?? [];
+    const index = columns.indexOf(column);
+    const content: HTMLElement[] = [];
+    if (onSortChange) {
+      const sorts = entry.sqlSource?.sorts ?? [];
+      content.push(
+        panelAction("Sort ascending", () => onSortChange([{ column, descending: false }])),
+        panelAction("Sort descending", () => onSortChange([{ column, descending: true }])),
+        panelAction("Add to multi-sort", () => onSortChange(nextGridSorts(sorts, column, true)), sorts.some((sort) => sort.column === column)),
+        panelAction("Clear column sort", () => onSortChange(sorts.filter((sort) => sort.column !== column)), !sorts.some((sort) => sort.column === column)),
+      );
+    }
+    if (lookup && !entry.result?.keyColumns?.includes(column)) {
+      const target = lookup.targetFor(column);
+      if (target) content.push(panelAction(`Browse ${target.refEntity} / add columns`, () => lookup.onOpen(column, target)));
+    }
+    if (onColumnReorder) {
+      const move = (offset: number) => {
+        const next = [...columns];
+        next.splice(index, 1);
+        next.splice(index + offset, 0, column);
+        onColumnReorder(next);
+      };
+      content.push(panelAction("Move left", () => move(-1), index <= 0), panelAction("Move right", () => move(1), index >= columns.length - 1));
+    }
+    content.push(panelAction("Fit column width", () => fitColumn(column)));
+    if (onRemoveColumn) {
+      const remove = panelAction("Remove from query", () => onRemoveColumn(column));
+      remove.classList.add("is-danger");
+      content.push(remove);
+    }
+    const hint = document.createElement("p");
+    hint.className = "query-oquery-inline-panel-hint";
+    hint.textContent = "Drag headers to reorder. Drag an edge to resize; double-click to fit. Shift/Ctrl + click adds a sort key.";
+    content.push(hint);
+    openPanel(trigger, column, content);
+  };
+  if (showTable && mode === "data") {
+    const columnsButton = toolButton("Columns", "Manage result columns", () => {
+      const search = document.createElement("input");
+      search.type = "search";
+      search.placeholder = "Find a column…";
+      search.className = "query-oquery-inline-panel-search";
+      search.setAttribute("aria-label", "Find a result column");
+      const list = document.createElement("div");
+      list.className = "query-oquery-inline-column-list";
+      const entries = (entry.result?.columns ?? []).map((column) => {
+        const button = toolButton(column, `Options for ${column}`, () => showColumnOptions(columnsButton, column));
+        button.className = "query-oquery-inline-panel-action";
+        list.append(button);
+        return { column, button };
+      });
+      const empty = document.createElement("p");
+      empty.className = "query-oquery-inline-panel-hint";
+      empty.textContent = "No matching columns.";
+      empty.hidden = true;
+      list.append(empty);
+      search.addEventListener("input", () => {
+        for (const { column, button } of entries) button.hidden = !column.toLocaleLowerCase().includes(search.value.toLocaleLowerCase());
+        empty.hidden = entries.some(({ button }) => !button.hidden);
+      });
+      openPanel(columnsButton, `${contextName} columns`, [search, list]);
+    });
+    columnsButton.setAttribute("aria-haspopup", "dialog");
+    columnsButton.setAttribute("aria-expanded", "false");
+    tools.append(columnsButton);
+    if (onFilterChange) {
+      const filters = toolButton(`Filters${filterCount ? ` ${filterCount}` : ""}`, "Show or hide column filters", () => {
+        viewsWithFilters.set(contextName, !showFilters);
+        onModeChange("data");
+      });
+      filters.setAttribute("aria-pressed", String(showFilters));
+      tools.append(filters);
+      if (filterCount) tools.append(toolButton("Reset", "Clear all column filters", () => onFilterChange({})));
+    }
+    const sorts = entry.sqlSource?.sorts ?? [];
+    if (onSortChange && sorts.length) {
+      const sortButton = toolButton(`Sort ${sorts.length}`, "Review active sort keys", () => {
+        const summary = document.createElement("p");
+        summary.className = "query-oquery-inline-panel-hint";
+        summary.textContent = sorts.map((sort, index) => `${index + 1}. ${sort.column} ${sort.descending ? "descending" : "ascending"}`).join(" · ");
+        openPanel(sortButton, "Sort priority", [summary, panelAction("Clear all sorting", () => onSortChange([]))]);
+      });
+      sortButton.setAttribute("aria-haspopup", "dialog");
+      tools.append(sortButton);
+    }
+  }
+  head.append(tools);
   if (changes.size > 0 && mode === "data") {
     const changedOnly = document.createElement("button");
     changedOnly.type = "button";
     changedOnly.className = "query-oquery-inline-mode";
     changedOnly.textContent = "Changed";
     changedOnly.title = "Show only changed rows";
+    changedOnly.classList.toggle("active", viewsWithChangedOnly.get(contextName) === true);
+    changedOnly.setAttribute("aria-pressed", String(viewsWithChangedOnly.get(contextName) === true));
     changedOnly.addEventListener("click", () => {
       changedOnly.classList.toggle("active");
       viewsWithChangedOnly.set(contextName, changedOnly.classList.contains("active"));
@@ -385,11 +562,12 @@ export function buildInlineResultView(
     });
     head.append(changedOnly);
   }
-  if (entry.status === "loading" && onCancel) {
+  if (onCancel) {
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "query-oquery-inline-cancel";
     cancel.textContent = "Cancel";
+    cancel.hidden = !loading;
     cancel.addEventListener("click", onCancel);
     head.append(cancel);
   }
@@ -444,7 +622,10 @@ export function buildInlineResultView(
         const value = change ? change.value ?? "" : row[columnIndex] ?? "";
         width = Math.max(width, value.length);
       }
-      return Math.max(1, Math.min(width, INLINE_MAX_COLUMN_CHARS));
+      const key = widthKey(contextName, column);
+      const chars = automaticColumnChars.get(key) ?? Math.max(4, Math.min(width, INLINE_MAX_COLUMN_CHARS));
+      automaticColumnChars.set(key, chars);
+      return chars;
     });
     const colgroup = document.createElement("colgroup");
     const selectColumn = document.createElement("col");
@@ -452,7 +633,8 @@ export function buildInlineResultView(
     colgroup.append(selectColumn);
     const widthParts = columns.map((column, columnIndex) => {
       const dragged = resizedColumnWidths.get(widthKey(contextName, column));
-      return dragged !== undefined ? `${dragged}px` : `${columnWidths[columnIndex]}ch + 30px`;
+      const hasLookup = lookup && !keyColumns.includes(column) && lookup.targetFor(column);
+      return dragged !== undefined ? `${dragged}px` : `${columnWidths[columnIndex]}ch + ${hasLookup ? 66 : 44}px`;
     });
     const cols = widthParts.map((part) => {
       const col = document.createElement("col");
@@ -470,30 +652,25 @@ export function buildInlineResultView(
     headRow.append(selectHeader);
     for (const [columnIndex, column] of columns.entries()) {
       const th = document.createElement("th");
-      const label = document.createElement("span");
+      const label = document.createElement("button");
+      label.type = "button";
       label.className = "query-oquery-inline-column-label";
       label.textContent = column;
+      label.disabled = !onSortChange;
+      label.title = "Click to sort; Shift/Ctrl + click for multi-sort";
+      label.setAttribute("aria-label", `Sort ${column}`);
+      label.addEventListener("click", (event) => {
+        event.stopPropagation();
+        onSortChange?.(nextGridSorts(entry.sqlSource?.sorts ?? [], column, event.shiftKey || event.ctrlKey));
+      });
       th.append(label);
+      th.scope = "col";
       th.title = column;
       const relationColor = colorByColumn.get(column);
       if (relationColor) {
         th.title = `${column} · from ${relationColor.relation}`;
         th.classList.add("is-relation");
         th.style.setProperty("--relation-color", relationColor.color);
-      }
-      // Any column can be removed from the query; the remove control shows when its header is hovered or focused.
-      if (onRemoveColumn) {
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "query-oquery-inline-remove-column";
-        remove.textContent = "×";
-        remove.title = `Remove ${column} from the query`;
-        remove.setAttribute("aria-label", `Remove ${column}`);
-        remove.addEventListener("click", (event) => {
-          event.stopPropagation();
-          onRemoveColumn(column);
-        });
-        th.append(remove);
       }
       if (lookup && !(entry.result?.keyColumns ?? []).includes(column)) {
         // Key columns are skipped: a one-to-many relation is seen from its primary key and is not a lookup.
@@ -507,22 +684,46 @@ export function buildInlineResultView(
         const indicator = document.createElement("span");
         indicator.className = "query-oquery-inline-sort";
         indicator.textContent = `${sorts[position]!.descending ? "▼" : "▲"}${sorts.length > 1 ? position + 1 : ""}`;
-        th.append(indicator);
+        label.append(indicator);
       }
+      th.setAttribute("aria-sort", position < 0 ? "none" : sorts[position]!.descending ? "descending" : "ascending");
+      const options = toolButton("⋯", `Options for ${column}`, () => showColumnOptions(options, column));
+      options.className = "query-oquery-inline-column-options";
+      options.setAttribute("aria-haspopup", "dialog");
+      options.setAttribute("aria-expanded", "false");
+      options.addEventListener("click", (event) => event.stopPropagation());
+      th.append(options);
       const grip = document.createElement("span");
       grip.className = "query-oquery-inline-col-resize";
       grip.title = "Drag to resize column";
-      grip.setAttribute("aria-hidden", "true");
+      grip.tabIndex = 0;
+      grip.setAttribute("role", "separator");
+      grip.setAttribute("aria-orientation", "vertical");
+      grip.setAttribute("aria-label", `Resize ${column}`);
+      grip.setAttribute("aria-valuemin", String(MIN_COLUMN_WIDTH));
+      grip.setAttribute("aria-valuenow", String(resizedColumnWidths.get(widthKey(contextName, column)) ?? MIN_COLUMN_WIDTH));
+      grip.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const width = Math.max(MIN_COLUMN_WIDTH, Math.round(th.getBoundingClientRect().width) + (event.key === "ArrowLeft" ? -16 : 16));
+        cols[columnIndex]!.style.width = `${width}px`;
+        table.style.width = "max-content";
+        resizedColumnWidths.set(widthKey(contextName, column), width);
+        grip.setAttribute("aria-valuenow", String(width));
+      });
+      grip.addEventListener("dblclick", (event) => {
+        event.stopPropagation();
+        fitColumn(column);
+      });
       grip.addEventListener("mousedown", (event) => {
         const col = cols[columnIndex]!;
-        startColumnResize(event, table, contextName, column, col, th.getBoundingClientRect().width);
+        startColumnResize(event, table, contextName, column, col, th.getBoundingClientRect().width, grip);
       });
       // A click on the grip resizes the column; it must not also sort it.
       grip.addEventListener("click", (event) => event.stopPropagation());
       th.append(grip);
       if (onSortChange) {
         th.classList.add("is-sortable");
-        th.addEventListener("click", (event) => onSortChange(nextGridSorts(sorts, column, event.shiftKey || event.ctrlKey)));
       }
       if (onColumnReorder) {
         // Dragging a header onto another header moves the dragged column to the target's position.
@@ -539,17 +740,18 @@ export function buildInlineResultView(
         th.addEventListener("dragleave", () => th.classList.remove("is-drop-target"));
         th.addEventListener("drop", (event) => {
           event.preventDefault();
+          th.classList.remove("is-drop-target");
           const dragged = event.dataTransfer?.getData("text/plain") ?? "";
           if (!dragged || dragged === column || !columns.includes(dragged)) return;
           const next = columns.filter((name) => name !== dragged);
-          next.splice(next.indexOf(column), 0, dragged);
+          next.splice(columns.indexOf(column), 0, dragged);
           onColumnReorder(next);
         });
       }
       headRow.append(th);
     }
     thead.append(headRow);
-    if (onFilterChange) {
+    if (onFilterChange && showFilters) {
       // Filters are applied by the server, so a change commits on Enter or blur and reruns the context.
       const filterRow = document.createElement("tr");
       filterRow.className = "query-oquery-inline-filter-row";
@@ -569,13 +771,22 @@ export function buildInlineResultView(
         filterRow.append(th);
         return { column, input };
       });
+      let lastFilters = applied;
+      const commitFilters = () => {
+        const filters = Object.fromEntries(
+          filterInputs.map(({ column, input: columnInput }) => [column, columnInput.value.trim()] as const)
+            .filter(([, value]) => value !== ""),
+        );
+        if (Object.keys(filters).length === Object.keys(lastFilters).length && Object.entries(filters).every(([column, value]) => lastFilters[column] === value)) return;
+        lastFilters = filters;
+        onFilterChange(filters);
+      };
       for (const { input } of filterInputs) {
-        input.addEventListener("change", () => {
-          const filters = Object.fromEntries(
-            filterInputs.map(({ column, input: columnInput }) => [column, columnInput.value.trim()] as const)
-              .filter(([, value]) => value !== ""),
-          );
-          onFilterChange(filters);
+        input.addEventListener("change", commitFilters);
+        input.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          commitFilters();
         });
       }
       thead.append(filterRow);
@@ -591,7 +802,7 @@ export function buildInlineResultView(
       tr.append(td);
       tbody.append(tr);
     }
-    const showChangedOnly = viewsWithChangedOnly.get(contextName) === true;
+    const showChangedOnly = changes.size > 0 && viewsWithChangedOnly.get(contextName) === true;
     const changedRowIndexes = showChangedOnly ? changedRows(changes) : null;
     const rowSelection = selection ?? new Map<number, InlineRowSelection>();
     selectedRows.set(contextName, rowSelection);
@@ -603,6 +814,7 @@ export function buildInlineResultView(
       const selector = document.createElement("input");
       selector.type = "checkbox";
       selector.checked = rowSelection.has(rowIndex);
+      tr.classList.toggle("is-selected", selector.checked);
       selector.setAttribute("aria-label", `Select row ${rowIndex + 1}`);
       selector.addEventListener("change", () => {
         if (selector.checked) {
@@ -641,6 +853,7 @@ export function buildInlineResultView(
             const rowValues = Object.fromEntries(columns.map((name, index) => [name, row[index] ?? ""]));
             changes.set(key, { rowIndex, column, value: nextValue, originalValue: raw, keyValues, rowValues });
           }
+          if (changes.size === 0) viewsWithChangedOnly.delete(contextName);
           onModeChange("data");
         };
         const edit = change ? change.value : editValueOf(type, raw);
@@ -654,6 +867,7 @@ export function buildInlineResultView(
   }
 
   node.append(head);
+  node.append(panel);
   if (!collapsed) node.append(body);
   if (!collapsed && changes.size > 0 && mode === "data") {
     const actions = document.createElement("div");
@@ -665,6 +879,7 @@ export function buildInlineResultView(
     discard.textContent = "Discard";
     discard.addEventListener("click", () => {
       changes.clear();
+      viewsWithChangedOnly.delete(contextName);
       onDiscardChanges?.();
       onModeChange("data");
     });
@@ -723,5 +938,6 @@ export function buildInlineResultView(
     pager.append(previous, label, next);
     node.append(pager);
   }
+  setInlineResultLoading(node, loading);
   return { node, height };
 }

@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OQueryEditor from "./oquery-editor";
-import { buildInlineResultView, clearInlineChanges, INLINE_HEAD_HEIGHT, INLINE_MAX_ROWS, INLINE_ROW_HEIGHT } from "./oquery-inline-result";
+import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, INLINE_HEAD_HEIGHT, INLINE_MAX_ROWS, INLINE_ROW_HEIGHT, type InlineQueryResult } from "./oquery-inline-result";
 import * as monacoMock from "./monaco-test-double";
 
 vi.mock("monaco-editor", () => import("./monaco-test-double"));
@@ -80,7 +80,11 @@ describe("inline grid header actions", () => {
     expect(headerOf("SchoolId").querySelector(".query-oquery-inline-lookup")).not.toBeNull();
     expect(headerOf("Id").querySelector(".query-oquery-inline-lookup")).toBeNull();
 
-    (headerOf("Id").querySelector(".query-oquery-inline-remove-column") as HTMLButtonElement).click();
+    const panel = view.node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
+    panel.showPopover = vi.fn();
+    panel.hidePopover = vi.fn();
+    (headerOf("Id").querySelector(".query-oquery-inline-column-options") as HTMLButtonElement).click();
+    (Array.from(panel.querySelectorAll("button")).find((button) => button.textContent === "Remove from query") as HTMLButtonElement).click();
     expect(onRemove).toHaveBeenCalledWith("Id");
   });
 });
@@ -144,7 +148,7 @@ describe("inline grid cell editors", () => {
 
     const rebuilt = buildInlineResultView("ResizeColumns", entry, "data", false, () => undefined, () => undefined);
     const cols = rebuilt.node.querySelectorAll("colgroup col");
-    expect((cols[2] as HTMLElement).style.width).toBe("calc(60px)");
+    expect((cols[2] as HTMLElement).style.width).toBe("calc(80px)");
   });
 });
 
@@ -175,16 +179,22 @@ describe("inline grid layout", () => {
       error: "",
     }, "data", false, () => undefined, () => undefined);
     const cols = [...view.node.querySelectorAll("col")];
-    expect(cols.map((col) => col.style.width)).toEqual(["28px", "calc(2ch + 30px)", "calc(6ch + 30px)", "calc(10ch + 30px)", "calc(48ch + 30px)"]);
+    expect(cols.map((col) => col.style.width)).toEqual(["28px", "calc(4ch + 44px)", "calc(6ch + 44px)", "calc(10ch + 44px)", "calc(48ch + 44px)"]);
     expect(view.node.querySelector<HTMLInputElement>('[aria-label="Description row 1"]')?.title).toBe("x".repeat(100));
     const outside = vi.fn();
     document.body.append(view.node);
     document.body.addEventListener("wheel", outside);
     view.node.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
     view.node.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaX: 10 }));
+    const body = view.node.querySelector<HTMLElement>(".query-oquery-inline-body")!;
+    Object.defineProperties(body, { clientHeight: { value: 100 }, scrollHeight: { value: 200 } });
+    body.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    expect(outside).toHaveBeenCalledTimes(1);
+    body.scrollTop = 100;
+    body.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
     document.body.removeEventListener("wheel", outside);
     view.node.remove();
-    expect(outside).toHaveBeenCalledTimes(1);
+    expect(outside).toHaveBeenCalledTimes(2);
   });
 
   it("reserves height for both editing and row selection actions", () => {
@@ -204,7 +214,7 @@ describe("inline grid layout", () => {
     selector.checked = true;
     selector.dispatchEvent(new Event("change"));
     const changed = build();
-    expect(changed.height).toBe(initial.height + 2 * INLINE_ROW_HEIGHT);
+    expect(changed.height).toBe(initial.height + 56);
     expect(changed.node.querySelectorAll(".query-oquery-inline-edit-actions")).toHaveLength(2);
     clearInlineChanges(context);
   });
@@ -558,6 +568,110 @@ describe("OQueryEditor (Monaco)", () => {
     render({ initialText: "User:", inlineResults: { User: pageResult([["11"], ["12"]], 2) } });
 
     expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(1);
+  });
+
+  it("retains the grid during refresh and resizes its original zone after results arrive", () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const context = "StableRefresh";
+    const first: InlineQueryResult = {
+      status: "succeeded", sql: null, error: "",
+      result: {
+        name: context, columns: ["Id", "Name"], rows: [["1", "A very long first-page value"], ["2", "Bob"]],
+        totalRecords: 3, page: 1, pageSize: 2,
+      },
+      sqlSource: { text: `${context}: *` },
+    };
+    const onSort = vi.fn();
+    const props = { initialText: `${context}: *`, onSortInlineResult: onSort, onCancelInlineResult: vi.fn() };
+    try {
+      render({ ...props, inlineResults: { [context]: first } });
+      const editor = currentEditor();
+      const host = editor.viewZones[0].domNode;
+      container.append(host);
+      const grid = host.firstElementChild!;
+      const body = grid.querySelector<HTMLElement>(".query-oquery-inline-body")!;
+      const table = body.querySelector("table");
+      const widths = Array.from(body.querySelectorAll("col")).map((col) => col.style.width);
+      body.scrollLeft = 230;
+      body.dispatchEvent(new Event("scroll"));
+
+      render({ ...props, inlineResults: { [context]: { ...first, status: "loading" } } });
+      expect(host.firstElementChild).toBe(grid);
+      expect(grid.querySelector(".query-oquery-inline-body")).toBe(body);
+      expect(grid.querySelector("table")).toBe(table);
+      expect(grid.getAttribute("aria-busy")).toBe("true");
+      expect(grid.querySelector<HTMLElement>("tbody")!.inert).toBe(true);
+      expect(body.inert).toBe(false);
+      expect(grid.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel")!.hidden).toBe(false);
+
+      const next: InlineQueryResult = {
+        ...first, result: { ...first.result!, rows: [["3", "Eve"]], page: 2 },
+        sqlSource: { text: `${context}: *`, sorts: [{ column: "Name", descending: false }] },
+      };
+      render({ ...props, inlineResults: { [context]: next } });
+      expect(editor.viewZones).toHaveLength(1);
+      expect(editor.laidOutZones).toEqual(["zone-1"]);
+      expect(editor.viewZones[0].domNode).toBe(host);
+      expect(host.firstElementChild).toBe(grid);
+      expect(grid.getAttribute("aria-busy")).toBe("false");
+      expect(grid.querySelector<HTMLElement>(".query-oquery-inline-body")!.scrollLeft).toBe(230);
+      expect(Array.from(grid.querySelectorAll("col")).map((col) => col.style.width)).toEqual(widths);
+      expect(grid.querySelector<HTMLInputElement>('[aria-label="Name row 1"]')!.value).toBe("Eve");
+      expect(grid.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel")!.hidden).toBe(true);
+      grid.querySelector<HTMLButtonElement>('[aria-label="Sort Name"]')!.click();
+      expect(onSort).toHaveBeenCalledWith(context, [{ column: "Name", descending: true }]);
+    } finally {
+      forgetInlineScroll(context);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps focus in the filter input while the grid reloads and refreshes", () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const context = "FilterFocus";
+    const entry: InlineQueryResult = {
+      status: "succeeded", sql: null, error: "",
+      result: { name: context, columns: ["Id", "Name"], rows: [["1", "Alice"]], totalRecords: 1, page: 1, pageSize: 10 },
+      sqlSource: { text: `${context}: *` },
+    };
+    const props = { initialText: `${context}: *`, onFilterInlineResult: vi.fn(), onCancelInlineResult: vi.fn() };
+    try {
+      render({ ...props, inlineResults: { [context]: entry } });
+      const host = currentEditor().viewZones[0].domNode;
+      container.append(host);
+      act(() => host.querySelector<HTMLButtonElement>('[aria-label="Show or hide column filters"]')!.click());
+      const filter = () => host.querySelector<HTMLInputElement>('[aria-label="Filter Name"]')!;
+      act(() => { filter().focus(); });
+      expect(document.activeElement).toBe(filter());
+
+      render({ ...props, inlineResults: { [context]: { ...entry, status: "loading" } } });
+      expect(document.activeElement).toBe(filter());
+
+      render({ ...props, inlineResults: { [context]: { ...entry, result: { ...entry.result!, rows: [["2", "Bob"]] } } } });
+      expect(filter().isConnected).toBe(true);
+      expect(document.activeElement).toBe(filter());
+    } finally {
+      forgetInlineScroll(context);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the same zone host when toggling filters and switching Data/SQL", () => {
+    const entry: InlineQueryResult = {
+      status: "succeeded", sql: "SELECT 1", error: "",
+      result: { name: "StableModes", columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+    };
+    render({ initialText: "StableModes: *", inlineResults: { StableModes: entry } });
+    const editor = currentEditor();
+    const host = editor.viewZones[0].domNode;
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Show or hide column filters"]')!.click());
+    expect(host.querySelector(".query-oquery-inline-filter-input")).not.toBeNull();
+    act(() => Array.from(host.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-mode")).find((button) => button.textContent === "SQL")!.click());
+    expect(host.querySelector(".query-oquery-inline-sql")!.textContent).toBe("SELECT 1");
+    expect(editor.viewZones).toHaveLength(1);
+    expect(editor.viewZones[0].domNode).toBe(host);
+    expect(editor.laidOutZones).toEqual(["zone-1", "zone-1"]);
+    forgetInlineScroll("StableModes");
   });
 
   it("inserts a new line below an inline result before following content on Alt+Enter", () => {

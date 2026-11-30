@@ -8,10 +8,9 @@
   overflow: hidden;
   z-index: 2;
   margin-left: 0;
-  border: 1px solid #2c3450;
-  border-left: 3px solid #2f7ae5;
-  border-radius: 4px;
-  background: #1b2030;
+  border: 1px solid #30394c;
+  border-radius: 6px;
+  background: #151b28;
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
   font-size: 12px;
   color: #d9dee8;
@@ -23,13 +22,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  height: 28px;
-  padding: 0 8px 0 10px;
+  gap: 6px;
+  height: var(--inline-head-height);
+  padding: 0 8px;
   box-sizing: border-box;
   font-weight: 600;
-  background: #252d42;
+  background: #202838;
   border-bottom: 1px solid #2c3450;
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
 }
 
 /* A thin indeterminate bar along the header signals a running query without moving any rows. */
@@ -71,7 +72,7 @@
   display: inline-flex;
   flex: none;
   border: 1px solid #3a4560;
-  border-radius: 2px;
+  border-radius: 4px;
   overflow: hidden;
 }
 
@@ -81,12 +82,12 @@
   color: #9aa6bd;
   cursor: pointer;
   font: inherit;
-  padding: 1px 8px;
+  padding: 3px 9px;
 }
 
 .query-oquery-inline-mode[aria-pressed="true"] {
-  background: #2f7ae5;
-  color: #ffffff;
+  background: #344460;
+  color: #e3edff;
 }
 
 .query-oquery-inline-mode.active {
@@ -143,20 +144,18 @@
 .query-oquery-inline-body {
   box-sizing: border-box;
   overflow: auto;
-  background: #1b2030;
+  background: #151b28;
   scrollbar-width: thin;
   scrollbar-color: #3a4560 transparent;
-  transition: opacity .15s ease;
 }
 
 .query-oquery-inline-body.is-grid {
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
 }
 
-/* The previous page stays visible while the next one loads, dimmed and non-interactive. */
+/* Keep the previous page visually stable while refresh controls and editing are unavailable. */
 .query-oquery-inline-result.is-loading .query-oquery-inline-body {
-  opacity: .5;
   pointer-events: none;
 }
 
@@ -168,12 +167,12 @@
 .query-oquery-inline-body th,
 .query-oquery-inline-body td {
   box-sizing: border-box;
-  height: 22px;
-  padding: 0 10px;
+  height: var(--inline-row-height);
+  padding: 0 6px;
   white-space: nowrap;
   text-align: left;
-  line-height: 20px;
-  border-bottom: 1px solid #2c3450;
+  line-height: 24px;
+  border-bottom: 1px solid #252d3e;
 }
 
 .query-oquery-inline-body th {
@@ -199,16 +198,21 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #252d42;
+  height: var(--inline-column-head-height);
+  background: #1e2737;
   border-bottom: 1px solid #3a4560;
 }
 
 .query-oquery-inline-body tbody tr:nth-child(even) td {
-  background: #1e2435;
+  background: #192130;
 }
 
 .query-oquery-inline-body tbody tr:hover td {
-  background: #283250;
+  background: #253349;
+}
+
+.query-oquery-inline-body tbody tr.is-selected td {
+  background: #243752;
 }
 
 .query-oquery-inline-body tbody tr:hover td.is-changed {
@@ -231,40 +235,58 @@
 /* Relation columns and their ref key share a color; the header carries a bottom bar, the cells carry the text color. */
 .query-oquery-inline-column-label {
   display: inline-block;
-  max-width: calc(100% - 16px);
+  max-width: calc(100% - 26px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: middle;
-}
-
-.query-oquery-inline-remove-column {
-  flex: none;
-  margin-left: 4px;
-  padding: 0 4px;
-  color: #c4cbda;
+  border: 0;
+  padding: 0;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 2px;
+  color: inherit;
   font: inherit;
-  font-size: 13px;
-  line-height: 1;
   cursor: pointer;
-  opacity: 0;
+  text-align: left;
 }
 
-.query-oquery-inline-body thead th:hover .query-oquery-inline-remove-column,
-.query-oquery-inline-body thead th:focus-within .query-oquery-inline-remove-column,
-.query-oquery-inline-remove-column:focus-visible {
-  opacity: 1;
+.query-oquery-inline-column-label:disabled {
+  cursor: default;
 }
 
-.query-oquery-inline-remove-column:hover,
-.query-oquery-inline-remove-column:focus-visible {
-  color: #ff9b9b;
-  background: #43252c;
-  border-color: #71333d;
-  outline: 0;
+.query-oquery-inline-body th:has(.query-oquery-inline-lookup) .query-oquery-inline-column-label {
+  max-width: calc(100% - 50px);
+}
+
+.query-oquery-inline-column-options {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  width: 20px;
+  height: 22px;
+  border: 0;
+  border-radius: 3px;
+  padding: 0;
+  background: transparent;
+  color: #899ab7;
+  font: inherit;
+  cursor: pointer;
+}
+
+.query-oquery-inline-column-options:hover,
+.query-oquery-inline-column-options[aria-expanded="true"] {
+  color: #ffffff;
+  background: #344460;
+}
+
+/* Fixed-size header controls must override the global button system's important padding. */
+.query-oquery-inline-result .query-oquery-inline-column-label,
+.query-oquery-inline-result .query-oquery-inline-column-options,
+.query-oquery-inline-result .query-oquery-inline-lookup {
+  padding: 0 !important;
+}
+
+.query-oquery-inline-lookup svg {
+  flex: none;
 }
 
 .query-oquery-inline-col-resize {
@@ -294,7 +316,7 @@
   box-shadow: inset 0 -2px 0 var(--relation-color);
 }
 
-.query-oquery-inline-body thead th.is-relation > span:first-child {
+.query-oquery-inline-body thead th.is-relation > .query-oquery-inline-column-label {
   color: var(--relation-color);
 }
 
@@ -305,7 +327,7 @@
 .query-oquery-inline-cell-input {
   width: 100%;
   min-width: 0;
-  height: 20px;
+  height: 24px;
   box-sizing: border-box;
   padding: 2px 4px;
   color: inherit;
@@ -327,10 +349,11 @@
   outline: 0;
 }
 
-/* Sticks under the column header row, whose height is INLINE_ROW_HEIGHT (22px). */
+/* Header and row sizes are shared with the Monaco view-zone calculation. */
 .query-oquery-inline-filter-row th {
-  top: 22px;
+  top: var(--inline-column-head-height);
   padding: 2px 4px;
+  height: var(--inline-row-height) !important;
 }
 
 .query-oquery-inline-body thead th.is-sortable {
@@ -359,7 +382,7 @@
 .query-oquery-inline-filter-input {
   width: 100%;
   min-width: 0;
-  height: 18px;
+  height: 22px;
   box-sizing: border-box;
   padding: 1px 4px;
   color: inherit;
@@ -381,15 +404,17 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin-left: 4px;
-  padding: 0 5px;
+  padding: 0;
+  justify-content: center;
   color: #8fb0ff;
   font: inherit;
   font-size: 10px;
   line-height: 1;
-  background: #1b2338;
-  border: 1px solid #3a4560;
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 3px;
   cursor: pointer;
   vertical-align: middle;
@@ -407,7 +432,7 @@
   margin: 0;
   padding: 0 10px;
   font: inherit;
-  line-height: 22px;
+  line-height: var(--inline-row-height);
   white-space: pre;
   width: max-content;
   min-width: 100%;
@@ -416,7 +441,7 @@
 .query-oquery-inline-message {
   margin: 0;
   padding: 0 10px;
-  line-height: 22px;
+  line-height: var(--inline-row-height);
 }
 
 .query-oquery-inline-message.error {
@@ -429,10 +454,11 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  height: 22px;
+  height: var(--inline-foot-height);
   border-top: 1px solid #2c3450;
   color: #9aa6bd;
   font-size: 11px;
+  font-family: system-ui, sans-serif;
 }
 
 .query-oquery-inline-pager-label {
@@ -466,11 +492,12 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  height: 22px;
+  height: var(--inline-foot-height);
   padding: 0 8px;
   border-top: 1px solid #2c3450;
   color: #d7b96a;
   font-size: 11px;
+  font-family: system-ui, sans-serif;
 }
 
 .query-oquery-inline-edit-actions button {
@@ -486,4 +513,125 @@
 .query-oquery-inline-edit-actions button:disabled {
   cursor: not-allowed;
   opacity: .5;
+}
+
+.query-oquery-inline-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.query-oquery-inline-tool {
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #b9c6dc;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.query-oquery-inline-tool:hover,
+.query-oquery-inline-tool[aria-pressed="true"],
+.query-oquery-inline-tool[aria-expanded="true"] {
+  background: #2c3b53;
+  border-color: #425676;
+  color: #edf3ff;
+}
+
+.query-oquery-inline-result button:focus-visible,
+.query-oquery-inline-col-resize:focus-visible {
+  outline: 2px solid #8fb0ff;
+  outline-offset: -2px;
+}
+
+.query-oquery-inline-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(280px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 6px;
+  background: #1c2535;
+  border: 1px solid #455571;
+  border-radius: 8px;
+  color: #d9e3f3;
+  font: 12px system-ui, sans-serif;
+  box-shadow: 0 12px 32px #0008;
+}
+
+.query-oquery-inline-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 5px 6px;
+  border-bottom: 1px solid #344158;
+  margin-bottom: 4px;
+}
+
+.query-oquery-inline-popover-head strong {
+  overflow-wrap: anywhere;
+}
+
+.query-oquery-inline-panel-action {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.query-oquery-inline-panel-action[hidden] {
+  display: none;
+}
+
+.query-oquery-inline-panel-action:hover:not(:disabled),
+.query-oquery-inline-panel-action:focus-visible {
+  background: #30425f;
+}
+
+.query-oquery-inline-panel-action.is-danger {
+  color: #ffaaaa;
+  margin-top: 4px;
+  border-top: 1px solid #344158;
+}
+
+.query-oquery-inline-panel-action:disabled,
+.query-oquery-inline-tool:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.query-oquery-inline-panel-hint {
+  margin: 6px 8px;
+  color: #9babc4;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.query-oquery-inline-panel-search {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid #455571;
+  border-radius: 4px;
+  background: #121a28;
+  color: inherit;
+  font: inherit;
+}
+
+.query-oquery-inline-column-list {
+  max-height: 260px;
+  overflow: auto;
 }

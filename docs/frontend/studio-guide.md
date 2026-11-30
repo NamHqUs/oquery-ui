@@ -166,10 +166,27 @@ text. The toolbar Run button continues to execute the whole tab.
 After a result is
 shown, **Alt+Enter** places the caret on a new line below that result so another
 query can be entered without moving the result out of view.
-The inline data grid grows to fit the result page without an internal vertical
-scrollbar; scroll the editor to see it. Column widths are calculated from the
-page's headers and values, with very long content capped and available on hover.
+The inline data grid grows to fit up to 20 result rows, then scrolls internally;
+at its vertical edges scrolling returns to the editor. Column widths are calculated from the
+first displayed page's headers and values, with very long content capped and available on hover.
 Wide grids scroll horizontally. SQL previews retain their own scrolling.
+Sorting, filtering, and paging keep the current grid visible without dimming
+while loading. Column widths stay stable across refreshes; **Fit column width**
+recalculates from the current page. Clearing the result resets automatic sizing.
+Use **Columns** to find any result column, including offscreen columns. Its options
+panel (also available from a header's ellipsis) groups sort, move left/right,
+fit width, lookup, and remove-from-query actions. Drag headers to reorder;
+drag an edge to resize, or double-click it to fit. A focused resize separator
+also accepts Left/Right keys.
+Click a column label to cycle sorting; Shift/Ctrl adds sort keys. The **Sort**
+summary shows priority and can clear all sorting. **Filters** reveals a compact
+filter row; Enter or blur applies a changed filter. Hiding filters preserves
+them; **Reset** clears them.
+The lookup icon opens related data with searchable **Add field** buttons,
+already-added indicators, and a ten-record preview. Add multiple fields without
+closing, then choose **Done**. Editing, Boolean NULL states, datetime controls,
+Save/Discard, Changed-only, row selection, delete preview, SQL copy, and paging
+remain available.
 The existing statement-folding chevron also appears for a single-line
 statement with a result. It collapses or expands the result; folding a
 multiline statement also collapses its result.

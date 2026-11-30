@@ -5,14 +5,31 @@ import {
   buildInlineResultView,
   forgetInlineScroll,
   restoreInlineScroll,
+  setInlineResultLoading,
   type InlineQueryResult,
   type InlineResultMode,
   type InlineResultView,
 } from "./oquery-inline-result";
 import { lookupTargetForColumn, type LookupTarget } from "./lookup-projection";
 
-type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement };
-type InlineZoneLayout = { id: string; afterLineNumber: number; heightInPx: number; domNode: HTMLElement };
+type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement; dirty: boolean };
+type InlineZoneLayout = { id: string; zone: monaco.editor.IViewZone };
+type FilterFocus = { label: string; start: number | null; end: number | null };
+
+// Rebuilding a grid replaces its DOM and drops focus from a filter input. The focused filter is found again by its label.
+function captureFilterFocus(node: HTMLElement | undefined): FilterFocus | null {
+  const active = document.activeElement;
+  if (!node || !(active instanceof HTMLInputElement) || !node.contains(active) || !active.classList.contains("query-oquery-inline-filter-input")) return null;
+  return { label: active.getAttribute("aria-label") ?? "", start: active.selectionStart, end: active.selectionEnd };
+}
+
+function restoreFilterFocus(node: HTMLElement, focus: FilterFocus | null): void {
+  if (!focus) return;
+  const input = [...node.querySelectorAll<HTMLInputElement>(".query-oquery-inline-filter-input")].find((candidate) => candidate.getAttribute("aria-label") === focus.label);
+  if (!input) return;
+  input.focus({ preventScroll: true });
+  if (focus.start !== null && focus.end !== null) input.setSelectionRange(focus.start, focus.end);
+}
 
 export type InlineZonesHost = {
   getEditor: () => monaco.editor.IStandaloneCodeEditor | null;
@@ -92,16 +109,32 @@ export class InlineResultZones {
       const mode = this.modes.get(contextName) ?? "data";
       const collapsed = this.collapsed.has(contextName) || this.folded.has(contextName);
       let cached = this.views.get(contextName);
-      if (!cached || cached.entry !== entry || cached.mode !== mode || cached.collapsed !== collapsed) {
+      const retainingLoadingView = cached && !cached.dirty && cached.mode === mode && cached.collapsed === collapsed
+        && cached.entry.status !== "failed" && entry.status === "loading" && entry.result !== null && cached.entry.result === entry.result;
+      if (retainingLoadingView) {
+        cached.entry = entry;
+        setInlineResultLoading(cached.view.node, true);
+      } else if (!cached || cached.dirty || cached.entry !== entry || cached.mode !== mode || cached.collapsed !== collapsed) {
+        const focus = captureFilterFocus(cached?.view.node);
         const view = this.buildView(contextName, entry, mode, collapsed);
+        view.node.style.marginRight = `${marginRight}px`;
+        view.node.style.width = `${nodeWidth}px`;
         // Monaco resets the width of a zone's own DOM node on every layout, so the result is
         // placed inside a host element that Monaco owns and sized explicitly. The host is reused
         // across rebuilds so the zone keeps its identity and is not detached when the grid re-renders.
         const host = cached?.host ?? document.createElement("div");
-        host.replaceChildren(view.node);
+        if (cached && cached.mode === mode) {
+          const node = cached.view.node;
+          node.className = view.node.className;
+          node.style.cssText = view.node.style.cssText;
+          node.setAttribute("aria-busy", String(entry.status === "loading"));
+          node.replaceChildren(...Array.from(view.node.childNodes));
+          view.node = node;
+        } else host.replaceChildren(view.node);
         restoreInlineScroll(contextName, view.node);
-        cached = { entry, mode, collapsed, view, host };
+        cached = { entry, mode, collapsed, view, host, dirty: false };
         this.views.set(contextName, cached);
+        restoreFilterFocus(cached.view.node, focus);
       }
       cached.view.node.style.marginRight = `${marginRight}px`;
       cached.view.node.style.width = `${nodeWidth}px`;
@@ -129,24 +162,30 @@ export class InlineResultZones {
       this.modes.clear();
       this.collapsed.clear();
     }
-    // Only zones whose anchor, height, or host changed are removed and re-added. Untouched zones keep
-    // their Monaco id, so typing does not detach and re-insert every grid.
+    // Monaco supports resizing/repositioning the original zone through layoutZone; do not detach its host.
     const kept = new Map<string, InlineZoneLayout>();
     const pending: typeof zones = [];
+    const changed: InlineZoneLayout[] = [];
     for (const zone of zones) {
       const existing = this.zoneLayout.get(zone.contextName);
-      if (existing && existing.afterLineNumber === zone.afterLineNumber && existing.heightInPx === zone.heightInPx && existing.domNode === zone.domNode) {
+      if (existing && existing.zone.domNode === zone.domNode) {
+        if (existing.zone.afterLineNumber !== zone.afterLineNumber || existing.zone.heightInPx !== zone.heightInPx) {
+          existing.zone.afterLineNumber = zone.afterLineNumber;
+          existing.zone.heightInPx = zone.heightInPx;
+          changed.push(existing);
+        }
         kept.set(zone.contextName, existing);
       } else {
         pending.push(zone);
       }
     }
     const stale = [...this.zoneLayout.entries()].filter(([name]) => !kept.has(name)).map(([, layout]) => layout.id);
-    if (stale.length === 0 && pending.length === 0) return;
+    if (stale.length === 0 && pending.length === 0 && changed.length === 0) return;
     editor.changeViewZones((accessor) => {
       stale.forEach((id) => accessor.removeZone(id));
+      changed.forEach(({ id }) => accessor.layoutZone(id));
       for (const { contextName, ...zone } of pending) {
-        kept.set(contextName, { id: accessor.addZone(zone), afterLineNumber: zone.afterLineNumber, heightInPx: zone.heightInPx, domNode: zone.domNode });
+        kept.set(contextName, { id: accessor.addZone(zone), zone });
       }
     });
     this.zoneLayout = kept;
@@ -168,7 +207,8 @@ export class InlineResultZones {
       (nextMode) => {
         this.modes.set(contextName, nextMode);
         if (nextMode === "sql") props().onRequestInlineSql?.(contextName);
-        this.views.delete(contextName);
+        const cached = this.views.get(contextName);
+        if (cached) cached.dirty = true;
         this.sync();
       },
       () => props().onCancelInlineResult?.(contextName),
