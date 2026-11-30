@@ -27,6 +27,7 @@ const INLINE_MAX_COLUMN_CHARS = 48;
 // an input with 4px side padding and a 1px border on each side.
 const HEADER_CHROME_PX = 12;
 const VALUE_CHROME_PX = 22;
+const ATTACH_ICON_CHROME_PX = 24;
 // Header labels use a proportional UI font: 11px for the name and 10px for the sort indicator, with 4px before it.
 const HEADER_FONT = "11px Manrope, sans-serif";
 const SORT_INDICATOR_FONT = "10px Manrope, sans-serif";
@@ -51,9 +52,9 @@ function headerCssWidth(label: string, sortIndicator: string | null): string {
   return `min(${textPx + indicatorPx}px, ${INLINE_MAX_COLUMN_CHARS}ch)`;
 }
 
-// The column is as wide as the wider of its header (text plus padding and lookup icon) and its widest value.
-export function fittedColumnWidth(header: string, valueChars: number): string {
-  return `max(${header} + ${HEADER_CHROME_PX}px, ${valueChars}ch + ${VALUE_CHROME_PX}px)`;
+// The column is as wide as the wider of its header (text, padding, and optional attach icon) and its widest value.
+export function fittedColumnWidth(header: string, valueChars: number, headerIconChrome = 0): string {
+  return `max(${header} + ${HEADER_CHROME_PX + headerIconChrome}px, ${valueChars}ch + ${VALUE_CHROME_PX}px)`;
 }
 
 // Header remove icons show only while Ctrl is held. One document-level class carries that state,
@@ -94,7 +95,7 @@ export type InlineEmbeddedOptions = {
   onToggleAttach: (expression: string, attached: boolean) => void;
 };
 
-// Header click cycles one column: unsorted -> ascending -> descending -> unsorted. Shift or Ctrl adds the column
+// Header click cycles one column: unsorted -> ascending -> descending -> unsorted. Shift adds the column
 // to the sort keys instead, and an additive click on a sorted column keeps its place in the priority order.
 export function nextGridSorts(current: GridSort[], column: string, additive: boolean): GridSort[] {
   const existing = current.find((sort) => sort.column === column);
@@ -181,8 +182,13 @@ function startColumnResize(event: MouseEvent, table: HTMLTableElement, contextNa
   const startX = event.clientX;
   const originalColWidth = col.style.width;
   const originalTableWidth = table.style.width;
+  const startTableWidth = table.getBoundingClientRect().width;
   let width = startWidth;
   let dragging = false;
+  const apply = () => {
+    col.style.width = `${width}px`;
+    grip.setAttribute("aria-valuenow", String(width));
+  };
   const move = (moveEvent: MouseEvent) => {
     // A release outside the window can be missed, so a move with no button pressed ends the drag.
     if (moveEvent.buttons === 0) {
@@ -194,15 +200,18 @@ function startColumnResize(event: MouseEvent, table: HTMLTableElement, contextNa
     dragging = true;
     // The column never jumps to the minimum width on its first step, so a small drag stays near its width.
     width = Math.max(Math.min(MIN_COLUMN_WIDTH, startWidth), Math.round(startWidth + delta));
-    col.style.width = `${width}px`;
-    grip.setAttribute("aria-valuenow", String(width));
-    table.style.width = "max-content";
+    // Grow the table by the same amount as the column. Keeping an explicit width prevents
+    // fixed-layout tables from redistributing the extra space across every column.
+    table.style.width = `${startTableWidth + width - startWidth}px`;
+    // Apply each pointer position immediately so the grip stays under the cursor.
+    apply();
   };
   const end = () => {
     window.removeEventListener("mousemove", move);
     window.removeEventListener("mouseup", end);
     if (endActiveColumnResize === end) endActiveColumnResize = null;
     if (dragging) {
+      apply();
       resizedColumnWidths.set(widthKey(contextName, column), width);
     } else {
       // A click is not a resize: the column keeps exactly its automatic width.
@@ -440,6 +449,8 @@ export function buildInlineResultView(
   onRemoveColumn?: (column: string) => void,
   lookupPanel?: InlineLookupPanel,
   embedded?: InlineEmbeddedOptions,
+  // The sorts the user has asked for, read when a header is clicked. A reload may not have replaced entry yet.
+  currentSorts?: () => GridSort[],
 ): InlineResultView {
   const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
   const changes = changesFor(contextName);
@@ -462,12 +473,13 @@ export function buildInlineResultView(
   const gridHeight = collapsed ? headerHeight : 2 + headerHeight + bodyHeight + (hasEditActions ? INLINE_FOOT_HEIGHT : 0) + (hasDeleteActions ? INLINE_FOOT_HEIGHT : 0);
   // The lookup panel hangs directly below the column header and covers the filter row and rows below it; the zone grows only when the panel is taller than the rows.
   const overlay = showTable ? lookupPanel : undefined;
+  const lookupOpen = Boolean(overlay) && !embedded;
   const overlayTop = INLINE_HEAD_HEIGHT + (collapsed || !showTable ? 0 : INLINE_COLUMN_HEAD_HEIGHT);
   const height = overlay ? Math.max(gridHeight, overlayTop + overlay.height + 2) : gridHeight;
 
   const loading = entry.status === "loading";
   const node = document.createElement("div");
-  node.className = loading ? "query-oquery-inline-result is-loading" : "query-oquery-inline-result";
+  node.className = `${loading ? "query-oquery-inline-result is-loading" : "query-oquery-inline-result"}${lookupOpen ? " is-lookup-open" : ""}`;
   node.setAttribute("aria-busy", String(loading));
   node.style.setProperty("--inline-row-height", `${INLINE_ROW_HEIGHT}px`);
   node.style.setProperty("--inline-head-height", `${INLINE_HEAD_HEIGHT}px`);
@@ -498,6 +510,10 @@ export function buildInlineResultView(
 
   const head = document.createElement("div");
   head.className = "query-oquery-inline-head";
+  if (lookupOpen) {
+    head.classList.add("is-lookup-locked");
+    head.setAttribute("aria-disabled", "true");
+  }
   const title = document.createElement("span");
   title.className = "query-oquery-inline-title";
   title.textContent = embedded?.title ?? (entry.status === "succeeded" ? contextName : `${contextName} · ${statusText(entry)}`);
@@ -661,8 +677,15 @@ export function buildInlineResultView(
   }
   if (mode === "sql" && entry.sql) head.append(buildCopyButton(contextName, entry.sql));
   if (!embedded) head.append(clear);
+  if (lookupOpen) {
+    for (const control of Array.from(head.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input"))) control.disabled = true;
+  }
   const body = document.createElement("div");
   body.className = showTable ? "query-oquery-inline-body is-grid" : "query-oquery-inline-body";
+  if (lookupOpen) {
+    body.classList.add("is-lookup-locked");
+    body.setAttribute("aria-disabled", "true");
+  }
   body.style.height = `${bodyHeight}px`;
   // A grid that was replaced is detached; its scroll must not overwrite the position of the grid that replaced it.
   body.addEventListener("scroll", () => {
@@ -730,7 +753,7 @@ export function buildInlineResultView(
       const dragged = resizedColumnWidths.get(widthKey(contextName, column));
       if (dragged !== undefined) return `${dragged}px`;
       const { header, value } = columnWidths[columnIndex]!;
-      return fittedColumnWidth(header, value);
+      return fittedColumnWidth(header, value, embedded ? ATTACH_ICON_CHROME_PX : 0);
     });
     const cols = widthParts.map((part) => {
       const col = document.createElement("col");
@@ -749,23 +772,31 @@ export function buildInlineResultView(
     for (const [columnIndex, column] of columns.entries()) {
       const th = document.createElement("th");
       const target = lookup && !keyColumns.includes(column) ? lookup.targetFor(column) : null;
+      const isLookupTrigger = lookupOpen && lookupPanel?.rootColumn === column;
+      if (lookupOpen && !isLookupTrigger) th.classList.add("is-lookup-disabled");
+      if (isLookupTrigger) th.classList.add("is-lookup-trigger");
       const label = document.createElement("button");
       label.type = "button";
       label.className = "query-oquery-inline-column-label";
       label.textContent = column;
       label.disabled = !onSortChange && !target;
       label.title = target
-        ? "Click to sort; Ctrl-click to browse related records; Shift/Ctrl + click for multi-sort"
-        : "Click to sort; Shift/Ctrl + click for multi-sort";
+        ? "Click to sort; Ctrl-click to browse related records; Shift-click for multi-sort"
+        : "Click to sort; Shift-click for multi-sort";
       label.setAttribute("aria-label", target ? `Sort ${column}; Ctrl-click to browse ${target.refEntity}` : `Sort ${column}`);
       th.addEventListener("click", (event) => {
         event.stopPropagation();
+        if (!event.ctrlKey && isLookupTrigger && target) {
+          event.preventDefault();
+          lookup!.onOpen(column, target);
+          return;
+        }
         if (event.ctrlKey && target) {
           event.preventDefault();
           lookup!.onOpen(column, target);
           return;
         }
-        onSortChange?.(nextGridSorts(entry.sqlSource?.sorts ?? [], column, event.shiftKey || event.ctrlKey));
+        onSortChange?.(nextGridSorts(currentSorts ? currentSorts() : (entry.sqlSource?.sorts ?? []), column, event.shiftKey));
       });
       th.append(label);
       th.scope = "col";
@@ -817,9 +848,10 @@ export function buildInlineResultView(
       grip.addEventListener("keydown", (event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
-        const width = Math.max(MIN_COLUMN_WIDTH, Math.round(th.getBoundingClientRect().width) + (event.key === "ArrowLeft" ? -16 : 16));
+        const previousWidth = th.getBoundingClientRect().width;
+        const width = Math.max(MIN_COLUMN_WIDTH, Math.round(previousWidth) + (event.key === "ArrowLeft" ? -16 : 16));
         cols[columnIndex]!.style.width = `${width}px`;
-        table.style.width = "max-content";
+        table.style.width = `${table.getBoundingClientRect().width + width - previousWidth}px`;
         resizedColumnWidths.set(widthKey(contextName, column), width);
         grip.setAttribute("aria-valuenow", String(width));
       });
@@ -879,6 +911,10 @@ export function buildInlineResultView(
         input.value = applied[column] ?? "";
         input.placeholder = "Filter";
         input.setAttribute("aria-label", `Filter ${column}`);
+        if (lookupOpen) {
+          input.disabled = true;
+          th.classList.add("is-lookup-disabled");
+        }
         th.append(input);
         filterRow.append(th);
         return { column, input };

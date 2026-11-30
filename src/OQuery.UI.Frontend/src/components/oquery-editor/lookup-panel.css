@@ -12,7 +12,6 @@
   box-shadow: 0 10px 20px rgba(0, 0, 0, .45);
   color: #d9e3f3;
   background: #171f2e;
-  border-top: 2px solid var(--lookup-color, #8fb0ff);
   font-family: system-ui, sans-serif;
   font-size: 12px;
 }
@@ -92,13 +91,14 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   margin-left: auto;
-  padding: 0;
-  color: #c4cbda;
-  background: transparent;
-  border: 1px solid transparent;
+  margin-right: -5px;
+  padding: 0 !important;
+  color: #899ab7;
+  background: #293650;
+  border: 0;
   border-radius: 3px;
   cursor: pointer;
   font-size: 22px;
@@ -107,13 +107,12 @@
 
 .query-oquery-lookup-close:hover {
   color: #ffffff;
-  background: #2a3350;
-  border-color: #3a4560;
+  background: #344460;
 }
 
 .query-oquery-lookup-close > svg {
-  width: 20px;
-  height: 20px;
+  width: 20px !important;
+  height: 20px !important;
 }
 
 .query-oquery-lookup-panel button:focus-visible {

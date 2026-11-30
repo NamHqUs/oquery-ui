@@ -39,6 +39,7 @@ The text is then rerun, so the new column comes from the server like any other p
 
 - **Key columns are not lookups.** A relation that is one-to-many is seen from its primary-key side, so a key column is never offered as a lookup. Results that have `keyColumns` skip those columns.
 - **Selected-text runs have no lookup.** When a result came from a text selection, Ctrl-click lookup is disabled, because the editor text is not the query that produced it.
+- **Related projection columns reuse their key lookup.** Ctrl-clicking `School.Name` or another dotted field opens the `School` lookup associated with `SchoolId`, not a separate lookup for the projected field.
 - **Joins and aggregates have no lookup.** Only contexts whose block entity is known and mapped in `domain.relations` get icons.
 - **Already present.** If `School.Name` is already projected, the text is unchanged and the context reruns.
 - **Projection not found.** If the FK item cannot be found and there is no `*`, the user sees an error and nothing changes.
@@ -58,7 +59,7 @@ Dragging a result header onto another header moves that column. The grid does no
 - The top bar groups Data/SQL, context and record count, Columns, Filters, and an active-sort summary. Cancel, SQL copy, Changed-only, and Clear remain available in their existing states.
 - **Columns** opens a searchable list, including horizontally offscreen columns. Selecting a column opens the same options panel as its header's ellipsis button.
 - Column options offer explicit ascending/descending sorting, adding an unsorted column to multi-sort, clearing its sort, lookup attachment where supported, moving left/right, fitting width, and removing the projection. Boundary moves and unavailable actions are disabled.
-- Clicking a header label still cycles ascending, descending, and unsorted. Shift/Ctrl preserves other sort keys and their priority; the header shows direction and multi-sort priority.
+- Clicking a header label still cycles ascending, descending, and unsorted. Shift-click preserves other sort keys and their priority; Ctrl-click is reserved for opening lookups. The header shows direction and multi-sort priority.
 - **Filters** toggles the filter row without running a query. It starts collapsed unless filters are already applied. Hiding the row does not clear filters; the count remains visible and **Reset** clears all filters. Enter or blur commits a changed filter once and reruns the existing server-filter callback.
 - Column menus use native HTML popovers, so they render above Monaco's clipped view zone. They dismiss on outside click or Escape. This requires a browser supporting the standard Popover API.
 - Rows remain editable with the existing Boolean NULL cycle, datetime editor, change highlighting, Save/Discard, selection, and delete-preview workflow. Changed-only state is visible and resets when all edits are discarded or reverted.
@@ -96,7 +97,7 @@ Columns that come from a relation share one color per relation, so the user can 
 ## Validation
 
 - `npm run build` passes.
-- Focused inline-result, lookup-panel, editor, and playground-selection tests pass: 67 tests.
+- Focused lookup-projection, inline-result, lookup-panel, and editor tests pass: 83 tests.
 - The full frontend suite currently has four unrelated pre-existing failures in API request headers and OQuery language CSS expectations.
 
 ## Phase 2 (planned, not in this change)

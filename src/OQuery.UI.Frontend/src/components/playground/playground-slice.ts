@@ -82,6 +82,7 @@ export const executeContextFromText = createAsyncThunk(
     } catch (error) {
       if (error instanceof dynamicQueryService.ConfirmationRequiredError)
         return rejectWithValue({ code: "confirmation_required", reasons: error.reasons, message: error.message });
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to execute context.");
     }
   },
 );
@@ -130,10 +131,11 @@ function sqlSourceOf(text: string, context?: string, columnFilters?: Record<stri
   };
 }
 
-function markInlineLoading(state: { inlineResults: Record<string, InlineQueryResult> }, context?: string) {
+function markInlineLoading(state: { inlineResults: Record<string, InlineQueryResult> }, context?: string, sqlSource?: InlineSqlSource) {
   if (!context) return;
   const previous = state.inlineResults[context];
-  state.inlineResults[context] = { ...previous, status: "loading", result: previous?.result ?? null, sql: previous?.sql ?? null, error: "" };
+  // A requested sort or filter becomes the source at once, so a click made while the grid reloads builds on it.
+  state.inlineResults[context] = { ...previous, status: "loading", result: previous?.result ?? null, sql: previous?.sql ?? null, error: "", ...(sqlSource ? { sqlSource } : {}) };
 }
 
 function markInlineSucceeded(state: { inlineResults: Record<string, InlineQueryResult> }, context: string | undefined, result: QueryResult, sqlSource: InlineSqlSource, selectedQueryText?: string) {
@@ -179,7 +181,8 @@ const playgroundSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(executeContextFromText.pending, (state, action) => {
-        markInlineLoading(state, action.meta.arg.context);
+        const { context, text, columnFilters, sorts } = action.meta.arg;
+        markInlineLoading(state, context, sqlSourceOf(text, context, columnFilters, sorts));
       })
       .addCase(executeContextFromText.fulfilled, (state, action) => {
         const { context, text, columnFilters, sorts, selected } = action.meta.arg;

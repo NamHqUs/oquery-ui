@@ -30,6 +30,10 @@ describe("lookupTargetForColumn", () => {
     expect(lookupTargetForColumn("User", "SchoolId", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"] });
   });
 
+  it("maps a related projection column to the relation's foreign-key lookup", () => {
+    expect(lookupTargetForColumn("User", "School.Name", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"] });
+  });
+
   it("returns null for a column that is not a relation key", () => {
     expect(lookupTargetForColumn("User", "Id", relations)).toBeNull();
     expect(lookupTargetForColumn("School", "Name", relations)).toBeNull();

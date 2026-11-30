@@ -9,8 +9,8 @@
   overflow: hidden;
   z-index: 2;
   margin-left: 0;
-  border: 1px solid #30394c;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 0;
   background: #151b28;
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
   font-size: 12px;
@@ -122,23 +122,23 @@
   justify-content: center;
   margin-right: -5px;
   border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: #aebbd1;
+  border-radius: 3px;
+  background: #293650;
+  color: #899ab7;
   cursor: pointer;
   padding: 0;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
 }
 
 .query-oquery-inline-clear:hover {
   color: #ffffff;
-  background: #2c3b53;
+  background: #344460;
 }
 
 .query-oquery-inline-clear > svg {
-  width: 16px;
-  height: 16px;
+  width: 100%;
+  height: 100%;
 }
 
 .query-oquery-inline-cancel {
@@ -173,6 +173,26 @@
 /* Keep the previous page visually stable while refresh controls and editing are unavailable. */
 .query-oquery-inline-result.is-loading .query-oquery-inline-body {
   pointer-events: none;
+}
+
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-head.is-lookup-locked {
+  pointer-events: none;
+  opacity: .48;
+}
+
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-body.is-lookup-locked {
+  pointer-events: none;
+}
+
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-body .is-lookup-disabled {
+  opacity: .48;
+}
+
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-body .is-lookup-trigger {
+  position: relative;
+  z-index: 4;
+  pointer-events: auto;
+  opacity: 1;
 }
 
 .query-oquery-inline-body table {
@@ -308,7 +328,8 @@
 /* Fixed-size header controls must override the global button system's important padding. */
 .query-oquery-inline-result .query-oquery-inline-column-label,
 .query-oquery-inline-result .query-oquery-inline-column-remove,
-.query-oquery-inline-result .query-oquery-inline-lookup {
+.query-oquery-inline-result .query-oquery-inline-lookup,
+.query-oquery-inline-result .query-oquery-inline-clear {
   padding: 0 !important;
 }
 

@@ -244,6 +244,8 @@ export class InlineResultZones {
       isSelectedText() ? undefined : (columns) => props().onReorderInlineColumns?.(contextName, columns),
       isSelectedText() ? undefined : (column) => props().onRemoveInlineColumn?.(contextName, column),
       this.lookupPanelFor(contextName),
+      undefined,
+      () => props().inlineResults?.[contextName]?.sqlSource?.sorts ?? [],
     );
   }
 
@@ -296,6 +298,7 @@ export class InlineResultZones {
           ? props.onRemoveInlineColumn?.(contextName, expression)
           : props.onAttachInlineLookupColumn?.(contextName, chain.rootColumn, expression),
       },
+      () => this.deepestLevel(contextName)?.sorts ?? [],
     );
     chain.gridNode = grid.node;
     return buildLookupPanel(chain.levels, grid, {

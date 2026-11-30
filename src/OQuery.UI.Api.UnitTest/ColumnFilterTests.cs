@@ -49,4 +49,20 @@ internal sealed class ColumnFilterTests
         Assert.That(() => ColumnSort.Build([new ColumnSortRequest("Name", false), new ColumnSortRequest("name", true)]), Throws.TypeOf<ArgumentException>());
         Assert.That(() => ColumnSort.Build([new ColumnSortRequest("Name; DROP", false)]), Throws.TypeOf<ArgumentException>());
     }
+
+    [Test]
+    public void Apply_SortsByAliasOfProjectedAggregate_AndRejectsUnprojectedAggregate()
+    {
+        var query = new QueryStatement("Sellers")
+        {
+            Projections = [new ProjectionDefinition(new FieldDefinition("Id")), new ProjectionDefinition(new FieldDefinition("Members.Count()"))],
+        };
+
+        var sorted = ColumnSort.Apply(query, [new ColumnSortRequest("Members.Count()", true)]);
+
+        Assert.That(sorted.Projections![1].Alias, Is.EqualTo("Members.Count()"));
+        Assert.That(sorted.Sorts!.Select(sort => sort.ToText()), Is.EqualTo(new[] { "Members.Count() Descending" }));
+        Assert.That(() => ColumnSort.Apply(query with { Projections = [new ProjectionDefinition(new FieldDefinition("Id"))] }, [new ColumnSortRequest("Members.Count()", false)]),
+            Throws.TypeOf<ArgumentException>());
+    }
 }

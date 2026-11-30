@@ -20,8 +20,16 @@ function sameName(left: string, right: string): boolean {
 // A relation may repeat in the chain (Employee.Manager.Manager); MAX_LOOKUP_DEPTH is what ends the recursion.
 export function lookupTargetForColumn(entityName: string, column: string, relations: DomainRelation[] | undefined, parentPath: string[] = []): LookupTarget | null {
   if (sameName(column, "Id")) return null;
+  const relationColumn = column.split(".")[0] ?? column;
+  const relatedColumn = column.includes(".")
+    ? navigableRelationsForEntity(entityName, relations)
+      .find((candidate) => candidate.side === "source" && sameName(candidate.name, relationColumn))
+      ?.fromFields[0]
+    : undefined;
   const view = navigableRelationsForEntity(entityName, relations)
-    .find((candidate) => candidate.side === "source" && candidate.fromFields.length === 1 && sameName(candidate.fromFields[0]!, column));
+    .find((candidate) => candidate.side === "source"
+      && candidate.fromFields.length === 1
+      && sameName(candidate.fromFields[0]!, relatedColumn ?? column));
   if (!view) return null;
   const path = [...parentPath, view.name];
   if (path.length > MAX_LOOKUP_DEPTH) return null;

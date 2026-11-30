@@ -144,6 +144,10 @@ public sealed class DynamicQueryController(
         {
             return Conflict(new ConfirmationRequiredResponse(ConfirmationRequiredCode, exception.Reasons, exception.Message));
         }
+        catch (ArgumentException exception) when (exception.ParamName == "sorts")
+        {
+            return BadRequest(exception.Message);
+        }
     }
 
     private sealed record GridView(IReadOnlyDictionary<string, string>? Filters, IReadOnlyList<ColumnSortRequest>? Sorts);

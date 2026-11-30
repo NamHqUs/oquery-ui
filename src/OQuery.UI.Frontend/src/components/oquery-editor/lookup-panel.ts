@@ -110,8 +110,8 @@ export function buildLookupPanel(levels: LookupLevel[], grid: InlineResultView, 
     const tools = grid.header.querySelector(".query-oquery-inline-tools");
     const pager = grid.header.querySelector(".query-oquery-inline-pager");
     if (title) head.append(title);
-    if (pager) head.append(pager);
     if (tools) head.append(tools);
+    if (pager) head.append(pager);
   }
   const close = crumbButton("×", "Close lookup", options.onClose, "query-oquery-lookup-close");
   close.textContent = "";

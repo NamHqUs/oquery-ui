@@ -53,7 +53,7 @@ test("inline context run retains the displayed result while loading and replaces
   const fulfilled = reducer(pending, { type: executeContextFromText.fulfilled.type, meta, payload: { kind: "query", result: next } });
   assert.deepEqual(fulfilled.inlineResults.Managers, { status: "succeeded", result: next, sql: null, sqlSource: { text: "Managers", context: "Managers" }, error: "" });
   const rejected = reducer(pending, { type: executeContextFromText.rejected.type, meta, payload: "Query failed", error: {} });
-  assert.deepEqual(rejected.inlineResults.Managers, { status: "failed", result: previous, sql: "SELECT 1", error: "Query failed" });
+  assert.deepEqual(rejected.inlineResults.Managers, { status: "failed", result: previous, sql: "SELECT 1", sqlSource: { text: "Managers", context: "Managers" }, error: "Query failed" });
   assert.deepEqual(reducer(pending, clearInlineResult("Managers")).inlineResults, {});
 });
 

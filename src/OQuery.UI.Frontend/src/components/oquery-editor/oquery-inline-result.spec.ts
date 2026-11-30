@@ -9,6 +9,10 @@ describe("fittedColumnWidth", () => {
   it("keeps the compact header width independent of lookup actions", () => {
     expect(fittedColumnWidth("37.8px", 10)).toBe("max(37.8px + 12px, 10ch + 22px)");
   });
+
+  it("reserves room for an embedded lookup attach icon", () => {
+    expect(fittedColumnWidth("37.8px", 1, 24)).toBe("max(37.8px + 36px, 1ch + 22px)");
+  });
 });
 
 describe("SQL result sizing", () => {
@@ -58,7 +62,7 @@ describe("inline grid controls", () => {
     const render = (source = entry, actions = callbacks(), selectionOnly = false) => {
       const view = buildInlineResultView("Grid", source, "data", false, actions.clear, actions.mode,
         actions.cancel, actions.page, actions.save, actions.discard, actions.delete, actions.filter, actions.sort,
-        { targetFor: (column) => column === "SchoolId" ? { relationName: "School", refEntity: "School", path: ["School"] } : null, onOpen: actions.lookup },
+        { targetFor: (column) => column === "SchoolId" || column === "School.Name" ? { relationName: "School", refEntity: "School", path: ["School"] } : null, onOpen: actions.lookup },
         selectionOnly ? undefined : actions.reorder, selectionOnly ? undefined : actions.remove);
       document.body.replaceChildren(view.node);
       return { ...view, actions };
@@ -136,6 +140,19 @@ describe("inline grid controls", () => {
       expect(actions.sort).not.toHaveBeenCalled();
     });
 
+    it("opens the key lookup when Ctrl-clicking an added related field", () => {
+      const actions = callbacks();
+      const relatedEntry = {
+        ...entry,
+        result: { ...entry.result!, columns: ["SchoolId", "School.Name"], rows: [["2", "Riverside"]] },
+      };
+      const view = render(relatedEntry, actions);
+      const header = [...view.node.querySelectorAll<HTMLTableCellElement>("th")]
+        .find((cell) => cell.querySelector(".query-oquery-inline-column-label")?.textContent === "School.Name")!;
+      header.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+      expect(actions.lookup).toHaveBeenCalledWith("School.Name", { relationName: "School", refEntity: "School", path: ["School"] });
+    });
+
     it("uses the root relation color for recursive lookup columns", () => {
       const view = buildInlineResultView("Recursive", {
         status: "succeeded",
@@ -202,6 +219,9 @@ describe("inline grid controls", () => {
       const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Id", descending: false }] } });
       button(node, "Sort Name").dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
       expect(actions.sort).toHaveBeenCalledWith([{ column: "Id", descending: false }, { column: "Name", descending: false }]);
+      actions.sort.mockClear();
+      button(node, "Sort Birthday").dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }));
+      expect(actions.sort).toHaveBeenCalledWith([{ column: "Birthday", descending: false }]);
       const grip = node.querySelector<HTMLElement>('[aria-label="Resize Birthday"]')!;
       grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
       const resized = render();
