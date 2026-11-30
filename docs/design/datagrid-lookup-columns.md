@@ -16,21 +16,24 @@ The text is then rerun, so the new column comes from the server like any other p
 
 - The appended column keeps the dotted path as its name (`School.Name`), with no alias.
 - The column is inserted right after its FK item in the projection (`SchoolId, School.Name`). When the context uses `*`, it is appended after the `*` item.
-- The popup shows 10 records per page, with prev/next paging.
+- The lookup opens as an overlay inside the same result zone. It hangs from the column header it was opened from and covers the rows below it, so the root grid keeps its size and the header that was clicked stays visible. There is no popup. It shows 10 records per page, with prev/next paging.
+- Lookups can recurse: `User -> School -> District` opens a chain of levels, and each attached column is written as its full dotted path (`School.District.Name`).
 - The change is written into the editor text, and the context is rerun from that text.
 
 ## Architecture
 
 | Piece | Location | Responsibility |
 | --- | --- | --- |
-| `lookupTargetForColumn` | `components/oquery-editor/lookup-projection.ts` | Pure. Maps `(entity, column, relations)` to `{ relationName, refEntity }` using `navigableRelationsForEntity`. Only single-field relations match. |
-| `attachProjectionItem` | `components/oquery-editor/lookup-projection.ts` | Pure. Inserts `, <expression>` after the FK item inside the context block's projection. Works on the header projection and on a `Select` line. Returns the text unchanged when the expression already exists. |
+| `lookupTargetForColumn` | `components/oquery-editor/lookup-projection.ts` | Pure. Maps `(entity, column, relations, parentPath)` to `{ relationName, refEntity, path }` using `navigableRelationsForEntity`. `path` is the relation chain from the context root. Only single-field relations match. A relation may repeat in the chain, so a self-relation continues as `Manager.Manager`; returns null past `MAX_LOOKUP_DEPTH` (4), which ends the recursion. |
+| `lookupExpression` | `components/oquery-editor/lookup-projection.ts` | Pure. Joins a target's path and a column into a projection expression, such as `School.District.Name`. |
+| `attachProjectionItem` | `components/oquery-editor/lookup-projection.ts` | Pure. Inserts `, <expression>` into the context block's projection. A one-hop expression goes right after the FK item. A multi-hop expression goes after the last item of its parent group (`School.District.*`, then `School.*`), or after the FK item when the group is absent. Works on the header projection and on a `Select` line. Returns the text unchanged when the expression already exists. |
+| `buildLookupPanel` | `components/oquery-editor/lookup-panel.ts` | Vanilla DOM, rendered inside the result zone. A breadcrumb of the chain (relation names) above the embedded result grid of the deepest level. The grid is the original result grid (`buildInlineResultView` with `embedded`), so sort, filter, paging, resize, scroll, and relation colors match it. Embedded grids have no Data/SQL toggle, no row selection, and read-only values. Each header has an attach icon for `School.Name`-style expressions, and a lookup icon on foreign keys. |
 | Header actions | `components/oquery-editor/oquery-inline-result.ts` | Sortable label, lookup icon where supported, and an always-discoverable options button. Removal is in the options panel, not next to the sort label. |
 | Column resize | `components/oquery-editor/oquery-inline-result.ts` | Drag a header's right edge, or focus its separator and use Left/Right in 16px steps. Minimum 80px keeps header controls usable. Double-click or choose Fit column width to restore automatic sizing. Widths are kept per context and column across rebuilds. |
 | Typed cell editors | `components/oquery-editor/oquery-inline-result.ts`, `OQuery.UI/Services/DynamicQueryService.cs` | The query result carries `columnTypes` and keeps NULL as `null`. Boolean cells are a checkbox cycling NULL, true, false. Datetime cells use `datetime-local`. Other cells stay text. |
-| Editor plumbing | `components/oquery-editor/oquery-inline-zones.ts` | Resolves the lookup target for a column from the current context block and `domain.relations`. Calls `onOpenInlineLookup`. Inline result zones are managed by `InlineResultZones`, used by `oquery-editor.tsx`. |
-| `LookupColumnPicker` | `components/oquery-editor/lookup-column-picker.tsx` | Modal. Loads the lookup entity through `requestQueryResultFromText(entity, ..., page, 10)`. Searchable field buttons and preview headers both attach columns; attached fields are disabled. |
-| Wiring | `components/playground/playground.tsx` | Holds the picker state. On pick, it rewrites the text with `attachProjectionItem`, calls `setText`, and reruns the context at its current page. |
+| Lookup chain state | `components/oquery-editor/oquery-inline-zones.ts` | `InlineResultZones` keeps one `LookupChain` per context (`rootColumn` plus `levels`). It opens, pushes, pages, goes back, and closes chains. Each level's rows load through `requestLookupRows`, and a superseded or closed request is aborted. A chain is dropped when its context leaves the results. |
+| Editor props | `components/oquery-editor/oquery-editor.tsx` | `requestLookupRows(entity, page, signal)` loads one page, and `onAttachInlineLookupColumn(context, fkColumn, expression)` writes a column. The editor holds no project or domain ids. |
+| Wiring | `components/playground/playground.tsx` | `requestLookupRows` calls `requestQueryResultFromText(\`${entity}: *\`, ..., page, 10)`. `attachInlineLookupColumn` rewrites the text with `attachProjectionItem`, calls `setText`, and reruns the context at its current page. |
 
 ## Rules and edge cases
 
@@ -61,7 +64,14 @@ Dragging a result header onto another header moves that column. The grid does no
 - Rows remain editable with the existing Boolean NULL cycle, datetime editor, change highlighting, Save/Discard, selection, and delete-preview workflow. Changed-only state is visible and resets when all edits are discarded or reverted.
 - Geometry is shared between the renderer and CSS: 34px toolbar, 30px column headers, 26px rows/filter row, and 28px action/paging rows. The body is capped at 20 displayed rows, then scrolls internally; horizontal position and resized widths survive rebuilds.
 - The global button system sets important padding. Only fixed-size header labels, options buttons, and lookup icons override that padding locally, preventing clipped labels and zero-width lookup SVGs. Other controls retain the canonical button typography.
-- Lookup field search affects the attachment buttons, not the data preview. The preview retains ten-record paging and clickable headers. The popup stays open for multiple attachments; Done, Escape, and outside click close it. Keyboard focus stays in the modal.
+## Recursive lookups and the panel
+
+- Opening a foreign-key column's lookup creates a chain rooted at that column. From the deepest level, any non-key column that is itself a foreign key opens one more level, up to `MAX_LOOKUP_DEPTH`.
+- Breadcrumbs show the chain, for example `Lookup · SchoolId › School › District`. Clicking a crumb keeps the levels up to it, so the user can go back toward the root grid. Closing the panel drops the whole chain.
+- Adding a column at any depth writes its full path, such as `School.District.Name`, into the root projection. The panel stays open, and the root grid reruns from the new text.
+- Opening the same root column again closes its chain. Opening a different root column replaces it.
+- The panel is a part of the result zone. It sits directly under the root grid's column header row, as an absolutely positioned overlay that covers the rows below it. The zone grows only when the panel is taller than the remaining rows. Wheel input over the panel stays in the panel and does not scroll the editor. The root grid's existing collapse (the fold control) keeps the header and hides the rows; the panel stays visible while the rows are collapsed, which lets the user focus on the lookup entity.
+- The embedded grid is the result grid itself. Its sort, multi-sort, column filters, paging (10 records per page), resize, and scroll reload that level through `requestLookupRows(entity, { page, pageSize, columnFilters, sorts })`. Column reorder and removal are not offered, because a lookup column is not a projection item of the root context.
 
 No query engine, API contract, persistence, primary-key checks, selection-run restrictions, delete confirmation, or projection rewriting logic is replaced by the UI redesign.
 

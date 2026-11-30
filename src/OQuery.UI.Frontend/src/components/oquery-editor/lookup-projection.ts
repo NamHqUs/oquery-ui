@@ -1,7 +1,11 @@
 import { navigableRelationsForEntity, type DomainRelation, type MetadataEntity } from "../domains/domain-model";
 import { getOqueryContextBlocks } from "./oquery-monaco-adapters";
 
-export type LookupTarget = { relationName: string; refEntity: string };
+// `path` is the relation chain from the context's root entity, such as ["School", "District"] for School -> District.
+export type LookupTarget = { relationName: string; refEntity: string; path: string[] };
+
+// Deepest lookup chain the grid offers. It bounds self-relation chains, such as Employee.Manager.Manager.
+export const MAX_LOOKUP_DEPTH = 4;
 
 const CLAUSE_LINE = /\n[ \t]*(where|order|skip|take|group|having|update|join|left|inner|right|full|cross)\b/i;
 const SELECT_LINE = /(?:^|\n)[ \t]*select\b/i;
@@ -10,11 +14,33 @@ function sameName(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
 }
 
-// A lookup is a single-field relation whose key is the column on this entity, such as User.SchoolId -> School.
-export function lookupTargetForColumn(entityName: string, column: string, relations: DomainRelation[] | undefined): LookupTarget | null {
+// A lookup is a foreign key held by this entity (the source side after orientRelation), such as User.SchoolId -> School.
+// The collection side of the same relation is never a lookup, and the Id key is never a foreign key.
+// Nested lookups pass the path of the entity they browse, so the relation chain stays rooted at the context.
+// A relation may repeat in the chain (Employee.Manager.Manager); MAX_LOOKUP_DEPTH is what ends the recursion.
+export function lookupTargetForColumn(entityName: string, column: string, relations: DomainRelation[] | undefined, parentPath: string[] = []): LookupTarget | null {
+  if (sameName(column, "Id")) return null;
   const view = navigableRelationsForEntity(entityName, relations)
-    .find((candidate) => candidate.fromFields.length === 1 && sameName(candidate.fromFields[0]!, column));
-  return view ? { relationName: view.name, refEntity: view.refEntity } : null;
+    .find((candidate) => candidate.side === "source" && candidate.fromFields.length === 1 && sameName(candidate.fromFields[0]!, column));
+  if (!view) return null;
+  const path = [...parentPath, view.name];
+  if (path.length > MAX_LOOKUP_DEPTH) return null;
+  return { relationName: view.name, refEntity: view.refEntity, path };
+}
+
+// The projection expression for a column of the lookup entity, such as School.District.Name.
+export function lookupExpression(target: LookupTarget, column: string): string {
+  return [...target.path, column].join(".");
+}
+
+// Prefixes of a multi-hop expression's parent groups, longest first: School.District.Name -> ["School.District.", "School."].
+// A one-hop expression has none, so it keeps its place right after the foreign-key item.
+function parentGroupPrefixes(expression: string): string[] {
+  const parts = expression.split(".");
+  if (parts.length < 3) return [];
+  const prefixes: string[] = [];
+  for (let length = parts.length - 1; length >= 1; length--) prefixes.push(`${parts.slice(0, length).join(".")}.`);
+  return prefixes;
 }
 
 type Span = { start: number; end: number };
@@ -123,6 +149,7 @@ export function removeProjectionColumn(text: string, contextName: string, column
 }
 
 // Adds `expression` to the projection of `contextName`, right after the item for `fkColumn`.
+// A multi-hop expression (School.District.Name) goes after the last item of its parent group (School.District.*, then School.*), so related columns stay together.
 // A wildcard projection is first expanded to the entity's explicit fields (from the `entities` argument).
 // Returns the text unchanged when the expression is already projected, and null when no insertion point exists.
 export function attachProjectionItem(text: string, contextName: string, fkColumn: string, expression: string, entities: MetadataEntity[] = []): string | null {
@@ -139,7 +166,16 @@ export function attachProjectionItem(text: string, contextName: string, fkColumn
     return sameName(/^[A-Za-z_][A-Za-z0-9_]*/.exec(value)?.[0] ?? "", fkColumn) && /^[A-Za-z_][A-Za-z0-9_]*(\s|$)/.test(value);
   });
   if (!fkItem) return null;
-  const insertAt = projection.start + fkItem.end;
+
+  let anchor = fkItem;
+  for (const prefix of parentGroupPrefixes(expression)) {
+    const group = projection.items.filter((span) => itemText(projection, span).toLowerCase().startsWith(prefix.toLowerCase()));
+    if (group.length > 0) {
+      anchor = group[group.length - 1]!;
+      break;
+    }
+  }
+  const insertAt = projection.start + anchor.end;
   return expanded.slice(0, insertAt) + `, ${expression}` + expanded.slice(insertAt);
 }
 

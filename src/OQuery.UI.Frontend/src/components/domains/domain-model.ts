@@ -57,9 +57,28 @@ export type EntityRelationView = {
   toFields: string[];
 };
 
-// Navigation views: a self-relation yields both of its names (e.g. Members collection and Manager lookup).
+function isIdKey(fields: string[]): boolean {
+  return fields.length === 1 && fields[0]!.toLowerCase() === "id";
+}
+
+// Mirrors ProjectMetadataResolver on the server: the entity that holds the foreign key gets the lookup, and the referenced
+// key gets the collection. A relation whose source side is the Id key and whose target side is not is stored the other
+// way round, so it is read flipped. After this, the source side is always the lookup holder, for self-relations too.
+export function orientRelation(relation: DomainRelation): DomainRelation {
+  if (!(isIdKey(relation.sourceFields) && !isIdKey(relation.targetFields))) return relation;
+  return {
+    sourceEntity: relation.targetEntity,
+    sourceRelationName: relation.targetRelationName,
+    sourceFields: relation.targetFields,
+    targetEntity: relation.sourceEntity,
+    targetRelationName: relation.sourceRelationName,
+    targetFields: relation.sourceFields,
+  };
+}
+
+// Navigation views: a self-relation yields both of its names (e.g. Manager lookup and Members collection).
 export function navigableRelationsForEntity(entityName: string, relations: DomainRelation[] | undefined): EntityRelationView[] {
-  return (relations ?? []).flatMap((relation, relationIndex): EntityRelationView[] => {
+  return (relations ?? []).map(orientRelation).flatMap((relation, relationIndex): EntityRelationView[] => {
     const views: EntityRelationView[] = [];
     if (relation.sourceEntity === entityName) {
       views.push({
@@ -86,7 +105,7 @@ export function navigableRelationsForEntity(entityName: string, relations: Domai
 }
 
 export function relationsForEntity(entityName: string, relations: DomainRelation[] | undefined): EntityRelationView[] {
-  return (relations ?? []).flatMap((relation, relationIndex): EntityRelationView[] => {
+  return (relations ?? []).map(orientRelation).flatMap((relation, relationIndex): EntityRelationView[] => {
     const views: EntityRelationView[] = [];
     if (relation.sourceEntity === entityName) {
       views.push({

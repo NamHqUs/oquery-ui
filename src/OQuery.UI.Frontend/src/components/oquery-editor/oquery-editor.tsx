@@ -3,7 +3,7 @@ import type { FunctionDefinition } from "../function-definition/types";
 import type { DomainRelation, MetadataEntity } from "../domains/domain-model";
 import type { FilterOperatorDefinition } from "./filter-operators";
 import type { InlineQueryResult } from "./oquery-inline-result";
-import type { GridSort } from "../../services/dynamic-query-service";
+import type { GridSort, QueryResult } from "../../services/dynamic-query-service";
 import { getOQueryContextKeys } from "./oquery-context-colors";
 import "./oquery-editor.css";
 import { getOQueryCompletions, type OQuerySuggestionEntity } from "./oquery-completions";
@@ -12,8 +12,8 @@ import { normalizeOqueryEditorText } from "./oquery-editor-text";
 import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange, getOqueryFoldingRanges } from "./oquery-monaco-adapters";
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
 import type { InlineCellChange, InlineRowSelection } from "./oquery-inline-result";
+import type { LookupRowsQuery } from "./lookup-panel";
 import { InlineResultZones } from "./oquery-inline-zones";
-import type { LookupTarget } from "./lookup-projection";
 import type { OQueryErrorPosition } from "./oquery-validation";
 
 export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value" | "onBlur"> & {
@@ -58,8 +58,10 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onRequestInlineSql?: (contextName: string) => void;
   onFilterInlineResult?: (contextName: string, filters: Record<string, string>) => void;
   onSortInlineResult?: (contextName: string, sorts: GridSort[]) => void;
-  // Called when the user asks to browse the lookup entity of a foreign-key column in a context result.
-  onOpenInlineLookup?: (contextName: string, column: string, target: LookupTarget) => void;
+  // Called when the user adds a lookup column (such as School.District.Name) from the lookup panel under a root foreign-key column.
+  onAttachInlineLookupColumn?: (contextName: string, fkColumn: string, expression: string) => void;
+  // Loads one page of a lookup entity for the lookup panel, with the grid's filters and sorts. The editor keeps no project or domain ids of its own.
+  requestLookupRows?: (entity: string, query: LookupRowsQuery, signal: AbortSignal) => Promise<QueryResult>;
   // Called when the user drags a result column to a new position. The columns are in their new order.
   onReorderInlineColumns?: (contextName: string, columns: string[]) => void;
   // Called when the user removes an attached column (a dotted path such as School.Name) from a context result.

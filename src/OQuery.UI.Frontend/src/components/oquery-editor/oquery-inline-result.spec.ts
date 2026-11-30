@@ -45,7 +45,7 @@ describe("inline grid controls", () => {
     const render = (source = entry, actions = callbacks(), selectionOnly = false) => {
       const view = buildInlineResultView("Grid", source, "data", false, actions.clear, actions.mode,
         actions.cancel, actions.page, actions.save, actions.discard, actions.delete, actions.filter, actions.sort,
-        { targetFor: (column) => column === "SchoolId" ? { relationName: "School", refEntity: "School" } : null, onOpen: actions.lookup },
+        { targetFor: (column) => column === "SchoolId" ? { relationName: "School", refEntity: "School", path: ["School"] } : null, onOpen: actions.lookup },
         selectionOnly ? undefined : actions.reorder, selectionOnly ? undefined : actions.remove);
       document.body.replaceChildren(view.node);
       return { ...view, actions };
@@ -103,7 +103,7 @@ describe("inline grid controls", () => {
     it("moves a header to the target position by dragging it and opens lookups from the header icon", () => {
       const { node, actions } = render();
       button(node, "Browse School for SchoolId").click();
-      expect(actions.lookup).toHaveBeenCalledWith("SchoolId", { relationName: "School", refEntity: "School" });
+      expect(actions.lookup).toHaveBeenCalledWith("SchoolId", { relationName: "School", refEntity: "School", path: ["School"] });
       expect(actions.sort).not.toHaveBeenCalled();
     });
 

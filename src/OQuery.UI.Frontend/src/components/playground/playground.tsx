@@ -4,13 +4,13 @@ import Icon, { type IconName } from "../shared/icon/icon";
 import { Heading, PageHeader } from "../main-layout/main-layout";
 import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-editor";
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
-import LookupColumnPicker from "../oquery-editor/lookup-column-picker";
-import { attachProjectionItem, removeProjectionColumn, reorderProjectionColumns, type LookupTarget } from "../oquery-editor/lookup-projection";
+
+import { attachProjectionItem, removeProjectionColumn, reorderProjectionColumns } from "../oquery-editor/lookup-projection";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
 import { getOqueryContextBlocks } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
-import type { GridSort } from "../../services/dynamic-query-service";
+import { requestQueryResultFromText, type GridSort } from "../../services/dynamic-query-service";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
@@ -445,9 +445,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     steps: { entityName: string; sql: string }[];
   } | null>(null);
   const [deleteProgress, setDeleteProgress] = useState("");
-  // The lookup browser is open for one foreign-key column of one context result.
-  const [lookupPicker, setLookupPicker] = useState<{ contextName: string; fkColumn: string; target: LookupTarget } | null>(null);
   const noticeId = notice?.id;
+
   const noticePinned = notice?.pinned;
   // Hides the notice after the timeout. Pinning cancels the timer, so the notice stays until closed.
   useEffect(() => {
@@ -783,13 +782,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     rerunInlineContext(contextName, 1, columnFilters, currentView(contextName)?.sorts);
   const changeInlineResultSort = (contextName: string, sorts: GridSort[]) =>
     rerunInlineContext(contextName, 1, currentView(contextName)?.columnFilters, sorts);
-  // Writes the chosen lookup column into the context's projection, then reruns that context from the new text.
-  const attachLookupColumn = (column: string) => {
-    const picker = lookupPicker;
-    if (!picker) return;
-    const { contextName, fkColumn, target } = picker;
+  // Writes a lookup expression (such as School.District.Name) into the context's projection, then reruns that context from the new text.
+  const attachInlineLookupColumn = (contextName: string, fkColumn: string, expression: string) => {
     const text = editorRef.current?.getText() ?? activeTab.text;
-    const expression = `${target.relationName}.${column}`;
     const next = attachProjectionItem(text, contextName, fkColumn, expression, metadata);
     if (next === null) {
       notify(`Could not add ${expression}: the ${contextName} projection has no ${fkColumn} item or wildcard to attach to.`, "error");
@@ -973,23 +968,16 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onRequestInlineSql={requestInlineSql}
           onFilterInlineResult={changeInlineResultFilter}
           onSortInlineResult={changeInlineResultSort}
-          onOpenInlineLookup={(contextName, fkColumn, target) => setLookupPicker({ contextName, fkColumn, target })}
+          onAttachInlineLookupColumn={attachInlineLookupColumn}
+          requestLookupRows={(entity, query, signal) => {
+            if (!projectId || !domainId) return Promise.reject(new Error("Select a project and domain to browse lookups."));
+            return requestQueryResultFromText(`${entity}: *`, projectId, domainId, query.page, query.pageSize, signal, query.columnFilters, query.sorts);
+          }}
           onReorderInlineColumns={reorderInlineColumns}
           onRemoveInlineColumn={removeInlineColumn}
           onSaveInlineChanges={saveInlineChanges}
           onDeleteInlineRows={deleteInlineRows}
         />
-        {lookupPicker && projectId && domainId && (
-          <LookupColumnPicker
-            projectId={projectId}
-            domainId={domainId}
-            fkColumn={lookupPicker.fkColumn}
-            target={lookupPicker.target}
-            attachedColumns={inlineResults[lookupPicker.contextName]?.result?.columns ?? []}
-            onPick={attachLookupColumn}
-            onClose={() => setLookupPicker(null)}
-          />
-        )}
       </div>
     </section>
     <Splitter hidden={copilotCollapsed} label="Resize AI assistant" onDrag={(delta) => setCopilotWidth((width) => clamp(width - delta, COPILOT_WIDTH.min, COPILOT_WIDTH.max))} />

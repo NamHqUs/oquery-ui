@@ -10,9 +10,14 @@ import {
   type InlineResultMode,
   type InlineResultView,
 } from "./oquery-inline-result";
-import { lookupTargetForColumn, type LookupTarget } from "./lookup-projection";
+import { lookupExpression, lookupTargetForColumn, type LookupTarget } from "./lookup-projection";
+import { buildLookupPanel, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-panel";
+import type { GridSort } from "../../services/dynamic-query-service";
 
 type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement; dirty: boolean };
+// The lookup chain opened from one root foreign-key column: School, then District, and so on.
+// `gridNode` is the embedded grid of the deepest level, kept so its scroll position survives a rebuild.
+type LookupChain = { rootColumn: string; levels: LookupLevel[]; gridNode?: HTMLElement };
 type InlineZoneLayout = { id: string; zone: monaco.editor.IViewZone };
 type FilterFocus = { label: string; start: number | null; end: number | null };
 
@@ -37,12 +42,22 @@ export type InlineZonesHost = {
   getProps: () => OQueryEditorProps;
 };
 
+function newLookupLevel(target: LookupTarget): LookupLevel {
+  return { target, page: 1, columnFilters: {}, sorts: [], status: "loading", result: null, error: "", controller: null };
+}
+
+// Each embedded grid has its own state (sort, filter, width, scroll), so its key is distinct from the root context's.
+function lookupGridKey(contextName: string): string {
+  return `${contextName}\u0001lookup`;
+}
+
 // Owns the inline result grids of an OQuery editor: one Monaco view zone per context result,
 // placed under an anchor line that is a model decoration, so the grid follows its text on edits.
 export class InlineResultZones {
   private readonly views = new Map<string, InlineView>();
   private readonly modes = new Map<string, InlineResultMode>();
   private readonly collapsed = new Set<string>();
+  private readonly lookups = new Map<string, LookupChain>();
   private folded = new Set<string>();
   private readonly anchorIds = new Map<string, string>();
   private zoneLayout = new Map<string, InlineZoneLayout>();
@@ -132,6 +147,8 @@ export class InlineResultZones {
           view.node = node;
         } else host.replaceChildren(view.node);
         restoreInlineScroll(contextName, view.node);
+        const lookupGrid = this.lookups.get(contextName)?.gridNode;
+        if (lookupGrid) restoreInlineScroll(lookupGridKey(contextName), lookupGrid);
         cached = { entry, mode, collapsed, view, host, dirty: false };
         this.views.set(contextName, cached);
         restoreFilterFocus(cached.view.node, focus);
@@ -155,6 +172,7 @@ export class InlineResultZones {
       if (!results[name]) {
         this.views.delete(name);
         this.collapsed.delete(name);
+        this.dropLookup(name);
       }
     }
     // With no results left, the Data/SQL and collapse choices from the previous query no longer apply.
@@ -193,6 +211,7 @@ export class InlineResultZones {
   }
 
   dispose(): void {
+    for (const name of [...this.lookups.keys()]) this.dropLookup(name);
     this.views.clear();
     this.folded.clear();
     this.zoneLayout.clear();
@@ -220,10 +239,11 @@ export class InlineResultZones {
       (sorts) => props().onSortInlineResult?.(contextName, sorts),
       {
         targetFor: (column) => this.lookupTargetFor(contextName, column),
-        onOpen: (column, target) => props().onOpenInlineLookup?.(contextName, column, target),
+        onOpen: (column, target) => this.openRootLookup(contextName, column, target),
       },
       isSelectedText() ? undefined : (columns) => props().onReorderInlineColumns?.(contextName, columns),
       isSelectedText() ? undefined : (column) => props().onRemoveInlineColumn?.(contextName, column),
+      this.lookupPanelFor(contextName),
     );
   }
 
@@ -233,6 +253,165 @@ export class InlineResultZones {
     if (latest.inlineResults?.[contextName]?.selectedQueryText !== undefined) return null;
     const block = getOqueryContextBlocks(this.host.getModel()?.getValue() ?? "").find((candidate) => candidate.contextName === contextName);
     return block ? lookupTargetForColumn(block.entityName, column, latest.domain.relations) : null;
+  }
+
+  // The panel browses the deepest level of the chain. Its grid is the result grid itself, embedded and read-only:
+  // sort, filter, and paging reload that level, and its header icons attach a column or open one more level.
+  private lookupPanelFor(contextName: string): { node: HTMLElement; height: number } | undefined {
+    const chain = this.lookups.get(contextName);
+    if (!chain) return undefined;
+    const props = this.host.getProps();
+    const deepest = chain.levels[chain.levels.length - 1]!;
+    const gridKey = lookupGridKey(contextName);
+    const entry: InlineQueryResult = {
+      status: deepest.status,
+      result: deepest.result,
+      sql: null,
+      sqlSource: { text: "", columnFilters: deepest.columnFilters, sorts: deepest.sorts },
+      error: deepest.error,
+    };
+    const grid = buildInlineResultView(gridKey, entry, "data", false,
+      () => undefined,
+      // Any grid change that needs a rebuild (a filter row toggle, for example) redraws the whole zone.
+      () => this.refresh(contextName),
+      undefined,
+      (page) => this.pageLookup(contextName, page),
+      undefined,
+      undefined,
+      undefined,
+      (filters) => this.filterLookup(contextName, filters),
+      (sorts) => this.sortLookup(contextName, sorts),
+      {
+        targetFor: (column) => lookupTargetForColumn(deepest.target.refEntity, column, props.domain.relations, deepest.target.path),
+        onOpen: (_column, target) => this.pushLookup(contextName, target),
+      },
+      undefined,
+      undefined,
+      undefined,
+      {
+        title: deepest.target.refEntity,
+        attachedColumns: props.inlineResults?.[contextName]?.result?.columns ?? [],
+        expressionFor: (column) => lookupExpression(deepest.target, column),
+        onAttach: (expression) => props.onAttachInlineLookupColumn?.(contextName, chain.rootColumn, expression),
+      },
+    );
+    chain.gridNode = grid.node;
+    return buildLookupPanel(chain.levels, grid, {
+      rootColumn: chain.rootColumn,
+      onBack: (depth) => this.backLookup(contextName, depth),
+      onClose: () => this.closeLookup(contextName),
+    });
+  }
+
+  // Opens the lookup of a root foreign-key column. Opening the same column again closes its lookup.
+  private openRootLookup(contextName: string, column: string, target: LookupTarget): void {
+    if (this.lookups.get(contextName)?.rootColumn === column) {
+      this.closeLookup(contextName);
+      return;
+    }
+    this.dropLookup(contextName);
+    const chain: LookupChain = { rootColumn: column, levels: [newLookupLevel(target)] };
+    this.lookups.set(contextName, chain);
+    this.fetchLookupLevel(contextName, chain.levels[0]!);
+    this.refresh(contextName);
+  }
+
+  private pushLookup(contextName: string, target: LookupTarget): void {
+    const chain = this.lookups.get(contextName);
+    if (!chain) return;
+    const level = newLookupLevel(target);
+    chain.levels.push(level);
+    this.fetchLookupLevel(contextName, level);
+    this.refresh(contextName);
+  }
+
+  // Keeps the levels up to `depth`, so that crumb becomes the deepest level.
+  private backLookup(contextName: string, depth: number): void {
+    const chain = this.lookups.get(contextName);
+    if (!chain) return;
+    for (const level of chain.levels.splice(depth + 1)) level.controller?.abort();
+    this.refresh(contextName);
+  }
+
+  private pageLookup(contextName: string, page: number): void {
+    const chain = this.lookups.get(contextName);
+    const level = chain?.levels[chain.levels.length - 1];
+    if (!level) return;
+    level.page = Math.max(1, page);
+    this.fetchLookupLevel(contextName, level);
+    this.refresh(contextName);
+  }
+
+  private closeLookup(contextName: string): void {
+    this.dropLookup(contextName);
+    this.refresh(contextName);
+  }
+
+  private dropLookup(contextName: string): void {
+    const chain = this.lookups.get(contextName);
+    if (!chain) return;
+    for (const level of chain.levels) level.controller?.abort();
+    this.lookups.delete(contextName);
+    forgetInlineScroll(lookupGridKey(contextName));
+  }
+
+  private filterLookup(contextName: string, columnFilters: Record<string, string>): void {
+    const level = this.deepestLevel(contextName);
+    if (!level) return;
+    level.columnFilters = columnFilters;
+    level.page = 1;
+    this.fetchLookupLevel(contextName, level);
+    this.refresh(contextName);
+  }
+
+  private sortLookup(contextName: string, sorts: GridSort[]): void {
+    const level = this.deepestLevel(contextName);
+    if (!level) return;
+    level.sorts = sorts;
+    level.page = 1;
+    this.fetchLookupLevel(contextName, level);
+    this.refresh(contextName);
+  }
+
+  private deepestLevel(contextName: string): LookupLevel | undefined {
+    const chain = this.lookups.get(contextName);
+    return chain?.levels[chain.levels.length - 1];
+  }
+
+  // Loads the current page of one level with its filters and sorts. A response for a level that was closed or replaced is ignored.
+  private fetchLookupLevel(contextName: string, level: LookupLevel): void {
+    level.controller?.abort();
+    const request = this.host.getProps().requestLookupRows;
+    if (!request) {
+      level.status = "failed";
+      level.error = "Lookup is not available for this view.";
+      return;
+    }
+    const controller = new AbortController();
+    level.controller = controller;
+    level.status = "loading";
+    const query: LookupRowsQuery = { page: level.page, pageSize: LOOKUP_PAGE_SIZE, columnFilters: level.columnFilters, sorts: level.sorts };
+    request(level.target.refEntity, query, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        level.status = "succeeded";
+        level.result = result;
+        level.error = "";
+        this.refresh(contextName);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        level.status = "failed";
+        level.error = error instanceof Error ? error.message : "Unable to load the lookup entity.";
+        this.refresh(contextName);
+      });
+  }
+
+  // Rebuilds one context's zone on the next sync.
+  private refresh(contextName: string): void {
+    const cached = this.views.get(contextName);
+    if (cached) cached.dirty = true;
+    this.sync();
   }
 
   private removeAnchor(contextName: string): void {

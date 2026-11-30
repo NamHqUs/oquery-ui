@@ -71,7 +71,7 @@ describe("inline grid header actions", () => {
       sql: null,
       error: "",
     }, "data", false, () => undefined, () => undefined, undefined, undefined, undefined, undefined, undefined, () => undefined, () => undefined,
-    { targetFor: (column) => (column === "SchoolId" ? { relationName: "School", refEntity: "School" } : null), onOpen: () => undefined },
+    { targetFor: (column) => (column === "SchoolId" ? { relationName: "School", refEntity: "School", path: ["School"] } : null), onOpen: () => undefined },
     undefined, onRemove);
     const headerOf = (column: string) => [...view.node.querySelectorAll(".query-oquery-inline-column-label")]
       .find((label) => label.textContent === column)!.closest("th")!;

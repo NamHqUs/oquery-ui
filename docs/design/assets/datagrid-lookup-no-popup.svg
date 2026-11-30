@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <!-- Background -->
+  <rect x="0" y="0" width="1200" height="860" fill="#f5f6f8"/>
+  <text x="24" y="34" font-size="18" font-weight="600" fill="#1f2328">Prototype: datagrid lookup without popup (Option A - in-zone lookup panel)</text>
+
+  <!-- Editor frame -->
+  <rect x="24" y="52" width="1152" height="92" rx="6" fill="#1e1e1e"/>
+  <text x="44" y="80" font-family="Consolas, monospace" font-size="13" fill="#9cdcfe">User</text>
+  <text x="90" y="80" font-family="Consolas, monospace" font-size="13" fill="#d4d4d4">: Id, ManagerId, SchoolId, School.Name</text>
+  <text x="44" y="104" font-family="Consolas, monospace" font-size="13" fill="#6a9955">-- text updated when a lookup column is added</text>
+  <text x="44" y="128" font-family="Consolas, monospace" font-size="13" fill="#d4d4d4">Where Active = true</text>
+
+  <!-- Inline result zone -->
+  <rect x="24" y="158" width="1152" height="644" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+
+  <!-- Toolbar -->
+  <rect x="24" y="158" width="1152" height="34" rx="6" fill="#f6f8fa"/>
+  <text x="40" y="180" font-weight="600" fill="#1f2328">Data</text>
+  <text x="90" y="180" fill="#57606a">SQL</text>
+  <text x="150" y="180" fill="#57606a">User: 42 records</text>
+  <rect x="1010" y="166" width="58" height="20" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="1024" y="180" fill="#57606a">Columns</text>
+  <rect x="1074" y="166" width="90" height="20" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="1088" y="180" fill="#57606a">Lookup: on</text>
+
+  <!-- Column headers -->
+  <g>
+    <rect x="24" y="192" width="1152" height="30" fill="#eef1f5"/>
+    <text x="40" y="212" font-weight="600" fill="#1f2328">Id</text>
+    <text x="260" y="212" font-weight="600" fill="#1f2328">ManagerId</text>
+    <text x="480" y="212" font-weight="600" fill="#1f2328">SchoolId</text>
+    <!-- lookup icon (active / selected) -->
+    <rect x="570" y="197" width="22" height="20" rx="4" fill="#0969da"/>
+    <text x="576" y="211" fill="#ffffff" font-size="12">&#128269;</text>
+    <text x="700" y="212" font-weight="600" fill="#8250df">School.Name</text>
+    <rect x="700" y="220" width="100" height="3" fill="#8250df"/>
+  </g>
+
+  <!-- Data rows -->
+  <g fill="#1f2328">
+    <text x="40" y="242">1</text>
+    <text x="260" y="242">3</text>
+    <text x="480" y="242">10</text>
+    <text x="700" y="242" fill="#8250df">Riverside High</text>
+
+    <text x="40" y="264">2</text>
+    <text x="260" y="264">1</text>
+    <text x="480" y="264" fill="#0969da" font-weight="600">11</text>
+    <text x="700" y="264" fill="#8250df">Lincoln Academy</text>
+
+    <text x="40" y="286">3</text>
+    <text x="260" y="286">NULL</text>
+    <text x="480" y="286">10</text>
+    <text x="700" y="286" fill="#8250df">Riverside High</text>
+  </g>
+  <line x1="24" y1="298" x2="1176" y2="298" stroke="#d0d7de"/>
+
+  <!-- Selected key highlight -->
+  <rect x="470" y="252" width="100" height="18" fill="none" stroke="#0969da" stroke-dasharray="4 3" rx="3"/>
+
+  <!-- Lookup panel (docked inside the same zone, below the grid) -->
+  <rect x="24" y="312" width="1152" height="4" fill="#0969da"/>
+  <rect x="24" y="316" width="1152" height="262" fill="#fbfcfe"/>
+  <text x="40" y="340" font-weight="600" fill="#1f2328">Lookup: School</text>
+  <text x="140" y="340" fill="#57606a">via SchoolId  ·  42 records  ·  pick a column to add</text>
+  <rect x="980" y="324" width="80" height="22" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="996" y="339" fill="#57606a">Close</text>
+
+  <!-- Lookup mini grid -->
+  <rect x="40" y="352" width="1120" height="26" fill="#eef1f5"/>
+  <text x="56" y="370" font-weight="600" fill="#1f2328">Id</text>
+  <text x="260" y="370" font-weight="600" fill="#1f2328">Name</text>
+  <text x="480" y="370" font-weight="600" fill="#1f2328">City</text>
+  <text x="700" y="370" font-weight="600" fill="#1f2328">Code</text>
+  <!-- add buttons -->
+  <rect x="260" y="374" width="96" height="18" rx="4" fill="#0969da"/>
+  <text x="270" y="388" fill="#ffffff" font-size="12">+ School.Name</text>
+  <rect x="480" y="374" width="96" height="18" rx="4" fill="#ffffff" stroke="#0969da"/>
+  <text x="490" y="388" fill="#0969da" font-size="12">+ School.City</text>
+  <rect x="700" y="374" width="96" height="18" rx="4" fill="#ffffff" stroke="#0969da"/>
+  <text x="710" y="388" fill="#0969da" font-size="12">+ School.Code</text>
+
+  <g fill="#1f2328">
+    <text x="56" y="414">10</text>
+    <text x="260" y="414">Riverside High</text>
+    <text x="480" y="414">Austin</text>
+    <text x="700" y="414">RVH</text>
+    <text x="56" y="436">11</text>
+    <text x="260" y="436">Lincoln Academy</text>
+    <text x="480" y="436">Denver</text>
+    <text x="700" y="436">LNC</text>
+    <text x="56" y="458">12</text>
+    <text x="260" y="458">Oak Park</text>
+    <text x="480" y="458">Chicago</text>
+    <text x="700" y="458">OAK</text>
+  </g>
+
+  <!-- Paging footer -->
+  <text x="40" y="500" fill="#57606a">Showing 1-10 of 42</text>
+  <rect x="900" y="484" width="60" height="22" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="916" y="499" fill="#57606a">Prev</text>
+  <rect x="970" y="484" width="60" height="22" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="988" y="499" fill="#57606a">Next</text>
+
+  <!-- Notes -->
+  <text x="24" y="548" font-weight="600" fill="#1f2328">How it behaves</text>
+  <text x="24" y="570" fill="#424a53">1. Click the lookup icon on SchoolId: the panel opens below the grid in the same zone. No overlay, no focus trap.</text>
+  <text x="24" y="590" fill="#424a53">2. Click "+ School.Name": the editor text is rewritten, the context reruns, and the new column appears next to SchoolId.</text>
+  <text x="24" y="610" fill="#424a53">3. The panel stays open so several columns can be added. Close or click the icon again to hide it.</text>
+  <text x="24" y="630" fill="#424a53">4. Grid rows and the lookup panel scroll independently within the 20-row body cap.</text>
+
+  <!-- Alternatives -->
+  <text x="24" y="672" font-weight="600" fill="#1f2328">Alternatives considered</text>
+
+  <!-- Option B thumbnail -->
+  <rect x="24" y="686" width="360" height="140" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="36" y="708" font-weight="600" fill="#1f2328">B. Side drawer (right of grid)</text>
+  <rect x="36" y="718" width="220" height="96" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="46" y="746" fill="#57606a">User grid (narrower)</text>
+  <rect x="264" y="718" width="112" height="96" fill="#fbfcfe" stroke="#d0d7de"/>
+  <text x="272" y="746" fill="#57606a">Lookup</text>
+  <text x="272" y="766" fill="#57606a">School</text>
+  <text x="36" y="826" font-size="12" fill="#57606a">Good for wide tables; grid shrinks.</text>
+
+  <!-- Option C thumbnail -->
+  <rect x="412" y="686" width="360" height="140" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="424" y="708" font-weight="600" fill="#1f2328">C. Tab in the same zone</text>
+  <rect x="424" y="718" width="336" height="22" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="434" y="733" fill="#1f2328">[ Data ] [ Lookup: School ]</text>
+  <rect x="424" y="740" width="336" height="60" fill="#fbfcfe" stroke="#d0d7de"/>
+  <text x="434" y="776" fill="#57606a">Switch tabs; grid and lookup never show together.</text>
+  <text x="424" y="826" font-size="12" fill="#57606a">Simple, but hides context while browsing.</text>
+
+  <!-- Option D thumbnail -->
+  <rect x="800" y="686" width="376" height="140" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="812" y="708" font-weight="600" fill="#1f2328">D. Hover card on the FK cell</text>
+  <rect x="812" y="718" width="352" height="22" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="822" y="733" fill="#1f2328">11  ->  School #11: Lincoln Academy</text>
+  <rect x="822" y="744" width="240" height="56" rx="4" fill="#ffffff" stroke="#8c959f"/>
+  <text x="832" y="764" fill="#57606a">Name  Lincoln Academy</text>
+  <text x="832" y="784" fill="#57606a">City  Denver</text>
+  <text x="812" y="826" font-size="12" fill="#57606a">Read-only peek; no column picking.</text>
+</svg>

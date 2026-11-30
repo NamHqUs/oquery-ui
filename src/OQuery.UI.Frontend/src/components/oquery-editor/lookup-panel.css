@@ -1,0 +1,105 @@
+/* Lookup panel header inside an inline result zone. The grid below it uses the result grid's own styles. */
+/* Overlay hanging from the column header of the root grid; its top is set inline by the result grid. */
+.query-oquery-lookup-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, .45);
+  color: #d9e3f3;
+  background: #171f2e;
+  border-top: 2px solid #8fb0ff;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+}
+
+.query-oquery-lookup-panel > .query-oquery-inline-result {
+  flex: 0 0 auto;
+  border-top: 0;
+}
+
+.query-oquery-lookup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  min-width: 0;
+  padding: 0 8px;
+  border-bottom: 1px solid #2a3248;
+}
+
+.query-oquery-lookup-kicker {
+  flex-shrink: 0;
+  color: #8fb0ff;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.query-oquery-lookup-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.query-oquery-lookup-crumb,
+.query-oquery-lookup-current {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.query-oquery-lookup-crumb {
+  padding: 1px 4px;
+  color: #9babc4;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.query-oquery-lookup-crumb:hover {
+  color: #ffffff;
+  border-color: #3a4560;
+}
+
+.query-oquery-lookup-current {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.query-oquery-lookup-separator {
+  color: #5d6b88;
+}
+
+.query-oquery-lookup-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  color: #c4cbda;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.query-oquery-lookup-close:hover {
+  color: #ffffff;
+  background: #2a3350;
+  border-color: #3a4560;
+}
+
+.query-oquery-lookup-panel button:focus-visible {
+  outline: 2px solid #8fb0ff;
+  outline-offset: 1px;
+}

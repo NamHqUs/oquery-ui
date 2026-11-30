@@ -98,8 +98,8 @@ export type QueryResult = {
 };
 
 /** Executes OQuery text and returns the result rows. */
-export async function requestQueryResultFromText(text: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal): Promise<QueryResult> {
-  const payload = unwrapQueryResponse(await executeOQueryText(text, projectId, domainId, page, pageSize, signal));
+export async function requestQueryResultFromText(text: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal, columnFilters?: Record<string, string>, sorts?: GridSort[]): Promise<QueryResult> {
+  const payload = unwrapQueryResponse(await executeOQueryText(text, projectId, domainId, page, pageSize, signal, false, columnFilters, sorts));
   if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isCellRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number" || !Number.isFinite(payload.totalRecords) || payload.totalRecords < -1) {
     throw new Error("Query API must return a name, column names, an array of string rows, and a valid total record count.");
   }

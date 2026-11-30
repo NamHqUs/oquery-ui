@@ -67,7 +67,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("blur", () => setCtrlHeld(false));
 }
 // One color per relation, in order of first appearance. Red is avoided because it marks errors.
-const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
+export const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
 
 export type InlineResultMode = "data" | "sql";
 export type InlineResultView = { node: HTMLElement; height: number };
@@ -84,6 +84,16 @@ export type InlineRowSelection = { rowIndex: number; keyValues: Record<string, s
 export type InlineLookupOptions = {
   targetFor: (column: string) => LookupTarget | null;
   onOpen: (column: string, target: LookupTarget) => void;
+};
+// The lookup panel is part of the result zone, below the grid. It stays visible when the rows are collapsed.
+export type InlineLookupPanel = { node: HTMLElement; height: number };
+// An embedded grid browses a lookup entity inside a lookup panel. It is read-only, has no Data/SQL toggle or row selection,
+// and each header offers an attach icon. `expressionFor` gives the projection expression of a column, such as School.Name.
+export type InlineEmbeddedOptions = {
+  title: string;
+  attachedColumns: string[];
+  expressionFor: (column: string) => string;
+  onAttach: (expression: string) => void;
 };
 
 // Header click cycles one column: unsorted -> ascending -> descending -> unsorted. Shift or Ctrl adds the column
@@ -349,8 +359,14 @@ const CLOSE_ICON: IconShape[] = [
 ];
 const PREVIOUS_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "15 18 9 12 15 6" } }];
 const NEXT_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "9 18 15 12 9 6" } }];
+const ATTACH_ICON: IconShape[] = [
+  { tag: "circle", attrs: { cx: "12", cy: "12", r: "9" } },
+  { tag: "line", attrs: { x1: "12", y1: "8", x2: "12", y2: "16" } },
+  { tag: "line", attrs: { x1: "8", y1: "12", x2: "16", y2: "12" } },
+];
+const CHECK_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "5 12 10 17 19 7" } }];
 
-function buildLookupButton(column: string, target: LookupTarget, onOpen: () => void): HTMLButtonElement {
+export function buildLookupButton(column: string, target: LookupTarget, onOpen: () => void): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "query-oquery-inline-lookup";
@@ -379,6 +395,23 @@ function buildLookupButton(column: string, target: LookupTarget, onOpen: () => v
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     onOpen();
+  });
+  return button;
+}
+
+// Attach icon for an embedded lookup grid. It has the same size and look as the lookup icon; an attached column shows a check.
+function buildAttachButton(expression: string, attached: boolean, onAttach: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "query-oquery-inline-lookup query-oquery-inline-attach";
+  button.disabled = attached;
+  button.title = attached ? `${expression} is already in the query` : `Attach ${expression} to the query`;
+  button.setAttribute("aria-label", button.title);
+  button.append(svgIcon(11, attached ? CHECK_ICON : ATTACH_ICON));
+  // Same header rule as the lookup icon: the click must not also sort the column.
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onAttach();
   });
   return button;
 }
@@ -443,6 +476,8 @@ export function buildInlineResultView(
   lookup?: InlineLookupOptions,
   onColumnReorder?: (columns: string[]) => void,
   onRemoveColumn?: (column: string) => void,
+  lookupPanel?: InlineLookupPanel,
+  embedded?: InlineEmbeddedOptions,
 ): InlineResultView {
   const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
   const changes = changesFor(contextName);
@@ -460,7 +495,11 @@ export function buildInlineResultView(
   const selection = selectedRows.get(contextName);
   const hasEditActions = changes.size > 0 && mode === "data";
   const hasDeleteActions = mode === "data" && !!selection?.size && !!onDeleteRows;
-  const height = collapsed ? INLINE_HEAD_HEIGHT : 2 + INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_FOOT_HEIGHT : 0) + (hasEditActions ? INLINE_FOOT_HEIGHT : 0) + (hasDeleteActions ? INLINE_FOOT_HEIGHT : 0);
+  const gridHeight = collapsed ? INLINE_HEAD_HEIGHT : 2 + INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_FOOT_HEIGHT : 0) + (hasEditActions ? INLINE_FOOT_HEIGHT : 0) + (hasDeleteActions ? INLINE_FOOT_HEIGHT : 0);
+  // The lookup panel hangs from the column header it was opened from and covers the rows below it; the zone grows only when the panel is taller than the rows.
+  const overlay = showTable ? lookupPanel : undefined;
+  const overlayTop = INLINE_HEAD_HEIGHT + (collapsed || !showTable ? 0 : INLINE_COLUMN_HEAD_HEIGHT + (showFilters ? INLINE_ROW_HEIGHT : 0));
+  const height = overlay ? Math.max(gridHeight, overlayTop + overlay.height + 2) : gridHeight;
 
   const loading = entry.status === "loading";
   const node = document.createElement("div");
@@ -477,7 +516,8 @@ export function buildInlineResultView(
     const canScroll = gridBody && event.target instanceof Node && gridBody.contains(event.target) && (
       event.deltaY < 0 ? gridBody.scrollTop > 0 : gridBody.scrollTop + gridBody.clientHeight < gridBody.scrollHeight
     );
-    if (mode === "sql" || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey || canScroll) event.stopPropagation();
+    const overLookup = event.target instanceof Element && !!event.target.closest(".query-oquery-lookup-panel");
+    if (mode === "sql" || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey || canScroll || overLookup) event.stopPropagation();
   }, { passive: true });
   // Keys typed in the grid (Enter, Delete, arrows, ...) stay in the grid and never reach the editor or page shortcuts.
   for (const type of ["keydown", "keyup", "keypress"] as const) {
@@ -496,7 +536,7 @@ export function buildInlineResultView(
   head.className = "query-oquery-inline-head";
   const title = document.createElement("span");
   title.className = "query-oquery-inline-title";
-  title.textContent = `${contextName} result · ${statusText(entry)}`;
+  title.textContent = `${embedded?.title ?? contextName} result · ${statusText(entry)}`;
   const clear = document.createElement("button");
   clear.type = "button";
   clear.className = "query-oquery-inline-clear";
@@ -504,7 +544,9 @@ export function buildInlineResultView(
   clear.title = "Clear result";
   clear.setAttribute("aria-label", `Clear ${contextName} result`);
   clear.addEventListener("click", onClear);
-  head.append(buildModeToggle(contextName, mode, onModeChange), title);
+  // An embedded grid is closed from its lookup panel, and it has no Data/SQL view.
+  if (!embedded) head.append(buildModeToggle(contextName, mode, onModeChange));
+  head.append(title);
   const tools = document.createElement("div");
   tools.className = "query-oquery-inline-tools";
   const toolButton = (content: string | Node, label: string, action: () => void) => {
@@ -617,7 +659,7 @@ export function buildInlineResultView(
     head.append(cancel);
   }
   if (mode === "sql" && entry.sql) head.append(buildCopyButton(contextName, entry.sql));
-  head.append(clear);
+  if (!embedded) head.append(clear);
 
   const body = document.createElement("div");
   body.className = showTable ? "query-oquery-inline-body is-grid" : "query-oquery-inline-body";
@@ -685,7 +727,7 @@ export function buildInlineResultView(
       if (dragged !== undefined) return `${dragged}px`;
       const hasLookup = !!lookup && !keyColumns.includes(column) && !!lookup.targetFor(column);
       const { header, value } = columnWidths[columnIndex]!;
-      return fittedColumnWidth(header, value, hasLookup);
+      return fittedColumnWidth(header, value, hasLookup || !!embedded);
     });
     const cols = widthParts.map((part) => {
       const col = document.createElement("col");
@@ -727,6 +769,10 @@ export function buildInlineResultView(
         // Key columns are skipped: a one-to-many relation is seen from its primary key and is not a lookup.
         const target = lookup.targetFor(column);
         if (target) th.append(buildLookupButton(column, target, () => lookup.onOpen(column, target)));
+      }
+      if (embedded) {
+        const expression = embedded.expressionFor(column);
+        th.append(buildAttachButton(expression, embedded.attachedColumns.includes(expression), () => embedded.onAttach(expression)));
       }
       const sorts = entry.sqlSource?.sorts ?? [];
       const position = sorts.findIndex((sort) => sort.column === column);
@@ -870,24 +916,27 @@ export function buildInlineResultView(
       const tr = document.createElement("tr");
       const selectCell = document.createElement("td");
       selectCell.className = "is-select";
-      const selector = document.createElement("input");
-      selector.type = "checkbox";
-      selector.checked = rowSelection.has(rowIndex);
-      tr.classList.toggle("is-selected", selector.checked);
-      selector.setAttribute("aria-label", `Select row ${rowIndex + 1}`);
-      selector.addEventListener("change", () => {
-        if (selector.checked) {
-          rowSelection.set(rowIndex, {
-            rowIndex,
-            keyValues: Object.fromEntries((entry.result?.keyColumns ?? []).map((keyColumn) => {
-              const keyIndex = columns.indexOf(keyColumn);
-              return [keyColumn, row[keyIndex] ?? ""];
-            })),
-          });
-        } else rowSelection.delete(rowIndex);
-        onModeChange("data");
-      });
-      selectCell.append(selector);
+      tr.classList.toggle("is-selected", !embedded && rowSelection.has(rowIndex));
+      if (!embedded) {
+        const selector = document.createElement("input");
+        selector.type = "checkbox";
+        selector.checked = rowSelection.has(rowIndex);
+        tr.classList.toggle("is-selected", selector.checked);
+        selector.setAttribute("aria-label", `Select row ${rowIndex + 1}`);
+        selector.addEventListener("change", () => {
+          if (selector.checked) {
+            rowSelection.set(rowIndex, {
+              rowIndex,
+              keyValues: Object.fromEntries((entry.result?.keyColumns ?? []).map((keyColumn) => {
+                const keyIndex = columns.indexOf(keyColumn);
+                return [keyColumn, row[keyIndex] ?? ""];
+              })),
+            });
+          } else rowSelection.delete(rowIndex);
+          onModeChange("data");
+        });
+        selectCell.append(selector);
+      }
       tr.append(selectCell);
       columns.forEach((_, columnIndex) => {
         const td = document.createElement("td");
@@ -916,7 +965,13 @@ export function buildInlineResultView(
           onModeChange("data");
         };
         const edit = change ? change.value : editValueOf(type, raw);
-        td.append(buildCellEditor(type, `${column} row ${rowIndex + 1}`, edit, commit));
+        if (embedded) {
+          // Lookup values are shown as stored; they are not editable from a lookup panel.
+          const value = document.createElement("span");
+          value.className = raw === null ? "query-oquery-inline-readonly is-null" : "query-oquery-inline-readonly";
+          value.textContent = raw ?? "NULL";
+          td.append(value);
+        } else td.append(buildCellEditor(type, `${column} row ${rowIndex + 1}`, edit, commit));
         tr.append(td);
       });
       tbody.append(tr);
@@ -998,8 +1053,14 @@ export function buildInlineResultView(
     const first = (currentPage - 1) * pageSize + 1;
     const last = Math.min(currentPage * pageSize, total);
     label.textContent = `${first}–${last} of ${total} · Page ${currentPage} of ${pages}`;
+
     pager.append(previous, label, next);
     node.append(pager);
+  }
+  // Appended last, so the root's own body and controls stay first in document order for the queries above.
+  if (overlay) {
+    overlay.node.style.top = `${overlayTop}px`;
+    node.append(overlay.node);
   }
   setInlineResultLoading(node, loading);
   return { node, height };

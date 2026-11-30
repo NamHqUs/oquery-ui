@@ -4,6 +4,7 @@
 }
 
 .query-oquery-inline-result {
+  position: relative;
   box-sizing: border-box;
   overflow: hidden;
   z-index: 2;
@@ -433,6 +434,23 @@
   border-radius: 3px;
   cursor: pointer;
   vertical-align: middle;
+}
+
+/* Read-only values in an embedded lookup grid take the cell height and ellipsis of an editable value. */
+.query-oquery-inline-readonly {
+  display: block;
+  height: var(--inline-row-height, 26px);
+  padding: 0 6px;
+  overflow: hidden;
+  color: inherit;
+  line-height: var(--inline-row-height, 26px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.query-oquery-inline-readonly.is-null {
+  color: #6f7c98;
+  font-style: italic;
 }
 
 .query-oquery-inline-lookup:hover,

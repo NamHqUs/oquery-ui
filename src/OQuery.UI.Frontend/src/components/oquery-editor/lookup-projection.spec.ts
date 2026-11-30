@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DomainRelation } from "../domains/domain-model";
-import { attachProjectionItem, lookupTargetForColumn, removeProjectionColumn, reorderProjectionColumns } from "./lookup-projection";
+import { attachProjectionItem, lookupExpression, lookupTargetForColumn, removeProjectionColumn, reorderProjectionColumns } from "./lookup-projection";
 
 const relations: DomainRelation[] = [{
   sourceEntity: "User",
@@ -9,20 +9,65 @@ const relations: DomainRelation[] = [{
   targetEntity: "School",
   targetRelationName: "Users",
   targetFields: ["Id"],
+}, {
+  sourceEntity: "School",
+  sourceRelationName: "District",
+  sourceFields: ["DistrictId"],
+  targetEntity: "District",
+  targetRelationName: "Schools",
+  targetFields: ["Id"],
+}, {
+  sourceEntity: "Employee",
+  sourceRelationName: "Manager",
+  sourceFields: ["ManagerId"],
+  targetEntity: "Employee",
+  targetRelationName: "Reports",
+  targetFields: ["Id"],
 }];
 
 describe("lookupTargetForColumn", () => {
   it("maps a foreign-key column to its lookup relation", () => {
-    expect(lookupTargetForColumn("User", "SchoolId", relations)).toEqual({ relationName: "School", refEntity: "School" });
+    expect(lookupTargetForColumn("User", "SchoolId", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"] });
   });
 
   it("returns null for a column that is not a relation key", () => {
     expect(lookupTargetForColumn("User", "Id", relations)).toBeNull();
     expect(lookupTargetForColumn("School", "Name", relations)).toBeNull();
   });
+
+  it("extends the path of a nested lookup from the parent entity", () => {
+    expect(lookupTargetForColumn("School", "DistrictId", relations, ["School"]))
+      .toEqual({ relationName: "District", refEntity: "District", path: ["School", "District"] });
+    expect(lookupExpression({ relationName: "District", refEntity: "District", path: ["School", "District"] }, "Name")).toBe("School.District.Name");
+  });
+
+  it("stops recursion at the depth cap", () => {
+    expect(lookupTargetForColumn("School", "DistrictId", relations, ["A", "B", "C", "D"])).toBeNull();
+  });
+
+  it("continues a self-relation chain with the full dotted path", () => {
+    expect(lookupTargetForColumn("Employee", "ManagerId", relations, ["Manager"]))
+      .toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager"] });
+    expect(lookupExpression({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager"] }, "Name")).toBe("Manager.Manager.Name");
+  });
+
+  it("names a self-lookup by its foreign-key side, whichever way the relation is stored", () => {
+    const stored = [{ sourceEntity: "Employee", sourceRelationName: "Members", sourceFields: ["Id"], targetEntity: "Employee", targetRelationName: "Manager", targetFields: ["ManagerId"] }];
+    expect(lookupTargetForColumn("Employee", "ManagerId", stored)).toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager"] });
+    expect(lookupTargetForColumn("Employee", "Id", stored)).toBeNull();
+  });
 });
 
 describe("attachProjectionItem", () => {
+  it("places a multi-hop expression after its parent group, or after the foreign key when there is none", () => {
+    expect(attachProjectionItem("User: Id, SchoolId, School.Name, Name", "User", "SchoolId", "School.District.Name"))
+      .toBe("User: Id, SchoolId, School.Name, School.District.Name, Name");
+    expect(attachProjectionItem("User: SchoolId, School.Name, School.District.Name", "User", "SchoolId", "School.District.Code"))
+      .toBe("User: SchoolId, School.Name, School.District.Name, School.District.Code");
+    expect(attachProjectionItem("User: Id, SchoolId, Name", "User", "SchoolId", "School.District.Name"))
+      .toBe("User: Id, SchoolId, School.District.Name, Name");
+  });
+
   it("inserts the expression right after the foreign-key item in a header projection", () => {
     expect(attachProjectionItem("User: Id, SchoolId, Name", "User", "SchoolId", "School.Name"))
       .toBe("User: Id, SchoolId, School.Name, Name");

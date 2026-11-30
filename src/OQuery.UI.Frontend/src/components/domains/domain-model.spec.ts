@@ -14,7 +14,7 @@ describe("navigableRelationsForEntity", () => {
 
     const views = navigableRelationsForEntity("User", relations);
 
-    expect(views.map(view => [view.side, view.name])).toEqual([["source", "Members"], ["target", "Manager"]]);
+    expect(views.map(view => [view.side, view.name])).toEqual([["source", "Manager"], ["target", "Members"]]);
     expect(relationsForEntity("User", relations)).toHaveLength(1);
   });
 });
