@@ -44,7 +44,7 @@ export const deletePlayground = createAsyncThunk(
 
 export const INLINE_PAGE_SIZE = 10;
 
-type ContextPayload = { name?: unknown; columns?: unknown; rows?: unknown; totalRecords?: unknown; page?: unknown; pageSize?: unknown; keyColumns?: unknown } | null;
+type ContextPayload = { name?: unknown; columns?: unknown; rows?: unknown; totalRecords?: unknown; page?: unknown; pageSize?: unknown; keyColumns?: unknown; columnTypes?: unknown } | null;
 
 // Maps an execute response (name, column names, rows of cell values) to a QueryResult.
 function toQueryResult(payload: ContextPayload): QueryResult {
@@ -61,6 +61,9 @@ function toQueryResult(payload: ContextPayload): QueryResult {
     keyColumns: Array.isArray(payload.keyColumns) && payload.keyColumns.every((value) => typeof value === "string")
       ? payload.keyColumns
       : [],
+    columnTypes: Array.isArray(payload.columnTypes) && payload.columnTypes.every((value) => typeof value === "string")
+      ? payload.columnTypes
+      : undefined,
   };
 }
 

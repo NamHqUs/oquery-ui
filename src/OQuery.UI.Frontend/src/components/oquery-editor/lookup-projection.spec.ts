@@ -84,6 +84,17 @@ describe("removeProjectionColumn", () => {
   it("returns null when no item produces the column", () => {
     expect(removeProjectionColumn("User: Id, Name", "User", "School.Name")).toBeNull();
   });
+
+  it("removes a root column such as Id, not only attached columns", () => {
+    expect(removeProjectionColumn("User: Id, Name", "User", "Id")).toBe("User: Name");
+  });
+
+  it("expands a wildcard or empty projection before removing the column", () => {
+    const entities = [{ name: "User", fields: [{ name: "Id" }, { name: "SchoolId" }, { name: "Name" }] }];
+    expect(removeProjectionColumn("User: *", "User", "Id", entities)).toBe("User: SchoolId, Name");
+    expect(removeProjectionColumn("User:", "User", "Name", entities)).toBe("User: Id, SchoolId");
+    expect(removeProjectionColumn("User:", "User", "Name")).toBeNull();
+  });
 });
 
 describe("reorderProjectionColumns", () => {

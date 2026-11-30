@@ -88,7 +88,7 @@ export default function LookupColumnPicker({ projectId, domainId, fkColumn, targ
               </thead>
               <tbody>
                 {result.rows.map((row, rowIndex) => (
-                  <tr key={rowIndex}>{row.map((value, columnIndex) => <td key={columnIndex} title={value}>{value}</td>)}</tr>
+                  <tr key={rowIndex}>{row.map((value, columnIndex) => <td key={columnIndex} title={value ?? undefined}>{value}</td>)}</tr>
                 ))}
                 {result.rows.length === 0 && <tr><td colSpan={Math.max(result.columns.length, 1)} className="is-empty">No records in {target.refEntity}.</td></tr>}
               </tbody>

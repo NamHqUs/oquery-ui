@@ -801,10 +801,10 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     inlineRequests.current.get(contextName)?.abort();
     rerunInlineContext(contextName, result?.page ?? 1, view?.columnFilters, view?.sorts);
   };
-  // Removes an attached column from the projection and from any filter or sort on it, then reruns the context.
+  // Removes a column from the projection and from any filter or sort on it, then reruns the context.
   const removeInlineColumn = (contextName: string, column: string) => {
     const text = editorRef.current?.getText() ?? activeTab.text;
-    const next = removeProjectionColumn(text, contextName, column);
+    const next = removeProjectionColumn(text, contextName, column, metadata);
     if (next === null) {
       notify(`Could not remove ${column}: it is not an item of the ${contextName} projection.`, "error");
       return;

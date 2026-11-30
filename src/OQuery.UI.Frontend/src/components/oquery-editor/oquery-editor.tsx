@@ -11,11 +11,12 @@ import { getOqueryEnterEdit } from "./oquery-editor-enter";
 import { normalizeOqueryEditorText } from "./oquery-editor-text";
 import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange, getOqueryFoldingRanges } from "./oquery-monaco-adapters";
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
-import { buildInlineResultView, forgetInlineScroll, restoreInlineScroll, type InlineCellChange, type InlineResultMode, type InlineResultView, type InlineRowSelection } from "./oquery-inline-result";
-import { lookupTargetForColumn, type LookupTarget } from "./lookup-projection";
+import type { InlineCellChange, InlineRowSelection } from "./oquery-inline-result";
+import { InlineResultZones } from "./oquery-inline-zones";
+import type { LookupTarget } from "./lookup-projection";
 import type { OQueryErrorPosition } from "./oquery-validation";
 
-type OQueryEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value" | "onBlur"> & {
+export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value" | "onBlur"> & {
   value?: string;
   initialText?: string;
   textOverride?: string;
@@ -79,7 +80,6 @@ const COMPACT_LINE_HEIGHT = 20.8;
 const COMPACT_CHROME_HEIGHT = 34;
 
 type ScrollSnapshot = { element: Element | Window; left: number; top: number }[];
-type InlineZoneLayout = { id: string; afterLineNumber: number; heightInPx: number; domNode: HTMLElement };
 
 // Focusing the editor reveals its caret, which can be far below the viewport when the text was bound from a saved query.
 function captureScrollPositions(host: HTMLElement): ScrollSnapshot {
@@ -139,18 +139,18 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const modelRef = useRef<monaco.editor.ITextModel | null>(null);
   const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
-  const inlineViewsRef = useRef(new Map<string, { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement }>());
-  const inlineModesRef = useRef(new Map<string, InlineResultMode>());
-  const inlineCollapsedRef = useRef(new Set<string>());
-  const foldedContextsRef = useRef(new Set<string>());
-  const anchorIdsRef = useRef(new Map<string, string>());
-  const inlineZoneIdsRef = useRef<string[]>([]);
-  const inlineZoneContextsRef = useRef(new Map<string, string>());
-  const inlineZoneLayoutRef = useRef(new Map<string, InlineZoneLayout>());
   const externalWriteRef = useRef(false);
   const syncPlaceholderRef = useRef<() => void>(() => undefined);
   const latestRef = useRef(props);
   const [lineCount, setLineCount] = useState(() => normalizeOqueryEditorText(props.textOverride ?? props.initialText ?? props.value ?? "").split("\n").length);
+  const [zones] = useState(() => new InlineResultZones({
+    getEditor: () => editorRef.current,
+    getModel: () => modelRef.current,
+    getProps: () => latestRef.current,
+  }));
+  const syncInlineZones = () => zones.sync();
+  const getAnchorLine = (contextName: string) => zones.getAnchorLine(contextName);
+  const setAnchorLine = (contextName: string, lineNumber: number) => zones.setAnchorLine(contextName, lineNumber);
 
   useLayoutEffect(() => {
     latestRef.current = props;
@@ -210,7 +210,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
       ? getOqueryContextLenses(text)
         .filter((lens) => !foldStarts.has(lens.lineNumber) && latestRef.current.inlineResults?.[lens.contextName]?.result)
         .map((lens) => {
-          const collapsed = inlineCollapsedRef.current.has(lens.contextName);
+          const collapsed = zones.isCollapsed(lens.contextName);
           return {
             range: new monaco.Range(lens.lineNumber, 1, lens.lineNumber, 1),
             options: {
@@ -223,152 +223,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
     decorationsRef.current?.set([...unknownEntityDecorations, ...contextDecorations, ...errorDecorations, ...runDecorations, ...resultFoldDecorations]);
   };
 
-  // The grid anchor is a model decoration, so edits above or below it move it with the text.
-  const getAnchorLine = (contextName: string): number | undefined => {
-    const model = modelRef.current;
-    const id = anchorIdsRef.current.get(contextName);
-    if (!model || !id) return undefined;
-    return model.getDecorationRange(id)?.startLineNumber;
-  };
-  const setAnchorLine = (contextName: string, lineNumber: number) => {
-    const model = modelRef.current;
-    if (!model) return;
-    const previous = anchorIdsRef.current.get(contextName);
-    const range = new monaco.Range(lineNumber, 1, lineNumber, model.getLineMaxColumn(lineNumber));
-    const [id] = model.deltaDecorations(previous ? [previous] : [], [{ range, options: { description: "oquery-result-anchor" } }]);
-    anchorIdsRef.current.set(contextName, id!);
-  };
-  const removeAnchor = (contextName: string) => {
-    const model = modelRef.current;
-    const id = anchorIdsRef.current.get(contextName);
-    if (model && id) model.deltaDecorations([id], []);
-    anchorIdsRef.current.delete(contextName);
-    forgetInlineScroll(contextName);
-  };
-
-  // Results sit under the last line of their context block. Zones are re-anchored on every
-  // text change, so a result follows its block as lines are added or removed above it.
-  // A lookup is offered only for context results: a text-selection run is not the context's text.
-  const lookupTargetFor = (contextName: string, column: string): LookupTarget | null => {
-    const latest = latestRef.current;
-    if (latest.inlineResults?.[contextName]?.selectedQueryText !== undefined) return null;
-    const block = getOqueryContextBlocks(modelRef.current?.getValue() ?? "").find((candidate) => candidate.contextName === contextName);
-    return block ? lookupTargetForColumn(block.entityName, column, latest.domain.relations) : null;
-  };
-  const syncInlineZones = () => {
-    const model = modelRef.current;
-    const editor = editorRef.current;
-    if (!model || !editor) return;
-    const latest = latestRef.current;
-    const results = latest.inlineResults ?? {};
-    const views = inlineViewsRef.current;
-    for (const contextName of [...anchorIdsRef.current.keys()]) {
-      if (!results[contextName]) removeAnchor(contextName);
-    }
-    const anchored = new Set<string>();
-    const zones: { afterLineNumber: number; heightInPx: number; domNode: HTMLElement; suppressMouseDown: boolean; contextName: string }[] = [];
-    // View zones are sized to the editor's full content width, so the result is sized explicitly
-    // to the visible width. Otherwise its right edge and body scrollbar are clipped by the editor.
-    const layout = editor.getLayoutInfo();
-    const marginRight = layout.verticalScrollbarWidth;
-    const nodeWidth = Math.max(0, layout.contentWidth - marginRight);
-    for (const block of getOqueryContextBlocks(model.getValue())) {
-      if (anchored.has(block.contextName)) continue;
-      anchored.add(block.contextName);
-      const entry = results[block.contextName];
-      if (!entry) continue;
-      const contextName = block.contextName;
-      const mode = inlineModesRef.current.get(contextName) ?? "data";
-      const collapsed = inlineCollapsedRef.current.has(contextName) || foldedContextsRef.current.has(contextName);
-      let cached = views.get(contextName);
-      if (!cached || cached.entry !== entry || cached.mode !== mode || cached.collapsed !== collapsed) {
-        const view = buildInlineResultView(contextName, entry, mode, collapsed,
-          () => latestRef.current.onClearInlineResult?.(contextName),
-          (nextMode) => {
-            inlineModesRef.current.set(contextName, nextMode);
-            if (nextMode === "sql") latestRef.current.onRequestInlineSql?.(contextName);
-            views.delete(contextName);
-            syncInlineZones();
-          },
-          () => latestRef.current.onCancelInlineResult?.(contextName),
-          (page) => latestRef.current.onPageChangeInlineResult?.(contextName, page),
-          (changes) => latestRef.current.onSaveInlineChanges?.(contextName, changes),
-          () => latestRef.current.onDiscardInlineChanges?.(contextName),
-          (rows) => latestRef.current.onDeleteInlineRows?.(contextName, rows),
-          (filters) => latestRef.current.onFilterInlineResult?.(contextName, filters),
-          (sorts) => latestRef.current.onSortInlineResult?.(contextName, sorts),
-          {
-            targetFor: (column) => lookupTargetFor(contextName, column),
-            onOpen: (column, target) => latestRef.current.onOpenInlineLookup?.(contextName, column, target),
-          },
-          latestRef.current.inlineResults?.[contextName]?.selectedQueryText !== undefined
-            ? undefined
-            : (columns) => latestRef.current.onReorderInlineColumns?.(contextName, columns),
-          latestRef.current.inlineResults?.[contextName]?.selectedQueryText !== undefined
-            ? undefined
-            : (column) => latestRef.current.onRemoveInlineColumn?.(contextName, column),
-        );
-        // Monaco resets the width of a zone's own DOM node on every layout, so the result is
-        // placed inside a host element that Monaco owns and sized explicitly. The host is reused
-        // across rebuilds so the zone keeps its identity and is not detached when the grid re-renders.
-        const host = cached?.host ?? document.createElement("div");
-        host.replaceChildren(view.node);
-        restoreInlineScroll(contextName, view.node);
-        cached = { entry, mode, collapsed, view, host };
-        views.set(contextName, cached);
-      }
-      cached.view.node.style.marginRight = `${marginRight}px`;
-      cached.view.node.style.width = `${nodeWidth}px`;
-      // A new result starts under its block; afterwards only Enter and Alt+Enter move the anchor.
-      const lineCount = model.getLineCount();
-      const storedAnchor = getAnchorLine(contextName);
-      const anchorLine = storedAnchor ?? block.endLine;
-      if (storedAnchor === undefined) setAnchorLine(contextName, anchorLine);
-      zones.push({
-        afterLineNumber: Math.min(lineCount, anchorLine),
-        heightInPx: cached.view.height,
-        domNode: cached.host,
-        suppressMouseDown: true,
-        contextName,
-      });
-    }
-    for (const name of [...views.keys()]) {
-      if (!results[name]) {
-        views.delete(name);
-        inlineCollapsedRef.current.delete(name);
-      }
-    }
-    // With no results left, the Data/SQL and collapse choices from the previous query no longer apply.
-    if (Object.keys(results).length === 0) {
-      inlineModesRef.current.clear();
-      inlineCollapsedRef.current.clear();
-    }
-    // Only zones whose anchor, height, or host changed are removed and re-added. Untouched zones keep
-    // their Monaco id, so typing does not detach and re-insert every grid.
-    const previousLayout = inlineZoneLayoutRef.current;
-    const kept = new Map<string, InlineZoneLayout>();
-    const pending: typeof zones = [];
-    for (const zone of zones) {
-      const existing = previousLayout.get(zone.contextName);
-      if (existing && existing.afterLineNumber === zone.afterLineNumber && existing.heightInPx === zone.heightInPx && existing.domNode === zone.domNode) {
-        kept.set(zone.contextName, existing);
-      } else {
-        pending.push(zone);
-      }
-    }
-    const stale = [...previousLayout.entries()].filter(([name]) => !kept.has(name)).map(([, layout]) => layout.id);
-    if (stale.length === 0 && pending.length === 0) return;
-    editor.changeViewZones((accessor) => {
-      stale.forEach((id) => accessor.removeZone(id));
-      for (const { contextName, ...zone } of pending) {
-        kept.set(contextName, { id: accessor.addZone(zone), afterLineNumber: zone.afterLineNumber, heightInPx: zone.heightInPx, domNode: zone.domNode });
-      }
-    });
-    inlineZoneLayoutRef.current = kept;
-    inlineZoneIdsRef.current = [...kept.values()].map((layout) => layout.id);
-    inlineZoneContextsRef.current = new Map([...kept].map(([name, layout]) => [layout.id, name]));
-  };
-
+  // Results sit under the last line of their context block (see InlineResultZones).
   // Ctrl+Enter and the gutter Run glyph share one behavior: a non-empty selection runs as-is,
   // otherwise the context at the cursor runs (the glyph passes its own context). With no context
   // at the cursor, the whole file runs.
@@ -522,9 +377,9 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
               foldedLines.add(range.startLineNumber);
           }
         }
-        foldedContextsRef.current = new Set(getOqueryContextBlocks(model.getValue())
+        zones.setFolded(new Set(getOqueryContextBlocks(model.getValue())
           .filter((block) => foldedLines.has(block.startLine))
-          .map((block) => block.contextName));
+          .map((block) => block.contextName)));
         syncInlineZones();
       }),
       model.onDidChangeContent(() => {
@@ -545,20 +400,16 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           const lineNumber = event.target.position?.lineNumber;
           const lens = getOqueryContextLenses(model.getValue()).find((item) => item.lineNumber === lineNumber);
           if (!lens || !latestRef.current.inlineResults?.[lens.contextName]?.result) return;
-          const collapsed = inlineCollapsedRef.current;
-          if (collapsed.has(lens.contextName)) collapsed.delete(lens.contextName);
-          else collapsed.add(lens.contextName);
+          zones.toggleCollapsed(lens.contextName);
           syncInlineZones();
           refreshDecorations();
           return;
         }
         if (event.target.type === monaco.editor.MouseTargetType.GUTTER_VIEW_ZONE) {
           const zoneId = (event.target.detail as { viewZoneId?: string } | undefined)?.viewZoneId;
-          const contextName = zoneId ? inlineZoneContextsRef.current.get(zoneId) : undefined;
+          const contextName = zoneId ? zones.contextForZone(zoneId) : undefined;
           if (!contextName) return;
-          const collapsed = inlineCollapsedRef.current;
-          if (collapsed.has(contextName)) collapsed.delete(contextName);
-          else collapsed.add(contextName);
+          zones.toggleCollapsed(contextName);
           syncInlineZones();
           refreshDecorations();
           return;
@@ -602,11 +453,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
       unregisterSource();
       decorationsRef.current?.clear();
       decorationsRef.current = null;
-      inlineViewsRef.current.clear();
-      foldedContextsRef.current.clear();
-      inlineZoneIdsRef.current = [];
-      inlineZoneContextsRef.current.clear();
-      inlineZoneLayoutRef.current.clear();
+      zones.dispose();
       editor.dispose();
       model.dispose();
       editorRef.current = null;

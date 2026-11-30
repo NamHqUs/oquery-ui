@@ -34,7 +34,7 @@ export class ConfirmationRequiredError extends Error {
 
 /** Result of OQuery text. The engine decides the kind: a query returns its grid data, an Update returns the affected row count. */
 export type OQueryExecutionResponse =
-  | { kind: "query"; data: { name: string; columns: string[]; rows: string[][]; totalRecords: number; page?: number | null; pageSize?: number | null; keyColumns?: string[] } }
+  | { kind: "query"; data: { name: string; columns: string[]; rows: (string | null)[][]; totalRecords: number; page?: number | null; pageSize?: number | null; keyColumns?: string[]; columnTypes?: string[] } }
   | { kind: "update"; affectedRows: number };
 
 async function postOQueryText(url: string, text: string, signal?: AbortSignal, confirmMultipleRows = false): Promise<OQueryExecutionResponse> {
@@ -87,17 +87,20 @@ export function parseOQuery(text: string) {
 export type QueryResult = {
   name: string;
   columns: string[];
-  rows: string[][];
+  // A null cell is a database NULL; an empty string is an empty value.
+  rows: (string | null)[][];
   totalRecords: number;
   page?: number | null;
   pageSize?: number | null;
   keyColumns?: string[];
+  // One data type name per column (String, Number, Boolean, Datetime), used to pick the cell editor.
+  columnTypes?: string[];
 };
 
 /** Executes OQuery text and returns the result rows. */
 export async function requestQueryResultFromText(text: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal): Promise<QueryResult> {
   const payload = unwrapQueryResponse(await executeOQueryText(text, projectId, domainId, page, pageSize, signal));
-  if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isStringRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number" || !Number.isFinite(payload.totalRecords) || payload.totalRecords < -1) {
+  if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isCellRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number" || !Number.isFinite(payload.totalRecords) || payload.totalRecords < -1) {
     throw new Error("Query API must return a name, column names, an array of string rows, and a valid total record count.");
   }
   return {
@@ -105,13 +108,14 @@ export async function requestQueryResultFromText(text: string, projectId: string
     columns: payload.columns,
     rows: payload.rows,
     totalRecords: payload.totalRecords,
+    columnTypes: payload.columnTypes,
   };
 }
 
 /** Executes one OQuery context and returns its result rows. */
 export async function requestContextResultFromText(text: string, context: string, projectId: string, domainId: string): Promise<QueryResult> {
   const payload = unwrapQueryResponse(await executeOQueryContext(text, context, projectId, domainId));
-  if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isStringRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number") {
+  if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isCellRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number") {
     throw new Error("Query API returned an invalid context result.");
   }
   return {
@@ -119,6 +123,7 @@ export async function requestContextResultFromText(text: string, context: string
     columns: payload.columns,
     rows: payload.rows,
     totalRecords: payload.totalRecords,
+    columnTypes: payload.columnTypes,
   };
 }
 
@@ -127,8 +132,8 @@ function unwrapQueryResponse(response: OQueryExecutionResponse) {
   return response.data;
 }
 
-function isStringRow(row: unknown): row is string[] {
-  return Array.isArray(row) && row.every((value) => typeof value === "string");
+function isCellRow(row: unknown): row is (string | null)[] {
+  return Array.isArray(row) && row.every((value) => value === null || typeof value === "string");
 }
 
 /** Returns the engine-generated SQL for OQuery text. */

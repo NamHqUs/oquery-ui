@@ -62,6 +62,92 @@ describe("inline grid keyboard isolation", () => {
   });
 });
 
+describe("inline grid header actions", () => {
+  it("shows the lookup button in the column header only, and removes a root column", () => {
+    const onRemove = vi.fn();
+    const view = buildInlineResultView("User", {
+      status: "succeeded",
+      result: { columns: ["Id", "SchoolId"], rows: [["1", "2"]], totalRecords: 1, keyColumns: ["Id"] },
+      sql: null,
+      error: "",
+    }, "data", false, () => undefined, () => undefined, undefined, undefined, undefined, undefined, undefined, () => undefined, () => undefined,
+    { targetFor: (column) => (column === "SchoolId" ? { relationName: "School", refEntity: "School" } : null), onOpen: () => undefined },
+    undefined, onRemove);
+    const headerOf = (column: string) => [...view.node.querySelectorAll(".query-oquery-inline-column-label")]
+      .find((label) => label.textContent === column)!.closest("th")!;
+
+    expect(view.node.querySelector(".query-oquery-inline-filter-row .query-oquery-inline-lookup")).toBeNull();
+    expect(headerOf("SchoolId").querySelector(".query-oquery-inline-lookup")).not.toBeNull();
+    expect(headerOf("Id").querySelector(".query-oquery-inline-lookup")).toBeNull();
+
+    (headerOf("Id").querySelector(".query-oquery-inline-remove-column") as HTMLButtonElement).click();
+    expect(onRemove).toHaveBeenCalledWith("Id");
+  });
+});
+
+describe("inline grid cell editors", () => {
+  it("cycles a Boolean cell through NULL, true, and false, and drops the change when it returns to its original NULL", () => {
+    const entry = {
+      status: "succeeded" as const,
+      result: { columns: ["Id", "IsActive"], columnTypes: ["Number", "Boolean"], rows: [["1", null]], totalRecords: 1, keyColumns: ["Id"] },
+      sql: null,
+      error: "",
+    };
+    const save = vi.fn();
+    const build = () => buildInlineResultView("BooleanCycle", entry, "data", false, () => undefined, () => undefined, undefined, undefined, save);
+    const checkbox = () => build().node.querySelector('input[aria-label="IsActive row 1"]') as HTMLInputElement;
+    const clickCell = () => checkbox().click();
+
+    expect(checkbox().indeterminate).toBe(true);
+    clickCell();
+    expect(checkbox().checked).toBe(true);
+    clickCell();
+    expect(checkbox().checked).toBe(false);
+    expect(checkbox().indeterminate).toBe(false);
+    clickCell();
+    expect(checkbox().indeterminate).toBe(true);
+    expect(build().node.textContent).not.toContain("changed cell");
+  });
+
+  it("shows a datetime-local control for a Datetime cell and saves the edited value", () => {
+    const save = vi.fn();
+    const entry = {
+      status: "succeeded" as const,
+      result: { columns: ["Id", "Birthday"], columnTypes: ["Number", "Datetime"], rows: [["1", "1/1/1993 12:00:00 AM"]], totalRecords: 1, keyColumns: ["Id"] },
+      sql: null,
+      error: "",
+    };
+    const view = buildInlineResultView("DatetimeEdit", entry, "data", false, () => undefined, () => undefined, undefined, undefined, save);
+    const input = view.node.querySelector('input[aria-label="Birthday row 1"]') as HTMLInputElement;
+    expect(input.type).toBe("datetime-local");
+    expect(input.value).toBe("1993-01-01T00:00");
+    input.value = "1994-02-03T04:05";
+    input.dispatchEvent(new Event("change"));
+
+    const rebuilt = buildInlineResultView("DatetimeEdit", entry, "data", false, () => undefined, () => undefined, undefined, undefined, save);
+    (Array.from(rebuilt.node.querySelectorAll("button")).find((button) => button.textContent === "Save changes") as HTMLButtonElement).click();
+    expect(save).toHaveBeenCalledWith([expect.objectContaining({ column: "Birthday", value: "1994-02-03T04:05", originalValue: "1/1/1993 12:00:00 AM" })]);
+  });
+
+  it("keeps a column width dragged on its header after the grid is rebuilt", () => {
+    const entry = {
+      status: "succeeded" as const,
+      result: { columns: ["Id", "Name"], rows: [["1", "Alice"]], totalRecords: 1, keyColumns: ["Id"] },
+      sql: null,
+      error: "",
+    };
+    const view = buildInlineResultView("ResizeColumns", entry, "data", false, () => undefined, () => undefined);
+    const grip = view.node.querySelectorAll(".query-oquery-inline-col-resize")[1] as HTMLElement;
+    grip.dispatchEvent(new MouseEvent("mousedown", { clientX: 100, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 160 }));
+    window.dispatchEvent(new MouseEvent("mouseup"));
+
+    const rebuilt = buildInlineResultView("ResizeColumns", entry, "data", false, () => undefined, () => undefined);
+    const cols = rebuilt.node.querySelectorAll("colgroup col");
+    expect((cols[2] as HTMLElement).style.width).toBe("calc(60px)");
+  });
+});
+
 describe("inline grid layout", () => {
   it("sizes the zone to its content and caps it at the maximum row count, with no reserved page height", () => {
     const entry = {

@@ -239,23 +239,55 @@
 }
 
 .query-oquery-inline-remove-column {
+  flex: none;
   margin-left: 4px;
   padding: 0 4px;
-  color: inherit;
+  color: #c4cbda;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 2px;
   font: inherit;
+  font-size: 13px;
   line-height: 1;
   cursor: pointer;
-  opacity: 0.6;
+  opacity: 0;
+}
+
+.query-oquery-inline-body thead th:hover .query-oquery-inline-remove-column,
+.query-oquery-inline-body thead th:focus-within .query-oquery-inline-remove-column,
+.query-oquery-inline-remove-column:focus-visible {
+  opacity: 1;
 }
 
 .query-oquery-inline-remove-column:hover,
 .query-oquery-inline-remove-column:focus-visible {
-  opacity: 1;
-  border-color: #3a4560;
+  color: #ff9b9b;
+  background: #43252c;
+  border-color: #71333d;
   outline: 0;
+}
+
+.query-oquery-inline-col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.query-oquery-inline-col-resize:hover {
+  background: #8fb0ff66;
+}
+
+.query-oquery-inline-cell-check {
+  margin: 0 4px;
+  accent-color: #8fb0ff;
+  cursor: pointer;
+}
+
+.query-oquery-inline-cell-input[type="datetime-local"] {
+  color-scheme: dark;
 }
 
 .query-oquery-inline-body thead th.is-relation {
@@ -344,30 +376,30 @@
   outline: 0;
 }
 
-.query-oquery-inline-filter-cell {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .query-oquery-inline-lookup {
   flex: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 18px;
+  gap: 3px;
   height: 18px;
-  padding: 0;
+  margin-left: 4px;
+  padding: 0 5px;
   color: #8fb0ff;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 2px;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  background: #1b2338;
+  border: 1px solid #3a4560;
+  border-radius: 3px;
   cursor: pointer;
+  vertical-align: middle;
 }
 
 .query-oquery-inline-lookup:hover,
 .query-oquery-inline-lookup:focus-visible {
-  border-color: #3a4560;
+  color: #ffffff;
+  background: #27345a;
+  border-color: #6f8fd6;
   outline: 0;
 }
 

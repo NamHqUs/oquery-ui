@@ -1,7 +1,8 @@
 
 using System.Text;
 
-public record TableDataDto(string Name, string[] Columns, string[][] Rows, int? Page, int? PageSize, long TotalRecords, string[]? KeyColumns = null)
+// A null cell is a database NULL. ColumnTypes holds one data type name per column (String, Number, Boolean, Datetime) when known.
+public record TableDataDto(string Name, string[] Columns, string?[][] Rows, int? Page, int? PageSize, long TotalRecords, string[]? KeyColumns = null, string[]? ColumnTypes = null)
 {
     public override string ToString()
     {

@@ -26,11 +26,12 @@ const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
 
 export type InlineResultMode = "data" | "sql";
 export type InlineResultView = { node: HTMLElement; height: number };
+// A null value is a database NULL; it is what a Boolean editor's NULL state and a cleared datetime produce.
 export type InlineCellChange = {
   rowIndex: number;
   column: string;
-  value: string;
-  originalValue: string;
+  value: string | null;
+  originalValue: string | null;
   keyValues: Record<string, string>;
   rowValues: Record<string, string>;
 };
@@ -58,6 +59,79 @@ export function nextGridSorts(current: GridSort[], column: string, additive: boo
 const pendingChanges = new Map<string, Map<string, InlineCellChange>>();
 const viewsWithChangedOnly = new Map<string, boolean>();
 const selectedRows = new Map<string, Map<number, InlineRowSelection>>();
+// Column widths the user dragged, keyed by context and column, so a rebuilt grid keeps them.
+const resizedColumnWidths = new Map<string, number>();
+const MIN_COLUMN_WIDTH = 40;
+const DATETIME_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
+
+function widthKey(contextName: string, column: string): string {
+  return `${contextName}\u0000${column}`;
+}
+
+// The value a cell edits, in the form its editor produces: "true", "false", or null for Boolean; a datetime-local value for Datetime; text otherwise.
+function editValueOf(type: string, raw: string | null): string | null {
+  if (type === "Boolean") return raw === null ? null : raw.toLowerCase() === "true" ? "true" : "false";
+  if (type === "Datetime") return raw === null ? null : toDateTimeLocal(raw);
+  return raw ?? "";
+}
+
+// Turns a server datetime such as "1/1/1993 12:00:00 AM" into the value a datetime-local input takes. Seconds are omitted when zero, as the input itself reports them. Unparsed text is returned as is.
+function toDateTimeLocal(text: string): string {
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return text;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const seconds = date.getSeconds() === 0 ? "" : `:${pad(date.getSeconds())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${time}${seconds}`;
+}
+
+// Boolean cells show a checkbox with three states: NULL (indeterminate) -> true -> false -> NULL.
+function buildCellEditor(type: string, label: string, edit: string | null, commit: (next: string | null) => void): HTMLElement {
+  if (type === "Boolean") {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.className = "query-oquery-inline-cell-check";
+    box.checked = edit === "true";
+    box.indeterminate = edit === null;
+    box.title = edit === null ? "NULL" : edit === "true" ? "True" : "False";
+    box.setAttribute("aria-label", label);
+    // The click is cancelled because the commit redraws the grid with the cycled state.
+    box.addEventListener("click", (event) => {
+      event.preventDefault();
+      commit(edit === null ? "true" : edit === "true" ? "false" : null);
+    });
+    return box;
+  }
+  const input = document.createElement("input");
+  const dateTime = type === "Datetime" && (edit === null || DATETIME_LOCAL.test(edit));
+  input.type = dateTime ? "datetime-local" : "text";
+  input.className = "query-oquery-inline-cell-input";
+  input.value = edit ?? "";
+  input.title = edit ?? "NULL";
+  input.setAttribute("aria-label", label);
+  input.addEventListener("change", () => commit(type === "Datetime" && input.value === "" ? null : input.value));
+  return input;
+}
+
+// Dragging a header's right edge sets that column's width. The table widens to fit, and the width is kept for later rebuilds.
+function startColumnResize(event: MouseEvent, table: HTMLTableElement, contextName: string, column: string, col: HTMLTableColElement, startWidth: number) {
+  event.preventDefault();
+  event.stopPropagation();
+  const startX = event.clientX;
+  let width = startWidth;
+  const move = (moveEvent: MouseEvent) => {
+    width = Math.max(MIN_COLUMN_WIDTH, Math.round(startWidth + moveEvent.clientX - startX));
+    col.style.width = `${width}px`;
+    table.style.width = "max-content";
+  };
+  const up = () => {
+    window.removeEventListener("mousemove", move);
+    window.removeEventListener("mouseup", up);
+    resizedColumnWidths.set(widthKey(contextName, column), width);
+  };
+  window.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", up);
+}
 // Last scroll position of each result grid, so a rebuild (for example after an edit) keeps the user's place. Cleared with the result.
 const gridScrolls = new Map<string, { left: number; top: number }>();
 
@@ -175,7 +249,14 @@ function buildLookupButton(column: string, target: LookupTarget, onOpen: () => v
     svg.append(element);
   }
   button.append(svg);
-  button.addEventListener("click", onOpen);
+  const label = document.createElement("span");
+  label.textContent = "Lookup";
+  button.append(label);
+  // The button sits in a sortable header, so its click must not also sort the column.
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onOpen();
+  });
   return button;
 }
 
@@ -221,7 +302,7 @@ function buildCopyButton(contextName: string, sql: string): HTMLButtonElement {
   return button;
 }
 
-// The result is built with textContent so query values are never parsed as HTML. Headers can be dragged to reorder, and attached columns can be removed.
+// The result is built with textContent so query values are never parsed as HTML. Headers can be dragged to reorder, and any column can be removed.
 export function buildInlineResultView(
   contextName: string,
   entry: InlineQueryResult,
@@ -336,6 +417,7 @@ export function buildInlineResultView(
     body.append(message);
   } else {
     const { columns, rows } = entry.result!;
+    const columnTypes = entry.result?.columnTypes ?? [];
     // Columns from one relation share a color, so a relation's columns and its ref key read as one group.
     // Root-entity columns get no color.
     const keyColumns = entry.result?.keyColumns ?? [];
@@ -358,7 +440,8 @@ export function buildInlineResultView(
       // The header carries a sort indicator (for example "▲2") when the column is sorted, so reserve room for it.
       let width = column.length + (sortedColumns.has(column) ? 3 : 0) + (column.includes(".") ? 3 : 0);
       for (const [rowIndex, row] of rows.entries()) {
-        const value = changes.get(changeKey(rowIndex, column))?.value ?? row[columnIndex] ?? "";
+        const change = changes.get(changeKey(rowIndex, column));
+        const value = change ? change.value ?? "" : row[columnIndex] ?? "";
         width = Math.max(width, value.length);
       }
       return Math.max(1, Math.min(width, INLINE_MAX_COLUMN_CHARS));
@@ -367,12 +450,17 @@ export function buildInlineResultView(
     const selectColumn = document.createElement("col");
     selectColumn.style.width = "28px";
     colgroup.append(selectColumn);
-    for (const width of columnWidths) {
+    const widthParts = columns.map((column, columnIndex) => {
+      const dragged = resizedColumnWidths.get(widthKey(contextName, column));
+      return dragged !== undefined ? `${dragged}px` : `${columnWidths[columnIndex]}ch + 30px`;
+    });
+    const cols = widthParts.map((part) => {
       const col = document.createElement("col");
-      col.style.width = `calc(${width}ch + 30px)`;
+      col.style.width = `calc(${part})`;
       colgroup.append(col);
-    }
-    table.style.width = `calc(${columnWidths.reduce((sum, width) => sum + width, 0)}ch + ${28 + columns.length * 30}px)`;
+      return col;
+    });
+    table.style.width = `calc(28px + ${widthParts.join(" + ")})`;
     if (rows.length === 0) table.style.minWidth = "calc(36ch + 20px)";
     const thead = document.createElement("thead");
     const headRow = document.createElement("tr");
@@ -380,7 +468,7 @@ export function buildInlineResultView(
     selectHeader.className = "is-select";
     selectHeader.textContent = "";
     headRow.append(selectHeader);
-    for (const column of columns) {
+    for (const [columnIndex, column] of columns.entries()) {
       const th = document.createElement("th");
       const label = document.createElement("span");
       label.className = "query-oquery-inline-column-label";
@@ -393,8 +481,8 @@ export function buildInlineResultView(
         th.classList.add("is-relation");
         th.style.setProperty("--relation-color", relationColor.color);
       }
-      // Only attached columns (dotted paths) can be removed; the key and root columns are part of the entity.
-      if (onRemoveColumn && column.includes(".")) {
+      // Any column can be removed from the query; the remove control shows when its header is hovered or focused.
+      if (onRemoveColumn) {
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "query-oquery-inline-remove-column";
@@ -407,6 +495,11 @@ export function buildInlineResultView(
         });
         th.append(remove);
       }
+      if (lookup && !(entry.result?.keyColumns ?? []).includes(column)) {
+        // Key columns are skipped: a one-to-many relation is seen from its primary key and is not a lookup.
+        const target = lookup.targetFor(column);
+        if (target) th.append(buildLookupButton(column, target, () => lookup.onOpen(column, target)));
+      }
       const sorts = entry.sqlSource?.sorts ?? [];
       const position = sorts.findIndex((sort) => sort.column === column);
       if (position >= 0) {
@@ -416,6 +509,17 @@ export function buildInlineResultView(
         indicator.textContent = `${sorts[position]!.descending ? "▼" : "▲"}${sorts.length > 1 ? position + 1 : ""}`;
         th.append(indicator);
       }
+      const grip = document.createElement("span");
+      grip.className = "query-oquery-inline-col-resize";
+      grip.title = "Drag to resize column";
+      grip.setAttribute("aria-hidden", "true");
+      grip.addEventListener("mousedown", (event) => {
+        const col = cols[columnIndex]!;
+        startColumnResize(event, table, contextName, column, col, th.getBoundingClientRect().width);
+      });
+      // A click on the grip resizes the column; it must not also sort it.
+      grip.addEventListener("click", (event) => event.stopPropagation());
+      th.append(grip);
       if (onSortChange) {
         th.classList.add("is-sortable");
         th.addEventListener("click", (event) => onSortChange(nextGridSorts(sorts, column, event.shiftKey || event.ctrlKey)));
@@ -461,14 +565,7 @@ export function buildInlineResultView(
         input.value = applied[column] ?? "";
         input.placeholder = "Filter";
         input.setAttribute("aria-label", `Filter ${column}`);
-        // Key columns are skipped: a one-to-many relation is seen from its primary key and is not a lookup.
-        const target = lookup && !(entry.result?.keyColumns ?? []).includes(column) ? lookup.targetFor(column) : null;
-        if (lookup && target) {
-          const cell = document.createElement("div");
-          cell.className = "query-oquery-inline-filter-cell";
-          cell.append(input, buildLookupButton(column, target, () => lookup.onOpen(column, target)));
-          th.append(cell);
-        } else th.append(input);
+        th.append(input);
         filterRow.append(th);
         return { column, input };
       });
@@ -524,35 +621,30 @@ export function buildInlineResultView(
       columns.forEach((_, columnIndex) => {
         const td = document.createElement("td");
         const column = columns[columnIndex]!;
-        const originalValue = row[columnIndex] ?? "";
+        const raw = row[columnIndex] ?? null;
+        const type = columnTypes[columnIndex] ?? "String";
         const change = changes.get(changeKey(rowIndex, column));
-        const value = change?.value ?? originalValue;
         if (change) td.classList.add("is-changed");
         const relationColor = colorByColumn.get(column);
         if (relationColor) {
           td.classList.add("is-relation");
           td.style.setProperty("--relation-color", relationColor.color);
         }
-        const input = document.createElement("input");
-        input.className = "query-oquery-inline-cell-input";
-        input.value = value;
-        input.title = value;
-        input.setAttribute("aria-label", `${column} row ${rowIndex + 1}`);
-        input.addEventListener("change", () => {
-          const nextValue = input.value;
+        const commit = (nextValue: string | null) => {
           const key = changeKey(rowIndex, column);
-          if (nextValue === originalValue) changes.delete(key);
+          if (nextValue === editValueOf(type, raw)) changes.delete(key);
           else {
             const keyValues = Object.fromEntries((entry.result?.keyColumns ?? []).map((keyColumn) => {
               const keyIndex = columns.indexOf(keyColumn);
               return [keyColumn, row[keyIndex] ?? ""];
             }));
             const rowValues = Object.fromEntries(columns.map((name, index) => [name, row[index] ?? ""]));
-            changes.set(key, { rowIndex, column, value: nextValue, originalValue, keyValues, rowValues });
+            changes.set(key, { rowIndex, column, value: nextValue, originalValue: raw, keyValues, rowValues });
           }
           onModeChange("data");
-        });
-        td.append(input);
+        };
+        const edit = change ? change.value : editValueOf(type, raw);
+        td.append(buildCellEditor(type, `${column} row ${rowIndex + 1}`, edit, commit));
         tr.append(td);
       });
       tbody.append(tr);

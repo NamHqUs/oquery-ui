@@ -104,9 +104,12 @@ function expandWildcard(text: string, contextName: string, entities: MetadataEnt
 }
 
 // Removes the projection item whose output column is `column` (for example `School.Name`), with one adjoining separator.
+// A wildcard or empty projection is first expanded to the entity's explicit fields, so any column can be removed.
 // Returns null when no item produces that column.
-export function removeProjectionColumn(text: string, contextName: string, column: string): string | null {
-  const located = locateProjection(text, contextName);
+export function removeProjectionColumn(text: string, contextName: string, column: string, entities: MetadataEntity[] = []): string | null {
+  const expanded = expandWildcard(text, contextName, entities);
+  if (expanded === null) return null;
+  const located = locateProjection(expanded, contextName);
   if (!located) return null;
   const { projection } = located;
   const index = projection.items.findIndex((span) => sameName(outputName(itemText(projection, span)), column));
@@ -116,7 +119,7 @@ export function removeProjectionColumn(text: string, contextName: string, column
   const removeFrom = index < items.length - 1 ? items[index]!.start : items[index - 1]?.end ?? 0;
   const removeTo = index < items.length - 1 ? items[index + 1]!.start : items[index]!.end;
   const next = projection.text.slice(0, removeFrom) + projection.text.slice(removeTo);
-  return replaceProjection(text, projection, next);
+  return replaceProjection(expanded, projection, next);
 }
 
 // Adds `expression` to the projection of `contextName`, right after the item for `fkColumn`.

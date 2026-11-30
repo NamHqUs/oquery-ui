@@ -4,8 +4,8 @@ import { requestJson } from "./api-client";
 export type ResultGridCellChange = {
   rowIndex: number;
   column: string;
-  value: string;
-  originalValue: string;
+  value: string | null;
+  originalValue: string | null;
   keyValues: Record<string, string>;
   rowValues: Record<string, string>;
 };
@@ -16,7 +16,7 @@ export type ResultGridDeleteRow = {
 
 type ResultGridUpdateRow = {
   keyValues: Record<string, string>;
-  values: Record<string, string>;
+  values: Record<string, string | null>;
   rowValues: Record<string, string>;
 };
 

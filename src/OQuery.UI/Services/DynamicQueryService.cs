@@ -80,16 +80,21 @@ public sealed class DynamicQueryService(
             .Select(field => field!.Name)
             .ToArray();
 
+        var columnTypes = result.Columns
+            .Select(column => resultFields.FirstOrDefault(field => string.Equals(field.Name, column, StringComparison.OrdinalIgnoreCase))?.DataType.ToString() ?? nameof(DataType.String))
+            .ToArray();
+
         var data = new TableDataDto(
             Name: preparedQuery.Entity,
             Columns: result.Columns.ToArray(),
-            Rows: result.Records.Select(row => row.Select(value => value.Value?.ToString() ?? string.Empty).ToArray()).ToArray(),
+            Rows: result.Records.Select(row => row.Select(value => value.Value?.ToString()).ToArray()).ToArray(),
             Page: query.Skip is { } skip && query.Take is { } take
                 ? skip / take + 1
                 : null,
             PageSize: query.Take,
             TotalRecords: result.TotalRecords,
-            KeyColumns: keyColumns);
+            KeyColumns: keyColumns,
+            ColumnTypes: columnTypes);
 
         logger.LogInformation(data.ToString());
         return data;

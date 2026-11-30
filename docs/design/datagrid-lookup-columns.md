@@ -4,7 +4,7 @@ Status: phase 1 (this change). Phase 2 (text-driven filter, sort, and paging) is
 
 ## Goal
 
-In the inline result grid under an OQuery context, a foreign-key column such as `SchoolId` in `User: *` shows a lookup icon in its filter cell. Clicking it opens a popup with the related entity (`School`). The user picks a column of that entity (for example `Name`), and the query text is changed so the grid shows it next to the key:
+In the inline result grid under an OQuery context, a foreign-key column such as `SchoolId` in `User: *` shows a labeled `Lookup` button in its column header. Clicking it opens a popup with the related entity (`School`). The user picks a column of that entity (for example `Name`), and the query text is changed so the grid shows it next to the key:
 
 ```text
 User: *            ->   User: Id, ManagerId, SchoolId, School.Name
@@ -25,8 +25,10 @@ The text is then rerun, so the new column comes from the server like any other p
 | --- | --- | --- |
 | `lookupTargetForColumn` | `components/oquery-editor/lookup-projection.ts` | Pure. Maps `(entity, column, relations)` to `{ relationName, refEntity }` using `navigableRelationsForEntity`. Only single-field relations match. |
 | `attachProjectionItem` | `components/oquery-editor/lookup-projection.ts` | Pure. Inserts `, <expression>` after the FK item inside the context block's projection. Works on the header projection and on a `Select` line. Returns the text unchanged when the expression already exists. |
-| Filter-cell icon | `components/oquery-editor/oquery-inline-result.ts` | New optional `lookup` argument. Adds an icon button to the filter cell of lookup columns. |
-| Editor plumbing | `components/oquery-editor/oquery-editor.tsx` | Resolves the lookup target for a column from the current context block and `domain.relations`. Calls `onOpenInlineLookup`. |
+| Header actions | `components/oquery-editor/oquery-inline-result.ts` | New optional `lookup` argument. Adds a labeled `Lookup` button to the header of lookup columns. Every column header gets a `×` remove control, shown on header hover or focus. |
+| Column resize | `components/oquery-editor/oquery-inline-result.ts` | A grip on each header's right edge sets the column width. Widths are kept per context and column across rebuilds. |
+| Typed cell editors | `components/oquery-editor/oquery-inline-result.ts`, `OQuery.UI/Services/DynamicQueryService.cs` | The query result carries `columnTypes` and keeps NULL as `null`. Boolean cells are a checkbox cycling NULL, true, false. Datetime cells use `datetime-local`. Other cells stay text. |
+| Editor plumbing | `components/oquery-editor/oquery-inline-zones.ts` | Resolves the lookup target for a column from the current context block and `domain.relations`. Calls `onOpenInlineLookup`. Inline result zones are managed by `InlineResultZones`, used by `oquery-editor.tsx`. |
 | `LookupColumnPicker` | `components/oquery-editor/lookup-column-picker.tsx` | Modal. Loads the lookup entity through `executeOQueryText(entity, ..., page, 10)` and reports the chosen column. |
 | Wiring | `components/playground/playground.tsx` | Holds the picker state. On pick, it rewrites the text with `attachProjectionItem`, calls `setText`, and reruns the context at its current page. |
 
