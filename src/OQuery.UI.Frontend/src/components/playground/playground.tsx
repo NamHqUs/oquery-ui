@@ -4,6 +4,8 @@ import Icon, { type IconName } from "../shared/icon/icon";
 import { Heading, PageHeader } from "../main-layout/main-layout";
 import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-editor";
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
+import LookupColumnPicker from "../oquery-editor/lookup-column-picker";
+import { attachProjectionItem, removeProjectionColumn, reorderProjectionColumns, type LookupTarget } from "../oquery-editor/lookup-projection";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
 import { getOqueryContextBlocks } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
@@ -443,6 +445,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     steps: { entityName: string; sql: string }[];
   } | null>(null);
   const [deleteProgress, setDeleteProgress] = useState("");
+  // The lookup browser is open for one foreign-key column of one context result.
+  const [lookupPicker, setLookupPicker] = useState<{ contextName: string; fkColumn: string; target: LookupTarget } | null>(null);
   const noticeId = notice?.id;
   const noticePinned = notice?.pinned;
   // Hides the notice after the timeout. Pinning cancels the timer, so the notice stays until closed.
@@ -779,6 +783,53 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     rerunInlineContext(contextName, 1, columnFilters, currentView(contextName)?.sorts);
   const changeInlineResultSort = (contextName: string, sorts: GridSort[]) =>
     rerunInlineContext(contextName, 1, currentView(contextName)?.columnFilters, sorts);
+  // Writes the chosen lookup column into the context's projection, then reruns that context from the new text.
+  const attachLookupColumn = (column: string) => {
+    const picker = lookupPicker;
+    if (!picker) return;
+    const { contextName, fkColumn, target } = picker;
+    const text = editorRef.current?.getText() ?? activeTab.text;
+    const expression = `${target.relationName}.${column}`;
+    const next = attachProjectionItem(text, contextName, fkColumn, expression, metadata);
+    if (next === null) {
+      notify(`Could not add ${expression}: the ${contextName} projection has no ${fkColumn} item or wildcard to attach to.`, "error");
+      return;
+    }
+    if (next !== text) editorRef.current?.setText(next);
+    const result = inlineResults[contextName]?.result;
+    const view = currentView(contextName);
+    inlineRequests.current.get(contextName)?.abort();
+    rerunInlineContext(contextName, result?.page ?? 1, view?.columnFilters, view?.sorts);
+  };
+  // Removes an attached column from the projection and from any filter or sort on it, then reruns the context.
+  const removeInlineColumn = (contextName: string, column: string) => {
+    const text = editorRef.current?.getText() ?? activeTab.text;
+    const next = removeProjectionColumn(text, contextName, column);
+    if (next === null) {
+      notify(`Could not remove ${column}: it is not an item of the ${contextName} projection.`, "error");
+      return;
+    }
+    if (next !== text) editorRef.current?.setText(next);
+    const result = inlineResults[contextName]?.result;
+    const view = currentView(contextName);
+    const columnFilters = Object.fromEntries(Object.entries(view?.columnFilters ?? {}).filter(([name]) => name !== column));
+    const sorts = (view?.sorts ?? []).filter((sort) => sort.column !== column);
+    inlineRequests.current.get(contextName)?.abort();
+    rerunInlineContext(contextName, result?.page ?? 1, columnFilters, sorts);
+  };
+  // Rewrites the projection order to match the dragged grid columns, then reruns the context from the new text.
+  const reorderInlineColumns = (contextName: string, columns: string[]) => {
+    const text = editorRef.current?.getText() ?? activeTab.text;
+    const next = reorderProjectionColumns(text, contextName, columns, metadata);
+    if (next === null) {
+      notify(`Could not reorder the ${contextName} columns in its projection.`, "error");
+      return;
+    }
+    if (next !== text) editorRef.current?.setText(next);
+    const result = inlineResults[contextName]?.result;
+    const view = currentView(contextName);
+    rerunInlineContext(contextName, result?.page ?? 1, view?.columnFilters, view?.sorts);
+  };
   const saveInlineChanges = async (contextName: string, changes: ResultGridCellChange[]) => {
     if (!projectId || !domainId) return;
     const result = inlineResults[contextName]?.result;
@@ -922,9 +973,23 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onRequestInlineSql={requestInlineSql}
           onFilterInlineResult={changeInlineResultFilter}
           onSortInlineResult={changeInlineResultSort}
+          onOpenInlineLookup={(contextName, fkColumn, target) => setLookupPicker({ contextName, fkColumn, target })}
+          onReorderInlineColumns={reorderInlineColumns}
+          onRemoveInlineColumn={removeInlineColumn}
           onSaveInlineChanges={saveInlineChanges}
           onDeleteInlineRows={deleteInlineRows}
         />
+        {lookupPicker && projectId && domainId && (
+          <LookupColumnPicker
+            projectId={projectId}
+            domainId={domainId}
+            fkColumn={lookupPicker.fkColumn}
+            target={lookupPicker.target}
+            attachedColumns={inlineResults[lookupPicker.contextName]?.result?.columns ?? []}
+            onPick={attachLookupColumn}
+            onClose={() => setLookupPicker(null)}
+          />
+        )}
       </div>
     </section>
     <Splitter hidden={copilotCollapsed} label="Resize AI assistant" onDrag={(delta) => setCopilotWidth((width) => clamp(width - delta, COPILOT_WIDTH.min, COPILOT_WIDTH.max))} />

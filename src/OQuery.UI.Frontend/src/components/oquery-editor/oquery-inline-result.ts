@@ -1,4 +1,5 @@
 import type { GridSort, QueryResult } from "../../services/dynamic-query-service";
+import type { LookupTarget } from "./lookup-projection";
 import "./oquery-inline-result.css";
 
 // The OQuery text a run executed. Its SQL is generated only when the user opens the SQL view.
@@ -20,6 +21,8 @@ export const INLINE_HEAD_HEIGHT = 28;
 export const INLINE_MAX_ROWS = 20;
 const INLINE_SCROLLBAR_SPACE = 20;
 const INLINE_MAX_COLUMN_CHARS = 48;
+// One color per relation, in order of first appearance. Red is avoided because it marks errors.
+const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
 
 export type InlineResultMode = "data" | "sql";
 export type InlineResultView = { node: HTMLElement; height: number };
@@ -32,6 +35,10 @@ export type InlineCellChange = {
   rowValues: Record<string, string>;
 };
 export type InlineRowSelection = { rowIndex: number; keyValues: Record<string, string> };
+export type InlineLookupOptions = {
+  targetFor: (column: string) => LookupTarget | null;
+  onOpen: (column: string, target: LookupTarget) => void;
+};
 
 // Header click cycles one column: unsorted -> ascending -> descending -> unsorted. Shift or Ctrl adds the column
 // to the sort keys instead, and an additive click on a sorted column keeps its place in the priority order.
@@ -51,6 +58,32 @@ export function nextGridSorts(current: GridSort[], column: string, additive: boo
 const pendingChanges = new Map<string, Map<string, InlineCellChange>>();
 const viewsWithChangedOnly = new Map<string, boolean>();
 const selectedRows = new Map<string, Map<number, InlineRowSelection>>();
+// Last scroll position of each result grid, so a rebuild (for example after an edit) keeps the user's place. Cleared with the result.
+const gridScrolls = new Map<string, { left: number; top: number }>();
+
+export function restoreInlineScroll(contextName: string, node: HTMLElement): void {
+  const saved = gridScrolls.get(contextName);
+  const body = node.querySelector<HTMLElement>(".query-oquery-inline-body");
+  if (!saved || !body) return;
+  const apply = () => {
+    body.scrollLeft = saved.left;
+    body.scrollTop = saved.top;
+  };
+  apply();
+  // Monaco inserts the zone later, and inserting a node resets its scroll. The position is applied again
+  // once the grid has a real size, which happens only after it is attached.
+  const observer = new ResizeObserver(() => {
+    if (!body.isConnected || body.clientWidth === 0) return;
+    apply();
+    observer.disconnect();
+  });
+  observer.observe(body);
+}
+
+
+export function forgetInlineScroll(contextName: string): void {
+  gridScrolls.delete(contextName);
+}
 
 export function clearInlineChanges(contextName: string): void {
   pendingChanges.delete(contextName);
@@ -117,6 +150,35 @@ function buildModeToggle(
   return group;
 }
 
+function buildLookupButton(column: string, target: LookupTarget, onOpen: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "query-oquery-inline-lookup";
+  button.title = `Browse ${target.refEntity} for ${column}`;
+  button.setAttribute("aria-label", `Browse ${target.refEntity} for ${column}`);
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "11");
+  svg.setAttribute("height", "11");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2.5");
+  svg.setAttribute("aria-hidden", "true");
+  for (const attributes of [
+    { tag: "circle", cx: "11", cy: "11", r: "7" },
+    { tag: "path", d: "m21 21-4.3-4.3" },
+  ]) {
+    const { tag, ...attrs } = attributes;
+    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
+    svg.append(element);
+  }
+  button.append(svg);
+  button.addEventListener("click", onOpen);
+  return button;
+}
+
 function buildCopyButton(contextName: string, sql: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
@@ -159,7 +221,7 @@ function buildCopyButton(contextName: string, sql: string): HTMLButtonElement {
   return button;
 }
 
-// The result is built with textContent so query values are never parsed as HTML.
+// The result is built with textContent so query values are never parsed as HTML. Headers can be dragged to reorder, and attached columns can be removed.
 export function buildInlineResultView(
   contextName: string,
   entry: InlineQueryResult,
@@ -174,6 +236,9 @@ export function buildInlineResultView(
   onDeleteRows?: (rows: InlineRowSelection[]) => void,
   onFilterChange?: (filters: Record<string, string>) => void,
   onSortChange?: (sorts: GridSort[]) => void,
+  lookup?: InlineLookupOptions,
+  onColumnReorder?: (columns: string[]) => void,
+  onRemoveColumn?: (column: string) => void,
 ): InlineResultView {
   const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
   const changes = changesFor(contextName);
@@ -206,6 +271,10 @@ export function buildInlineResultView(
   }
   // Monaco captures the pointer on mousedown, which would redirect the click away from the buttons.
   for (const type of ["pointerdown", "mousedown"] as const) {
+    node.addEventListener(type, (event) => event.stopPropagation());
+  }
+  // Column drags stay in the grid; otherwise Monaco would insert the dragged header text into the editor.
+  for (const type of ["dragstart", "dragover", "drop"] as const) {
     node.addEventListener(type, (event) => event.stopPropagation());
   }
 
@@ -249,6 +318,10 @@ export function buildInlineResultView(
   const body = document.createElement("div");
   body.className = showTable ? "query-oquery-inline-body is-grid" : "query-oquery-inline-body";
   body.style.height = `${bodyHeight}px`;
+  // A grid that was replaced is detached; its scroll must not overwrite the position of the grid that replaced it.
+  body.addEventListener("scroll", () => {
+    if (body.isConnected) gridScrolls.set(contextName, { left: body.scrollLeft, top: body.scrollTop });
+  }, { passive: true });
 
   if (mode === "sql") {
     const sql = document.createElement("pre");
@@ -263,11 +336,27 @@ export function buildInlineResultView(
     body.append(message);
   } else {
     const { columns, rows } = entry.result!;
+    // Columns from one relation share a color, so a relation's columns and its ref key read as one group.
+    // Root-entity columns get no color.
+    const keyColumns = entry.result?.keyColumns ?? [];
+    const relationColors = new Map<string, string>();
+    const relationOf = (column: string): string | null => {
+      const dot = column.lastIndexOf(".");
+      if (dot > 0) return column.slice(0, dot);
+      if (!lookup || keyColumns.includes(column)) return null;
+      return lookup.targetFor(column)?.relationName ?? null;
+    };
+    const colorByColumn = new Map(columns.map((column) => {
+      const relation = relationOf(column);
+      if (!relation) return [column, null] as const;
+      if (!relationColors.has(relation)) relationColors.set(relation, RELATION_COLORS[relationColors.size % RELATION_COLORS.length]!);
+      return [column, { relation, color: relationColors.get(relation)! }] as const;
+    }));
     const table = document.createElement("table");
     const sortedColumns = new Set((entry.sqlSource?.sorts ?? []).map((sort) => sort.column));
     const columnWidths = columns.map((column, columnIndex) => {
       // The header carries a sort indicator (for example "▲2") when the column is sorted, so reserve room for it.
-      let width = column.length + (sortedColumns.has(column) ? 3 : 0);
+      let width = column.length + (sortedColumns.has(column) ? 3 : 0) + (column.includes(".") ? 3 : 0);
       for (const [rowIndex, row] of rows.entries()) {
         const value = changes.get(changeKey(rowIndex, column))?.value ?? row[columnIndex] ?? "";
         width = Math.max(width, value.length);
@@ -294,9 +383,30 @@ export function buildInlineResultView(
     for (const column of columns) {
       const th = document.createElement("th");
       const label = document.createElement("span");
+      label.className = "query-oquery-inline-column-label";
       label.textContent = column;
       th.append(label);
       th.title = column;
+      const relationColor = colorByColumn.get(column);
+      if (relationColor) {
+        th.title = `${column} · from ${relationColor.relation}`;
+        th.classList.add("is-relation");
+        th.style.setProperty("--relation-color", relationColor.color);
+      }
+      // Only attached columns (dotted paths) can be removed; the key and root columns are part of the entity.
+      if (onRemoveColumn && column.includes(".")) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "query-oquery-inline-remove-column";
+        remove.textContent = "×";
+        remove.title = `Remove ${column} from the query`;
+        remove.setAttribute("aria-label", `Remove ${column}`);
+        remove.addEventListener("click", (event) => {
+          event.stopPropagation();
+          onRemoveColumn(column);
+        });
+        th.append(remove);
+      }
       const sorts = entry.sqlSource?.sorts ?? [];
       const position = sorts.findIndex((sort) => sort.column === column);
       if (position >= 0) {
@@ -309,6 +419,28 @@ export function buildInlineResultView(
       if (onSortChange) {
         th.classList.add("is-sortable");
         th.addEventListener("click", (event) => onSortChange(nextGridSorts(sorts, column, event.shiftKey || event.ctrlKey)));
+      }
+      if (onColumnReorder) {
+        // Dragging a header onto another header moves the dragged column to the target's position.
+        th.draggable = true;
+        th.classList.add("is-draggable");
+        th.addEventListener("dragstart", (event) => {
+          event.dataTransfer?.setData("text/plain", column);
+          if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+        });
+        th.addEventListener("dragover", (event) => {
+          event.preventDefault();
+          th.classList.add("is-drop-target");
+        });
+        th.addEventListener("dragleave", () => th.classList.remove("is-drop-target"));
+        th.addEventListener("drop", (event) => {
+          event.preventDefault();
+          const dragged = event.dataTransfer?.getData("text/plain") ?? "";
+          if (!dragged || dragged === column || !columns.includes(dragged)) return;
+          const next = columns.filter((name) => name !== dragged);
+          next.splice(next.indexOf(column), 0, dragged);
+          onColumnReorder(next);
+        });
       }
       headRow.append(th);
     }
@@ -329,7 +461,14 @@ export function buildInlineResultView(
         input.value = applied[column] ?? "";
         input.placeholder = "Filter";
         input.setAttribute("aria-label", `Filter ${column}`);
-        th.append(input);
+        // Key columns are skipped: a one-to-many relation is seen from its primary key and is not a lookup.
+        const target = lookup && !(entry.result?.keyColumns ?? []).includes(column) ? lookup.targetFor(column) : null;
+        if (lookup && target) {
+          const cell = document.createElement("div");
+          cell.className = "query-oquery-inline-filter-cell";
+          cell.append(input, buildLookupButton(column, target, () => lookup.onOpen(column, target)));
+          th.append(cell);
+        } else th.append(input);
         filterRow.append(th);
         return { column, input };
       });
@@ -389,6 +528,11 @@ export function buildInlineResultView(
         const change = changes.get(changeKey(rowIndex, column));
         const value = change?.value ?? originalValue;
         if (change) td.classList.add("is-changed");
+        const relationColor = colorByColumn.get(column);
+        if (relationColor) {
+          td.classList.add("is-relation");
+          td.style.setProperty("--relation-color", relationColor.color);
+        }
         const input = document.createElement("input");
         input.className = "query-oquery-inline-cell-input";
         input.value = value;

@@ -397,10 +397,10 @@ export default function RelationsDefinition({
               <thead>
                 <tr>
                   <th scope="col" title={`How ${thisLabel} refers to the related entity`}>Relation</th>
-                  <th scope="col">Ref.Entity</th>
-                  <th scope="col" title="How the related entity refers back to this entity">Ref.Relation</th>
+                  <th scope="col">TO.Entity</th>
+                  <th scope="col" title="How the related entity refers back to this entity">TO.Relation</th>
                   <th scope="col">Column</th>
-                  <th scope="col">Ref.Column</th>
+                  <th scope="col">TO.Column</th>
                   <th scope="col" aria-label="Key actions" />
                   <th scope="col" aria-label="Remove relation" />
                 </tr>

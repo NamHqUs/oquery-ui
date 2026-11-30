@@ -11,7 +11,8 @@ import { getOqueryEnterEdit } from "./oquery-editor-enter";
 import { normalizeOqueryEditorText } from "./oquery-editor-text";
 import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange, getOqueryFoldingRanges } from "./oquery-monaco-adapters";
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
-import { buildInlineResultView, type InlineCellChange, type InlineResultMode, type InlineResultView, type InlineRowSelection } from "./oquery-inline-result";
+import { buildInlineResultView, forgetInlineScroll, restoreInlineScroll, type InlineCellChange, type InlineResultMode, type InlineResultView, type InlineRowSelection } from "./oquery-inline-result";
+import { lookupTargetForColumn, type LookupTarget } from "./lookup-projection";
 import type { OQueryErrorPosition } from "./oquery-validation";
 
 type OQueryEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value" | "onBlur"> & {
@@ -56,6 +57,12 @@ type OQueryEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onCh
   onRequestInlineSql?: (contextName: string) => void;
   onFilterInlineResult?: (contextName: string, filters: Record<string, string>) => void;
   onSortInlineResult?: (contextName: string, sorts: GridSort[]) => void;
+  // Called when the user asks to browse the lookup entity of a foreign-key column in a context result.
+  onOpenInlineLookup?: (contextName: string, column: string, target: LookupTarget) => void;
+  // Called when the user drags a result column to a new position. The columns are in their new order.
+  onReorderInlineColumns?: (contextName: string, columns: string[]) => void;
+  // Called when the user removes an attached column (a dotted path such as School.Name) from a context result.
+  onRemoveInlineColumn?: (contextName: string, column: string) => void;
   onSaveInlineChanges?: (contextName: string, changes: InlineCellChange[]) => void | Promise<void>;
   onDiscardInlineChanges?: (contextName: string) => void;
   onDeleteInlineRows?: (contextName: string, rows: InlineRowSelection[]) => void;
@@ -236,10 +243,18 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
     const id = anchorIdsRef.current.get(contextName);
     if (model && id) model.deltaDecorations([id], []);
     anchorIdsRef.current.delete(contextName);
+    forgetInlineScroll(contextName);
   };
 
   // Results sit under the last line of their context block. Zones are re-anchored on every
   // text change, so a result follows its block as lines are added or removed above it.
+  // A lookup is offered only for context results: a text-selection run is not the context's text.
+  const lookupTargetFor = (contextName: string, column: string): LookupTarget | null => {
+    const latest = latestRef.current;
+    if (latest.inlineResults?.[contextName]?.selectedQueryText !== undefined) return null;
+    const block = getOqueryContextBlocks(modelRef.current?.getValue() ?? "").find((candidate) => candidate.contextName === contextName);
+    return block ? lookupTargetForColumn(block.entityName, column, latest.domain.relations) : null;
+  };
   const syncInlineZones = () => {
     const model = modelRef.current;
     const editor = editorRef.current;
@@ -282,12 +297,23 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           (rows) => latestRef.current.onDeleteInlineRows?.(contextName, rows),
           (filters) => latestRef.current.onFilterInlineResult?.(contextName, filters),
           (sorts) => latestRef.current.onSortInlineResult?.(contextName, sorts),
+          {
+            targetFor: (column) => lookupTargetFor(contextName, column),
+            onOpen: (column, target) => latestRef.current.onOpenInlineLookup?.(contextName, column, target),
+          },
+          latestRef.current.inlineResults?.[contextName]?.selectedQueryText !== undefined
+            ? undefined
+            : (columns) => latestRef.current.onReorderInlineColumns?.(contextName, columns),
+          latestRef.current.inlineResults?.[contextName]?.selectedQueryText !== undefined
+            ? undefined
+            : (column) => latestRef.current.onRemoveInlineColumn?.(contextName, column),
         );
         // Monaco resets the width of a zone's own DOM node on every layout, so the result is
         // placed inside a host element that Monaco owns and sized explicitly. The host is reused
         // across rebuilds so the zone keeps its identity and is not detached when the grid re-renders.
         const host = cached?.host ?? document.createElement("div");
         host.replaceChildren(view.node);
+        restoreInlineScroll(contextName, view.node);
         cached = { entry, mode, collapsed, view, host };
         views.set(contextName, cached);
       }

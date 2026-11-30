@@ -165,13 +165,13 @@ public sealed class ResultGridService(
         var where = keys.Select(key => $"{key.Name} = {Literal(key, row.KeyValues[key.Name])}").ToList();
         foreach (var relation in assignments.Where(item => item.Relation is not null).Select(item => item.Relation!).Distinct())
         {
-            foreach (var foreignKeyColumn in relation.TargetFields)
+            foreach (var foreignKeyColumn in relation.ForeignKeys)
             {
                 var foreignKey = context.Entity.Fields.First(field =>
                     string.Equals(field.DbColumn ?? field.Name, foreignKeyColumn, StringComparison.OrdinalIgnoreCase));
                 if (!row.RowValues.TryGetValue(foreignKey.Name, out var foreignValue) || IsEmpty(foreignValue))
                     throw new ResultGridValidationException(
-                        $"Related cells of '{relation.TargetRelationName}' cannot be saved because this row has no '{foreignKey.Name}'.");
+                        $"Related cells of '{relation.RelationName}' cannot be saved because this row has no '{foreignKey.Name}'.");
                 where.Add($"{foreignKey.Name} = {Literal(new ValidatedColumn(foreignKey.Name, foreignKey.DbColumn ?? foreignKey.Name, foreignKey.DataType, false), foreignValue)}");
             }
         }
@@ -181,7 +181,7 @@ public sealed class ResultGridService(
         return string.Join("\n", lines);
     }
 
-    private static (string Name, string Path, ValidatedColumn Column, RelationDto? Relation) ResolveAssignment(Context context, string name)
+    private static (string Name, string Path, ValidatedColumn Column, LookupRelation? Relation) ResolveAssignment(Context context, string name)
     {
         var dot = name.IndexOf('.');
         if (dot < 0)
@@ -191,16 +191,43 @@ public sealed class ResultGridService(
         }
 
         var relationName = name[..dot];
-        var relation = context.Domain.Relations.FirstOrDefault(item =>
-            string.Equals(item.TargetEntity, context.Entity.Name, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(item.TargetRelationName, relationName, StringComparison.OrdinalIgnoreCase))
+        var relation = FindLookupRelation(context, relationName)
             ?? throw new ResultGridValidationException(
                 $"Relation '{relationName}' is not a lookup relation of entity '{context.Entity.Name}'. Only lookup (many-to-one) cells can be saved.");
-        var target = context.Domain.Entities.First(item => string.Equals(item.Name, relation.SourceEntity, StringComparison.OrdinalIgnoreCase));
+        var target = context.Domain.Entities.First(item => string.Equals(item.Name, relation.ReferencedEntity, StringComparison.OrdinalIgnoreCase));
         var fieldName = name[(dot + 1)..];
         var field = target.Fields.FirstOrDefault(item => string.Equals(item.Name, fieldName, StringComparison.OrdinalIgnoreCase))
             ?? throw new ResultGridValidationException($"Projected column '{name}' is not a field of entity '{target.Name}'.");
         return ($"{relationName}.{field.Name}", $"{relationName}.{field.Name}", new ValidatedColumn(field.Name, field.DbColumn ?? field.Name, field.DataType, true), relation);
+    }
+
+    // A lookup is a relation whose foreign key sits on the context entity. The relation can be stored on either side,
+    // so both sides are checked. A key that is the entity's primary key means a collection, not a lookup.
+    private static LookupRelation? FindLookupRelation(Context context, string relationName)
+    {
+        foreach (var relation in context.Domain.Relations)
+        {
+            if (string.Equals(relation.SourceEntity, context.Entity.Name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(relation.SourceRelationName, relationName, StringComparison.OrdinalIgnoreCase) &&
+                IsLookupKey(context, relation.SourceFields))
+                return new LookupRelation(relation.SourceRelationName, relation.TargetEntity, relation.SourceFields, relation.TargetFields);
+
+            if (string.Equals(relation.TargetEntity, context.Entity.Name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(relation.TargetRelationName, relationName, StringComparison.OrdinalIgnoreCase) &&
+                IsLookupKey(context, relation.TargetFields))
+                return new LookupRelation(relation.TargetRelationName, relation.SourceEntity, relation.TargetFields, relation.SourceFields);
+        }
+        return null;
+    }
+
+    private static bool IsLookupKey(Context context, IReadOnlyList<string> foreignKeys)
+    {
+        if (foreignKeys.Count == 0 || foreignKeys.Any(column => !context.Entity.Fields.Any(field =>
+                string.Equals(field.DbColumn ?? field.Name, column, StringComparison.OrdinalIgnoreCase))))
+            return false;
+        var primaryKeys = context.Table.Columns.Where(column => column.IsPrimaryKey).Select(column => column.Name).ToArray();
+        return !(primaryKeys.Length == foreignKeys.Count &&
+            foreignKeys.All(column => primaryKeys.Contains(column, StringComparer.OrdinalIgnoreCase)));
     }
 
     // OQuery literal: numbers and booleans bare, text in angle brackets, null bare. Text containing '>' or a line break would break the statement text.
@@ -316,6 +343,8 @@ public sealed class ResultGridService(
 
     private sealed record Context(DomainDto Domain, EntityDto Entity, DatabaseTable Table, ISqlDialect Dialect);
     private sealed record ValidatedColumn(string Name, string DatabaseName, DataType DataType = DataType.String, bool Nullable = true);
+    // A many-to-one relation of the context entity: ForeignKeys are on the context entity, ReferencedKeys on ReferencedEntity.
+    private sealed record LookupRelation(string RelationName, string ReferencedEntity, IReadOnlyList<string> ForeignKeys, IReadOnlyList<string> ReferencedKeys);
 }
 
 public sealed class ResultGridValidationException(string message) : Exception(message);

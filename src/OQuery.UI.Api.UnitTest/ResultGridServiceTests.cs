@@ -114,6 +114,41 @@ internal sealed class ResultGridServiceTests
             Throws.TypeOf<ResultGridValidationException>());
     }
 
+    [Test]
+    public async Task UpdateAcceptsLookupRelationStoredOnSourceSide()
+    {
+        var dynamicQuery = new FakeDynamicQueryService();
+        var service = CreateService(CreateSourceLookupDomain(), dynamicQuery);
+        var row = new ResultGridUpdateRow(
+            new Dictionary<string, JsonElement?> { ["Id"] = Json("1") },
+            new Dictionary<string, JsonElement?> { ["School.Name"] = Json("\"North\"") },
+            new Dictionary<string, JsonElement?> { ["Id"] = Json("1"), ["SchoolId"] = Json("2") });
+
+        await service.UpdateAsync(new ResultGridUpdateRequest("p", "d", "Users", [row]), CancellationToken.None);
+
+        Assert.That(dynamicQuery.Statements, Has.Count.EqualTo(1));
+        var statement = dynamicQuery.Statements[0];
+        Assert.That(QueryDefinitionOQueryParser.Write(statement.ToSelection()), Does.Contain("SchoolId = <2>"));
+        Assert.That(statement.Update.Keys, Is.EquivalentTo(new[] { "School.Name" }));
+    }
+
+    // The School lookup is stored with Users on the source side, the other storage form of the same many-to-one relation.
+    private static DomainDto CreateSourceLookupDomain()
+    {
+        var users = new EntityDto("Users",
+            [new Field("Id", "Id", DataType.Number), new Field("Name", "Name"), new Field("SchoolId", "SchoolId", DataType.Number)], "Users")
+        { DbTable = "Users", DbSchema = "main" };
+        var school = new EntityDto("School",
+            [new Field("Id", "Id", DataType.Number), new Field("Name", "Name")], "School")
+        { DbTable = "School", DbSchema = "main" };
+        var relation = new RelationDto
+        {
+            SourceEntity = "Users", SourceRelationName = "School", SourceFields = ["SchoolId"],
+            TargetEntity = "School", TargetRelationName = "Users", TargetFields = ["Id"],
+        };
+        return new DomainDto { Id = "d", Entities = [users, school], Relations = [relation] };
+    }
+
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
 
     private static DomainDto CreateRelatedDomain()
