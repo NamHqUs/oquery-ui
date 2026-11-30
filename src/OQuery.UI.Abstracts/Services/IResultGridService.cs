@@ -13,22 +13,12 @@ public sealed record ResultGridUpdateRequest(
     string ProjectId,
     string DomainId,
     string EntityName,
-    IReadOnlyList<ResultGridUpdateRow> Rows)
-{
-    public ResultGridUpdateRequest(
-        string projectId, string domainId, string entityName,
-        IReadOnlyDictionary<string, JsonElement?> keyValues,
-        IReadOnlyDictionary<string, JsonElement?> originalValues,
-        IReadOnlyDictionary<string, JsonElement?> values)
-        : this(projectId, domainId, entityName, [new ResultGridUpdateRow(keyValues, originalValues, values)])
-    {
-    }
-}
+    IReadOnlyList<ResultGridUpdateRow> Rows);
 
 public sealed record ResultGridUpdateRow(
     IReadOnlyDictionary<string, JsonElement?> KeyValues,
-    IReadOnlyDictionary<string, JsonElement?> OriginalValues,
-    IReadOnlyDictionary<string, JsonElement?> Values);
+    IReadOnlyDictionary<string, JsonElement?> Values,
+    IReadOnlyDictionary<string, JsonElement?> RowValues);
 
 public sealed record ResultGridUpdateResponse(int UpdatedRows);
 
@@ -36,15 +26,7 @@ public sealed record ResultGridDeleteRequest(
     string ProjectId,
     string DomainId,
     string EntityName,
-    IReadOnlyList<IReadOnlyDictionary<string, JsonElement?>> Rows)
-{
-    public ResultGridDeleteRequest(
-        string projectId, string domainId, string entityName,
-        IReadOnlyDictionary<string, JsonElement?> keyValues)
-        : this(projectId, domainId, entityName, [keyValues])
-    {
-    }
-}
+    IReadOnlyList<IReadOnlyDictionary<string, JsonElement?>> Rows);
 
 public sealed record ResultGridDeletePreview(IReadOnlyList<ResultGridDeleteStep> Steps);
 

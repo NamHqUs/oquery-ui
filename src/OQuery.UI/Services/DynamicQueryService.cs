@@ -1,4 +1,5 @@
 using OQuery.UI.Abstracts.Services;
+using OQuery.UI.Abstracts.Dto;
 using OQuery.Database;
 using OQuery;
 using OQuery.QueryDefinitions.Parsers;
@@ -12,16 +13,16 @@ public sealed class DynamicQueryService(
     IDatabaseService databaseService,
     ILogger<DynamicQueryService> logger) : IDynamicQueryService
 {
-    public string GetQueryRequestString(QueryDefinition query)
+    public string GetQueryRequestString(QueryStatement query)
         => QueryDefinitionOQueryParser.Write(query);
 
-    public QueryDefinition ParseQueryRequestString(string text)
+    public QueryStatement ParseQueryRequestString(string text)
     {
         logger.LogInformation($"\n---\n{text}\n---");
         return QueryDefinitionOQueryParser.Parse(text);
     }
 
-    public string GetSqlQueryString(QueryDefinition query, string projectId, string domainId)
+    public string GetSqlQueryString(QueryStatement query, string projectId, string domainId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentException.ThrowIfNullOrWhiteSpace(domainId);
@@ -41,7 +42,7 @@ public sealed class DynamicQueryService(
     }
 
     public async Task<TableDataDto> ExecuteQueryAsync(
-        QueryDefinition query,
+        QueryStatement query,
         string projectId,
         string domainId,
         CancellationToken cancellationToken = default)
@@ -94,60 +95,88 @@ public sealed class DynamicQueryService(
         return data;
     }
 
-    public Task<TableDataDto> ExecuteContextQueryAsync(
+    public async Task<OQueryExecutionResultDto> ExecuteTextAsync(
         string text,
-        string contextName,
+        string? contextName,
         string projectId,
         string domainId,
-        CancellationToken cancellationToken = default,
+        bool confirmMultipleRows = false,
         int? page = null,
-        int? pageSize = null)
+        int? pageSize = null,
+        IReadOnlyDictionary<string, string>? columnFilters = null,
+        IReadOnlyList<ColumnSortRequest>? sorts = null,
+        CancellationToken cancellationToken = default)
     {
-        var definition = QueryDefinitionOQueryParser.Parse(text, contextName);
+        var parsed = QueryDefinitionOQueryParser.ParseText(text, contextName);
+        if (parsed.Update is { } update)
+            return OQueryExecutionResultDto.Update(ExecuteUpdate(update, projectId, domainId, confirmMultipleRows));
+
+        var definition = ColumnSort.Apply(ColumnFilter.Apply(parsed.Query!, columnFilters), sorts);
+
         if (page is not null || pageSize is not null)
         {
             var size = pageSize is > 0 and <= 500 ? pageSize.Value : 20;
             var number = page is > 0 ? page.Value : 1;
             definition = definition with { Take = size, Skip = (number - 1) * size };
         }
-        return ExecuteQueryAsync(definition, projectId, domainId, cancellationToken);
+        return OQueryExecutionResultDto.Query(await ExecuteQueryAsync(definition, projectId, domainId, cancellationToken));
     }
 
-    public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId)
-        => GetSqlQueryString(QueryDefinitionOQueryParser.Parse(text, contextName), projectId, domainId);
+    public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null)
+        => GetSqlQueryString(ColumnSort.Apply(ColumnFilter.Apply(QueryDefinitionOQueryParser.Parse(text, contextName), columnFilters), sorts), projectId, domainId);
 
-    public Task<UpdateResultDto> ExecuteUpdateFromTextAsync(
-        string text,
-        string projectId,
-        string domainId,
-        bool confirmMultipleRows,
-        CancellationToken cancellationToken = default)
+    public int ExecuteUpdate(UpdateStatement update, string projectId, string domainId, bool confirmMultipleRows = false)
     {
-        var definition = QueryDefinitionOQueryParser.Parse(text);
-        if (definition.Update is null)
-            throw new FormatException("The OQuery text has no Update clause.");
-
         using var connection = dbConnectionService.CreateConnection();
         var provider = dbConnectionService.GetCurrentProvider();
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         var dialect = SqlDialectFactory.ForProvider(provider);
         var metadataProvider = CreateMetadataProvider(projectId, domainId, provider);
-        ValidateQueryEntities(definition, metadataProvider, domainId);
+        var selection = update.ToSelection();
+        ValidateQueryEntities(selection, metadataProvider, domainId);
         using var context = new OQueryEngine(
             connection,
             metadataProvider,
             CreateFunctionProvider(dialect),
             dialect);
 
-        // An update selects its rows by Where only, so projection, sorting, and paging are dropped.
-        var writeQuery = PrepareQuery(
-            definition with { Projections = null, Sorts = null, Take = null, Skip = null },
-            metadataProvider);
+        // An update selects its rows by Where only, so projection, sorting, and paging are never applied.
+        var writeQuery = PrepareQuery(selection, metadataProvider);
         var affected = context.Query(writeQuery)
-            .Update(definition.Update, confirmMultipleRows);
+            .Update(update.Update, confirmMultipleRows);
 
         logger.LogInformation("Dynamic update affected {AffectedRows} rows.", affected);
-        return Task.FromResult(new UpdateResultDto(affected));
+        return affected;
+    }
+
+    // All statements share one connection and one transaction. verify runs before commit; throwing from it rolls everything back.
+    public IReadOnlyList<int> ExecuteUpdateBatch(
+        IReadOnlyList<UpdateStatement> updates,
+        string projectId,
+        string domainId,
+        Action<IReadOnlyList<int>>? verify = null)
+    {
+        using var connection = dbConnectionService.CreateConnection();
+        var provider = dbConnectionService.GetCurrentProvider();
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        var dialect = SqlDialectFactory.ForProvider(provider);
+        var metadataProvider = CreateMetadataProvider(projectId, domainId, provider);
+        using var context = new OQueryEngine(
+            connection,
+            metadataProvider,
+            CreateFunctionProvider(dialect),
+            dialect);
+
+        var items = updates.Select(update =>
+        {
+            var selection = update.ToSelection();
+            ValidateQueryEntities(selection, metadataProvider, domainId);
+            return ((IOQuery)context.Query(PrepareQuery(selection, metadataProvider)), (IReadOnlyDictionary<string, object?>)update.Update);
+        }).ToList();
+
+        var counts = FluentQueryExtensions.UpdateBatch(items, confirmMultipleRows: false, verify);
+        logger.LogInformation("Dynamic update batch affected {AffectedRows} rows in {Statements} statements.", counts.Sum(), counts.Count);
+        return counts;
     }
 
     private IFunctionProvider CreateFunctionProvider(ISqlDialect dialect)
@@ -155,8 +184,8 @@ public sealed class DynamicQueryService(
             dialect,
             functionDefinitionService.GetAll().Select(definition => definition.ToFunctionDefinition()));
 
-    private static QueryDefinition EnsureDefaultProjection(
-        QueryDefinition query,
+    private static QueryStatement EnsureDefaultProjection(
+        QueryStatement query,
         IMetadataProvider metadataProvider)
     {
         if (query.Projections is { Count: > 0 })
@@ -183,12 +212,12 @@ public sealed class DynamicQueryService(
     }
 
     private static void ValidateQueryEntities(
-        QueryDefinition query,
+        QueryStatement query,
         MetadataProvider metadataProvider,
         string domainId)
     {
         var entities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var pending = new Queue<QueryDefinitionBase>([query]);
+        var pending = new Queue<QueryStatementBase>([query]);
         while (pending.Count > 0)
         {
             var current = pending.Dequeue();
@@ -206,7 +235,7 @@ public sealed class DynamicQueryService(
                     nameof(query));
             }
 
-            if (current is QueryDefinition { Contexts: { } contexts })
+            if (current is QueryStatement { Contexts: { } contexts })
                 foreach (var context in contexts.Values)
                     pending.Enqueue(context);
         }
@@ -225,7 +254,7 @@ public sealed class DynamicQueryService(
         }
     }
 
-    private QueryDefinition PrepareQuery(QueryDefinition query, IMetadataProvider metadataProvider)
+    private QueryStatement PrepareQuery(QueryStatement query, IMetadataProvider metadataProvider)
     {
         ArgumentNullException.ThrowIfNull(query);
         QueryDefinitionJsonParser.ValidateContextReferences(query, name => IsEntityName(metadataProvider, name));
@@ -252,8 +281,8 @@ public sealed class DynamicQueryService(
                     $"Unsupported filter definition [{condition.GetType().Name}].")
             };
 
-        QueryDefinitionBase PrepareContext(QueryDefinitionBase context)
-            => new QueryDefinitionBase(context.Entity)
+        QueryStatementBase PrepareContext(QueryStatementBase context)
+            => new QueryStatementBase(context.Entity)
             {
                 Projections = context.Projections,
                 Filter = context.Filter is null ? null : PrepareGroup(context.Filter),
@@ -268,7 +297,7 @@ public sealed class DynamicQueryService(
                     .ToList() ?? []
             };
 
-        return new QueryDefinition(query.Entity)
+        return new QueryStatement(query.Entity)
         {
             Projections = query.Projections,
             Filter = query.Filter is null ? null : PrepareGroup(query.Filter),

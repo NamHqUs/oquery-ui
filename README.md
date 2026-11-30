@@ -64,15 +64,16 @@ The API and demo projects are in `src/`; the OQuery engine is in
 dotnet build .\src\OQuery.UI.slnx
 ```
 
-Run the provider tests against every database service with:
+Run the engine and provider tests against every database service with:
 
 ```powershell
 docker compose -f .\oquery\docker\docker-compose.dbservers.yml up -d
-dotnet test .\src\OQuery.UI.UnitTest\OQuery.UI.UnitTest.csproj
+dotnet test .\oquery\src\OQuery.UnitTest\OQuery.UnitTest.csproj
 ```
 
-The core, DB-independent tests live in `oquery/src/OQuery.UnitTest` and run
-without any database: `dotnet test .\oquery\src\OQuery.UnitTest\OQuery.UnitTest.csproj`.
+The engine tests live in `oquery/src/OQuery.UnitTest`; the Sqlite-only and
+unit-level tests run without any database server. `src/OQuery.UI.UnitTest` now
+holds only the UI-specific tests (analytics).
 
 The compose file starts SQL Server, PostgreSQL, CockroachDB, MariaDB,
 Firebird, Oracle, SAP HANA, SQLite, and IBM Db2. The provider tests run all
@@ -92,5 +93,5 @@ Set `POSTGRES_HOST_PORT` before running the provider tests so their PostgreSQL
 connection uses the same host port:
 
 ```powershell
-dotnet test .\src\OQuery.UI.UnitTest\OQuery.UI.UnitTest.csproj
+dotnet test .\oquery\src\OQuery.UnitTest\OQuery.UnitTest.csproj
 ```

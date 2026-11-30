@@ -1,6 +1,6 @@
 namespace OQuery.UI.Abstracts.Dto;
 
-public sealed record QueryDto(string Entity) : QueryDefinition(Entity)
+public sealed record QueryDto(string Entity) : QueryStatement(Entity)
 {
     public required string DomainId { get; init; }
     public required string Name { get; init; }

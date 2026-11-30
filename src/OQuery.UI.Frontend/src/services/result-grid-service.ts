@@ -6,6 +6,8 @@ export type ResultGridCellChange = {
   column: string;
   value: string;
   originalValue: string;
+  keyValues: Record<string, string>;
+  rowValues: Record<string, string>;
 };
 
 export type ResultGridDeleteRow = {
@@ -14,8 +16,8 @@ export type ResultGridDeleteRow = {
 
 type ResultGridUpdateRow = {
   keyValues: Record<string, string>;
-  originalValues: Record<string, string>;
   values: Record<string, string>;
+  rowValues: Record<string, string>;
 };
 
 export async function updateResultGrid(

@@ -57,7 +57,8 @@ export type EntityRelationView = {
   toFields: string[];
 };
 
-export function relationsForEntity(entityName: string, relations: DomainRelation[] | undefined): EntityRelationView[] {
+// Navigation views: a self-relation yields both of its names (e.g. Members collection and Manager lookup).
+export function navigableRelationsForEntity(entityName: string, relations: DomainRelation[] | undefined): EntityRelationView[] {
   return (relations ?? []).flatMap((relation, relationIndex): EntityRelationView[] => {
     const views: EntityRelationView[] = [];
     if (relation.sourceEntity === entityName) {
@@ -71,6 +72,34 @@ export function relationsForEntity(entityName: string, relations: DomainRelation
       });
     }
     if (relation.targetEntity === entityName) {
+      views.push({
+        relationIndex,
+        side: "target",
+        name: relation.targetRelationName,
+        refEntity: relation.sourceEntity,
+        fromFields: [...relation.targetFields],
+        toFields: [...relation.sourceFields],
+      });
+    }
+    return views;
+  });
+}
+
+export function relationsForEntity(entityName: string, relations: DomainRelation[] | undefined): EntityRelationView[] {
+  return (relations ?? []).flatMap((relation, relationIndex): EntityRelationView[] => {
+    const views: EntityRelationView[] = [];
+    if (relation.sourceEntity === entityName) {
+      views.push({
+        relationIndex,
+        side: "source",
+        name: relation.sourceRelationName,
+        refEntity: relation.targetEntity,
+        fromFields: [...relation.sourceFields],
+        toFields: [...relation.targetFields],
+      });
+    }
+    // A self-relation has both sides on this entity; one row covers both, and the source-side view exposes the other side's name.
+    if (relation.targetEntity === entityName && relation.sourceEntity !== entityName) {
       views.push({
         relationIndex,
         side: "target",

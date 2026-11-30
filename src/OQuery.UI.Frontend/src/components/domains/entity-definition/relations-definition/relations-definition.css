@@ -24,3 +24,33 @@
 .relation-column-picker-menu { position: fixed; z-index: 1000; min-width: 180px; max-height: 240px; overflow-y: auto; }
 .relation-entity-picker-empty { display: block; }
 .relation-add-button { align-self: flex-start; }
+.relation-empty-state {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  padding: 18px 20px;
+  border: 1px dashed #3b4352;
+  border-radius: 4px;
+  background: #141821;
+}
+.relation-empty-icon {
+  display: inline-flex;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  color: #a695e8;
+  border: 1px solid #4b416d;
+  border-radius: 50%;
+  background: #211d32;
+}
+.relation-empty-copy { min-width: 0; }
+.relation-empty-copy strong { display: block; color: #dce1eb; font-size: 12px; font-weight: 500; }
+.relation-empty-copy p { margin: 4px 0 0; color: #858fa1; font-size: 11px; line-height: 1.5; }
+.relation-empty-action { flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
+@media (max-width: 560px) {
+  .relation-empty-state { align-items: flex-start; flex-wrap: wrap; }
+  .relation-empty-action { margin-left: 54px; }
+}

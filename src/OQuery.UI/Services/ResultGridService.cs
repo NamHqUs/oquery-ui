@@ -2,7 +2,10 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
+using OQuery;
 using OQuery.Database;
+using OQuery.Operations.Modify;
+using OQuery.QueryDefinitions.Parsers;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
 
@@ -12,54 +15,36 @@ public sealed class ResultGridService(
     IDbConnectionService connectionService,
     IProjectService projectService,
     IDatabaseService databaseService,
+    IDynamicQueryService dynamicQueryService,
     ILogger<ResultGridService> logger) : IResultGridService
 {
-    public async Task<ResultGridUpdateResponse> UpdateAsync(ResultGridUpdateRequest request, CancellationToken cancellationToken)
+    public Task<ResultGridUpdateResponse> UpdateAsync(ResultGridUpdateRequest request, CancellationToken cancellationToken)
     {
         var context = Resolve(request.ProjectId, request.DomainId, request.EntityName);
         if (request.Rows.Count == 0)
             throw new ResultGridValidationException("At least one row is required.");
         if (request.Rows.Any(row => row.Values.Count == 0))
             throw new ResultGridValidationException("At least one projected cell is required.");
-        var keys = ValidateKeyColumns(context, request.Rows[0].KeyValues.Keys);
-        foreach (var row in request.Rows)
-        {
-            ValidateKeyColumns(context, row.KeyValues.Keys);
-            var columns = ValidateColumns(context, row.Values.Keys, "Projected column");
-            foreach (var column in columns)
-                if (!row.OriginalValues.ContainsKey(column.Name))
-                    throw new ResultGridValidationException($"Projected column '{column.Name}' must include its original value.");
-        }
+        // One OQuery Update per changed row. Each statement selects its row by key and relation keys; all statements share one transaction.
+        var statements = request.Rows
+            .Select(row => QueryDefinitionOQueryParser.ParseUpdate(BuildUpdateText(context, row)))
+            .ToList();
 
-        using var connection = connectionService.CreateConnection();
-        connection.Open();
-        using var transaction = connection.BeginTransaction();
         try
         {
-            var affected = 0;
-            foreach (var row in request.Rows)
+            dynamicQueryService.ExecuteUpdateBatch(statements, request.ProjectId, request.DomainId, affected =>
             {
-                var columns = ValidateColumns(context, row.Values.Keys, "Projected column");
-                var original = ValidateColumns(context, row.OriginalValues.Keys, "Original column");
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = BuildUpdateSql(context, columns, keys, original);
-                AddParameters(command, columns.Select(column => (column, row.Values[column.Name])).ToList(), "set");
-                AddParameters(command, keys.Select(column => (column, row.KeyValues[column.Name])).ToList(), "key");
-                AddParameters(command, original.Select(column => (column, row.OriginalValues[column.Name])).ToList(), "old");
-                if (await ExecuteNonQueryAsync(command, cancellationToken) != 1)
+                if (affected.Any(count => count == 0))
                     throw new ResultGridConcurrencyException("One or more rows changed or were deleted. No changes were committed.");
-                affected++;
-            }
-            transaction.Commit();
-            logger.LogInformation("Updated {UpdatedRows} result-grid rows for entity {EntityName}.", affected, request.EntityName);
-            return new ResultGridUpdateResponse(affected);
+            });
         }
-        catch
+        catch (UpdateConfirmationRequiredException exception)
         {
-            try { transaction.Rollback(); } catch { /* preserve the original error */ }
-            throw;
+            throw new ResultGridValidationException(exception.Message);
         }
+
+        logger.LogInformation("Updated {UpdatedRows} result-grid rows for entity {EntityName}.", request.Rows.Count, request.EntityName);
+        return Task.FromResult(new ResultGridUpdateResponse(request.Rows.Count));
     }
 
     public ResultGridDeletePreview PreviewDelete(ResultGridDeleteRequest request)
@@ -170,15 +155,81 @@ public sealed class ResultGridService(
             "(" + string.Join(" AND ", keys.Select((key, keyIndex) =>
                 $"{context.Dialect.QuoteIdentifier(key.DatabaseName)} = @root_{rowIndex}_{keyIndex}")) + ")"));
 
-    private string BuildUpdateSql(Context context, IReadOnlyList<ValidatedColumn> columns, IReadOnlyList<ValidatedColumn> keys, IReadOnlyList<ValidatedColumn> original)
+    // Builds "User:/Where .../Update .../<assignments>" for one row. The Where selects the row by its keys and the
+    // foreign keys of every related entity the row edits. Root columns are assigned by name; related columns by Relation.Field.
+    private static string BuildUpdateText(Context context, ResultGridUpdateRow row)
     {
-        var table = QuoteTable(context);
-        var set = string.Join(", ", columns.Select((column, index) => $"{context.Dialect.QuoteIdentifier(column.DatabaseName)} = @set{index}"));
-        var predicates = new List<string>();
-        predicates.AddRange(keys.Select((column, index) => Equality(context.Dialect, column.DatabaseName, $"@key{index}")));
-        predicates.AddRange(original.Select((column, index) => Equality(context.Dialect, column.DatabaseName, $"@old{index}")));
-        return $"UPDATE {table} SET {set} WHERE {string.Join(" AND ", predicates)}";
+        var keys = ValidateKeyColumns(context, row.KeyValues.Keys);
+        var assignments = row.Values.Keys.Select(name => ResolveAssignment(context, name)).ToList();
+
+        var where = keys.Select(key => $"{key.Name} = {Literal(key, row.KeyValues[key.Name])}").ToList();
+        foreach (var relation in assignments.Where(item => item.Relation is not null).Select(item => item.Relation!).Distinct())
+        {
+            foreach (var foreignKeyColumn in relation.TargetFields)
+            {
+                var foreignKey = context.Entity.Fields.First(field =>
+                    string.Equals(field.DbColumn ?? field.Name, foreignKeyColumn, StringComparison.OrdinalIgnoreCase));
+                if (!row.RowValues.TryGetValue(foreignKey.Name, out var foreignValue) || IsEmpty(foreignValue))
+                    throw new ResultGridValidationException(
+                        $"Related cells of '{relation.TargetRelationName}' cannot be saved because this row has no '{foreignKey.Name}'.");
+                where.Add($"{foreignKey.Name} = {Literal(new ValidatedColumn(foreignKey.Name, foreignKey.DbColumn ?? foreignKey.Name, foreignKey.DataType, false), foreignValue)}");
+            }
+        }
+
+        var lines = new List<string> { $"{context.Entity.Name}:", $"Where {string.Join(" and ", where.Distinct())}", "Update" };
+        lines.AddRange(assignments.Select(item => $"{item.Path} = {Literal(item.Column, row.Values[item.Name])}"));
+        return string.Join("\n", lines);
     }
+
+    private static (string Name, string Path, ValidatedColumn Column, RelationDto? Relation) ResolveAssignment(Context context, string name)
+    {
+        var dot = name.IndexOf('.');
+        if (dot < 0)
+        {
+            var column = ValidateColumns(context, [name], "Projected column")[0];
+            return (name, column.Name, column, null);
+        }
+
+        var relationName = name[..dot];
+        var relation = context.Domain.Relations.FirstOrDefault(item =>
+            string.Equals(item.TargetEntity, context.Entity.Name, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(item.TargetRelationName, relationName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ResultGridValidationException(
+                $"Relation '{relationName}' is not a lookup relation of entity '{context.Entity.Name}'. Only lookup (many-to-one) cells can be saved.");
+        var target = context.Domain.Entities.First(item => string.Equals(item.Name, relation.SourceEntity, StringComparison.OrdinalIgnoreCase));
+        var fieldName = name[(dot + 1)..];
+        var field = target.Fields.FirstOrDefault(item => string.Equals(item.Name, fieldName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ResultGridValidationException($"Projected column '{name}' is not a field of entity '{target.Name}'.");
+        return ($"{relationName}.{field.Name}", $"{relationName}.{field.Name}", new ValidatedColumn(field.Name, field.DbColumn ?? field.Name, field.DataType, true), relation);
+    }
+
+    // OQuery literal: numbers and booleans bare, text in angle brackets, null bare. Text containing '>' or a line break would break the statement text.
+    private static string Literal(ValidatedColumn column, JsonElement? value)
+    {
+        if (IsEmpty(value))
+        {
+            if (!column.Nullable)
+                throw new ResultGridValidationException($"Column '{column.Name}' is not nullable.");
+            return "null";
+        }
+
+        var text = value!.Value.ValueKind == JsonValueKind.String ? value.Value.GetString()! : value.Value.ToString();
+        if (text.IndexOfAny(['>', '\r', '\n']) >= 0)
+            throw new ResultGridValidationException($"Value for column '{column.Name}' cannot contain '>' or line breaks.");
+        return column.DataType switch
+        {
+            DataType.Number when decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
+                => number.ToString(CultureInfo.InvariantCulture),
+            DataType.Boolean when bool.TryParse(text, out var boolean) => boolean ? "true" : "false",
+            DataType.Number or DataType.Boolean
+                => throw new ResultGridValidationException($"Value for column '{column.Name}' has the wrong type."),
+            _ => $"<{text}>"
+        };
+    }
+
+    private static bool IsEmpty(JsonElement? value)
+        => value is null || value.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ||
+           (value.Value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.Value.GetString()));
 
     private void BuildDeleteSteps(Context context, string entityName, string predicate,
         HashSet<string> visiting, HashSet<string> completed, List<ResultGridDeleteStep> steps)
@@ -208,53 +259,31 @@ public sealed class ResultGridService(
             $"DELETE FROM {QuoteEntity(context, entity)} WHERE {predicate}"));
     }
 
-    private static string QuoteTable(Context context)
-        => QuoteEntity(context, context.Entity);
-
     private static string QuoteEntity(Context context, EntityDto entity)
         => string.IsNullOrWhiteSpace(entity.DbSchema)
             ? context.Dialect.QuoteIdentifier(entity.DbTable!)
             : $"{context.Dialect.QuoteIdentifier(entity.DbSchema)}.{context.Dialect.QuoteIdentifier(entity.DbTable!)}";
 
-    private static string Equality(ISqlDialect dialect, string column, string parameter)
-        => $"{dialect.QuoteIdentifier(column)} = {parameter}";
 
-    private static void AddParameters(IDbCommand command, IReadOnlyList<(ValidatedColumn Column, JsonElement? Value)> values, string prefix)
-    {
-        for (var index = 0; index < values.Count; index++)
-        {
-            var parameter = command.CreateParameter();
-            parameter.ParameterName = $"@{prefix}{index}";
-            parameter.DbType = values[index].Column.DataType switch
-            {
-                DataType.Number => DbType.Decimal,
-                DataType.Boolean => DbType.Boolean,
-                DataType.Datetime => DbType.DateTimeOffset,
-                _ => DbType.String
-            };
-            parameter.Value = ConvertValue(values[index].Value, values[index].Column);
-            command.Parameters.Add(parameter);
-        }
-    }
 
     private static void AddRootParameters(IDbCommand command, IReadOnlyList<ValidatedColumn> keys,
             IReadOnlyList<IReadOnlyDictionary<string, JsonElement?>> rows)
-        {
-            for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
-                for (var keyIndex = 0; keyIndex < keys.Count; keyIndex++)
+    {
+        for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+            for (var keyIndex = 0; keyIndex < keys.Count; keyIndex++)
+            {
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = $"@root_{rowIndex}_{keyIndex}";
+                parameter.DbType = keys[keyIndex].DataType switch
                 {
-                    var parameter = command.CreateParameter();
-                    parameter.ParameterName = $"@root_{rowIndex}_{keyIndex}";
-                    parameter.DbType = keys[keyIndex].DataType switch
-                    {
-                        DataType.Number => DbType.Decimal,
-                        DataType.Boolean => DbType.Boolean,
-                        DataType.Datetime => DbType.DateTimeOffset,
-                        _ => DbType.String
-                    };
-                    parameter.Value = ConvertValue(rows[rowIndex][keys[keyIndex].Name], keys[keyIndex]);
-                    command.Parameters.Add(parameter);
-                }
+                    DataType.Number => DbType.Decimal,
+                    DataType.Boolean => DbType.Boolean,
+                    DataType.Datetime => DbType.DateTimeOffset,
+                    _ => DbType.String
+                };
+                parameter.Value = ConvertValue(rows[rowIndex][keys[keyIndex].Name], keys[keyIndex]);
+                command.Parameters.Add(parameter);
+            }
     }
 
     private static object ConvertValue(JsonElement? value, ValidatedColumn column)

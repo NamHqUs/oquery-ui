@@ -2,7 +2,7 @@
 
 ## Scope
 
-- Test: `BuiltinFunctionDialectMatrixTests` (`src/OQuery.UI.UnitTest/Tests/Providers/BuiltinFunctionDialectMatrixTests.cs`).
+- Test: `BuiltinFunctionDialectMatrixTests` (`oquery/src/OQuery.UnitTest/Tests/Providers/BuiltinFunctionDialectMatrixTests.cs`).
 - 44 OQuery queries, one per built-in function (including `Any`/`NotAny` in projection and `Where`), run on 9 dialects against the Sales domain.
 - Dialects: SQLite (docker `main.db`), SQL Server, PostgreSQL, CockroachDB, MariaDB, Oracle, DB2, Firebird, SAP HANA.
 - Pass criterion: the query compiles, executes, and returns at least one row. Result values are **not** yet compared with a reference.

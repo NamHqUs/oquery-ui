@@ -1,0 +1,55 @@
+using System.Text.RegularExpressions;
+using OQuery.QueryDefinitions.Parsers;
+
+namespace OQuery.UI.Services;
+
+/// <summary>
+/// Turns per-column grid filters into server-side Where conditions. Each column becomes
+/// <c>Column LIKE &lt;%value%&gt;</c>, and the conditions are AND-ed with the statement's own Where.
+/// </summary>
+public static partial class ColumnFilter
+{
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$")]
+    private static partial Regex ColumnName();
+
+    /// <summary>True for a column name or a relation path such as <c>Students.Name</c>.</summary>
+    public static bool IsColumnName(string column) => ColumnName().IsMatch(column);
+
+    public static QueryStatement Apply(QueryStatement query, IReadOnlyDictionary<string, string>? filters)
+    {
+        var conditions = Build(filters);
+        if (conditions is null)
+            return query;
+
+        var filter = query.Filter is null
+            ? conditions
+            : new ConditionDefinition(LogicalOperator.And, [query.Filter, conditions]);
+        return query with { Filter = filter };
+    }
+
+    public static ConditionDefinition? Build(IReadOnlyDictionary<string, string>? filters)
+    {
+        if (filters is null || filters.Count == 0)
+            return null;
+
+        var conditions = new List<IConditionDefintion>();
+        foreach (var (column, value) in filters)
+        {
+            if (!IsColumnName(column))
+                throw new ArgumentException($"Filter column [{column}] is not a valid column name.", nameof(filters));
+            // An angle bracket ends a value literal in OQuery text, so such a value cannot be expressed as a filter.
+            if (value.Contains('<') || value.Contains('>'))
+                throw new ArgumentException($"Filter value for [{column}] cannot contain < or >.", nameof(filters));
+            if (value.Length == 0)
+                continue;
+
+            var condition = QueryDefinitionJsonParser.ParseFilter($"{column} LIKE <%{value}%>");
+            if (condition is not null)
+                conditions.Add(condition);
+        }
+
+        return conditions.Count == 0
+            ? null
+            : new ConditionDefinition(LogicalOperator.And, conditions.ToArray());
+    }
+}

@@ -32,11 +32,21 @@ public static class ProjectMetadataResolver
             if (!built.TryGetValue(relation.SourceEntity, out var source) || !built.TryGetValue(relation.TargetEntity, out var target))
                 throw new ArgumentException($"Relation '{relation.SourceRelationName}' references an entity that is not in the domain.", nameof(domain));
 
-            var lookupKeys = relation.SourceFields.Zip(relation.TargetFields, (sourceField, targetField) => new RelationItem(sourceField, targetField)).ToList();
-            var collectionKeys = relation.TargetFields.Zip(relation.SourceFields, (targetField, sourceField) => new RelationItem(targetField, sourceField)).ToList();
+            // The entity that holds the foreign key gets the lookup; the referenced key gets the collection.
+            // A relation stored the other way round (the source side is the key, the target side is not) is flipped.
+            var sourceIsKey = IsIdKey(source, relation.SourceFields);
+            var targetIsKey = IsIdKey(target, relation.TargetFields);
+            var flip = sourceIsKey && !targetIsKey;
 
-            source.Relations!.Add(new Relation(relation.SourceRelationName, target.Name, RelationType.Lookup, lookupKeys));
-            target.Relations!.Add(new Relation(relation.TargetRelationName, source.Name, RelationType.Collection, collectionKeys));
+            var (holder, holderFields, holderRelation, referenced, referencedFields, referencedRelation) = flip
+                ? (target, relation.TargetFields, relation.TargetRelationName, source, relation.SourceFields, relation.SourceRelationName)
+                : (source, relation.SourceFields, relation.SourceRelationName, target, relation.TargetFields, relation.TargetRelationName);
+
+            var lookupKeys = holderFields.Zip(referencedFields, (holderField, referencedField) => new RelationItem(holderField, referencedField)).ToList();
+            var collectionKeys = referencedFields.Zip(holderFields, (referencedField, holderField) => new RelationItem(referencedField, holderField)).ToList();
+
+            holder.Relations!.Add(new Relation(holderRelation, referenced.Name, RelationType.Lookup, lookupKeys));
+            referenced.Relations!.Add(new Relation(referencedRelation, holder.Name, RelationType.Collection, collectionKeys));
         }
 
         foreach (var entity in built.Values)
@@ -45,5 +55,11 @@ public static class ProjectMetadataResolver
 
         return domain.Entities.Select(entity => built[entity.Name]).ToArray();
     }
+
+    // Same fallback as Update: a row is identified by its "Id" field when no key is declared.
+    private static bool IsIdKey(OQuery.Entity entity, IReadOnlyList<string> fields)
+        => fields.Count == 1
+            && string.Equals(fields[0], "Id", StringComparison.OrdinalIgnoreCase)
+            && entity.Fields.Any(field => string.Equals(field.Name, "Id", StringComparison.OrdinalIgnoreCase));
 }
 

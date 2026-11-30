@@ -1,11 +1,16 @@
-import type { QueryResult } from "../../services/dynamic-query-service";
+import type { GridSort, QueryResult } from "../../services/dynamic-query-service";
 import "./oquery-inline-result.css";
+
+// The OQuery text a run executed. Its SQL is generated only when the user opens the SQL view.
+export type InlineSqlSource = { text: string; context?: string; columnFilters?: Record<string, string>; sorts?: GridSort[] };
 
 // Inline results are keyed by OQuery context name and stay until cleared or replaced by another run of that context.
 export type InlineQueryResult = {
   status: "loading" | "succeeded" | "failed";
   result: QueryResult | null;
   sql: string | null;
+  sqlSource?: InlineSqlSource;
+  sqlLoading?: boolean;
   error: string;
   selectedQueryText?: string;
 };
@@ -24,8 +29,24 @@ export type InlineCellChange = {
   value: string;
   originalValue: string;
   keyValues: Record<string, string>;
+  rowValues: Record<string, string>;
 };
 export type InlineRowSelection = { rowIndex: number; keyValues: Record<string, string> };
+
+// Header click cycles one column: unsorted -> ascending -> descending -> unsorted. Shift or Ctrl adds the column
+// to the sort keys instead, and an additive click on a sorted column keeps its place in the priority order.
+export function nextGridSorts(current: GridSort[], column: string, additive: boolean): GridSort[] {
+  const existing = current.find((sort) => sort.column === column);
+  const next: GridSort | null = !existing
+    ? { column, descending: false }
+    : existing.descending
+      ? null
+      : { column, descending: true };
+  if (!additive) return next ? [next] : [];
+  if (!existing) return [...current, { column, descending: false }];
+  if (next) return current.map((sort) => (sort.column === column ? next : sort));
+  return current.filter((sort) => sort.column !== column);
+}
 
 const pendingChanges = new Map<string, Map<string, InlineCellChange>>();
 const viewsWithChangedOnly = new Map<string, boolean>();
@@ -151,17 +172,19 @@ export function buildInlineResultView(
   onSaveChanges?: (changes: InlineCellChange[]) => void | Promise<void>,
   onDiscardChanges?: () => void,
   onDeleteRows?: (rows: InlineRowSelection[]) => void,
+  onFilterChange?: (filters: Record<string, string>) => void,
+  onSortChange?: (sorts: GridSort[]) => void,
 ): InlineResultView {
   const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
   const changes = changesFor(contextName);
   const pages = pageCount(entry);
-  // A paged grid always reserves its full page height, so moving between pages never resizes the zone.
-  const tableRows = showTable ? (pages > 1 ? Math.max(resultPageSize(entry), entry.result!.rows.length) : entry.result!.rows.length) : 0;
+  // The zone is as tall as its content, capped at INLINE_MAX_ROWS; longer grids scroll inside the body.
+  const sqlLines = (entry.sql ?? "").split("\n").length;
+  const dataRows = Math.min(Math.max(entry.result?.rows.length ?? 0, 1), INLINE_MAX_ROWS);
+  const headerRows = onFilterChange ? 2 : 1;
   const bodyRows = mode === "sql"
-    ? INLINE_MAX_ROWS + 1
-    : showTable
-      ? Math.max(tableRows, 1) + 1
-      : 2;
+    ? Math.min(Math.max(sqlLines, 1), INLINE_MAX_ROWS)
+    : showTable ? dataRows + headerRows : 1;
   const bodyHeight = bodyRows * INLINE_ROW_HEIGHT + (showTable ? INLINE_SCROLLBAR_SPACE : 0);
   const selection = selectedRows.get(contextName);
   const hasEditActions = changes.size > 0 && mode === "data";
@@ -230,7 +253,7 @@ export function buildInlineResultView(
   if (mode === "sql") {
     const sql = document.createElement("pre");
     sql.className = entry.sql ? "query-oquery-inline-sql" : "query-oquery-inline-sql query-oquery-inline-message";
-    sql.textContent = entry.sql ?? "SQL is not available for this context yet.";
+    sql.textContent = entry.sql ?? (entry.sqlLoading ? "Loading SQL…" : "SQL is not available for this context yet.");
     body.append(sql);
   } else if (!showTable) {
     const message = document.createElement("p");
@@ -241,8 +264,10 @@ export function buildInlineResultView(
   } else {
     const { columns, rows } = entry.result!;
     const table = document.createElement("table");
+    const sortedColumns = new Set((entry.sqlSource?.sorts ?? []).map((sort) => sort.column));
     const columnWidths = columns.map((column, columnIndex) => {
-      let width = column.length;
+      // The header carries a sort indicator (for example "▲2") when the column is sorted, so reserve room for it.
+      let width = column.length + (sortedColumns.has(column) ? 3 : 0);
       for (const [rowIndex, row] of rows.entries()) {
         const value = changes.get(changeKey(rowIndex, column))?.value ?? row[columnIndex] ?? "";
         width = Math.max(width, value.length);
@@ -268,11 +293,57 @@ export function buildInlineResultView(
     headRow.append(selectHeader);
     for (const column of columns) {
       const th = document.createElement("th");
-      th.textContent = column;
+      const label = document.createElement("span");
+      label.textContent = column;
+      th.append(label);
       th.title = column;
+      const sorts = entry.sqlSource?.sorts ?? [];
+      const position = sorts.findIndex((sort) => sort.column === column);
+      if (position >= 0) {
+        th.classList.add("is-sorted");
+        const indicator = document.createElement("span");
+        indicator.className = "query-oquery-inline-sort";
+        indicator.textContent = `${sorts[position]!.descending ? "▼" : "▲"}${sorts.length > 1 ? position + 1 : ""}`;
+        th.append(indicator);
+      }
+      if (onSortChange) {
+        th.classList.add("is-sortable");
+        th.addEventListener("click", (event) => onSortChange(nextGridSorts(sorts, column, event.shiftKey || event.ctrlKey)));
+      }
       headRow.append(th);
     }
     thead.append(headRow);
+    if (onFilterChange) {
+      // Filters are applied by the server, so a change commits on Enter or blur and reruns the context.
+      const filterRow = document.createElement("tr");
+      filterRow.className = "query-oquery-inline-filter-row";
+      const filterBlank = document.createElement("th");
+      filterBlank.className = "is-select";
+      filterRow.append(filterBlank);
+      const applied = entry.sqlSource?.columnFilters ?? {};
+      const filterInputs = columns.map((column) => {
+        const th = document.createElement("th");
+        const input = document.createElement("input");
+        input.type = "search";
+        input.className = "query-oquery-inline-filter-input";
+        input.value = applied[column] ?? "";
+        input.placeholder = "Filter";
+        input.setAttribute("aria-label", `Filter ${column}`);
+        th.append(input);
+        filterRow.append(th);
+        return { column, input };
+      });
+      for (const { input } of filterInputs) {
+        input.addEventListener("change", () => {
+          const filters = Object.fromEntries(
+            filterInputs.map(({ column, input: columnInput }) => [column, columnInput.value.trim()] as const)
+              .filter(([, value]) => value !== ""),
+          );
+          onFilterChange(filters);
+        });
+      }
+      thead.append(filterRow);
+    }
     const tbody = document.createElement("tbody");
     if (rows.length === 0) {
       const tr = document.createElement("tr");
@@ -332,7 +403,8 @@ export function buildInlineResultView(
               const keyIndex = columns.indexOf(keyColumn);
               return [keyColumn, row[keyIndex] ?? ""];
             }));
-            changes.set(key, { rowIndex, column, value: nextValue, originalValue, keyValues });
+            const rowValues = Object.fromEntries(columns.map((name, index) => [name, row[index] ?? ""]));
+            changes.set(key, { rowIndex, column, value: nextValue, originalValue, keyValues, rowValues });
           }
           onModeChange("data");
         });

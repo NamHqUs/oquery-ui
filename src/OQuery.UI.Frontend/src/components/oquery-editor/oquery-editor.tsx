@@ -3,6 +3,7 @@ import type { FunctionDefinition } from "../function-definition/types";
 import type { DomainRelation, MetadataEntity } from "../domains/domain-model";
 import type { FilterOperatorDefinition } from "./filter-operators";
 import type { InlineQueryResult } from "./oquery-inline-result";
+import type { GridSort } from "../../services/dynamic-query-service";
 import { getOQueryContextKeys } from "./oquery-context-colors";
 import "./oquery-editor.css";
 import { getOQueryCompletions, type OQuerySuggestionEntity } from "./oquery-completions";
@@ -51,6 +52,10 @@ type OQueryEditorProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onCh
   onExecuteContext?: (contextName: string) => void;
   onCancelInlineResult?: (contextName: string) => void;
   onPageChangeInlineResult?: (contextName: string, page: number) => void;
+  // Called when a result's SQL view is opened, so SQL is generated only on request.
+  onRequestInlineSql?: (contextName: string) => void;
+  onFilterInlineResult?: (contextName: string, filters: Record<string, string>) => void;
+  onSortInlineResult?: (contextName: string, sorts: GridSort[]) => void;
   onSaveInlineChanges?: (contextName: string, changes: InlineCellChange[]) => void | Promise<void>;
   onDiscardInlineChanges?: (contextName: string) => void;
   onDeleteInlineRows?: (contextName: string, rows: InlineRowSelection[]) => void;
@@ -266,6 +271,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           () => latestRef.current.onClearInlineResult?.(contextName),
           (nextMode) => {
             inlineModesRef.current.set(contextName, nextMode);
+            if (nextMode === "sql") latestRef.current.onRequestInlineSql?.(contextName);
             views.delete(contextName);
             syncInlineZones();
           },
@@ -274,6 +280,8 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           (changes) => latestRef.current.onSaveInlineChanges?.(contextName, changes),
           () => latestRef.current.onDiscardInlineChanges?.(contextName),
           (rows) => latestRef.current.onDeleteInlineRows?.(contextName, rows),
+          (filters) => latestRef.current.onFilterInlineResult?.(contextName, filters),
+          (sorts) => latestRef.current.onSortInlineResult?.(contextName, sorts),
         );
         // Monaco resets the width of a zone's own DOM node on every layout, so the result is
         // placed inside a host element that Monaco owns and sized explicitly. The host is reused

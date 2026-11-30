@@ -1,6 +1,6 @@
 # Built-in function examples x dialect report
 
-Test: `BuiltinFunctionExamplesTests` (`src/OQuery.UI.UnitTest/Tests/Providers/BuiltinFunctionExamplesTests.cs`).
+Test: `BuiltinFunctionExamplesTests` (`oquery/src/OQuery.UnitTest/Tests/Providers/BuiltinFunctionExamplesTests.cs`).
 
 Each example from `builtin-function-catalog.json` runs on all 9 dialects against the demo data (`Examples_Domain.json` + `INSURANCE_DOMAIN.json`). A cell passes when the result matches the SQLite result for the same query, compared by value:
 

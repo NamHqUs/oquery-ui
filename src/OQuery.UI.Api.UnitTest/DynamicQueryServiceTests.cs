@@ -1,7 +1,9 @@
 using System.Data;
+using OQuery.Operations.Modify;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
 using OQuery.UI.Services;
+using Microsoft.Data.Sqlite;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
@@ -12,6 +14,92 @@ namespace OQuery.UI.Api.UnitTest;
 [TestFixture]
 internal sealed class DynamicQueryServiceTests
 {
+    private const string UpdateOneRowText = "Clients: Id, Name\n  Where Id = <1>\nUpdate\n  Name = <Alicia>";
+    private const string UpdateManyRowsText = "Clients: Id, Name\nUpdate\n  Name = <Same>";
+    private const string QueryOneRowText = "Clients: Id, Name\n  Where Id = <1>";
+
+    private string _databasePath = null!;
+    private string _connectionString = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _databasePath = Path.Combine(Path.GetTempPath(), $"oquery-text-{Guid.NewGuid():N}.db");
+        _connectionString = $"Data Source={_databasePath}";
+        using var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE Users (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL);
+            INSERT INTO Users (Id, Name) VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Charlie');
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        SqliteConnection.ClearAllPools();
+        if (File.Exists(_databasePath))
+            File.Delete(_databasePath);
+    }
+
+    [TestCase(null)]
+    [TestCase("Clients")]
+    public async Task UpdateTextIsRunAsUpdateFromWholeTextOrContext(string? contextName)
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+
+        var result = await service.ExecuteTextAsync(UpdateOneRowText, contextName, "PROJECT", "TEST_DOMAIN");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Kind, Is.EqualTo("update"));
+            Assert.That(result.AffectedRows, Is.EqualTo(1));
+            Assert.That(result.Data, Is.Null);
+        });
+        Assert.That(ReadNames(), Is.EqualTo(new[] { "Alicia", "Bob", "Charlie" }));
+    }
+
+    [TestCase(null)]
+    [TestCase("Clients")]
+    public async Task QueryTextIsRunAsQueryAndLeavesRowsUnchanged(string? contextName)
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+
+        var result = await service.ExecuteTextAsync(QueryOneRowText, contextName, "PROJECT", "TEST_DOMAIN");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Kind, Is.EqualTo("query"));
+            Assert.That(result.AffectedRows, Is.Null);
+            Assert.That(result.Data!.Rows, Has.Length.EqualTo(1));
+        });
+        Assert.That(ReadNames(), Is.EqualTo(new[] { "Alice", "Bob", "Charlie" }));
+    }
+
+    [Test]
+    public void UpdateWithoutConfirmationChangesNothing()
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+
+        Assert.ThrowsAsync<UpdateConfirmationRequiredException>(() =>
+            service.ExecuteTextAsync(UpdateManyRowsText, null, "PROJECT", "TEST_DOMAIN", confirmMultipleRows: false));
+
+        Assert.That(ReadNames(), Is.EqualTo(new[] { "Alice", "Bob", "Charlie" }));
+    }
+
+    [Test]
+    public async Task UpdateWithConfirmationChangesEveryRow()
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+
+        var result = await service.ExecuteTextAsync(UpdateManyRowsText, null, "PROJECT", "TEST_DOMAIN", confirmMultipleRows: true);
+
+        Assert.That(result.AffectedRows, Is.EqualTo(3));
+        Assert.That(ReadNames(), Is.EqualTo(new[] { "Same", "Same", "Same" }));
+    }
+
     [TestCase("Clients: Id, Name\n  Where Any(Policies)", "EXISTS (")]
     [TestCase("Clients: Id, Name\n  Where NotAny(Policies, Status = <Active>)", "NOT EXISTS (")]
     public void ExistsConditionsReachTheEngineAndRenderSql(string text, string expectedSql)
@@ -34,9 +122,22 @@ internal sealed class DynamicQueryServiceTests
         Assert.That(restored.NegatesCollection, Is.True);
     }
 
-    private static DynamicQueryService CreateService()
+    private string[] ReadNames()
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Name FROM Users ORDER BY Id";
+        using var reader = command.ExecuteReader();
+        var names = new List<string>();
+        while (reader.Read())
+            names.Add(reader.GetString(0));
+        return names.ToArray();
+    }
+
+    private static DynamicQueryService CreateService(IDbConnectionService? connections = null)
         => new(
-            new FakeDbConnectionService(),
+            connections ?? new FakeDbConnectionService(),
             new FakeProjectService(),
             new FakeFunctionDefinitionService(),
             new FakeDatabaseService(),
@@ -88,6 +189,15 @@ internal sealed class DynamicQueryServiceTests
     {
         public IDbConnection CreateConnection() => new SqlConnection("Server=localhost;Database=TEST;Connect Timeout=1");
         public string? GetCurrentProvider() => "SqlServer";
+        public DatabaseConnectionOptionsDto GetConnectionOptions() => throw new NotSupportedException();
+        public void UpdateDbConnection(string provider, string connectionString) => throw new NotSupportedException();
+        public void Disconnect() => throw new NotSupportedException();
+    }
+
+    private sealed class SqliteDbConnectionService(string connectionString) : IDbConnectionService
+    {
+        public IDbConnection CreateConnection() => new SqliteConnection(connectionString);
+        public string? GetCurrentProvider() => "Sqlite";
         public DatabaseConnectionOptionsDto GetConnectionOptions() => throw new NotSupportedException();
         public void UpdateDbConnection(string provider, string connectionString) => throw new NotSupportedException();
         public void Disconnect() => throw new NotSupportedException();

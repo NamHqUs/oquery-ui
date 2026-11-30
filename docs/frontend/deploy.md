@@ -34,6 +34,7 @@ In the static site's **Redirects/Rewrites** settings, add these rules, in this o
 | `/db/*` | `https://oquery-ui-1.onrender.com/db/*` | Rewrite |
 | `/metadata/*` | `https://oquery-ui-1.onrender.com/metadata/*` | Rewrite |
 | `/dynamic-query/*` | `https://oquery-ui-1.onrender.com/dynamic-query/*` | Rewrite |
+| `/result-grid/*` | `https://oquery-ui-1.onrender.com/result-grid/*` | Rewrite |
 | `/query-request` | `https://oquery-ui-1.onrender.com/query-request` | Rewrite |
 | `/query-request/*` | `https://oquery-ui-1.onrender.com/query-request/*` | Rewrite |
 | `/analytics/*` | `https://oquery-ui-1.onrender.com/analytics/*` | Rewrite |

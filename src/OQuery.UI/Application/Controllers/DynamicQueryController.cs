@@ -1,6 +1,9 @@
 using OQuery.Operations.Modify;
+using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
+using OQuery.UI.Services;
 using System.Text;
+using System.Text.Json;
 
 namespace OQuery.UI.Application.Controllers;
 
@@ -9,15 +12,17 @@ namespace OQuery.UI.Application.Controllers;
 public sealed class DynamicQueryController(
     IDynamicQueryService dynamicQueryService) : ControllerBase
 {
+    private const string ConfirmationRequiredCode = "confirmation_required";
+
     [HttpPost("to-string")]
     public IActionResult GetSqlQueryString(
-        [FromBody] QueryDefinition query,
+        [FromBody] QueryStatement query,
         [FromQuery] string projectId,
         [FromQuery] string domainId)
         => Content(dynamicQueryService.GetSqlQueryString(query, projectId, domainId), "text/plain");
 
     [HttpPost("to-oquery")]
-    public IActionResult GetQueryRequestString([FromBody] QueryDefinition query)
+    public IActionResult GetQueryRequestString([FromBody] QueryStatement query)
         => Content(dynamicQueryService.GetQueryRequestString(query), "text/plain");
 
     [HttpPost("from-oquery")]
@@ -29,9 +34,26 @@ public sealed class DynamicQueryController(
         return Ok(dynamicQueryService.ParseQueryRequestString(request.Text));
     }
 
+    [HttpPost("update")]
+    public IActionResult ExecuteUpdate(
+        [FromBody] UpdateStatement update,
+        [FromQuery] string projectId,
+        [FromQuery] string domainId,
+        [FromQuery] bool confirmMultipleRows)
+    {
+        try
+        {
+            return Ok(OQueryExecutionResultDto.Update(dynamicQueryService.ExecuteUpdate(update, projectId, domainId, confirmMultipleRows)));
+        }
+        catch (UpdateConfirmationRequiredException exception)
+        {
+            return Conflict(new ConfirmationRequiredResponse(ConfirmationRequiredCode, exception.Reasons, exception.Message));
+        }
+    }
+
     [HttpPost]
     public async Task<IActionResult> ExecuteQuery(
-        [FromBody] QueryDefinition query,
+        [FromBody] QueryStatement query,
         [FromQuery] string projectId,
         [FromQuery] string domainId,
         [FromQuery] int? page,
@@ -43,11 +65,15 @@ public sealed class DynamicQueryController(
     public async Task<IActionResult> GetSqlQueryStringFromText(
         [FromQuery] string projectId,
         [FromQuery] string domainId,
+        [FromQuery] string? columnFilters,
+        [FromQuery] string? sorts,
         CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var text = await reader.ReadToEndAsync(cancellationToken);
-        var query = dynamicQueryService.ParseQueryRequestString(text);
+        if (!TryParseGridView(columnFilters, sorts, out var view, out var error))
+            return BadRequest(error);
+        var query = ColumnSort.Apply(ColumnFilter.Apply(dynamicQueryService.ParseQueryRequestString(text), view.Filters), view.Sorts);
         return Content(dynamicQueryService.GetSqlQueryString(query, projectId, domainId), "text/plain");
     }
 
@@ -56,65 +82,107 @@ public sealed class DynamicQueryController(
         [FromRoute] string contextName,
         [FromQuery] string projectId,
         [FromQuery] string domainId,
+        [FromQuery] string? columnFilters,
+        [FromQuery] string? sorts,
         CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var text = await reader.ReadToEndAsync(cancellationToken);
-        return Content(dynamicQueryService.GetContextSqlQueryString(text, contextName, projectId, domainId), "text/plain");
+        if (!TryParseGridView(columnFilters, sorts, out var view, out var error))
+            return BadRequest(error);
+        return Content(dynamicQueryService.GetContextSqlQueryString(text, contextName, projectId, domainId, view.Filters, view.Sorts), "text/plain");
     }
 
+    // Runs the whole text or one context. The engine detects Update clauses. Returns 409 with code
+    // "confirmation_required" when an update has no Where or changes a collection relation and
+    // confirmMultipleRows is false; the client asks the user and retries with confirmMultipleRows=true.
     [HttpPost("from-text")]
-    public async Task<IActionResult> ExecuteQueryFromText(
+    public Task<IActionResult> ExecuteQueryFromText(
         [FromQuery] string projectId,
         [FromQuery] string domainId,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
+        [FromQuery] bool confirmMultipleRows,
+        [FromQuery] string? columnFilters,
+        [FromQuery] string? sorts,
         CancellationToken cancellationToken)
-    {
-        using var reader = new StreamReader(Request.Body, Encoding.UTF8);
-        var text = await reader.ReadToEndAsync(cancellationToken);
-        var query = ApplyPaging(dynamicQueryService.ParseQueryRequestString(text), page, pageSize);
-        return Ok(await dynamicQueryService.ExecuteQueryAsync(query, projectId, domainId, cancellationToken));
-    }
+        => ExecuteTextAsync(null, projectId, domainId, page, pageSize, confirmMultipleRows, columnFilters, sorts, cancellationToken);
 
     [HttpPost("from-text/{contextName}")]
-    public async Task<IActionResult> ExecuteContextFromText(
+    public Task<IActionResult> ExecuteContextFromText(
         [FromRoute] string contextName,
         [FromQuery] string projectId,
         [FromQuery] string domainId,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
-        CancellationToken cancellationToken)
-    {
-        using var reader = new StreamReader(Request.Body, Encoding.UTF8);
-        var text = await reader.ReadToEndAsync(cancellationToken);
-        return Ok(await dynamicQueryService.ExecuteContextQueryAsync(text, contextName, projectId, domainId, cancellationToken, page, pageSize));
-    }
-
-    // Returns 409 with code "multiple_rows" when the update would change more than one row and
-    // confirmMultipleRows is false; the client asks the user and retries with confirmMultipleRows=true.
-    [HttpPost("update-from-text")]
-    public async Task<IActionResult> ExecuteUpdateFromText(
-        [FromQuery] string projectId,
-        [FromQuery] string domainId,
         [FromQuery] bool confirmMultipleRows,
+        [FromQuery] string? columnFilters,
+        [FromQuery] string? sorts,
+        CancellationToken cancellationToken)
+        => ExecuteTextAsync(contextName, projectId, domainId, page, pageSize, confirmMultipleRows, columnFilters, sorts, cancellationToken);
+
+    private async Task<IActionResult> ExecuteTextAsync(
+        string? contextName,
+        string projectId,
+        string domainId,
+        int? page,
+        int? pageSize,
+        bool confirmMultipleRows,
+        string? columnFilters,
+        string? sorts,
         CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var text = await reader.ReadToEndAsync(cancellationToken);
+        if (!TryParseGridView(columnFilters, sorts, out var view, out var error))
+            return BadRequest(error);
         try
         {
-            return Ok(await dynamicQueryService.ExecuteUpdateFromTextAsync(text, projectId, domainId, confirmMultipleRows, cancellationToken));
+            return Ok(await dynamicQueryService.ExecuteTextAsync(text, contextName, projectId, domainId, confirmMultipleRows, page, pageSize, view.Filters, view.Sorts, cancellationToken));
         }
-        catch (MultiRowUpdateConfirmationRequiredException exception)
+        catch (UpdateConfirmationRequiredException exception)
         {
-            return Conflict(new MultipleRowsConfirmationResponse("multiple_rows", exception.RowCount, exception.Message));
+            return Conflict(new ConfirmationRequiredResponse(ConfirmationRequiredCode, exception.Reasons, exception.Message));
         }
     }
 
-    private static QueryDefinition ApplyPaging(QueryDefinition query, int? page, int? pageSize)
+    private sealed record GridView(IReadOnlyDictionary<string, string>? Filters, IReadOnlyList<ColumnSortRequest>? Sorts);
+
+    private static readonly JsonSerializerOptions GridJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // columnFilters is a JSON object of column name to text, e.g. {"Name":"abc"}; sorts is a JSON array of
+    // {"column":"Name","descending":true} in priority order. Invalid input is rejected before it reaches the engine.
+    private static bool TryParseGridView(string? columnFilters, string? sorts, out GridView view, out string? error)
     {
-        if (page is null && pageSize is null)
+        try
+        {
+            var filters = string.IsNullOrWhiteSpace(columnFilters)
+                ? null
+                : JsonSerializer.Deserialize<Dictionary<string, string>>(columnFilters)
+                    ?? throw new JsonException("columnFilters must be a JSON object.");
+            ColumnFilter.Build(filters);
+
+            var sortKeys = string.IsNullOrWhiteSpace(sorts)
+                ? null
+                : JsonSerializer.Deserialize<List<ColumnSortRequest>>(sorts, GridJsonOptions)
+                    ?? throw new JsonException("sorts must be a JSON array.");
+            ColumnSort.Build(sortKeys);
+
+            view = new GridView(filters, sortKeys);
+            error = null;
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        {
+            view = new GridView(null, null);
+            error = exception.Message;
+            return false;
+        }
+    }
+
+    private static QueryStatement ApplyPaging(QueryStatement query, int? page, int? pageSize)
+    {
+
             return query;
 
         var size = pageSize is > 0 and <= 500 ? pageSize.Value : 20;
@@ -125,5 +193,5 @@ public sealed class DynamicQueryController(
 
     public sealed record OQueryTextRequest(string? Text);
 
-    public sealed record MultipleRowsConfirmationResponse(string Code, long RowCount, string Message);
+    public sealed record ConfirmationRequiredResponse(string Code, IReadOnlyList<string> Reasons, string Message);
 }

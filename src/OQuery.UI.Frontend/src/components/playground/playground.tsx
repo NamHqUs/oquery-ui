@@ -8,6 +8,7 @@ import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data
 import { getOqueryContextBlocks } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
+import type { GridSort } from "../../services/dynamic-query-service";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
@@ -15,13 +16,14 @@ import {
   deletePlayground,
   executeContextFromText,
   executeQueryFromText,
-  executeUpdateFromText,
   fetchSavedPlaygrounds,
   INLINE_PAGE_SIZE,
+  loadInlineSql,
+  type OQueryRunResult,
   savePlayground,
 } from "./playground-slice";
 import {
-  relationsForEntity,
+  navigableRelationsForEntity,
   type DomainRelation,
   type EntityRelationView,
   type MetadataEntity,
@@ -87,7 +89,7 @@ function buildExplorerRows(entities: MetadataEntity[], relations: DomainRelation
     rows.push({ kind: "entity", key: `entity:${entity.name}`, entity, open });
     if (!open) continue;
     for (const field of fields) rows.push({ kind: "field", key: `field:${entity.name}.${field.name}`, field });
-    for (const relation of relationsForEntity(entity.name, relations)) {
+    for (const relation of navigableRelationsForEntity(entity.name, relations)) {
       rows.push({ kind: "relation", key: `relation:${entity.name}.${relation.name}`, relation });
     }
   }
@@ -151,14 +153,10 @@ function UnsavedChangesDialog({ saving, onSave, onDiscard, onCancel }: { saving:
 }
 
 // Generic yes/no dialog rendered in the app's style. Escape or the backdrop cancels.
-function isUpdateText(text: string) {
-  return /^\s*update\b/im.test(text);
-}
-
 function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: { title: string; message: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void }) {  return <div className="playground-name-backdrop" onClick={onCancel}>
     <div className="playground-name-dialog" role="dialog" aria-modal="true" aria-labelledby="playground-confirm-title" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }}>
       <h2 id="playground-confirm-title">{title}</h2>
-      <p>{message}</p>
+      <p style={{ whiteSpace: "pre-line" }}>{message}</p>
       <div className="playground-name-actions">
         <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>
         <button type="button" className="button danger" onClick={onConfirm}>{confirmLabel}</button>
@@ -434,7 +432,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   // An update that would change several rows waits here until the user confirms it.
-  const [pendingUpdate, setPendingUpdate] = useState<{ text: string; rowCount: number } | null>(null);
+  const [pendingUpdate, setPendingUpdate] = useState<{ text: string; reasons: string[]; contextName?: string } | null>(null);
   const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletePreview, setDeletePreview] = useState<{
@@ -694,46 +692,59 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
-    const request = dispatch(executeContextFromText({ text: editorRef.current?.getText() ?? activeTab.text, context: contextName, projectId, domainId }));
+    const text = editorRef.current?.getText() ?? activeTab.text;
+    const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId }));
     inlineRequests.current.set(contextName, request);
+    request.then((action) => settleRun(action, text, contextName));
   };
-  const runUpdate = (text: string, confirmMultipleRows: boolean) => {
+  // The engine decides Query vs Update; the slice stores query results. Returns true when this handled the outcome.
+  const settleRun = (action: { meta: { aborted?: boolean }; payload?: unknown }, text: string, contextName?: string): boolean => {
+    if (action.meta.aborted) return true;
+    const payload = action.payload as OQueryRunResult | { code?: string; reasons?: string[] } | string | undefined;
+    if (payload && typeof payload === "object" && "kind" in payload) {
+      if (payload.kind !== "update") return false;
+      const count = payload.affectedRows;
+      notify(`Updated ${count} row${count === 1 ? "" : "s"}.`, "success");
+      return true;
+    }
+    // An update that needs confirmation waits for the user's approval before it is retried with confirmMultipleRows=true.
+    if (payload && typeof payload === "object" && "code" in payload && payload.code === "confirmation_required" && Array.isArray(payload.reasons)) {
+      setPendingUpdate({ text, reasons: payload.reasons, contextName });
+      return true;
+    }
+    return false;
+  };
+  const confirmPendingUpdate = (pending: { text: string; contextName?: string }) => {
     if (!projectId || !domainId) return;
-    const request = dispatch(executeUpdateFromText({ text, projectId, domainId, confirmMultipleRows }));
-    request.then((action) => {
-      if (executeUpdateFromText.fulfilled.match(action)) {
-        const count = action.payload.affectedRows;
-        notify(`Updated ${count} row${count === 1 ? "" : "s"}.`, "success");
-        return;
-      }
-      if (action.meta.aborted) return;
-      const payload = action.payload as { code?: string; rowCount?: number } | string | undefined;
-      if (payload && typeof payload === "object" && payload.code === "multiple_rows" && typeof payload.rowCount === "number") {
-        setPendingUpdate({ text, rowCount: payload.rowCount });
-        return;
-      }
-      notify(typeof payload === "string" ? payload : action.error.message || "Unable to run update.", "error");
-    });
+    if (pending.contextName) {
+      dispatch(executeContextFromText({ text: pending.text, context: pending.contextName, projectId, domainId, confirmMultipleRows: true }))
+        .then((action) => settleRun(action, pending.text, pending.contextName));
+      return;
+    }
+    dispatch(executeQueryFromText({ text: pending.text, projectId, domainId, confirmMultipleRows: true }))
+      .then((action) => settleRun(action, pending.text));
   };
-  const runEntry = (selectedText?: string, inlineContext?: string, page?: number, pageSize?: number) => {
+  const runEntry = (selectedText?: string, inlineContext?: string, page?: number, pageSize?: number, columnFilters?: Record<string, string>, sorts?: GridSort[]) => {
     if (!projectId || !domainId) {
       notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
     const text = selectedText ?? editorRef.current?.getText() ?? activeTab.text;
-    if (isUpdateText(text)) {
-      runUpdate(text, false);
-      return;
-    }
     const request = dispatch(executeQueryFromText({
       text,
-      projectId, domainId, inlineContext, selected: selectedText !== undefined, page, pageSize,
+      projectId, domainId, inlineContext, selected: selectedText !== undefined, page, pageSize, columnFilters, sorts,
     }));
     inlineRequests.current.set(inlineContext ?? "__entry__", request);
     request.then((action) => {
+      if (settleRun(action, text, inlineContext)) return;
       if (executeQueryFromText.rejected.match(action) && !action.meta.aborted)
         notify(String(action.payload || action.error.message || "Unable to run query."), "error");
     });
+  };
+  const requestInlineSql = (contextName: string) => {
+    const entry = inlineResults[contextName];
+    if (!projectId || !domainId || !entry?.sqlSource || entry.sql !== null || entry.sqlLoading) return;
+    dispatch(loadInlineSql({ contextName, projectId, domainId, source: entry.sqlSource }));
   };
   const cancelInlineResult = (contextName: string) => {
     if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
@@ -746,20 +757,28 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     clearInlineChanges(contextName);
     dispatch(clearInlineResult(contextName));
   };
-  const changeInlineResultPage = (contextName: string, page: number) => {
+  // Paging, filtering, and sorting rerun the same context with the other view settings kept. Plain Run clears them.
+  const rerunInlineContext = (contextName: string, page: number, columnFilters?: Record<string, string>, sorts?: GridSort[]) => {
     if (!projectId || !domainId) return;
-    // Pending edits are keyed by row index, so they would land on the wrong rows after paging.
+    // Pending edits are keyed by row index, so they would land on the wrong rows after a reload.
     if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
     clearInlineChanges(contextName);
     const selectedText = inlineResults[contextName]?.selectedQueryText;
     if (selectedText !== undefined) {
-      runEntry(selectedText, contextName, page, INLINE_PAGE_SIZE);
+      runEntry(selectedText, contextName, page, INLINE_PAGE_SIZE, columnFilters, sorts);
       return;
     }
     const text = editorRef.current?.getText() ?? activeTab.text;
-    const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId, page, pageSize: INLINE_PAGE_SIZE }));
+    const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId, page, pageSize: INLINE_PAGE_SIZE, columnFilters, sorts }));
     inlineRequests.current.set(contextName, request);
   };
+  const currentView = (contextName: string) => inlineResults[contextName]?.sqlSource;
+  const changeInlineResultPage = (contextName: string, page: number) =>
+    rerunInlineContext(contextName, page, currentView(contextName)?.columnFilters, currentView(contextName)?.sorts);
+  const changeInlineResultFilter = (contextName: string, columnFilters: Record<string, string>) =>
+    rerunInlineContext(contextName, 1, columnFilters, currentView(contextName)?.sorts);
+  const changeInlineResultSort = (contextName: string, sorts: GridSort[]) =>
+    rerunInlineContext(contextName, 1, currentView(contextName)?.columnFilters, sorts);
   const saveInlineChanges = async (contextName: string, changes: ResultGridCellChange[]) => {
     if (!projectId || !domainId) return;
     const result = inlineResults[contextName]?.result;
@@ -773,8 +792,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       const rowChanges = changes.filter((change) => change.rowIndex === rowIndex);
       return {
         keyValues: rowChanges[0]!.keyValues,
-        originalValues: Object.fromEntries(rowChanges.map((change) => [change.column, change.originalValue])),
         values: Object.fromEntries(rowChanges.map((change) => [change.column, change.value])),
+        rowValues: rowChanges[0]!.rowValues,
       };
     });
     try {
@@ -783,7 +802,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify(`Saved ${changes.length} cell${changes.length === 1 ? "" : "s"}.`, "success");
       const selectedText = inlineResults[contextName]?.selectedQueryText;
       if (selectedText !== undefined) {
-        runEntry(selectedText, contextName, result.page ?? 1, result.pageSize ?? INLINE_PAGE_SIZE);
+        runEntry(selectedText, contextName, result.page ?? 1, result.pageSize ?? INLINE_PAGE_SIZE, inlineResults[contextName]?.sqlSource?.columnFilters, inlineResults[contextName]?.sqlSource?.sorts);
         return;
       }
       const request = dispatch(executeContextFromText({
@@ -793,6 +812,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         domainId,
         page: result.page ?? 1,
         pageSize: result.pageSize ?? INLINE_PAGE_SIZE,
+        columnFilters: inlineResults[contextName]?.sqlSource?.columnFilters,
+        sorts: inlineResults[contextName]?.sqlSource?.sorts,
       }));
       inlineRequests.current.set(contextName, request);
     } catch (error) {
@@ -837,7 +858,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
       {reloadConfirmOpen && <ConfirmDialog title="Discard unsaved changes?" message="Reloading replaces the editor with the saved playground. Unsaved changes will be lost." confirmLabel="Discard and reload" onConfirm={() => { setReloadConfirmOpen(false); performReload(); }} onCancel={() => setReloadConfirmOpen(false)} />}
-      {pendingUpdate && <ConfirmDialog title="Confirm update" message={`This update changes ${pendingUpdate.rowCount} rows. Continue?`} confirmLabel="Update rows" onConfirm={() => { const { text } = pendingUpdate; setPendingUpdate(null); runUpdate(text, true); }} onCancel={() => setPendingUpdate(null)} />}
+      {pendingUpdate && <ConfirmDialog title="Confirm update" message={`${pendingUpdate.reasons.join("\n")}\n\nContinue?`} confirmLabel="Update rows" onConfirm={() => { const pending = pendingUpdate; setPendingUpdate(null); confirmPendingUpdate(pending); }} onCancel={() => setPendingUpdate(null)} />}
       {deletePreview && <DeletePreviewDialog selectedCount={deletePreview.selectedCount} steps={deletePreview.steps} progress={deleteProgress} onConfirm={confirmDeletePreview} onCancel={() => { setDeleteProgress(""); setDeletePreview(null); }} />}
       {notice && <div className={`playground-toast ${notice.kind}`} role="status" aria-live="polite">
         <Icon name={notice.kind === "error" ? "close" : "check"} size={14} />
@@ -898,6 +919,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onClearInlineResult={clearInlineResultWithConfirm}
           onCancelInlineResult={cancelInlineResult}
           onPageChangeInlineResult={changeInlineResultPage}
+          onRequestInlineSql={requestInlineSql}
+          onFilterInlineResult={changeInlineResultFilter}
+          onSortInlineResult={changeInlineResultSort}
           onSaveInlineChanges={saveInlineChanges}
           onDeleteInlineRows={deleteInlineRows}
         />

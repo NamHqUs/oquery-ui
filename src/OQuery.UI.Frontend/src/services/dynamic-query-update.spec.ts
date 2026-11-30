@@ -1,32 +1,33 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { executeOQueryUpdate, MultipleRowsConfirmationError } from "./dynamic-query-service";
+import { ConfirmationRequiredError, executeOQueryText } from "./dynamic-query-service";
 
-describe("executeOQueryUpdate", () => {
+describe("executeOQueryText with Update text", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("maps a 409 multiple_rows response to MultipleRowsConfirmationError with the row count", async () => {
+  it("maps a 409 confirmation_required response to ConfirmationRequiredError with the reasons", async () => {
+    const reasons = ["There is no Where clause, so every row of 'Customers' changes."];
     vi.stubGlobal("fetch", vi.fn(async () =>
-      new Response(JSON.stringify({ code: "multiple_rows", rowCount: 79, message: "This update would change 79 rows." }), { status: 409 })));
+      new Response(JSON.stringify({ code: "confirmation_required", reasons, message: "This update needs confirmation." }), { status: 409 })));
 
-    const error = await executeOQueryUpdate("Customers:", "p1", "d1", false).catch((caught: unknown) => caught);
+    const error = await executeOQueryText("Customers:", "p1", "d1").catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(MultipleRowsConfirmationError);
-    expect((error as MultipleRowsConfirmationError).rowCount).toBe(79);
+    expect(error).toBeInstanceOf(ConfirmationRequiredError);
+    expect((error as ConfirmationRequiredError).reasons).toEqual(reasons);
   });
 
-  it("sends confirmMultipleRows and returns the affected row count after confirmation", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ affectedRows: 79 }), { status: 200 }));
+  it("sends confirmMultipleRows to the same from-text endpoint and returns the update outcome", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ kind: "update", affectedRows: 79 }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await executeOQueryUpdate("Customers:", "p1", "d1", true);
+    const result = await executeOQueryText("Customers:", "p1", "d1", undefined, undefined, undefined, true);
 
-    expect(result).toEqual({ affectedRows: 79 });
-    expect(String(fetchMock.mock.calls[0][0])).toContain("/dynamic-query/query/update-from-text?projectId=p1&domainId=d1&confirmMultipleRows=true");
+    expect(result).toEqual({ kind: "update", affectedRows: 79 });
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/dynamic-query/query/from-text?projectId=p1&domainId=d1&confirmMultipleRows=true");
   });
 
   it("rethrows other API failures unchanged", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "Unsupported match operator [=]." }), { status: 400 })));
 
-    await expect(executeOQueryUpdate("Customers:", "p1", "d1", false)).rejects.not.toBeInstanceOf(MultipleRowsConfirmationError);
+    await expect(executeOQueryText("Customers:", "p1", "d1")).rejects.not.toBeInstanceOf(ConfirmationRequiredError);
   });
 });

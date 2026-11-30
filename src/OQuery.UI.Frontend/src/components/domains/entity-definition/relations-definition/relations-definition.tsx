@@ -371,7 +371,18 @@ export default function RelationsDefinition({
 
       {columnPickerMenu}
       {!relations.length
-        ? <div className="section-empty">No relations defined. Use + to link {thisLabel} to another entity.</div>
+        ? <div className="relation-empty-state">
+            <span className="relation-empty-icon" aria-hidden="true">
+              <Icon name="link" size={24} />
+            </span>
+            <div className="relation-empty-copy">
+              <strong>No relations yet</strong>
+              <p>Connect {thisLabel} to another entity to define how their rows are linked.</p>
+            </div>
+            <button className="button secondary compact relation-empty-action" type="button" onClick={addRelation}>
+              <Icon name="plus" size={14} /> Add relation
+            </button>
+          </div>
         : <div className="relation-table-scroll">
             <table className="relation-table">
               <colgroup>

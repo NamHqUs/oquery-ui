@@ -298,7 +298,7 @@ describe("reply validation", () => {
 
   it("keeps cell values that contain commas intact in query results", async () => {
     const services = await loadServices();
-    mockFetch(() => respond({ name: "Employees", columns: ["Id", "FullName"], rows: [["1", "Anderson,Lewis"]], totalRecords: 1 }));
+    mockFetch(() => respond({ kind: "query", data: { name: "Employees", columns: ["Id", "FullName"], rows: [["1", "Anderson,Lewis"]], totalRecords: 1 } }));
 
     await expect(services.dynamic.requestQueryResultFromText("Employees:", "p1", "d1")).resolves.toEqual({
       name: "Employees",

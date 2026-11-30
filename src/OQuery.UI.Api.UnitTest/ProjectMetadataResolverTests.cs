@@ -23,6 +23,37 @@ internal sealed class ProjectMetadataResolverTests
     }
 
     [Test]
+    public void RelationStoredWithKeyOnSourceSideStillMakesForeignKeyHolderTheLookup()
+    {
+        var domain = new DomainDto
+        {
+            Id = "d2",
+            Name = "Unit",
+            Entities = [new EntityDto("User", [new Field("Id", "Id", DataType.Number), new Field("ManagerId", "ManagerId", DataType.Number)], "User") { DbTable = "User" }],
+            Relations =
+            [
+                new RelationDto
+                {
+                    SourceEntity = "User",
+                    SourceRelationName = "Members",
+                    SourceFields = ["Id"],
+                    TargetEntity = "User",
+                    TargetRelationName = "Manager",
+                    TargetFields = ["ManagerId"],
+                },
+            ],
+        };
+
+        var user = ProjectMetadataResolver.Resolve(domain).Single();
+
+        var manager = user.Relations!.Single(relation => relation.Name == "Manager");
+        Assert.That(manager.Type, Is.EqualTo(RelationType.Lookup));
+        Assert.That(manager.RefKeys.Single().DbColumn, Is.EqualTo("ManagerId"));
+        Assert.That(manager.RefKeys.Single().RefDbColumn, Is.EqualTo("Id"));
+        Assert.That(user.Relations!.Single(relation => relation.Name == "Members").Type, Is.EqualTo(RelationType.Collection));
+    }
+
+    [Test]
     public void RelationToEntityOutsideTheDomainIsRejected()
     {
         var domain = CreateDomain();

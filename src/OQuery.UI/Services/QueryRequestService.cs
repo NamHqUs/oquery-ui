@@ -135,7 +135,7 @@ public sealed class QueryRequestService(
 
         // Saving keeps whatever text the user typed; text that does not parse (for example, comments only)
         // is stored with the submitted definition instead of being rejected.
-        QueryDefinition parsed;
+        QueryStatement parsed;
         try
         {
             parsed = dynamicQueryService.ParseQueryRequestString(query.RawText);

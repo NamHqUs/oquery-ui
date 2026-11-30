@@ -1,4 +1,4 @@
-import { relationsForEntity, type DomainRelation, type MetadataEntity } from "../domains/domain-model";
+import { navigableRelationsForEntity, type DomainRelation, type MetadataEntity } from "../domains/domain-model";
 import type { OQuerySuggestionEntity } from "./oquery-completions";
 
 export function getOQuerySuggestionData(metadata: MetadataEntity[], relations: DomainRelation[]) {
@@ -11,7 +11,7 @@ export function getOQuerySuggestionData(metadata: MetadataEntity[], relations: D
       fieldDataTypes: Object.fromEntries(
         item.fields.flatMap((field) => field.dataType ? [[field.name, field.dataType]] : []),
       ),
-      relations: relationsForEntity(item.name, relations).map((relation) => ({
+      relations: navigableRelationsForEntity(item.name, relations).map((relation) => ({
         name: relation.name,
         target: relation.refEntity,
         kind: relation.side === "target" ? "collection" : "lookup",

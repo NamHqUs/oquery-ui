@@ -22,6 +22,7 @@ export default defineConfig(({ mode, command }) => {
           bypass: (req) => req.headers.accept?.includes("text/html") ? "/index.html" : undefined,
         },
         "/dynamic-query": { target: backendApiUrl, changeOrigin: true },
+        "/result-grid": { target: backendApiUrl, changeOrigin: true },
         "/query-request": { target: backendApiUrl, changeOrigin: true },
         "/playgrounds": { target: backendApiUrl, changeOrigin: true },
         "/analytics": { target: backendApiUrl, changeOrigin: true },

@@ -154,6 +154,8 @@ export async function updateDomain(projectId: string, domainId: string, body: ob
     jsonRequest("PUT", body),
   );
   invalidateDomain(projectId, domainId);
+  // Publish the saved relations too, so Redux metadata (Playground, Home) does not keep the previous ones.
+  publishDomainMetadata(toDomainDetails(projectId.trim(), domainId.trim(), saved));
   return saved;
 }
 

@@ -210,9 +210,9 @@ calls below.
 | --- | --- | --- |
 | `ProjectService.listDomainNames(projectId)` | Sub-domain selector load | Provides selector options. |
 | `OQueryEditorService` | Sub-domain selection | Provides the resolved sub-domain, functions, and operators. |
-| `POST /dynamic-query/query/from-text/{context}?projectId={projectId}&domainId={domainId}&page={page}&pageSize={pageSize}` | Inline context run (`executeContextFromText`) | Executes text for a selected context. `pageSize` defaults to 20 and the response includes `Page`, `PageSize`, and `TotalRecords`; the request can be cancelled through the browser abort signal. |
+| `POST /dynamic-query/query/from-text/{context}?projectId={projectId}&domainId={domainId}&page={page}&pageSize={pageSize}&columnFilters={json}` | Inline context run (`executeContextFromText`) | Executes text for a selected context. `pageSize` defaults to 20 and the response includes `Page`, `PageSize`, and `TotalRecords`; the request can be cancelled through the browser abort signal. `columnFilters` is an optional JSON object of column name to text (for example `{"Name":"an"}`); each becomes `Column LIKE <%value%>` ANDed into the root Where, so `TotalRecords` and paging reflect the filtered result. Values containing `<` or `>` are rejected with 400. |
 | Context SQL preview (`oqueryContextToSql`) | Inline context run | Converts the context text to SQL for the inline result. |
-| `PATCH /result-grid/cells` | Save changed result cells | Validates projected fields and primary keys, then updates all changed rows in one transaction with optimistic concurrency checks. |
+| `PATCH /result-grid/cells` | Save changed result cells | Turns each changed row into one OQuery Update: `Where` on the primary key and the foreign keys of any related entity the row edits, `Update` with root fields or `Relation.Field` assignments. All rows run in one transaction through the OQuery core batch API. Verifies each statement changed a row, and rolls back all rows otherwise. Each row sends `keyValues`, `values`, and `rowValues` (the full row, used for foreign keys). |
 | `POST /result-grid/delete/preview` | Delete confirmation | Builds a domain-relation cascade plan for the selected primary-key rows. |
 | `DELETE /result-grid/rows` | Confirm delete | Executes the cascade plan in one transaction. |
 

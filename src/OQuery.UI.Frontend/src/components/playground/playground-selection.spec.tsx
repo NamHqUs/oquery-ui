@@ -21,7 +21,7 @@ beforeEach(async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   fetchMock = vi.fn(async (url: string, _options?: RequestInit) => {
     if (url.includes("to-string-from-text")) return new Response("SELECT 1");
-    return new Response(JSON.stringify({ name: "Orders", columns: ["Id"], rows: [["1"]], totalRecords: 12, page: 1, pageSize: 10, keyColumns: ["Id"] }), { headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ kind: "query", data: { name: "Orders", columns: ["Id"], rows: [["1"]], totalRecords: 12, page: 1, pageSize: 10, keyColumns: ["Id"] } }), { headers: { "Content-Type": "application/json" } });
   });
   vi.stubGlobal("fetch", fetchMock);
   monacoMock.reset();
@@ -64,9 +64,7 @@ describe("Playground selected text execution", () => {
       expect(executionCalls).toHaveLength(1);
       expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text?");
       expect(executionCalls[0][1].body).toBe(selected);
-      const sqlCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/to-string-from-text"));
-      expect(sqlCalls).toHaveLength(1);
-      expect(sqlCalls[0][1].body).toBe(selected);
+      expect(fetchMock.mock.calls.filter(([url]) => url.includes("/to-string"))).toHaveLength(0);
       expect(store.getState().playground.inlineResults.Orders.selectedQueryText).toBe(selected);
     });
   }
@@ -95,10 +93,7 @@ describe("Playground selected text execution", () => {
     expect(executionCalls).toHaveLength(1);
     expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text/OrderItems?");
     expect(executionCalls[0][1].body).toBe(text);
-    const sqlCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/to-string-from-text"));
-    expect(sqlCalls).toHaveLength(1);
-    expect(sqlCalls[0][0]).toContain("/dynamic-query/query/to-string-from-text/OrderItems?");
-    expect(sqlCalls[0][1].body).toBe(text);
+    expect(fetchMock.mock.calls.filter(([url]) => url.includes("/to-string"))).toHaveLength(0);
   });
 
   it("runs the whole tab on Ctrl+Enter before the first context", async () => {

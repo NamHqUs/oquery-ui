@@ -1,0 +1,52 @@
+using NUnit.Framework;
+using OQuery.UI.Abstracts.Dto;
+using OQuery.UI.Services;
+
+namespace OQuery.UI.Api.UnitTest;
+
+[TestFixture]
+internal sealed class ColumnFilterTests
+{
+    [Test]
+    public void Build_ReturnsNull_WhenNoFilterIsSet()
+    {
+        Assert.That(ColumnFilter.Build(null), Is.Null);
+        Assert.That(ColumnFilter.Build(new Dictionary<string, string>()), Is.Null);
+    }
+
+    [Test]
+    public void Build_TurnsEachColumnIntoContainsCondition_AndSkipsEmptyValues()
+    {
+        var filter = ColumnFilter.Build(new Dictionary<string, string> { ["Name"] = "abc", ["City"] = "" });
+
+        Assert.That(filter, Is.Not.Null);
+        Assert.That(filter!.ToText(), Does.Contain("Name LIKE <%abc%>"));
+        Assert.That(filter.ToText(), Does.Not.Contain("City"));
+    }
+
+    [Test]
+    public void Build_RejectsValueThatWouldEndTheLiteral()
+    {
+        Assert.That(
+            () => ColumnFilter.Build(new Dictionary<string, string> { ["Name"] = "a>b" }),
+            Throws.TypeOf<ArgumentException>());
+    }
+
+    [Test]
+    public void Build_RejectsColumnNameThatIsNotAnIdentifier()
+    {
+        Assert.That(
+            () => ColumnFilter.Build(new Dictionary<string, string> { ["Name Where 1=1 --"] = "x" }),
+            Throws.TypeOf<ArgumentException>());
+    }
+
+    [Test]
+    public void Build_KeepsSortPriorityAndRejectsDuplicateOrInvalidColumns()
+    {
+        var sorts = ColumnSort.Build([new ColumnSortRequest("Name", false), new ColumnSortRequest("Id", true)]);
+
+        Assert.That(sorts!.Select(sort => sort.ToText()), Is.EqualTo(new[] { "Name Ascending", "Id Descending" }));
+        Assert.That(() => ColumnSort.Build([new ColumnSortRequest("Name", false), new ColumnSortRequest("name", true)]), Throws.TypeOf<ArgumentException>());
+        Assert.That(() => ColumnSort.Build([new ColumnSortRequest("Name; DROP", false)]), Throws.TypeOf<ArgumentException>());
+    }
+}

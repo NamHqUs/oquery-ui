@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.Json;
+using OQuery.QueryDefinitions.Parsers;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
 using OQuery.UI.Services;
@@ -20,12 +21,12 @@ internal sealed class ResultGridServiceTests
             [
                 new(
                     new Dictionary<string, JsonElement?> { ["Id"] = value },
-                    new Dictionary<string, JsonElement?> { ["Name"] = JsonDocument.Parse("\"old\"").RootElement },
-                    new Dictionary<string, JsonElement?> { ["Name"] = JsonDocument.Parse("\"new\"").RootElement }),
+                    new Dictionary<string, JsonElement?> { ["Name"] = JsonDocument.Parse("\"new\"").RootElement },
+                    new Dictionary<string, JsonElement?> { ["Id"] = value, ["Name"] = JsonDocument.Parse("\"old\"").RootElement }),
                 new(
                     new Dictionary<string, JsonElement?> { ["Id"] = JsonDocument.Parse("2").RootElement },
-                    new Dictionary<string, JsonElement?> { ["Name"] = JsonDocument.Parse("\"old2\"").RootElement },
-                    new Dictionary<string, JsonElement?> { ["Name"] = JsonDocument.Parse("\"new2\"").RootElement }),
+                    new Dictionary<string, JsonElement?> { ["Name"] = JsonDocument.Parse("\"new2\"").RootElement },
+                    new Dictionary<string, JsonElement?> { ["Id"] = JsonDocument.Parse("2").RootElement, ["Name"] = JsonDocument.Parse("\"old2\"").RootElement }),
             ]);
         var delete = new ResultGridDeleteRequest(
             "p", "d", "Users",
@@ -36,6 +37,27 @@ internal sealed class ResultGridServiceTests
 
         Assert.That(update.Rows, Has.Count.EqualTo(2));
         Assert.That(delete.Rows, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void GridRequestBodiesDeserializeFromClientJson()
+    {
+        const string updateJson = """
+            {"projectId":"p","domainId":"d","entityName":"Users",
+             "rows":[{"keyValues":{"Id":"5"},"values":{"Name":"Eve1"},"rowValues":{"Id":"5","Name":"Eve"}}]}
+            """;
+        const string deleteJson = """
+            {"projectId":"p","domainId":"d","entityName":"Users","rows":[{"Id":"5"}]}
+            """;
+
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var update = JsonSerializer.Deserialize<ResultGridUpdateRequest>(updateJson, web);
+        var delete = JsonSerializer.Deserialize<ResultGridDeleteRequest>(deleteJson, web);
+
+        Assert.That(update!.Rows, Has.Count.EqualTo(1));
+        Assert.That(update.Rows[0].Values["Name"]?.GetString(), Is.EqualTo("Eve1"));
+        Assert.That(delete!.Rows, Has.Count.EqualTo(1));
+        Assert.That(delete.Rows[0]["Id"]?.GetString(), Is.EqualTo("5"));
     }
 
     [Test]
@@ -60,9 +82,81 @@ internal sealed class ResultGridServiceTests
         Assert.That(() => service.PreviewDelete(request), Throws.TypeOf<ResultGridValidationException>());
     }
 
-    private static ResultGridService CreateService(DomainDto domain)
+    [Test]
+    public async Task UpdateSendsOneStatementPerRowWithRelationKeyInWhere()
+    {
+        var dynamicQuery = new FakeDynamicQueryService();
+        var service = CreateService(CreateRelatedDomain(), dynamicQuery);
+        var row = new ResultGridUpdateRow(
+            new Dictionary<string, JsonElement?> { ["Id"] = Json("5") },
+            new Dictionary<string, JsonElement?> { ["Name"] = Json("\"Eve1\""), ["Manager.Age"] = Json("100") },
+            new Dictionary<string, JsonElement?> { ["Id"] = Json("5"), ["ManagerId"] = Json("3"), ["Name"] = Json("\"Eve\"") });
+
+        await service.UpdateAsync(new ResultGridUpdateRequest("p", "d", "User", [row]), CancellationToken.None);
+
+        Assert.That(dynamicQuery.Statements, Has.Count.EqualTo(1));
+        var statement = dynamicQuery.Statements[0];
+        Assert.That(QueryDefinitionOQueryParser.Write(statement.ToSelection()), Does.Contain("Id = <5> AND ManagerId = <3>"));
+        Assert.That(statement.Update.Keys, Is.EquivalentTo(new[] { "Name", "Manager.Age" }));
+        Assert.That(dynamicQuery.Verified, Is.True);
+    }
+
+    [Test]
+    public void UpdateRejectsCollectionRelationCells()
+    {
+        var service = CreateService(CreateRelatedDomain(), new FakeDynamicQueryService());
+        var row = new ResultGridUpdateRow(
+            new Dictionary<string, JsonElement?> { ["Id"] = Json("1") },
+            new Dictionary<string, JsonElement?> { ["Members.Age"] = Json("1") },
+            new Dictionary<string, JsonElement?> { ["Id"] = Json("1"), ["ManagerId"] = Json("1") });
+
+        Assert.That(() => service.UpdateAsync(new ResultGridUpdateRequest("p", "d", "User", [row]), CancellationToken.None),
+            Throws.TypeOf<ResultGridValidationException>());
+    }
+
+    private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
+
+    private static DomainDto CreateRelatedDomain()
+    {
+        // Same shape as the UNIT_TEST domain: User.Manager is a lookup on the target side of a self relation.
+        var users = new EntityDto("User",
+            [new Field("Id", "Id", DataType.Number), new Field("Name", "Name"),
+             new Field("ManagerId", "ManagerId", DataType.Number), new Field("Age", "Age", DataType.Number)], "Users")
+        { DbTable = "Users", DbSchema = "main" };
+        var relation = new RelationDto
+        {
+            SourceEntity = "User", SourceRelationName = "Members", SourceFields = ["Id"],
+            TargetEntity = "User", TargetRelationName = "Manager", TargetFields = ["ManagerId"],
+        };
+        return new DomainDto { Id = "d", Entities = [users], Relations = [relation] };
+    }
+
+    private sealed class FakeDynamicQueryService : IDynamicQueryService
+    {
+        public List<UpdateStatement> Statements { get; } = [];
+        public bool Verified { get; private set; }
+
+        public IReadOnlyList<int> ExecuteUpdateBatch(IReadOnlyList<UpdateStatement> updates, string projectId, string domainId, Action<IReadOnlyList<int>>? verify = null)
+        {
+            Statements.AddRange(updates);
+            var counts = updates.Select(_ => 1).ToList();
+            verify?.Invoke(counts);
+            Verified = true;
+            return counts;
+        }
+
+        public string GetSqlQueryString(QueryStatement query, string projectId, string domainId) => throw new NotSupportedException();
+        public string GetQueryRequestString(QueryStatement query) => throw new NotSupportedException();
+        public QueryStatement ParseQueryRequestString(string text) => throw new NotSupportedException();
+        public Task<TableDataDto> ExecuteQueryAsync(QueryStatement query, string projectId, string domainId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<OQueryExecutionResultDto> ExecuteTextAsync(string text, string? contextName, string projectId, string domainId, bool confirmMultipleRows = false, int? page = null, int? pageSize = null, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null) => throw new NotSupportedException();
+        public int ExecuteUpdate(UpdateStatement update, string projectId, string domainId, bool confirmMultipleRows = false) => throw new NotSupportedException();
+    }
+
+    private static ResultGridService CreateService(DomainDto domain, IDynamicQueryService? dynamicQuery = null)
         => new(new FakeConnectionService(), new FakeProjectService(domain), new FakeDatabaseService(),
-            NullLogger<ResultGridService>.Instance);
+            dynamicQuery!, NullLogger<ResultGridService>.Instance);
 
     private static DomainDto CreateDomain(bool cyclic)
     {

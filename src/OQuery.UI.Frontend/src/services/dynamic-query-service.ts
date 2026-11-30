@@ -11,10 +11,12 @@ function textBody(text: string): RequestInit {
   return { method: "POST", headers: { "Content-Type": "text/plain" }, body: text };
 }
 
-function withScope(url: string, projectId: string, domainId: string, page?: number, pageSize?: number) {
+function withScope(url: string, projectId: string, domainId: string, page?: number, pageSize?: number, columnFilters?: Record<string, string>, sorts?: GridSort[]) {
   const query = new URLSearchParams({ projectId, domainId });
   if (page !== undefined) query.set("page", String(page));
   if (pageSize !== undefined) query.set("pageSize", String(pageSize));
+  if (columnFilters && Object.keys(columnFilters).length > 0) query.set("columnFilters", JSON.stringify(columnFilters));
+  if (sorts && sorts.length > 0) query.set("sorts", JSON.stringify(sorts.map(({ column, descending }) => ({ column, descending }))));
   return `${url}?${query.toString()}`;
 }
 
@@ -22,47 +24,56 @@ export function executeDefinition(definition: object, projectId: string, domainI
   return requestJson(withScope(apiUrls.dynamicQuery.execute, projectId, domainId), jsonBody(definition));
 }
 
-export function executeOQueryText(text: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal) {
-  return requestJson(withScope(apiUrls.dynamicQuery.executeText, projectId, domainId, page, pageSize), { ...textBody(text), signal });
-}
-
-export function executeOQueryContext(text: string, context: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal) {
-  return requestJson(withScope(apiUrls.dynamicQuery.executeContextText(context), projectId, domainId, page, pageSize), { ...textBody(text), signal });
-}
-
-/** Raised when an update would change more than one row and the user has not confirmed it yet. */
-export class MultipleRowsConfirmationError extends Error {
-  constructor(readonly rowCount: number, message: string) {
+/** Raised when an update needs confirmation (no Where, or a collection relation) and the user has not confirmed it yet. */
+export class ConfirmationRequiredError extends Error {
+  constructor(readonly reasons: string[], message: string) {
     super(message);
-    this.name = "MultipleRowsConfirmationError";
+    this.name = "ConfirmationRequiredError";
   }
 }
 
-/** Runs the Update clause of OQuery text. Retry with confirmMultipleRows=true after the user confirms. */
-export async function executeOQueryUpdate(text: string, projectId: string, domainId: string, confirmMultipleRows: boolean): Promise<{ affectedRows: number }> {
-  const url = `${withScope(apiUrls.dynamicQuery.updateText, projectId, domainId)}&confirmMultipleRows=${confirmMultipleRows}`;
+/** Result of OQuery text. The engine decides the kind: a query returns its grid data, an Update returns the affected row count. */
+export type OQueryExecutionResponse =
+  | { kind: "query"; data: { name: string; columns: string[]; rows: string[][]; totalRecords: number; page?: number | null; pageSize?: number | null; keyColumns?: string[] } }
+  | { kind: "update"; affectedRows: number };
+
+async function postOQueryText(url: string, text: string, signal?: AbortSignal, confirmMultipleRows = false): Promise<OQueryExecutionResponse> {
+  const target = confirmMultipleRows ? `${url}&confirmMultipleRows=true` : url;
   try {
-    return await requestJson(url, textBody(text));
+    return await requestJson(target, { ...textBody(text), signal });
   } catch (error) {
     if (error instanceof ApiHttpError && error.status === 409) {
-      const body = JSON.parse(error.body) as { code?: string; rowCount?: number; message?: string };
-      if (body.code === "multiple_rows" && typeof body.rowCount === "number")
-        throw new MultipleRowsConfirmationError(body.rowCount, body.message ?? "This update changes more than one row.");
+      const body = JSON.parse(error.body) as { code?: string; reasons?: string[]; message?: string };
+      if (body.code === "confirmation_required" && Array.isArray(body.reasons))
+        throw new ConfirmationRequiredError(body.reasons, body.message ?? "This update needs confirmation.");
     }
     throw error;
   }
+}
+
+/** One grid sort key. Keys apply in array order, so the first key is the primary sort. */
+export type GridSort = { column: string; descending: boolean };
+
+/** Runs OQuery text as a query or an Update, whichever the engine detects. columnFilters and sorts shape the grid on the server. */
+export function executeOQueryText(text: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal, confirmMultipleRows = false, columnFilters?: Record<string, string>, sorts?: GridSort[]) {
+  return postOQueryText(withScope(apiUrls.dynamicQuery.executeText, projectId, domainId, page, pageSize, columnFilters, sorts), text, signal, confirmMultipleRows);
+}
+
+/** Runs one OQuery context as a query or an Update, whichever the engine detects. */
+export function executeOQueryContext(text: string, context: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal, confirmMultipleRows = false, columnFilters?: Record<string, string>, sorts?: GridSort[]) {
+  return postOQueryText(withScope(apiUrls.dynamicQuery.executeContextText(context), projectId, domainId, page, pageSize, columnFilters, sorts), text, signal, confirmMultipleRows);
 }
 
 export function definitionToSql(definition: object, projectId: string, domainId: string): Promise<string> {
   return requestText(withScope(apiUrls.dynamicQuery.toString, projectId, domainId), jsonBody(definition));
 }
 
-export function oqueryTextToSql(text: string, projectId: string, domainId: string): Promise<string> {
-  return requestText(withScope(apiUrls.dynamicQuery.toStringText, projectId, domainId), textBody(text));
+export function oqueryTextToSql(text: string, projectId: string, domainId: string, columnFilters?: Record<string, string>, sorts?: GridSort[]): Promise<string> {
+  return requestText(withScope(apiUrls.dynamicQuery.toStringText, projectId, domainId, undefined, undefined, columnFilters, sorts), textBody(text));
 }
 
-export function oqueryContextToSql(text: string, context: string, projectId: string, domainId: string): Promise<string> {
-  return requestText(withScope(apiUrls.dynamicQuery.toStringContextText(context), projectId, domainId), textBody(text));
+export function oqueryContextToSql(text: string, context: string, projectId: string, domainId: string, columnFilters?: Record<string, string>, sorts?: GridSort[]): Promise<string> {
+  return requestText(withScope(apiUrls.dynamicQuery.toStringContextText(context), projectId, domainId, undefined, undefined, columnFilters, sorts), textBody(text));
 }
 
 export function definitionToOQuery(definition: object): Promise<string> {
@@ -85,7 +96,7 @@ export type QueryResult = {
 
 /** Executes OQuery text and returns the result rows. */
 export async function requestQueryResultFromText(text: string, projectId: string, domainId: string): Promise<QueryResult> {
-  const payload = await executeOQueryText(text, projectId, domainId);
+  const payload = unwrapQueryResponse(await executeOQueryText(text, projectId, domainId));
   if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isStringRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number" || !Number.isFinite(payload.totalRecords) || payload.totalRecords < -1) {
     throw new Error("Query API must return a name, column names, an array of string rows, and a valid total record count.");
   }
@@ -99,7 +110,7 @@ export async function requestQueryResultFromText(text: string, projectId: string
 
 /** Executes one OQuery context and returns its result rows. */
 export async function requestContextResultFromText(text: string, context: string, projectId: string, domainId: string): Promise<QueryResult> {
-  const payload = await executeOQueryContext(text, context, projectId, domainId);
+  const payload = unwrapQueryResponse(await executeOQueryContext(text, context, projectId, domainId));
   if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isStringRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number") {
     throw new Error("Query API returned an invalid context result.");
   }
@@ -109,6 +120,11 @@ export async function requestContextResultFromText(text: string, context: string
     rows: payload.rows,
     totalRecords: payload.totalRecords,
   };
+}
+
+function unwrapQueryResponse(response: OQueryExecutionResponse) {
+  if (response.kind !== "query") throw new Error("This OQuery text is an update, not a query.");
+  return response.data;
 }
 
 function isStringRow(row: unknown): row is string[] {

@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OQueryEditor from "./oquery-editor";
-import { buildInlineResultView, clearInlineChanges, INLINE_HEAD_HEIGHT, INLINE_ROW_HEIGHT } from "./oquery-inline-result";
+import { buildInlineResultView, clearInlineChanges, INLINE_HEAD_HEIGHT, INLINE_MAX_ROWS, INLINE_ROW_HEIGHT } from "./oquery-inline-result";
 import * as monacoMock from "./monaco-test-double";
 
 vi.mock("monaco-editor", () => import("./monaco-test-double"));
@@ -63,7 +63,7 @@ describe("inline grid keyboard isolation", () => {
 });
 
 describe("inline grid layout", () => {
-  it("allocates room for every row and preserves full page height on the last page", () => {
+  it("sizes the zone to its content and caps it at the maximum row count, with no reserved page height", () => {
     const entry = {
       status: "succeeded" as const,
       result: { name: "LayoutRows", columns: ["Id"], rows: Array.from({ length: 25 }, (_, i) => [String(i)]), totalRecords: 26, page: 1, pageSize: 25 },
@@ -76,8 +76,8 @@ describe("inline grid layout", () => {
     entry.result.page = 2;
     const last = build();
 
-    expect(first.height).toBeGreaterThanOrEqual(INLINE_HEAD_HEIGHT + 26 * INLINE_ROW_HEIGHT + INLINE_ROW_HEIGHT);
-    expect(last.height).toBe(first.height);
+    expect(first.height).toBeGreaterThanOrEqual(INLINE_HEAD_HEIGHT + INLINE_MAX_ROWS * INLINE_ROW_HEIGHT);
+    expect(last.height).toBeLessThan(first.height);
     expect(first.node.querySelector(".query-oquery-inline-body")?.classList.contains("is-grid")).toBe(true);
   });
 
@@ -457,7 +457,7 @@ describe("OQueryEditor (Monaco)", () => {
     expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(1);
   });
 
-  it("keeps the result zone in place while paging and shows the loading state", () => {
+  it("keeps the result zone anchored under its block while paging and shows the loading state", () => {
     const tenRows = Array.from({ length: 10 }, (_, index) => [String(index + 1)]);
     const pageResult = (rows: string[][], page: number, status: "loading" | "succeeded" = "succeeded") => ({
       status,
@@ -466,13 +466,12 @@ describe("OQueryEditor (Monaco)", () => {
       error: "",
     });
     render({ initialText: "User:", inlineResults: { User: pageResult(tenRows, 1) } });
-    const editor = currentEditor() as unknown as { zoneCount: number };
-    const zonesBeforePaging = editor.zoneCount;
+    const editor = currentEditor() as unknown as { viewZones: { afterLineNumber: number }[] };
 
     render({ initialText: "User:", inlineResults: { User: pageResult(tenRows, 1, "loading") } });
     render({ initialText: "User:", inlineResults: { User: pageResult([["11"], ["12"]], 2) } });
 
-    expect(editor.zoneCount).toBe(zonesBeforePaging);
+    expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(1);
   });
 
   it("inserts a new line below an inline result before following content on Alt+Enter", () => {
