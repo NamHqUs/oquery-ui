@@ -257,14 +257,13 @@
   max-width: calc(100% - 24px);
 }
 
-/* The remove icon is centered in its header cell and appears only while Ctrl is held over that header. It takes no layout space. */
+/* The remove icon sits at the top-right of its header cell, clear of the resize grip, and appears only while Ctrl is held over that header. It is absolutely positioned, so it takes no layout space and never widens the column. */
 .query-oquery-inline-column-remove {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 20px;
-  height: 22px;
+  top: 2px;
+  right: 10px;
+  width: 18px;
+  height: 18px;
   border: 0;
   border-radius: 3px;
   padding: 0;

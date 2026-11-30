@@ -175,7 +175,8 @@ while loading. Column widths stay stable across refreshes; double-clicking a
 column edge recalculates its width from the current page. Clearing the result resets automatic sizing.
 Drag headers to reorder; drag an edge to resize, or double-click it to fit. A focused
 resize separator also accepts Left/Right keys. Holding Ctrl while hovering a header shows
-a remove icon in the center of that header; clicking it removes the column from the query.
+a remove icon in the top-right corner of that header; clicking it removes the column from the query.
+The icon takes no layout space, so it never widens the column.
 Click a column label to cycle sorting; Shift/Ctrl adds sort keys. The **Sort**
 summary shows priority and can clear all sorting. The filter icon reveals a compact
 filter row, with a count badge when filters are applied; Enter or blur applies a changed filter. Hiding filters preserves
