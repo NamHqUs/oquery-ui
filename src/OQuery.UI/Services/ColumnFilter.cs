@@ -37,13 +37,22 @@ public static partial class ColumnFilter
         {
             if (!IsColumnName(column))
                 throw new ArgumentException($"Filter column [{column}] is not a valid column name.", nameof(filters));
-            // An angle bracket ends a value literal in OQuery text, so such a value cannot be expressed as a filter.
-            if (value.Contains('<') || value.Contains('>'))
-                throw new ArgumentException($"Filter value for [{column}] cannot contain < or >.", nameof(filters));
             if (value.Length == 0)
                 continue;
 
-            var condition = QueryDefinitionJsonParser.ParseFilter($"{column} LIKE <%{value}%>");
+            var (operatorText, operand) = ParseOperator(value);
+            if (operatorText is "IS NULL" or "IS NOT NULL")
+                operand = null;
+            if (operand is not null && (operand.Contains('<') || operand.Contains('>')))
+                throw new ArgumentException($"Filter value for [{column}] cannot contain < or >.", nameof(filters));
+            var expression = operatorText switch
+            {
+                "LIKE" => $"{column} LIKE <%{operand}%>",
+                "NOT LIKE" => $"{column} NOT LIKE <%{operand}%>",
+                "IS NULL" or "IS NOT NULL" => $"{column} {operatorText}",
+                _ => $"{column} {operatorText} <{operand}>",
+            };
+            var condition = QueryDefinitionJsonParser.ParseFilter(expression);
             if (condition is not null)
                 conditions.Add(condition);
         }
@@ -51,5 +60,17 @@ public static partial class ColumnFilter
         return conditions.Count == 0
             ? null
             : new ConditionDefinition(LogicalOperator.And, conditions.ToArray());
+    }
+
+    private static (string Operator, string? Operand) ParseOperator(string value)
+    {
+        foreach (var operatorText in new[] { "IS NOT NULL", "IS NULL", "NOT LIKE", "LIKE", ">=", "<=", "<>", ">", "<", "=" })
+        {
+            if (!value.StartsWith(operatorText, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var operand = value[operatorText.Length..].Trim();
+            return (operatorText, operand);
+        }
+        return ("LIKE", value);
     }
 }

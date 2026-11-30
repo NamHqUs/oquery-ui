@@ -289,53 +289,11 @@
   cursor: default;
 }
 
-/* The remove icon sits at the top-right of its header cell, clear of the resize grip, and appears only while Ctrl is held over that header. It is absolutely positioned, so it takes no layout space and never widens the column. */
-.query-oquery-inline-column-remove {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 3px;
-  padding: 0;
-  background: #293650;
-  color: #899ab7;
-  font: inherit;
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.oquery-ctrl-held .query-oquery-inline-body thead th:hover .query-oquery-inline-column-remove {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.query-oquery-inline-column-remove:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.query-oquery-inline-column-remove:hover {
-  color: #ffffff;
-  background: #344460;
-}
-
 /* Fixed-size header controls must override the global button system's important padding. */
 .query-oquery-inline-result .query-oquery-inline-column-label,
-.query-oquery-inline-result .query-oquery-inline-column-remove,
 .query-oquery-inline-result .query-oquery-inline-lookup,
 .query-oquery-inline-result .query-oquery-inline-clear {
   padding: 0 !important;
-}
-
-.query-oquery-inline-column-remove > svg {
-  width: 20px !important;
-  height: 20px !important;
 }
 
 .query-oquery-inline-clear > svg {
@@ -428,9 +386,25 @@
 }
 
 .query-oquery-inline-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   margin-left: 4px;
   color: #8fb0ff;
-  font-size: 10px;
+  vertical-align: middle;
+}
+
+.query-oquery-inline-sort[data-sort="none"] {
+  opacity: 0.45;
+}
+
+.query-oquery-inline-sort svg {
+  display: block;
+}
+
+.query-oquery-inline-sort-rank {
+  font-size: 9px;
+  line-height: 1;
 }
 
 .query-oquery-inline-filter-input {
@@ -638,16 +612,16 @@
   inset: auto;
   margin: 0;
   box-sizing: border-box;
-  width: min(280px, calc(100vw - 16px));
+  width: min(300px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   overflow: auto;
-  padding: 6px;
-  background: #1c2535;
-  border: 1px solid #455571;
-  border-radius: 8px;
+  padding: 7px;
+  background: #192334;
+  border: 1px solid #4b5c7d;
+  border-radius: 6px;
   color: #d9e3f3;
   font: 12px system-ui, sans-serif;
-  box-shadow: 0 12px 32px #0008;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .52), 0 2px 6px rgba(0, 0, 0, .35);
 }
 
 .query-oquery-inline-popover-head {
@@ -655,9 +629,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 5px 6px;
-  border-bottom: 1px solid #344158;
-  margin-bottom: 4px;
+  padding: 3px 6px 7px;
+  border-bottom: 1px solid #3b4a67;
+  margin-bottom: 5px;
 }
 
 .query-oquery-inline-popover-head strong {
@@ -679,6 +653,42 @@
 
 .query-oquery-inline-panel-action[hidden] {
   display: none;
+}
+
+.query-oquery-inline-column-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.query-oquery-inline-column-menu-section {
+  display: block;
+  margin-top: 5px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid #35435d;
+  color: #aebbd2;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.query-oquery-inline-filter-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px 8px 8px;
+}
+
+.query-oquery-inline-filter-operator,
+.query-oquery-inline-filter-value {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 190px;
+  padding: 5px 6px;
+  color: #d9e3f3;
+  background: #121725;
+  border: 1px solid #3a4560;
+  border-radius: 3px;
+  font: inherit;
 }
 
 .query-oquery-inline-panel-action:hover:not(:disabled),

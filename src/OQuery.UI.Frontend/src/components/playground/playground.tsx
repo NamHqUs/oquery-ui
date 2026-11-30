@@ -70,6 +70,12 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
+function lastPageForResult(result: { totalRecords: number; pageSize?: number | null }): number | null {
+  if (result.totalRecords < 0) return null;
+  const pageSize = result.pageSize && result.pageSize > 0 ? result.pageSize : INLINE_PAGE_SIZE;
+  return Math.max(1, Math.ceil(result.totalRecords / pageSize));
+}
+
 // Maps a column type to an icon. The original type name stays available as a tooltip.
 function dataTypeIcon(dataType = ""): { icon: IconName; label: string } {
   const type = dataType.toLowerCase();
@@ -424,7 +430,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [entityWidth, setEntityWidth] = useState(ENTITY_WIDTH.default);
   const [copilotWidth, setCopilotWidth] = useState(COPILOT_WIDTH.default);
   const [copilotCollapsed, setCopilotCollapsed] = useState(false);
-  const [sidePanel, setSidePanel] = useState<"entities" | "saved">("saved");
+  const [sidePanel, setSidePanel] = useState<"entities" | "saved">("entities");
   const [savedPlaygroundId, setSavedPlaygroundId] = useState<string | null>(null);
   const [playgroundName, setPlaygroundName] = useState("");
   // null means the name dialog is closed; otherwise it holds the name shown in the dialog.
@@ -740,6 +746,13 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     inlineRequests.current.set(inlineContext ?? "__entry__", request);
     request.then((action) => {
       if (settleRun(action, text, inlineContext)) return;
+      if (inlineContext && page !== undefined && executeQueryFromText.fulfilled.match(action) && action.payload.kind === "query") {
+        const lastPage = lastPageForResult(action.payload.result);
+        if (lastPage !== null && page > lastPage) {
+          rerunInlineContext(inlineContext, lastPage, columnFilters, sorts);
+          return;
+        }
+      }
       if (executeQueryFromText.rejected.match(action) && !action.meta.aborted)
         notify(String(action.payload || action.error.message || "Unable to run query."), "error");
     });
@@ -774,6 +787,11 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const text = editorRef.current?.getText() ?? activeTab.text;
     const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId, page, pageSize: INLINE_PAGE_SIZE, columnFilters, sorts }));
     inlineRequests.current.set(contextName, request);
+    request.then((action) => {
+      if (page === undefined || !executeContextFromText.fulfilled.match(action) || action.payload.kind !== "query") return;
+      const lastPage = lastPageForResult(action.payload.result);
+      if (lastPage !== null && page > lastPage) rerunInlineContext(contextName, lastPage, columnFilters, sorts);
+    });
   };
   const currentView = (contextName: string) => inlineResults[contextName]?.sqlSource;
   const changeInlineResultPage = (contextName: string, page: number) =>
@@ -916,11 +934,11 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     <div ref={entitiesSlotRef} className="playground-entities-slot">
       <aside ref={entitiesRef} className={`playground-entities${entityWidth < ENTITY_HIDDEN_WIDTH ? " is-collapsed" : ""}`}>
         <div className="playground-tabs" role="tablist">
-          <div className={`playground-tab${sidePanel === "saved" ? " active" : ""}`}>
-            <button type="button" role="tab" aria-selected={sidePanel === "saved"} onClick={() => selectSidePanel("saved")}><Icon name="pin" size={13} />Saved</button>
-          </div>
           <div className={`playground-tab${sidePanel === "entities" ? " active" : ""}`}>
             <button type="button" role="tab" aria-selected={sidePanel === "entities"} onClick={() => selectSidePanel("entities")}>Entities</button>
+          </div>
+          <div className={`playground-tab${sidePanel === "saved" ? " active" : ""}`}>
+            <button type="button" role="tab" aria-selected={sidePanel === "saved"} onClick={() => selectSidePanel("saved")}><Icon name="pin" size={13} />Saved</button>
           </div>
         </div>
         {sidePanel === "entities"

@@ -25,6 +25,15 @@ internal sealed class ColumnFilterTests
     }
 
     [Test]
+    public void Build_UsesAnExplicitComparisonOperatorWhenProvided()
+    {
+        var filter = ColumnFilter.Build(new Dictionary<string, string> { ["Salary"] = "> 100000" });
+
+        Assert.That(filter, Is.Not.Null);
+        Assert.That(filter!.ToText(), Does.Contain("Salary > <100000>"));
+    }
+
+    [Test]
     public void Build_RejectsValueThatWouldEndTheLiteral()
     {
         Assert.That(

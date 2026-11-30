@@ -45,6 +45,34 @@ function measureTextPx(text: string, font: string): number | null {
 }
 
 // The header's width as a CSS length: its measured text, plus the sort indicator when the column is sorted.
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// Always rendered in the header; unsorted shows both arrows dimmed, sorted shows the active direction.
+function buildSortIcon(direction: "asc" | "desc" | null, rank: number | null): HTMLSpanElement {
+  const icon = document.createElement("span");
+  icon.className = "query-oquery-inline-sort";
+  icon.dataset.sort = direction ?? "none";
+  icon.setAttribute("aria-hidden", "true");
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 10 12");
+  svg.setAttribute("width", "8");
+  svg.setAttribute("height", "10");
+  const path = document.createElementNS(SVG_NS, "path");
+  const up = "M5 0 L9.5 5 H0.5 Z";
+  const down = "M5 12 L0.5 7 H9.5 Z";
+  path.setAttribute("d", direction === "asc" ? up : direction === "desc" ? down : `${up} ${down}`);
+  path.setAttribute("fill", "currentColor");
+  svg.append(path);
+  icon.append(svg);
+  if (rank !== null) {
+    const badge = document.createElement("sup");
+    badge.className = "query-oquery-inline-sort-rank";
+    badge.textContent = String(rank);
+    icon.append(badge);
+  }
+  return icon;
+}
+
 function headerCssWidth(label: string, sortIndicator: string | null): string {
   const textPx = measureTextPx(label, HEADER_FONT);
   const indicatorPx = sortIndicator === null ? 0 : (measureTextPx(sortIndicator, SORT_INDICATOR_FONT) ?? 0) + SORT_INDICATOR_GAP_PX;
@@ -57,14 +85,6 @@ export function fittedColumnWidth(header: string, valueChars: number, headerIcon
   return `max(${header} + ${HEADER_CHROME_PX + headerIconChrome}px, ${valueChars}ch + ${VALUE_CHROME_PX}px)`;
 }
 
-// Header remove icons show only while Ctrl is held. One document-level class carries that state,
-// because the grid stops key events from reaching the editor, so per-grid listeners would miss them.
-if (typeof window !== "undefined") {
-  const setCtrlHeld = (held: boolean) => document.documentElement.classList.toggle("oquery-ctrl-held", held);
-  window.addEventListener("keydown", (event) => { if (event.key === "Control") setCtrlHeld(true); }, true);
-  window.addEventListener("keyup", (event) => { if (event.key === "Control") setCtrlHeld(false); }, true);
-  window.addEventListener("blur", () => setCtrlHeld(false));
-}
 // One color per relation, in order of first appearance. Red is avoided because it marks errors.
 export const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
 
@@ -370,6 +390,18 @@ const ATTACH_ICON: IconShape[] = [
   { tag: "line", attrs: { x1: "8", y1: "12", x2: "16", y2: "12" } },
 ];
 const CHECK_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "5 12 10 17 19 7" } }];
+const GRID_FILTER_OPERATORS = [
+  { symbol: "=", label: "Equals", value: true },
+  { symbol: "<>", label: "Not equals", value: true },
+  { symbol: "LIKE", label: "Contains", value: true },
+  { symbol: "NOT LIKE", label: "Does not contain", value: true },
+  { symbol: ">", label: "Greater than", value: true },
+  { symbol: "<", label: "Less than", value: true },
+  { symbol: ">=", label: "Greater than or equal", value: true },
+  { symbol: "<=", label: "Less than or equal", value: true },
+  { symbol: "IS NULL", label: "Is null", value: false },
+  { symbol: "IS NOT NULL", label: "Is not null", value: false },
+];
 
 // Attach icon for an embedded lookup grid. It has the same size and look as the lookup icon; an attached column shows a check.
 function buildAttachButton(expression: string, attached: boolean, onToggleAttach: () => void): HTMLButtonElement {
@@ -429,7 +461,7 @@ function buildCopyButton(contextName: string, sql: string): HTMLButtonElement {
   return button;
 }
 
-// The result is built with textContent so query values are never parsed as HTML. Headers can be dragged to reorder, and any column can be removed.
+// The result is built with textContent so query values are never parsed as HTML. Headers can be dragged to reorder.
 export function buildInlineResultView(
   contextName: string,
   entry: InlineQueryResult,
@@ -547,9 +579,19 @@ export function buildInlineResultView(
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", "dialog");
   let panelTrigger: HTMLButtonElement | null = null;
-  const openPanel = (trigger: HTMLButtonElement, label: string, content: HTMLElement[]) => {
+  let contextCleanup: (() => void) | null = null;
+  const openPanel = (
+    trigger: HTMLButtonElement,
+    label: string,
+    content: HTMLElement[],
+    anchor?: HTMLElement,
+    manual = false,
+  ) => {
+    contextCleanup?.();
+    contextCleanup = null;
     panel.replaceChildren();
     panel.setAttribute("aria-label", label);
+    panel.setAttribute("popover", manual ? "manual" : "auto");
     const heading = document.createElement("div");
     heading.className = "query-oquery-inline-popover-head";
     const name = document.createElement("strong");
@@ -561,14 +603,50 @@ export function buildInlineResultView(
     panelTrigger = trigger;
     trigger.setAttribute("aria-expanded", "true");
     panel.showPopover();
-    const rect = trigger.getBoundingClientRect();
-    const panelHeight = panel.getBoundingClientRect().height;
-    panel.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8))}px`;
-    panel.style.top = `${Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - panelHeight - 8))}px`;
+    const positionPanel = () => {
+      const rect = (anchor ?? trigger).getBoundingClientRect();
+      const panelHeight = panel.getBoundingClientRect().height;
+      panel.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8))}px`;
+      panel.style.top = `${Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - panelHeight - 8))}px`;
+    };
+    positionPanel();
+    if (manual) {
+      const dismiss = (event: Event) => {
+        if (event instanceof KeyboardEvent && event.key === "Escape") {
+          panel.hidePopover();
+          return;
+        }
+        if (event instanceof PointerEvent && !panel.contains(event.target as Node) && !trigger.contains(event.target as Node))
+          panel.hidePopover();
+      };
+      const reposition = () => {
+        if (panel.matches(":popover-open")) positionPanel();
+      };
+      document.addEventListener("pointerdown", dismiss, true);
+      document.addEventListener("keydown", dismiss, true);
+      window.addEventListener("scroll", reposition, true);
+      window.addEventListener("resize", reposition);
+      contextCleanup = () => {
+        document.removeEventListener("pointerdown", dismiss, true);
+        document.removeEventListener("keydown", dismiss, true);
+        window.removeEventListener("scroll", reposition, true);
+        window.removeEventListener("resize", reposition);
+      };
+    }
     panel.querySelector<HTMLElement>("input, button:not(.query-oquery-inline-tool)")?.focus();
   };
   panel.addEventListener("toggle", (event) => {
-    if ((event as ToggleEvent).newState === "closed") panelTrigger?.setAttribute("aria-expanded", "false");
+    if ((event as ToggleEvent).newState === "closed") {
+      panelTrigger?.setAttribute("aria-expanded", "false");
+      contextCleanup?.();
+      contextCleanup = null;
+    }
+  });
+  panel.addEventListener("beforetoggle", (event) => {
+    if ((event as ToggleEvent).newState === "closed") {
+      contextCleanup?.();
+      contextCleanup = null;
+    }
   });
   const panelAction = (text: string, action: () => void, disabled = false) => {
     const button = toolButton(text, text, () => {
@@ -578,6 +656,57 @@ export function buildInlineResultView(
     button.className = "query-oquery-inline-panel-action";
     button.disabled = disabled || loading;
     return button;
+  };
+  const currentGridSorts = () => currentSorts ? currentSorts() : (entry.sqlSource?.sorts ?? []);
+  const setColumnSort = (column: string, descending: boolean, append: boolean) => {
+    const sorts = currentGridSorts();
+    const next = append
+      ? [...sorts.filter((sort) => sort.column !== column), { column, descending }]
+      : [{ column, descending }];
+    onSortChange?.(next);
+  };
+  const buildColumnFilter = (column: string, columnIndex: number) => {
+    const content = document.createElement("div");
+    content.className = "query-oquery-inline-filter-menu";
+    const operator = document.createElement("select");
+    operator.className = "query-oquery-inline-filter-operator";
+    operator.setAttribute("aria-label", `Filter operator for ${column}`);
+    for (const option of GRID_FILTER_OPERATORS) {
+      const item = document.createElement("option");
+      item.value = option.symbol;
+      item.textContent = `${option.symbol} · ${option.label}`;
+      operator.append(item);
+    }
+    const existing = entry.sqlSource?.columnFilters?.[column] ?? "";
+    const existingOperator = GRID_FILTER_OPERATORS.find((option) => existing.toUpperCase().startsWith(option.symbol));
+    if (existingOperator) operator.value = existingOperator.symbol;
+    const value = document.createElement("input");
+    value.type = "text";
+    value.className = "query-oquery-inline-filter-value";
+    value.value = existingOperator ? existing.slice(existingOperator.symbol.length).trim() : existing;
+    value.placeholder = "Value";
+    value.setAttribute("aria-label", `Filter value for ${column}`);
+    const type = entry.result?.columnTypes?.[columnIndex]?.toLowerCase();
+    const updateValueState = () => {
+      const requiresValue = GRID_FILTER_OPERATORS.find((option) => option.symbol === operator.value)?.value ?? true;
+      value.disabled = !requiresValue;
+      value.placeholder = requiresValue ? "Value" : "No value required";
+    };
+    operator.addEventListener("change", updateValueState);
+    const apply = panelAction("Apply filter", () => {
+      const selected = GRID_FILTER_OPERATORS.find((option) => option.symbol === operator.value)!;
+      const next = { ...(entry.sqlSource?.columnFilters ?? {}) };
+      const rawValue = value.value.trim();
+      if (!selected.value || rawValue) next[column] = selected.value ? `${selected.symbol} ${rawValue}` : selected.symbol;
+      else delete next[column];
+      onFilterChange?.(next);
+    });
+    if (type === "boolean") {
+      value.placeholder = "true or false";
+    }
+    content.append(operator, value, apply);
+    updateValueState();
+    return content;
   };
   const fitColumn = (column: string) => {
     endActiveColumnResize?.();
@@ -601,7 +730,7 @@ export function buildInlineResultView(
       tools.append(filters);
       if (filterCount) tools.append(toolButton(svgIcon(13, RESET_ICON), "Clear all column filters", () => onFilterChange({})));
     }
-    const sorts = entry.sqlSource?.sorts ?? [];
+    const sorts = currentGridSorts();
     if (onSortChange && sorts.length) {
       const sortButton = toolButton(`Sort ${sorts.length}`, "Review active sort keys", () => {
         const summary = document.createElement("p");
@@ -624,19 +753,17 @@ export function buildInlineResultView(
     const pageLabel = document.createElement("span");
     pageLabel.textContent = "Page";
     const pageInput = document.createElement("input");
-    pageInput.type = "number";
+    pageInput.type = "text";
+    pageInput.inputMode = "numeric";
     pageInput.className = "query-oquery-inline-page-input";
-    pageInput.min = "1";
-    pageInput.max = String(pages);
-    pageInput.step = "1";
     pageInput.value = String(currentPage);
     pageInput.setAttribute("aria-label", `${embedded?.title ?? contextName} page`);
-    pageInput.title = `Go to page 1-${pages}`;
+    pageInput.title = "Go to page";
     const totalLabel = document.createElement("span");
     totalLabel.textContent = `/${pages}`;
     const commitPage = () => {
       const page = Number(pageInput.value);
-      if (!Number.isInteger(page) || page < 1 || page > pages) {
+      if (!Number.isInteger(page) || page < 1) {
         pageInput.value = String(currentPage);
         return;
       }
@@ -740,7 +867,7 @@ export function buildInlineResultView(
       }
       const sorts = entry.sqlSource?.sorts ?? [];
       const position = sorts.findIndex((sort) => sort.column === column);
-      const sortIndicator = position < 0 ? null : `${sorts[position]!.descending ? "▼" : "▲"}${sorts.length > 1 ? position + 1 : ""}`;
+      const sortIndicator = position < 0 ? "↕" : `${sorts[position]!.descending ? "▼" : "▲"}${sorts.length > 1 ? position + 1 : ""}`;
       const widths = { header: headerCssWidth(column, sortIndicator), value: Math.min(valueChars, INLINE_MAX_COLUMN_CHARS) };
       automaticColumnWidths.set(key, widths);
       return widths;
@@ -812,30 +939,42 @@ export function buildInlineResultView(
         const attached = embedded.attachedColumns.includes(expression);
         th.append(buildAttachButton(expression, attached, () => embedded.onToggleAttach(expression, attached)));
       }
-      const sorts = entry.sqlSource?.sorts ?? [];
+      const sorts = currentGridSorts();
       const position = sorts.findIndex((sort) => sort.column === column);
-      if (position >= 0) {
+      {
         th.classList.add("is-sorted");
-        const indicator = document.createElement("span");
-        indicator.className = "query-oquery-inline-sort";
-        indicator.textContent = `${sorts[position]!.descending ? "▼" : "▲"}${sorts.length > 1 ? position + 1 : ""}`;
-        label.append(indicator);
+        const direction = position < 0 ? null : sorts[position]!.descending ? "desc" : "asc";
+        label.append(buildSortIcon(direction, position >= 0 && sorts.length > 1 ? position + 1 : null));
       }
       th.setAttribute("aria-sort", position < 0 ? "none" : sorts[position]!.descending ? "descending" : "ascending");
-      if (onRemoveColumn) {
-        // The close control sits in a sortable header, so its click removes the column without also sorting it.
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "query-oquery-inline-column-remove";
-        remove.title = `Remove ${column} from query`;
-        remove.setAttribute("aria-label", `Remove ${column} from query`);
-        remove.append(svgIcon(20, CLOSE_ICON));
-        remove.addEventListener("click", (event) => {
-          event.stopPropagation();
-          onRemoveColumn(column);
-        });
-        th.append(remove);
-      }
+      th.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const menu = document.createElement("div");
+        menu.className = "query-oquery-inline-column-menu";
+        if (target) menu.append(panelAction("Show lookup", () => lookup?.onOpen(column, target)));
+        if (onSortChange) {
+          menu.append(
+            panelAction("Sort ascending", () => setColumnSort(column, false, false)),
+            panelAction("Sort descending", () => setColumnSort(column, true, false)),
+          );
+          if (sorts.length > 0) {
+            const inGroup = position >= 0;
+            menu.append(panelAction(inGroup ? "Remove from sort group" : "Append to sort group", () => {
+              if (inGroup) onSortChange(sorts.filter((sort) => sort.column !== column));
+              else setColumnSort(column, false, true);
+            }));
+          }
+        }
+        if (onRemoveColumn && !embedded) menu.append(panelAction("Remove column from datagrid", () => onRemoveColumn(column), false));
+        if (onFilterChange) {
+          const filterTitle = document.createElement("strong");
+          filterTitle.className = "query-oquery-inline-column-menu-section";
+          filterTitle.textContent = `Filter ${column}`;
+          menu.append(filterTitle, buildColumnFilter(column, columnIndex));
+        }
+        openPanel(label, `Column ${column}`, [menu], th, true);
+      });
       const grip = document.createElement("span");
       grip.className = "query-oquery-inline-col-resize";
       grip.title = "Drag to resize column";

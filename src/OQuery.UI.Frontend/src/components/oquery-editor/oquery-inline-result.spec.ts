@@ -37,15 +37,6 @@ describe("nextGridSorts", () => {
     expect(nextGridSorts(desc, "Name", false)).toEqual([]);
   });
 
-  describe("header remove icon modifier", () => {
-  it("marks the document while Control is held and clears it on release", () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Control" }));
-    expect(document.documentElement.classList.contains("oquery-ctrl-held")).toBe(true);
-    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Control" }));
-    expect(document.documentElement.classList.contains("oquery-ctrl-held")).toBe(false);
-  });
-});
-
 describe("inline grid controls", () => {
     const entry: InlineQueryResult = {
       status: "succeeded", sql: "select * from User", error: "",
@@ -109,6 +100,17 @@ describe("inline grid controls", () => {
       expect(hidden.actions.filter).toHaveBeenCalledWith({});
     });
 
+    it("shows an SVG sort icon in every header, dimmed while the column is unsorted", () => {
+      const { node } = render();
+      const icons = Array.from(node.querySelectorAll<HTMLElement>("thead th .query-oquery-inline-sort"));
+      expect(icons).toHaveLength(node.querySelectorAll(".query-oquery-inline-column-label").length);
+      expect(icons.length).toBeGreaterThan(0);
+      for (const icon of icons) {
+        expect(icon.dataset.sort).toBe("none");
+        expect(icon.querySelector("svg path")).not.toBeNull();
+      }
+    });
+
     it("renders compact paging in the header and accepts a page number", () => {
       const actions = callbacks();
       const view = render({
@@ -119,15 +121,16 @@ describe("inline grid controls", () => {
       expect(pager.textContent).toContain("51 records,Page/3");
       const input = pager.querySelector<HTMLInputElement>(".query-oquery-inline-page-input")!;
       expect(input.value).toBe("2");
-      input.value = "3";
+      expect(input.type).toBe("text");
+      expect(input.max).toBe("");
+      input.value = "4";
       input.dispatchEvent(new Event("change"));
-      expect(actions.page).toHaveBeenCalledWith(3);
+      expect(actions.page).toHaveBeenCalledWith(4);
     });
 
     it("removes a column from the query with the header close icon without sorting it", () => {
       const { node, actions } = render();
-      button(node, "Remove Name from query").click();
-      expect(actions.remove).toHaveBeenCalledWith("Name");
+      expect(node.querySelector(".query-oquery-inline-column-remove")).toBeNull();
       expect(actions.sort).not.toHaveBeenCalled();
       expect(node.querySelector(".query-oquery-inline-column-options")).toBeNull();
     });

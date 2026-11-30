@@ -63,8 +63,7 @@ describe("inline grid keyboard isolation", () => {
 });
 
 describe("inline grid header actions", () => {
-  it("opens lookup with Ctrl-click on a related column header, and removes a root column", () => {
-    const onRemove = vi.fn();
+  it("opens lookup with Ctrl-click on a related column header", () => {
     const view = buildInlineResultView("User", {
       status: "succeeded",
       result: { columns: ["Id", "SchoolId"], rows: [["1", "2"]], totalRecords: 1, keyColumns: ["Id"] },
@@ -72,15 +71,14 @@ describe("inline grid header actions", () => {
       error: "",
     }, "data", false, () => undefined, () => undefined, undefined, undefined, undefined, undefined, undefined, () => undefined, () => undefined,
     { targetFor: (column) => (column === "SchoolId" ? { relationName: "School", refEntity: "School", path: ["School"] } : null), onOpen: () => undefined },
-    undefined, onRemove);
+    undefined, undefined);
     const headerOf = (column: string) => [...view.node.querySelectorAll(".query-oquery-inline-column-label")]
       .find((label) => label.textContent === column)!.closest("th")!;
 
     expect(view.node.querySelector(".query-oquery-inline-lookup")).toBeNull();
     headerOf("SchoolId").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
 
-    (headerOf("Id").querySelector(".query-oquery-inline-column-remove") as HTMLButtonElement).click();
-    expect(onRemove).toHaveBeenCalledWith("Id");
+    expect(view.node.querySelector(".query-oquery-inline-column-remove")).toBeNull();
   });
 });
 
