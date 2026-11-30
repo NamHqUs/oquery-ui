@@ -63,7 +63,7 @@ describe("inline grid keyboard isolation", () => {
 });
 
 describe("inline grid header actions", () => {
-  it("shows the lookup button in the column header only, and removes a root column", () => {
+  it("opens lookup with Ctrl-click on a related column header, and removes a root column", () => {
     const onRemove = vi.fn();
     const view = buildInlineResultView("User", {
       status: "succeeded",
@@ -76,9 +76,8 @@ describe("inline grid header actions", () => {
     const headerOf = (column: string) => [...view.node.querySelectorAll(".query-oquery-inline-column-label")]
       .find((label) => label.textContent === column)!.closest("th")!;
 
-    expect(view.node.querySelector(".query-oquery-inline-filter-row .query-oquery-inline-lookup")).toBeNull();
-    expect(headerOf("SchoolId").querySelector(".query-oquery-inline-lookup")).not.toBeNull();
-    expect(headerOf("Id").querySelector(".query-oquery-inline-lookup")).toBeNull();
+    expect(view.node.querySelector(".query-oquery-inline-lookup")).toBeNull();
+    headerOf("SchoolId").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
 
     (headerOf("Id").querySelector(".query-oquery-inline-column-remove") as HTMLButtonElement).click();
     expect(onRemove).toHaveBeenCalledWith("Id");

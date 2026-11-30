@@ -11,13 +11,13 @@ function level(target: LookupTarget): LookupLevel {
   return { target, page: 1, columnFilters: {}, sorts: [], status: "succeeded", result: null, error: "", controller: null };
 }
 
-function embeddedGrid(columns: string[], rows: (string | null)[][], attachedColumns: string[], onAttach = vi.fn()): InlineResultView {
+function embeddedGrid(columns: string[], rows: (string | null)[][], attachedColumns: string[], onToggleAttach = vi.fn()): InlineResultView {
   const result = { name: "School", columns, rows, keyColumns: ["Id"], page: 1, pageSize: 10, totalRecords: rows.length } as unknown as QueryResult;
   const entry: InlineQueryResult = { status: "succeeded", result, sql: null, sqlSource: { text: "" }, error: "" };
   return buildInlineResultView("School::lookup", entry, "data", false,
     () => undefined, () => undefined,
     undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-    { title: "School", attachedColumns, expressionFor: (column) => `${school.path.join(".")}.${column}`, onAttach });
+    { title: "School", attachedColumns, expressionFor: (column) => `${school.path.join(".")}.${column}`, onToggleAttach });
 }
 
 describe("buildLookupPanel", () => {
@@ -38,8 +38,11 @@ describe("buildLookupPanel", () => {
     const panel = buildLookupPanel([level(school)], grid, { rootColumn: "SchoolId", onBack: vi.fn(), onClose: vi.fn() });
 
     expect(panel.node.querySelector(".query-oquery-inline-result")).toBe(grid.node);
-    expect(panel.height).toBe(28 + grid.height);
+    expect(panel.height).toBe(34 + grid.height);
     expect(panel.rootColumn).toBe("SchoolId");
+    expect(panel.node.querySelector(".query-oquery-lookup-head .query-oquery-inline-title")).not.toBeNull();
+    expect(panel.node.querySelector(".query-oquery-lookup-head .query-oquery-inline-tools")).not.toBeNull();
+    expect(grid.node.querySelector(".query-oquery-inline-head")).toBeNull();
   });
 
   it("starts below the root column headers and uses the root relation color", () => {
@@ -73,16 +76,16 @@ describe("embedded lookup grid", () => {
     expect(grid.node.querySelector(".query-oquery-inline-readonly")?.textContent).toBe("10");
   });
 
-  it("attaches a column from its header icon, and an attached column shows a disabled icon", () => {
-    const onAttach = vi.fn();
-    const grid = embeddedGrid(["Id", "Name"], [["10", "Riverside"]], ["School.Name"], onAttach);
+  it("toggles a column from its header icon", () => {
+    const onToggleAttach = vi.fn();
+    const grid = embeddedGrid(["Id", "Name"], [["10", "Riverside"]], ["School.Name"], onToggleAttach);
     const headers = [...grid.node.querySelectorAll<HTMLElement>("thead th")];
     const attachFor = (column: string) => headers.find((th) => th.textContent?.includes(column))?.querySelector<HTMLButtonElement>(".query-oquery-inline-attach");
 
-    expect(attachFor("Id")?.disabled).toBe(false);
     attachFor("Id")!.click();
-    expect(onAttach).toHaveBeenCalledWith("School.Id");
-    expect(attachFor("Name")?.disabled).toBe(true);
-    expect(onAttach).toHaveBeenCalledTimes(1);
+    expect(onToggleAttach).toHaveBeenCalledWith("School.Id", false);
+    attachFor("Name")!.click();
+    expect(onToggleAttach).toHaveBeenCalledWith("School.Name", true);
+    expect(onToggleAttach).toHaveBeenCalledTimes(2);
   });
 });

@@ -292,7 +292,9 @@ export class InlineResultZones {
         title: deepest.target.refEntity,
         attachedColumns: props.inlineResults?.[contextName]?.result?.columns ?? [],
         expressionFor: (column) => lookupExpression(deepest.target, column),
-        onAttach: (expression) => props.onAttachInlineLookupColumn?.(contextName, chain.rootColumn, expression),
+        onToggleAttach: (expression, attached) => attached
+          ? props.onRemoveInlineColumn?.(contextName, expression)
+          : props.onAttachInlineLookupColumn?.(contextName, chain.rootColumn, expression),
       },
     );
     chain.gridNode = grid.node;

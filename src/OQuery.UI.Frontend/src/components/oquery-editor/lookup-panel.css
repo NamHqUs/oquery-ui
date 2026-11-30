@@ -26,10 +26,19 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
+  height: 34px;
   min-width: 0;
   padding: 0 8px;
   border-bottom: 1px solid #2a3248;
+}
+
+.query-oquery-lookup-head > .query-oquery-inline-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.query-oquery-lookup-head > .query-oquery-inline-tools {
+  flex: none;
 }
 
 .query-oquery-lookup-kicker {
@@ -82,8 +91,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  flex: none;
+  width: 26px;
+  height: 26px;
   margin-left: auto;
   padding: 0;
   color: #c4cbda;
@@ -91,12 +101,19 @@
   border: 1px solid transparent;
   border-radius: 3px;
   cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
 }
 
 .query-oquery-lookup-close:hover {
   color: #ffffff;
   background: #2a3350;
   border-color: #3a4560;
+}
+
+.query-oquery-lookup-close > svg {
+  width: 20px;
+  height: 20px;
 }
 
 .query-oquery-lookup-panel button:focus-visible {

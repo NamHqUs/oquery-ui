@@ -3,11 +3,24 @@ import { buildInlineResultView, clearInlineChanges, fittedColumnWidth, forgetInl
 
 describe("fittedColumnWidth", () => {
   it("is the wider of the header and the widest value, with only cell padding added", () => {
-    expect(fittedColumnWidth("37.8px", 1, false)).toBe("max(37.8px + 12px, 1ch + 22px)");
+    expect(fittedColumnWidth("37.8px", 1)).toBe("max(37.8px + 12px, 1ch + 22px)");
   });
 
-  it("adds the lookup icon to the header side only", () => {
-    expect(fittedColumnWidth("37.8px", 10, true)).toBe("max(37.8px + 36px, 10ch + 22px)");
+  it("keeps the compact header width independent of lookup actions", () => {
+    expect(fittedColumnWidth("37.8px", 10)).toBe("max(37.8px + 12px, 10ch + 22px)");
+  });
+});
+
+describe("SQL result sizing", () => {
+  it("does not reserve a scrollbar row for a trailing newline", () => {
+    const make = (sql: string) => buildInlineResultView("Sql", {
+      status: "succeeded",
+      result: null,
+      sql,
+      error: "",
+    }, "sql", false, () => undefined, () => undefined);
+
+    expect(make("SELECT 1\nSELECT 2\n").height).toBe(make("SELECT 1\nSELECT 2").height);
   });
 });
 
@@ -92,6 +105,21 @@ describe("inline grid controls", () => {
       expect(hidden.actions.filter).toHaveBeenCalledWith({});
     });
 
+    it("renders compact paging in the header and accepts a page number", () => {
+      const actions = callbacks();
+      const view = render({
+        ...entry,
+        result: { ...entry.result!, rows: [["1"]], totalRecords: 51, page: 2, pageSize: 25 },
+      }, actions);
+      const pager = view.node.querySelector(".query-oquery-inline-pager")!;
+      expect(pager.textContent).toContain("51 records,Page/3");
+      const input = pager.querySelector<HTMLInputElement>(".query-oquery-inline-page-input")!;
+      expect(input.value).toBe("2");
+      input.value = "3";
+      input.dispatchEvent(new Event("change"));
+      expect(actions.page).toHaveBeenCalledWith(3);
+    });
+
     it("removes a column from the query with the header close icon without sorting it", () => {
       const { node, actions } = render();
       button(node, "Remove Name from query").click();
@@ -100,11 +128,40 @@ describe("inline grid controls", () => {
       expect(node.querySelector(".query-oquery-inline-column-options")).toBeNull();
     });
 
-    it("moves a header to the target position by dragging it and opens lookups from the header icon", () => {
+    it("moves a header to the target position and opens lookups with Ctrl-click", () => {
       const { node, actions } = render();
-      button(node, "Browse School for SchoolId").click();
+      const header = button(node, "Sort SchoolId; Ctrl-click to browse School").closest("th")!;
+      header.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
       expect(actions.lookup).toHaveBeenCalledWith("SchoolId", { relationName: "School", refEntity: "School", path: ["School"] });
       expect(actions.sort).not.toHaveBeenCalled();
+    });
+
+    it("uses the root relation color for recursive lookup columns", () => {
+      const view = buildInlineResultView("Recursive", {
+        status: "succeeded",
+        result: {
+          name: "Employee",
+          columns: ["ManagerId", "Manager.Department.Name"],
+          rows: [["2", "Engineering"]],
+          totalRecords: 1,
+          keyColumns: ["Id"],
+        },
+        sql: null,
+        error: "",
+      }, "data", false, () => undefined, () => undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+        undefined,
+        {
+          targetFor: (column) => column === "ManagerId"
+            ? { relationName: "Manager", refEntity: "Employee", path: ["Manager"] }
+            : null,
+          onOpen: () => undefined,
+        });
+
+      const headers = [...view.node.querySelectorAll<HTMLTableCellElement>("thead th")];
+      const managerKey = headers.find((header) => header.textContent?.includes("ManagerId"))!;
+      const recursiveField = headers.find((header) => header.textContent?.includes("Manager.Department.Name"))!;
+      expect(managerKey.style.getPropertyValue("--relation-color")).toBe("#fbbf24");
+      expect(recursiveField.style.getPropertyValue("--relation-color")).toBe("#fbbf24");
     });
 
     it("hides the close icon for selection-only results and drops the column finder", () => {
@@ -118,7 +175,8 @@ describe("inline grid controls", () => {
     it("moves dragged headers to the target position in either direction without sorting", () => {
       const { node, actions } = render();
       const dropOn = (dragged: string, target: string) => {
-        const header = button(node, `Sort ${target}`).closest("th")!;
+        const header = [...node.querySelectorAll<HTMLTableCellElement>("th")]
+          .find((cell) => cell.querySelector<HTMLButtonElement>(".query-oquery-inline-column-label")?.textContent === target)!;
         const drop = new Event("drop", { bubbles: true, cancelable: true });
         Object.defineProperty(drop, "dataTransfer", { value: { getData: () => dragged } });
         header.dispatchEvent(drop);

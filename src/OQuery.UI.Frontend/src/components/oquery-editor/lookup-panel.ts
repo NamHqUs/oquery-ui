@@ -4,7 +4,7 @@ import type { LookupTarget } from "./lookup-projection";
 import "./lookup-panel.css";
 
 export const LOOKUP_PAGE_SIZE = 10;
-const LOOKUP_HEAD_HEIGHT = 28;
+const LOOKUP_HEAD_HEIGHT = 34;
 
 // One browsed entity. Levels form a chain from the root grid's foreign key: School, then District, and so on.
 export type LookupLevel = {
@@ -39,6 +39,28 @@ function crumbButton(label: string, title: string, onClick: () => void, classNam
     onClick();
   });
   return button;
+}
+
+function closeIcon(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "20");
+  svg.setAttribute("height", "20");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [x1, y1, x2, y2] of [["6", "6", "18", "18"], ["18", "6", "6", "18"]]) {
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", x1);
+    line.setAttribute("y1", y1);
+    line.setAttribute("x2", x2);
+    line.setAttribute("y2", y2);
+    svg.append(line);
+  }
+  return svg;
 }
 
 // The breadcrumb names each level by its relation, such as Manager. A self-relation's entity has the same name as the root grid's entity,
@@ -82,8 +104,19 @@ export function buildLookupPanel(levels: LookupLevel[], grid: InlineResultView, 
   const kicker = document.createElement("span");
   kicker.className = "query-oquery-lookup-kicker";
   kicker.textContent = `Lookup · ${options.rootColumn}`;
+  head.append(kicker, breadcrumbs(levels, options));
+  if (grid.header) {
+    const title = grid.header.querySelector(".query-oquery-inline-title");
+    const tools = grid.header.querySelector(".query-oquery-inline-tools");
+    const pager = grid.header.querySelector(".query-oquery-inline-pager");
+    if (title) head.append(title);
+    if (pager) head.append(pager);
+    if (tools) head.append(tools);
+  }
   const close = crumbButton("×", "Close lookup", options.onClose, "query-oquery-lookup-close");
-  head.append(kicker, breadcrumbs(levels, options), close);
+  close.textContent = "";
+  close.append(closeIcon());
+  head.append(close);
   node.append(head, grid.node);
 
   const height = LOOKUP_HEAD_HEIGHT + grid.height;

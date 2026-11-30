@@ -117,13 +117,28 @@
 
 .query-oquery-inline-clear {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: -5px;
   border: 0;
+  border-radius: 4px;
   background: transparent;
-  color: inherit;
+  color: #aebbd1;
   cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-  padding: 2px 6px;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+}
+
+.query-oquery-inline-clear:hover {
+  color: #ffffff;
+  background: #2c3b53;
+}
+
+.query-oquery-inline-clear > svg {
+  width: 16px;
+  height: 16px;
 }
 
 .query-oquery-inline-cancel {
@@ -254,17 +269,13 @@
   cursor: default;
 }
 
-.query-oquery-inline-body th:has(.query-oquery-inline-lookup) .query-oquery-inline-column-label {
-  max-width: calc(100% - 24px);
-}
-
 /* The remove icon sits at the top-right of its header cell, clear of the resize grip, and appears only while Ctrl is held over that header. It is absolutely positioned, so it takes no layout space and never widens the column. */
 .query-oquery-inline-column-remove {
   position: absolute;
-  top: 2px;
-  right: 10px;
-  width: 18px;
-  height: 18px;
+  top: 1px;
+  right: 0;
+  width: 22px;
+  height: 22px;
   border: 0;
   border-radius: 3px;
   padding: 0;
@@ -301,8 +312,14 @@
   padding: 0 !important;
 }
 
-.query-oquery-inline-lookup svg {
-  flex: none;
+.query-oquery-inline-column-remove > svg {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+.query-oquery-inline-clear > svg {
+  width: 20px !important;
+  height: 20px !important;
 }
 
 .query-oquery-inline-col-resize {
@@ -482,44 +499,37 @@
 }
 
 .query-oquery-inline-pager {
-  box-sizing: border-box;
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: var(--inline-foot-height);
-  border-top: 1px solid #2c3450;
+  gap: 5px;
   color: #9aa6bd;
   font-size: 11px;
   font-family: system-ui, sans-serif;
-}
-
-.query-oquery-inline-pager-label {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.query-oquery-inline-pager button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 6px;
-  color: #cbd4e4;
-  background: transparent;
+.query-oquery-inline-pager-records {
+  margin-right: 3px;
+}
+
+.query-oquery-inline-page-input {
+  width: 34px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 1px 3px;
+  color: #dce5f5;
+  background: #121725;
   border: 1px solid #3a4560;
   border-radius: 2px;
-  cursor: pointer;
   font: inherit;
+  text-align: center;
 }
 
-.query-oquery-inline-pager button:hover:not(:disabled) {
-  background: #293650;
-  color: #ffffff;
-}
-
-.query-oquery-inline-pager button:disabled {
-  cursor: default;
-  opacity: .45;
+.query-oquery-inline-page-input:focus {
+  border-color: #6f8fd6;
+  outline: 0;
 }
 
 .query-oquery-inline-edit-actions {

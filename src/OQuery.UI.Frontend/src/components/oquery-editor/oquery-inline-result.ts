@@ -27,7 +27,6 @@ const INLINE_MAX_COLUMN_CHARS = 48;
 // an input with 4px side padding and a 1px border on each side.
 const HEADER_CHROME_PX = 12;
 const VALUE_CHROME_PX = 22;
-const LOOKUP_ICON_PX = 24;
 // Header labels use a proportional UI font: 11px for the name and 10px for the sort indicator, with 4px before it.
 const HEADER_FONT = "11px Manrope, sans-serif";
 const SORT_INDICATOR_FONT = "10px Manrope, sans-serif";
@@ -53,9 +52,8 @@ function headerCssWidth(label: string, sortIndicator: string | null): string {
 }
 
 // The column is as wide as the wider of its header (text plus padding and lookup icon) and its widest value.
-export function fittedColumnWidth(header: string, valueChars: number, lookupIcon: boolean): string {
-  const headerPx = HEADER_CHROME_PX + (lookupIcon ? LOOKUP_ICON_PX : 0);
-  return `max(${header} + ${headerPx}px, ${valueChars}ch + ${VALUE_CHROME_PX}px)`;
+export function fittedColumnWidth(header: string, valueChars: number): string {
+  return `max(${header} + ${HEADER_CHROME_PX}px, ${valueChars}ch + ${VALUE_CHROME_PX}px)`;
 }
 
 // Header remove icons show only while Ctrl is held. One document-level class carries that state,
@@ -70,7 +68,7 @@ if (typeof window !== "undefined") {
 export const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
 
 export type InlineResultMode = "data" | "sql";
-export type InlineResultView = { node: HTMLElement; height: number };
+export type InlineResultView = { node: HTMLElement; height: number; header?: HTMLElement };
 // A null value is a database NULL; it is what a Boolean editor's NULL state and a cleared datetime produce.
 export type InlineCellChange = {
   rowIndex: number;
@@ -93,7 +91,7 @@ export type InlineEmbeddedOptions = {
   title: string;
   attachedColumns: string[];
   expressionFor: (column: string) => string;
-  onAttach: (expression: string) => void;
+  onToggleAttach: (expression: string, attached: boolean) => void;
 };
 
 // Header click cycles one column: unsorted -> ascending -> descending -> unsorted. Shift or Ctrl adds the column
@@ -357,8 +355,6 @@ const CLOSE_ICON: IconShape[] = [
   { tag: "line", attrs: { x1: "6", y1: "6", x2: "18", y2: "18" } },
   { tag: "line", attrs: { x1: "18", y1: "6", x2: "6", y2: "18" } },
 ];
-const PREVIOUS_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "15 18 9 12 15 6" } }];
-const NEXT_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "9 18 15 12 9 6" } }];
 const ATTACH_ICON: IconShape[] = [
   { tag: "circle", attrs: { cx: "12", cy: "12", r: "9" } },
   { tag: "line", attrs: { x1: "12", y1: "8", x2: "12", y2: "16" } },
@@ -366,52 +362,18 @@ const ATTACH_ICON: IconShape[] = [
 ];
 const CHECK_ICON: IconShape[] = [{ tag: "polyline", attrs: { points: "5 12 10 17 19 7" } }];
 
-export function buildLookupButton(column: string, target: LookupTarget, onOpen: () => void): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "query-oquery-inline-lookup";
-  button.title = `Browse ${target.refEntity} for ${column}`;
-  button.setAttribute("aria-label", `Browse ${target.refEntity} for ${column}`);
-
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "11");
-  svg.setAttribute("height", "11");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2.5");
-  svg.setAttribute("aria-hidden", "true");
-  for (const attributes of [
-    { tag: "circle", cx: "11", cy: "11", r: "7" },
-    { tag: "path", d: "m21 21-4.3-4.3" },
-  ]) {
-    const { tag, ...attrs } = attributes;
-    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
-    svg.append(element);
-  }
-  button.append(svg);
-  // The button sits in a sortable header, so its click must not also sort the column.
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    onOpen();
-  });
-  return button;
-}
-
 // Attach icon for an embedded lookup grid. It has the same size and look as the lookup icon; an attached column shows a check.
-function buildAttachButton(expression: string, attached: boolean, onAttach: () => void): HTMLButtonElement {
+function buildAttachButton(expression: string, attached: boolean, onToggleAttach: () => void): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "query-oquery-inline-lookup query-oquery-inline-attach";
-  button.disabled = attached;
-  button.title = attached ? `${expression} is already in the query` : `Attach ${expression} to the query`;
+  button.title = attached ? `Remove ${expression} from the query` : `Attach ${expression} to the query`;
   button.setAttribute("aria-label", button.title);
   button.append(svgIcon(11, attached ? CHECK_ICON : ATTACH_ICON));
   // Same header rule as the lookup icon: the click must not also sort the column.
   button.addEventListener("click", (event) => {
     event.stopPropagation();
-    onAttach();
+    onToggleAttach();
   });
   return button;
 }
@@ -483,7 +445,8 @@ export function buildInlineResultView(
   const changes = changesFor(contextName);
   const pages = pageCount(entry);
   // The zone is as tall as its content, capped at INLINE_MAX_ROWS; longer grids scroll inside the body.
-  const sqlLines = (entry.sql ?? "").split("\n").length;
+  // Generated SQL may end with a newline; it does not create another visible line.
+  const sqlLines = Math.max(1, (entry.sql ?? "").trimEnd().split("\n").length);
   const dataRows = Math.min(Math.max(entry.result?.rows.length ?? 0, 1), INLINE_MAX_ROWS);
   const appliedFilters = entry.sqlSource?.columnFilters ?? {};
   const filterCount = Object.values(appliedFilters).filter((value) => value.trim() !== "").length;
@@ -495,7 +458,8 @@ export function buildInlineResultView(
   const selection = selectedRows.get(contextName);
   const hasEditActions = changes.size > 0 && mode === "data";
   const hasDeleteActions = mode === "data" && !!selection?.size && !!onDeleteRows;
-  const gridHeight = collapsed ? INLINE_HEAD_HEIGHT : 2 + INLINE_HEAD_HEIGHT + bodyHeight + (pages > 1 ? INLINE_FOOT_HEIGHT : 0) + (hasEditActions ? INLINE_FOOT_HEIGHT : 0) + (hasDeleteActions ? INLINE_FOOT_HEIGHT : 0);
+  const headerHeight = embedded ? 0 : INLINE_HEAD_HEIGHT;
+  const gridHeight = collapsed ? headerHeight : 2 + headerHeight + bodyHeight + (hasEditActions ? INLINE_FOOT_HEIGHT : 0) + (hasDeleteActions ? INLINE_FOOT_HEIGHT : 0);
   // The lookup panel hangs directly below the column header and covers the filter row and rows below it; the zone grows only when the panel is taller than the rows.
   const overlay = showTable ? lookupPanel : undefined;
   const overlayTop = INLINE_HEAD_HEIGHT + (collapsed || !showTable ? 0 : INLINE_COLUMN_HEAD_HEIGHT);
@@ -536,11 +500,11 @@ export function buildInlineResultView(
   head.className = "query-oquery-inline-head";
   const title = document.createElement("span");
   title.className = "query-oquery-inline-title";
-  title.textContent = `${embedded?.title ?? contextName} result · ${statusText(entry)}`;
+  title.textContent = embedded?.title ?? (entry.status === "succeeded" ? contextName : `${contextName} · ${statusText(entry)}`);
   const clear = document.createElement("button");
   clear.type = "button";
   clear.className = "query-oquery-inline-clear";
-  clear.textContent = "×";
+  clear.append(svgIcon(16, CLOSE_ICON));
   clear.title = "Clear result";
   clear.setAttribute("aria-label", `Clear ${contextName} result`);
   clear.addEventListener("click", onClear);
@@ -634,6 +598,43 @@ export function buildInlineResultView(
     }
   }
   head.append(tools);
+  if (showTable && entry.result) {
+    const pager = document.createElement("div");
+    pager.className = "query-oquery-inline-pager";
+    const currentPage = entry.result.page ?? 1;
+    const records = document.createElement("span");
+    records.className = "query-oquery-inline-pager-records";
+    records.textContent = `${entry.result.totalRecords < 0 ? "1000+" : entry.result.totalRecords} records,`;
+    const pageLabel = document.createElement("span");
+    pageLabel.textContent = "Page";
+    const pageInput = document.createElement("input");
+    pageInput.type = "number";
+    pageInput.className = "query-oquery-inline-page-input";
+    pageInput.min = "1";
+    pageInput.max = String(pages);
+    pageInput.step = "1";
+    pageInput.value = String(currentPage);
+    pageInput.setAttribute("aria-label", `${embedded?.title ?? contextName} page`);
+    pageInput.title = `Go to page 1-${pages}`;
+    const totalLabel = document.createElement("span");
+    totalLabel.textContent = `/${pages}`;
+    const commitPage = () => {
+      const page = Number(pageInput.value);
+      if (!Number.isInteger(page) || page < 1 || page > pages) {
+        pageInput.value = String(currentPage);
+        return;
+      }
+      if (page !== currentPage) onPageChange?.(page);
+    };
+    pageInput.addEventListener("change", commitPage);
+    pageInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      commitPage();
+    });
+    pager.append(records, pageLabel, pageInput, totalLabel);
+    head.append(pager);
+  }
   if (changes.size > 0 && mode === "data") {
     const changedOnly = document.createElement("button");
     changedOnly.type = "button";
@@ -660,7 +661,6 @@ export function buildInlineResultView(
   }
   if (mode === "sql" && entry.sql) head.append(buildCopyButton(contextName, entry.sql));
   if (!embedded) head.append(clear);
-
   const body = document.createElement("div");
   body.className = showTable ? "query-oquery-inline-body is-grid" : "query-oquery-inline-body";
   body.style.height = `${bodyHeight}px`;
@@ -689,7 +689,7 @@ export function buildInlineResultView(
     const relationColors = new Map<string, string>();
     const relationOf = (column: string): string | null => {
       const dot = column.lastIndexOf(".");
-      if (dot > 0) return column.slice(0, dot);
+      if (dot > 0) return column.slice(0, column.indexOf("."));
       if (!lookup || keyColumns.includes(column)) return null;
       return lookup.targetFor(column)?.relationName ?? null;
     };
@@ -729,9 +729,8 @@ export function buildInlineResultView(
     const widthParts = columns.map((column, columnIndex) => {
       const dragged = resizedColumnWidths.get(widthKey(contextName, column));
       if (dragged !== undefined) return `${dragged}px`;
-      const hasLookup = !!lookup && !keyColumns.includes(column) && !!lookup.targetFor(column);
       const { header, value } = columnWidths[columnIndex]!;
-      return fittedColumnWidth(header, value, hasLookup || !!embedded);
+      return fittedColumnWidth(header, value);
     });
     const cols = widthParts.map((part) => {
       const col = document.createElement("col");
@@ -749,15 +748,23 @@ export function buildInlineResultView(
     headRow.append(selectHeader);
     for (const [columnIndex, column] of columns.entries()) {
       const th = document.createElement("th");
+      const target = lookup && !keyColumns.includes(column) ? lookup.targetFor(column) : null;
       const label = document.createElement("button");
       label.type = "button";
       label.className = "query-oquery-inline-column-label";
       label.textContent = column;
-      label.disabled = !onSortChange;
-      label.title = "Click to sort; Shift/Ctrl + click for multi-sort";
-      label.setAttribute("aria-label", `Sort ${column}`);
-      label.addEventListener("click", (event) => {
+      label.disabled = !onSortChange && !target;
+      label.title = target
+        ? "Click to sort; Ctrl-click to browse related records; Shift/Ctrl + click for multi-sort"
+        : "Click to sort; Shift/Ctrl + click for multi-sort";
+      label.setAttribute("aria-label", target ? `Sort ${column}; Ctrl-click to browse ${target.refEntity}` : `Sort ${column}`);
+      th.addEventListener("click", (event) => {
         event.stopPropagation();
+        if (event.ctrlKey && target) {
+          event.preventDefault();
+          lookup!.onOpen(column, target);
+          return;
+        }
         onSortChange?.(nextGridSorts(entry.sqlSource?.sorts ?? [], column, event.shiftKey || event.ctrlKey));
       });
       th.append(label);
@@ -769,14 +776,10 @@ export function buildInlineResultView(
         th.classList.add("is-relation");
         th.style.setProperty("--relation-color", relationColor.color);
       }
-      if (lookup && !(entry.result?.keyColumns ?? []).includes(column)) {
-        // Key columns are skipped: a one-to-many relation is seen from its primary key and is not a lookup.
-        const target = lookup.targetFor(column);
-        if (target) th.append(buildLookupButton(column, target, () => lookup.onOpen(column, target)));
-      }
       if (embedded) {
         const expression = embedded.expressionFor(column);
-        th.append(buildAttachButton(expression, embedded.attachedColumns.includes(expression), () => embedded.onAttach(expression)));
+        const attached = embedded.attachedColumns.includes(expression);
+        th.append(buildAttachButton(expression, attached, () => embedded.onToggleAttach(expression, attached)));
       }
       const sorts = entry.sqlSource?.sorts ?? [];
       const position = sorts.findIndex((sort) => sort.column === column);
@@ -795,7 +798,7 @@ export function buildInlineResultView(
         remove.className = "query-oquery-inline-column-remove";
         remove.title = `Remove ${column} from query`;
         remove.setAttribute("aria-label", `Remove ${column} from query`);
-        remove.append(svgIcon(12, CLOSE_ICON));
+        remove.append(svgIcon(20, CLOSE_ICON));
         remove.addEventListener("click", (event) => {
           event.stopPropagation();
           onRemoveColumn(column);
@@ -984,7 +987,7 @@ export function buildInlineResultView(
     body.append(table);
   }
 
-  node.append(head);
+  if (!embedded) node.append(head);
   node.append(panel);
   if (!collapsed) node.append(body);
   if (!collapsed && changes.size > 0 && mode === "data") {
@@ -1032,35 +1035,6 @@ export function buildInlineResultView(
     deleteActions.append(summary, deleteButton);
     node.append(deleteActions);
   }
-  if (!collapsed && pages > 1 && entry.result) {
-    const pager = document.createElement("div");
-    pager.className = "query-oquery-inline-pager";
-    const currentPage = entry.result.page ?? 1;
-    const pageSize = resultPageSize(entry);
-    const total = entry.result.totalRecords;
-    const previous = document.createElement("button");
-    previous.type = "button";
-    previous.setAttribute("aria-label", "Previous page");
-    previous.title = "Previous page";
-    previous.append(svgIcon(13, PREVIOUS_ICON));
-    previous.disabled = currentPage <= 1;
-    previous.addEventListener("click", () => onPageChange?.(currentPage - 1));
-    const next = document.createElement("button");
-    next.type = "button";
-    next.setAttribute("aria-label", "Next page");
-    next.title = "Next page";
-    next.append(svgIcon(13, NEXT_ICON));
-    next.disabled = currentPage >= pages;
-    next.addEventListener("click", () => onPageChange?.(currentPage + 1));
-    const label = document.createElement("span");
-    label.className = "query-oquery-inline-pager-label";
-    const first = (currentPage - 1) * pageSize + 1;
-    const last = Math.min(currentPage * pageSize, total);
-    label.textContent = `${first}–${last} of ${total} · Page ${currentPage} of ${pages}`;
-
-    pager.append(previous, label, next);
-    node.append(pager);
-  }
   // Appended last, so the root's own body and controls stay first in document order for the queries above.
   if (overlay) {
     // Let the popup's colored top border occupy the root header's relation underline.
@@ -1068,5 +1042,5 @@ export function buildInlineResultView(
     node.append(overlay.node);
   }
   setInlineResultLoading(node, loading);
-  return { node, height };
+  return { node, height, header: embedded ? head : undefined };
 }

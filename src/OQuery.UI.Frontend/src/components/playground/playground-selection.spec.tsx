@@ -134,8 +134,11 @@ describe("Playground selected text execution", () => {
       container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
     });
     const pager = editor.viewZones.at(-1)?.domNode.querySelector(".query-oquery-inline-pager");
-    const next = [...pager!.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "Next page")!;
-    await act(async () => { next.click(); });
+    const page = pager!.querySelector<HTMLInputElement>(".query-oquery-inline-page-input")!;
+    await act(async () => {
+      page.value = "2";
+      page.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
     expect(executionCalls).toHaveLength(2);
     expect(executionCalls[1][0]).toContain("page=2");
