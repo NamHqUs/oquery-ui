@@ -6,7 +6,7 @@
 - **Paging does not flicker.** Two causes were fixed in `oquery-editor.tsx`:
   - Each rebuild created a new host element, so Monaco removed and re-added the view zone. The host is now reused and only its child is replaced.
   - Paged grids reserved the height of the current page's row count, so the last page changed the zone height. Paged grids now reserve the full page height (`resultPageSize`), so the zone height is stable across pages.
-- **Loading keeps the previous page visible.** The grid is dimmed, non-interactive, and shows an indeterminate bar in the header (`is-loading`). Rows are not swapped out until the new page arrives.
+- **Loading keeps the previous page visible.** The grid is non-interactive and shows an indeterminate bar in the header (`is-loading`). It is not dimmed, so a paging, sort, or column-removal refresh does not flicker. Rows are not swapped out until the new result arrives.
 - **Pending edits are discarded on page change**, after the same confirmation used by Clear. Edits are keyed by row index, so keeping them would attach them to the wrong rows on the new page.
 - **Styling:** zebra rows, row hover, a narrow select column, sticky header, an empty-state message, a range label in the pager (`1–10 of 123 · Page 1 of 13`), and a thin scrollbar.
 

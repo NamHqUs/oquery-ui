@@ -391,11 +391,6 @@
   scrollbar-color: var(--grid-border-strong) transparent;
 }
 
-/* Keep the previous page visually stable while refresh controls and editing are unavailable. */
-.query-oquery-inline-result.is-loading > .query-oquery-inline-main > .query-oquery-inline-body tbody {
-  opacity: .72;
-}
-
 .query-oquery-inline-body table {
   border-collapse: separate;
   border-spacing: 0;
