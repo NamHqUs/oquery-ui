@@ -395,7 +395,7 @@ describe("result grid", () => {
     expect(document.activeElement).toBe(cell(edited.node, 0, "Name"));
     key(document.activeElement!, "End");
     expect(document.activeElement).toBe(cell(edited.node, 0, "Birthday"));
-    button(edited.node, "Save changes").click();
+    button(edited.node, "Save (1)").click();
     expect(edited.actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "Name", value: "Alicia", originalValue: "Alice", keyValues: { Id: "1" } })]);
   });
 
@@ -409,7 +409,7 @@ describe("result grid", () => {
     input.value = "";
     key(input, "Tab");
     expect(actions.mode).toHaveBeenCalled();
-    button(render(entry, actions).node, "Save changes").click();
+    button(render(entry, actions).node, "Save (1)").click();
     expect(actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "Birthday", value: null })]);
   });
 
@@ -419,25 +419,26 @@ describe("result grid", () => {
     expect(boolean.indeterminate).toBe(true);
     boolean.click();
     const edited = render();
-    expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("1 edit");
+    expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).not.toContain("1 edit");
+    expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("Save (1)");
     button(edited.node, "Changed").click();
     const changedOnly = render();
     expect(button(changedOnly.node, "Changed").getAttribute("aria-pressed")).toBe("true");
     expect(changedOnly.node.querySelectorAll("tbody tr")).toHaveLength(1);
-    button(changedOnly.node, "Save changes").click();
+    button(changedOnly.node, "Save (1)").click();
     expect(changedOnly.actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "IsMale", value: "true", originalValue: null, keyValues: { Id: "1" } })]);
     const selector = changedOnly.node.querySelector<HTMLInputElement>('[aria-label="Select row 1"]')!;
     selector.checked = true;
     selector.dispatchEvent(new Event("change", { bubbles: true }));
     const selection = render();
     expect(selection.node.querySelectorAll(".query-oquery-inline-actions")).toHaveLength(1);
-    button(selection.node, "Delete selected").click();
+    button(selection.node, "Delete (1)").click();
     expect(selection.actions.delete).toHaveBeenCalledWith([{ rowIndex: 0, keyValues: { Id: "1" } }]);
-    button(selection.node, "Discard").click();
+    button(selection.node, "Discard changes").click();
     const discarded = render();
     expect(discarded.node.querySelector(".is-changed")).toBeNull();
     expect(discarded.node.querySelectorAll("tbody tr")).toHaveLength(2);
-    expect(discarded.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("1 row");
+    expect(discarded.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("Delete (1)");
   });
 
   it("selects and clears every row on the page from the header checkbox", () => {
@@ -447,10 +448,9 @@ describe("result grid", () => {
     all.dispatchEvent(new Event("change"));
     const selected = render(entry, actions);
     expect(selected.node.querySelector<HTMLInputElement>('[aria-label="Select all rows on this page"]')!.checked).toBe(true);
-    button(selected.node, "Delete selected").click();
+    button(selected.node, "Delete (2)").click();
     expect(actions.delete).toHaveBeenCalledWith([{ rowIndex: 0, keyValues: { Id: "1" } }, { rowIndex: 1, keyValues: { Id: "2" } }]);
-    button(selected.node, "Clear selection").click();
-    expect(render().node.querySelector(".query-oquery-inline-actions")).toBeNull();
+    expect(selected.node.querySelector(".query-oquery-inline-actions")?.textContent).not.toContain("Clear");
   });
 
   it("renders a compact grid read-only without save and delete handlers", () => {

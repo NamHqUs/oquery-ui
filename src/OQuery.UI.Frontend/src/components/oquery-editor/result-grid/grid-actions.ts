@@ -19,7 +19,6 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
   if (hasEdits) {
     const group = el("div", "query-oquery-inline-actions-group is-edits");
     group.append(el("span", "query-oquery-inline-actions-dot"));
-    group.append(el("span", "query-oquery-inline-actions-summary", `${changes.size} edit${changes.size === 1 ? "" : "s"}`));
     const changedOnly = button({
       className: "button",
       label: "Changed",
@@ -31,59 +30,44 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
         rebuild();
       },
     });
-    const discard = button({
-      className: "button",
-      label: "Discard",
-      text: "Discard",
-      onClick: () => {
-        changes.clear();
-        state.changedOnly = false;
-        options.onDiscardChanges?.();
-        rebuild();
-      },
+    const save = button({
+      className: "button secondary",
+      label: `Save (${changes.size})`,
+      text: `Save (${changes.size})`,
+      title: options.onSaveChanges ? "Save changed cells" : "Saving is not available",
+      disabled: !options.onSaveChanges,
     });
-    const save = el("button", "button primary", "Save changes");
-    save.type = "button";
-    save.disabled = !options.onSaveChanges;
-    save.title = options.onSaveChanges ? "Save changed cells" : "Saving is not available";
     save.addEventListener("click", async () => {
       if (!options.onSaveChanges) return;
       save.disabled = true;
-      save.textContent = "Saving…";
+      save.querySelector(".query-oquery-inline-button-text")!.textContent = "Saving…";
       try {
         await options.onSaveChanges([...changes.values()]);
       } finally {
         save.disabled = false;
-        save.textContent = "Save changes";
+        save.querySelector(".query-oquery-inline-button-text")!.textContent = `Save (${changes.size})`;
       }
     });
-    group.append(changedOnly, discard, save);
+    group.append(changedOnly, save);
     bar.append(group);
   }
 
   if (hasSelection) {
     const group = el("div", "query-oquery-inline-actions-group is-selection");
-    group.append(el("span", "query-oquery-inline-actions-summary", `${selection.size} row${selection.size === 1 ? "" : "s"}`));
-    const clear = button({
-      className: "button",
-      label: "Clear selection",
-      text: "Clear",
-      onClick: () => {
-        selection.clear();
-        rebuild();
-      },
+    const remove = button({
+      className: "button danger",
+      label: `Delete (${selection.size})`,
+      text: `Delete (${selection.size})`,
+      onClick: () => options.onDeleteRows?.([...selection.values()]),
     });
-    const remove = el("button", "button danger", "Delete selected");
-    remove.type = "button";
-    remove.addEventListener("click", () => options.onDeleteRows?.([...selection.values()]));
-    group.append(clear, remove);
+    group.append(remove);
     bar.append(group);
   }
 
   if (hasAttach) {
     const group = el("div", "query-oquery-inline-actions-group is-attach");
     const apply = button({
-      className: "button primary",
+      className: "button secondary",
       label: `Attach selected (${attach.count})`,
       text: `Attach selected (${attach.count})`,
       title: "Attach the checked columns to the root query and close the lookup",

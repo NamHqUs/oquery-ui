@@ -112,6 +112,22 @@ function buildTools(context: ToolbarContext): HTMLElement {
   const { options, state, popover, sorts, filterCount, showFilters, locked } = context;
   const tools = el("div", "query-oquery-inline-tools");
   if (!context.showTable || context.mode !== "data") return tools;
+  if (state.changes.size > 0) {
+    tools.append(button({
+      className: "query-oquery-inline-tool",
+      label: "Discard changes",
+      title: "Discard unsaved changes",
+      iconName: "refresh",
+      iconSize: 13,
+      disabled: locked,
+      onClick: () => {
+        state.changes.clear();
+        state.changedOnly = false;
+        options.onDiscardChanges?.();
+        options.onModeChange("data");
+      },
+    }));
+  }
   if (options.onReload) {
     tools.append(button({ className: "query-oquery-inline-tool", label: "Reload data", title: "Reload data and reset filters, sorts, and selection", iconName: "refresh", iconSize: 13, disabled: locked, onClick: () => options.onReload?.() }));
   }
