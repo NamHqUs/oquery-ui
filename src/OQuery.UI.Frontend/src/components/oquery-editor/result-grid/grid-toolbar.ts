@@ -15,6 +15,8 @@ export type ToolbarContext = {
   sorts: GridSort[];
   state: GridUiState;
   popover: GridPopover;
+  // A lookup is open over this grid: its filter, sort, and paging controls are unavailable until it closes.
+  locked: boolean;
 };
 
 function recordCount(entry: InlineQueryResult): string {
@@ -107,7 +109,7 @@ function buildCopyButton(contextName: string, sql: string): HTMLButtonElement {
 }
 
 function buildTools(context: ToolbarContext): HTMLElement {
-  const { options, state, popover, sorts, filterCount, showFilters } = context;
+  const { options, state, popover, sorts, filterCount, showFilters, locked } = context;
   const tools = el("div", "query-oquery-inline-tools");
   if (!context.showTable || context.mode !== "data") return tools;
   if (options.onFilterChange) {
@@ -118,6 +120,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
       iconName: "filter",
       iconSize: 13,
       pressed: showFilters,
+      disabled: locked,
       onClick: () => {
         state.filtersVisible = !showFilters;
         options.onModeChange("data");
@@ -126,7 +129,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
     if (filterCount) filters.append(el("span", "query-oquery-inline-tool-badge", String(filterCount)));
     tools.append(filters);
     if (filterCount) {
-      tools.append(button({ className: "query-oquery-inline-tool", label: "Clear all column filters", title: "Clear all filters", iconName: "reset", iconSize: 13, onClick: () => options.onFilterChange?.({}) }));
+      tools.append(button({ className: "query-oquery-inline-tool", label: "Clear all column filters", title: "Clear all filters", iconName: "reset", iconSize: 13, disabled: locked, onClick: () => options.onFilterChange?.({}) }));
     }
   }
   const onSortChange = options.onSortChange;
@@ -139,6 +142,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
       iconName: "sort",
       iconSize: 13,
       pressed: sorts.length > 0,
+      disabled: locked,
       onClick: () => openSortMenu(popover, sortButton, columns, sorts, onSortChange),
     });
     if (sorts.length) sortButton.append(el("span", "query-oquery-inline-tool-badge", String(sorts.length)));
@@ -155,6 +159,8 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
   if (!compact) {
     head.append(buildModeToggle(options.contextName, mode, options.onModeChange));
     head.append(el("span", "query-oquery-inline-title", options.contextName));
+  } else if (options.titleBar) {
+    head.append(options.titleBar.lead);
   }
   const meta = el("span", entry.status === "failed" ? "query-oquery-inline-meta is-error" : "query-oquery-inline-meta", recordCount(entry));
   meta.setAttribute("aria-live", "polite");
@@ -163,7 +169,8 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
   const pages = pageCountOf(entry);
   const page = entry.result?.page ?? 1;
   if (context.showTable && mode === "data" && (pages > 1 || page > 1)) {
-    head.append(buildPager(compact ? `${entry.result?.name ?? "Lookup"}` : options.contextName, page, pages, options.onPageChange));
+    const onPageChange = context.locked ? undefined : options.onPageChange;
+    head.append(buildPager(compact ? `${entry.result?.name ?? "Lookup"}` : options.contextName, page, pages, onPageChange));
   }
   if (options.onCancel) {
     const cancel = el("button", "query-oquery-inline-cancel", "Cancel");
@@ -176,6 +183,8 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
   if (!compact) {
     const clear = button({ className: "query-oquery-inline-clear", label: `Clear ${options.contextName} result`, title: "Clear result", iconName: "close", iconSize: 16, onClick: () => options.onClear?.() });
     head.append(clear);
+  } else if (options.titleBar) {
+    head.append(button({ className: "query-oquery-inline-close", label: "Close lookup", title: "Close lookup", iconName: "close", iconSize: 14, onClick: options.titleBar.onClose }));
   }
   return head;
 }

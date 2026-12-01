@@ -36,7 +36,7 @@ export type InlineLookupOptions = {
   activeColumn?: string;
 };
 
-// The lookup drawer sits beside the grid body. `height` is its fixed height; the zone grows to fit it.
+// The lookup overlays the root grid from under its column header. `height` is the Records grid's height.
 export type InlineLookupDrawer = { node: HTMLElement; height: number; rootColumn: string };
 
 // Column-menu actions of a lookup Records grid: a column of the lookup entity can be added to or removed from the root query.
@@ -65,6 +65,9 @@ export type InlineGridOptions = {
   onSortChange?: (sorts: GridSort[]) => void;
   onColumnReorder?: (columns: string[]) => void;
   onRemoveColumn?: (column: string) => void;
+  // A compact grid's title bar: its lead (a lookup's breadcrumb) comes first and its close control last.
+  titleBar?: { lead: HTMLElement; onClose: () => void };
+  minRows?: number;
   lookup?: InlineLookupOptions;
   drawer?: InlineLookupDrawer;
   attach?: InlineAttachOptions;

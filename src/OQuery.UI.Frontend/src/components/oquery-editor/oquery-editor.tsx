@@ -58,9 +58,9 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onRequestInlineSql?: (contextName: string) => void;
   onFilterInlineResult?: (contextName: string, filters: Record<string, string>) => void;
   onSortInlineResult?: (contextName: string, sorts: GridSort[]) => void;
-  // Called when the user adds a lookup column (such as School.District.Name) from the lookup panel under a root foreign-key column.
+  // Called when the user adds a lookup column (such as School.District.Name) from the lookup's column menu under a root foreign-key column.
   onAttachInlineLookupColumn?: (contextName: string, fkColumn: string, expression: string) => void;
-  // Loads one page of a lookup entity for the lookup panel, with the grid's filters and sorts. The editor keeps no project or domain ids of its own.
+  // Loads one page of a lookup entity for the lookup overlay, with the grid's filters and sorts. The editor keeps no project or domain ids of its own.
   requestLookupRows?: (entity: string, query: LookupRowsQuery, signal: AbortSignal) => Promise<QueryResult>;
   // Called when the user drags a result column to a new position. The columns are in their new order.
   onReorderInlineColumns?: (contextName: string, columns: string[]) => void;

@@ -41,7 +41,7 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 | `grid-table.ts` | Header row, filter row, body rows, cell editing, keyboard navigation, resize, and reorder. |
 | `grid-actions.ts` | The single bottom action bar (unsaved changes and selection). |
 | `grid-view.ts` | `buildInlineResultView(options)`: composes the parts and the lookup drawer split. |
-| `../lookup-drawer.ts` | Lookup drawer: breadcrumb, Fields tab, and Records tab. The Records tab is a compact grid built from the same options. |
+| `../lookup-drawer.ts` | Lookup title (breadcrumb) and the overlay section that hosts the lookup's Records grid. The Records grid is a compact grid built from the same options; its title bar carries the breadcrumb. |
 | `../oquery-inline-result.ts` | Facade that re-exports the public API, so the playground imports are unchanged. |
 
 ### Performance
@@ -97,14 +97,13 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 
 `● 3 unsaved changes  [Changed only]  [Discard] [Save changes]   |   2 rows selected  [Clear] [Delete selected]`
 
-### Lookup drawer (split view)
+### Lookup overlay
 
-- Opening a lookup splits the result area. The root grid keeps working on the left, and the drawer (`clamp(320px, 42%, 560px)`) sits on the right. Nothing is dimmed or locked, and opening another foreign key replaces the chain.
-- Header: the relation-colored lookup icon, then a breadcrumb `DepartmentId › Department › Location`. Earlier crumbs go back to that level, and the close button drops the chain.
-- **Fields** tab (default): one row per field of the related entity, with a checkbox (checked means the column is in the query), the name, a type badge, and a key badge. Foreign-key fields have an **Open ›** button that drills one more level. A search box filters the list locally, with no request. The tab label shows how many fields are attached.
-- **Records** tab: a compact read-only grid of the entity, 10 rows per page, with its own sort, filter, pager, and lookup buttons. Its column menu offers Add to query / Remove from query.
-- The drawer has a fixed height (`LOOKUP_DRAWER_HEIGHT`). The zone grows to that height when the root grid is shorter. When the root grid is collapsed, the drawer takes the full width.
-- The active tab is kept per context while the chain is open.
+- Opening a lookup overlays the root grid. The lookup is full width and starts directly under the root column header, covering the root filter row and rows. Nothing is split and the root grid is not dimmed, but it is locked while the lookup is open: its filter, sort, and paging tools, column sorting, column menus, resize, and drag reorder are disabled. Ctrl-click on a foreign-key header still opens another lookup, which replaces the chain.
+- The lookup has no tabs and no field list. Its one compact read-only grid shows the entity, 10 rows per page, and its title bar is the same row as the grid toolbar: the relation-colored icon and breadcrumb `DepartmentId › Department › Location` (earlier crumbs go back to that level), then the record count, the filter toggle and Reset, the sort button, the pager, and the close button, which drops the chain.
+- Adding a column to the query is done from the lookup grid's column menu (Relation section: Add to query / Remove from query). Its header lookup buttons open deeper levels.
+- The overlay keeps a fixed height for a full page (10 rows, so loading does not change the zone). The zone grows only when the overlay reaches below the root grid's rows. When the root grid is collapsed, the overlay takes the full zone height.
+- The active lookup is kept per context while the chain is open.
 
 ## 4. Unchanged contracts
 

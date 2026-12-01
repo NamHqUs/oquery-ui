@@ -36,6 +36,8 @@ export type TableContext = {
   appliedFilters: Record<string, string>;
   showFilters: boolean;
   height: number;
+  // A lookup is open over this grid: only a header's Ctrl-click (its lookup) still acts.
+  locked: boolean;
 };
 
 type ColumnModel = {
@@ -121,7 +123,7 @@ function keyValuesOf(columns: string[], keyColumns: string[], row: (string | nul
 }
 
 export function buildGridBody(context: TableContext): HTMLElement {
-  const { options, state, popover, appliedFilters, showFilters } = context;
+  const { options, state, popover, appliedFilters, showFilters, locked } = context;
   const result = options.entry.result!;
   const { columns, rows } = result;
   const compact = options.variant === "compact";
@@ -306,7 +308,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     all.setAttribute("aria-label", "Select all rows on this page");
     all.checked = visibleRows > 0 && state.selection.size === visibleRows;
     all.indeterminate = state.selection.size > 0 && state.selection.size < visibleRows;
-    all.disabled = visibleRows === 0 || !options.onDeleteRows;
+    all.disabled = visibleRows === 0 || !options.onDeleteRows || locked;
     all.addEventListener("change", () => {
       if (all.checked) {
         rows.forEach((row, rowIndex) => state.selection.set(rowIndex, { rowIndex, keyValues: keyValuesOf(columns, keyColumns, row) }));
@@ -360,14 +362,15 @@ export function buildGridBody(context: TableContext): HTMLElement {
         lookup.onOpen(column, target);
         return;
       }
-      if (!options.onSortChange) return;
+      if (locked || !options.onSortChange) return;
       options.onSortChange(nextGridSorts(context.currentSorts(), column, event.shiftKey));
     });
-    if (options.onSortChange) th.classList.add("is-sortable");
+    if (options.onSortChange && !locked) th.classList.add("is-sortable");
 
     th.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (locked) return;
       openColumnMenu(model, th, th);
     });
 
@@ -397,7 +400,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     grip.addEventListener("click", (event) => event.stopPropagation());
     th.append(grip);
 
-    if (options.onColumnReorder) {
+    if (options.onColumnReorder && !locked) {
       const onColumnReorder = options.onColumnReorder;
       // Dragging a header onto another header moves the dragged column to the target's position.
       th.draggable = true;

@@ -319,12 +319,18 @@
   color: var(--grid-danger);
 }
 
-/* ---- Main area: grid body and the lookup drawer beside it ---- */
+/* ---- Main area: grid body, with a lookup overlay positioned over it ---- */
 
 .query-oquery-inline-main {
+  position: relative;
   display: flex;
   flex: none;
   min-height: 0;
+}
+
+/* While a lookup is open, the header keeps only its lookup trigger; resizing waits until the lookup closes. */
+.query-oquery-inline-result.is-lookup-open .query-oquery-inline-col-resize {
+  pointer-events: none;
 }
 
 .query-oquery-inline-body {

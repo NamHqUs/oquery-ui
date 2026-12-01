@@ -15,7 +15,9 @@ export function setInlineResultLoading(node: HTMLElement, loading: boolean): voi
   const head = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-head");
   const cancel = head?.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel");
   if (cancel) cancel.hidden = !loading;
-  for (const control of Array.from(head?.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-tools button") ?? [])) control.disabled = loading;
+  // A lookup over this grid keeps its tools disabled as well, so a finished load does not re-enable them.
+  const locked = node.classList.contains("is-lookup-open");
+  for (const control of Array.from(head?.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-tools button") ?? [])) control.disabled = loading || locked;
   // The filter row sits in the table head, so only the rows become inert; a filter keeps focus while the grid reloads.
   const body = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-body");
   const rows = body?.querySelector<HTMLElement>("tbody") ?? null;
@@ -27,7 +29,7 @@ export function setInlineResultLoading(node: HTMLElement, loading: boolean): voi
 function isolateFromEditor(node: HTMLElement, mode: string): void {
   node.addEventListener("wheel", (event) => {
     const target = event.target instanceof Element ? event.target : null;
-    const scroller = target?.closest<HTMLElement>(".query-oquery-inline-body, .query-oquery-lookup-fields");
+    const scroller = target?.closest<HTMLElement>(".query-oquery-inline-body");
     const canScroll = !!scroller && (event.deltaY < 0
       ? scroller.scrollTop > 0
       : scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight);
@@ -60,6 +62,8 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const hasActions = variant === "full" && mode === "data" && showTable
     && (state.changes.size > 0 || (state.selection.size > 0 && !!options.onDeleteRows));
   const drawer = showTable ? options.drawer : undefined;
+  // The lookup overlay covers the rows and filter row, so the root grid keeps only its header lookups and toolbar tools that stay usable.
+  const locked = !!drawer;
   const layout = computeGridLayout({
     variant,
     mode,
@@ -68,6 +72,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     // Generated SQL may end with a newline; it does not create another visible line.
     sqlLines: (entry.sql ?? "").trimEnd().split("\n").length,
     rowCount: visibleRows,
+    minRows: options.minRows,
     showFilters,
     hasActions,
     drawerHeight: drawer?.height,
@@ -76,6 +81,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const node = el("div", "query-oquery-inline-result");
   node.classList.toggle("is-compact", variant === "compact");
   node.classList.toggle("has-drawer", !!drawer);
+  node.classList.toggle("is-lookup-open", locked);
   node.style.setProperty("--inline-row-height", `${INLINE_ROW_HEIGHT}px`);
   node.style.setProperty("--inline-head-height", `${layout.headHeight}px`);
   node.style.setProperty("--inline-column-head-height", `${INLINE_COLUMN_HEAD_HEIGHT}px`);
@@ -94,6 +100,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     sorts: currentSorts(),
     state,
     popover,
+    locked,
   }));
 
   if (layout.mainHeight > 0) {
@@ -116,12 +123,18 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
         body.append(message);
         main.append(body);
       } else {
-        main.append(buildGridBody({ options, state, popover, currentSorts, appliedFilters, showFilters, height: layout.mainHeight }));
+        main.append(buildGridBody({ options, state, popover, currentSorts, appliedFilters, showFilters, height: layout.mainHeight, locked }));
       }
     }
     if (drawer) {
-      drawer.node.classList.toggle("is-full-width", collapsed);
+      // The lookup starts under the column header and covers the filter row and rows; a collapsed grid has no header to keep.
+      drawer.node.style.top = `${collapsed ? 0 : INLINE_COLUMN_HEAD_HEIGHT}px`;
       main.append(drawer.node);
+      if (locked && !collapsed) {
+        for (const part of main.querySelectorAll<HTMLElement>(":scope > .query-oquery-inline-body tbody, :scope > .query-oquery-inline-body .query-oquery-inline-filter-row")) {
+          part.inert = true;
+        }
+      }
     }
     node.append(main);
   }

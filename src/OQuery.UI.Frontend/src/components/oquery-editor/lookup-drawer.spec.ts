@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { QueryResult } from "../../services/dynamic-query-service";
-import { buildLookupDrawer, type LookupDrawerOptions, type LookupLevel } from "./lookup-drawer";
+import { buildInlineResultView } from "./oquery-inline-result";
+import { buildLookupDrawer, buildLookupTitle, type LookupLevel } from "./lookup-drawer";
 import type { LookupTarget } from "./lookup-projection";
-import { LOOKUP_DRAWER_HEIGHT } from "./result-grid/grid-layout";
 
 const school: LookupTarget = { relationName: "School", refEntity: "School", path: ["School"] };
 const district: LookupTarget = { relationName: "District", refEntity: "District", path: ["School", "District"] };
@@ -16,93 +16,64 @@ const schoolRows: QueryResult = {
   rows: [["10", "Riverside", "3"]], keyColumns: ["Id"], totalRecords: 42, page: 1, pageSize: 10,
 };
 
-function drawer(overrides: Partial<LookupDrawerOptions> = {}) {
-  const options: LookupDrawerOptions = {
-    rootColumn: "SchoolId",
-    levels: [level(school, schoolRows)],
-    tab: "fields",
-    search: "",
-    records: null,
-    attachedColumns: ["Id", "SchoolId", "School.Name"],
-    expressionFor: (column) => `School.${column}`,
-    targetFor: (column) => (column === "DistrictId" ? district : null),
-    onTab: vi.fn(),
-    onSearch: vi.fn(),
-    onBack: vi.fn(),
-    onClose: vi.fn(),
-    onDrill: vi.fn(),
-    onToggleAttach: vi.fn(),
-    ...overrides,
-  };
-  return { ...buildLookupDrawer(options), options };
+const userRows: QueryResult = {
+  name: "User", columns: ["Id", "SchoolId"], columnTypes: ["Number", "Number"],
+  rows: [["1", "10"]], keyColumns: ["Id"], totalRecords: 1, page: 1, pageSize: 10,
+};
+
+function recordsGrid(result: QueryResult | null = schoolRows) {
+  return buildInlineResultView({
+    contextName: "lookup",
+    entry: { status: "succeeded", result, sql: null, error: "" },
+    variant: "compact",
+    onModeChange: vi.fn(),
+  });
 }
 
-describe("lookup drawer", () => {
+describe("lookup title", () => {
   it("shows the chain from the root column and goes back to an earlier relation", () => {
-    const { node, options, height, rootColumn } = drawer({ levels: [level(school, schoolRows), level(district, schoolRows)] });
-    expect(height).toBe(LOOKUP_DRAWER_HEIGHT);
-    expect(rootColumn).toBe("SchoolId");
+    const onBack = vi.fn();
+    const node = buildLookupTitle({ rootColumn: "SchoolId", levels: [level(school, schoolRows), level(district, schoolRows)], onBack });
     expect(node.querySelector(".query-oquery-lookup-root")?.textContent).toBe("SchoolId");
     expect(node.querySelector(".query-oquery-lookup-current")?.textContent).toBe("District");
     node.querySelector<HTMLButtonElement>(".query-oquery-lookup-crumb")!.click();
-    expect(options.onBack).toHaveBeenCalledWith(0);
-    node.querySelector<HTMLButtonElement>('[aria-label="Close lookup"]')!.click();
-    expect(options.onClose).toHaveBeenCalled();
+    expect(onBack).toHaveBeenCalledWith(0);
+  });
+});
+
+describe("lookup overlay", () => {
+  it("hosts the Records grid directly, with no tabs or field list", () => {
+    const records = recordsGrid();
+    const { node, height } = buildLookupDrawer({ rootColumn: "SchoolId", grid: records });
+    expect(node.firstElementChild).toBe(records.node);
+    expect(node.querySelector(".query-oquery-lookup-tab, .query-oquery-lookup-fields")).toBeNull();
+    expect(height).toBe(records.height);
   });
 
-  it("lists fields with attach state, key and type badges, and toggles a field into the query", () => {
-    const { node, options } = drawer();
-    const fields = [...node.querySelectorAll<HTMLElement>(".query-oquery-lookup-field")];
-    expect(fields.map((field) => field.dataset.field)).toEqual(["Id", "Name", "DistrictId"]);
-    expect(fields[0]!.querySelector(".is-key")).not.toBeNull();
-    expect(fields[1]!.classList.contains("is-attached")).toBe(true);
-    expect(node.querySelector(".query-oquery-lookup-tab-count")?.textContent).toBe("1 added");
+  it("locks the root grid's tools and sorting while the lookup is open, but a header Ctrl-click still opens a lookup", () => {
+    const onSortChange = vi.fn();
+    const onFilterChange = vi.fn();
+    const onOpen = vi.fn();
+    const drawer = buildLookupDrawer({ rootColumn: "SchoolId", grid: recordsGrid() });
+    const root = buildInlineResultView({
+      contextName: "User",
+      entry: { status: "succeeded", result: userRows, sql: null, error: "" },
+      onModeChange: vi.fn(),
+      onSortChange,
+      onFilterChange,
+      lookup: { targetFor: (column) => (column === "SchoolId" ? school : null), onOpen, activeColumn: "SchoolId" },
+      drawer,
+      currentSorts: () => [],
+    });
+    expect(root.node.classList.contains("is-lookup-open")).toBe(true);
+    expect(root.node.querySelector<HTMLButtonElement>('[aria-label="Sort columns"]')!.disabled).toBe(true);
+    expect(root.node.querySelector<HTMLButtonElement>('[aria-label="Show or hide column filters"]')!.disabled).toBe(true);
 
-    const add = fields[0]!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    add.checked = true;
-    add.dispatchEvent(new Event("change"));
-    expect(options.onToggleAttach).toHaveBeenCalledWith("School.Id", false);
-    const remove = fields[1]!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    remove.checked = false;
-    remove.dispatchEvent(new Event("change"));
-    expect(options.onToggleAttach).toHaveBeenCalledWith("School.Name", true);
-  });
-
-  it("drills into a foreign-key field, but never from a key field", () => {
-    const { node, options } = drawer({ targetFor: () => district });
-    const drills = [...node.querySelectorAll<HTMLButtonElement>(".query-oquery-lookup-drill")];
-    expect(drills.map((drill) => drill.closest<HTMLElement>(".query-oquery-lookup-field")!.dataset.field)).toEqual(["Name", "DistrictId"]);
-    drills[1]!.click();
-    expect(options.onDrill).toHaveBeenCalledWith(district);
-  });
-
-  it("filters fields locally as the user types and keeps the search text", () => {
-    const { node, options } = drawer({ search: "dis" });
-    const visible = () => [...node.querySelectorAll<HTMLElement>(".query-oquery-lookup-field")].filter((field) => !field.hidden).map((field) => field.dataset.field);
-    expect(visible()).toEqual(["DistrictId"]);
-    const input = node.querySelector<HTMLInputElement>(".query-oquery-lookup-search input")!;
-    input.value = "zzz";
-    input.dispatchEvent(new Event("input"));
-    expect(visible()).toEqual([]);
-    expect(node.querySelector<HTMLElement>(".query-oquery-lookup-empty")!.hidden).toBe(false);
-    expect(options.onSearch).toHaveBeenCalledWith("zzz");
-  });
-
-  it("switches tabs, shows the record count, and hosts the Records grid", () => {
-    const records = { node: document.createElement("div"), height: 100 };
-    const { node, options } = drawer({ tab: "records", records });
-    const tabs = [...node.querySelectorAll<HTMLButtonElement>(".query-oquery-lookup-tab")];
-    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
-    expect(tabs[1]!.textContent).toContain("42");
-    expect(node.querySelector(".query-oquery-lookup-content")!.firstElementChild).toBe(records.node);
-    tabs[0]!.click();
-    expect(options.onTab).toHaveBeenCalledWith("fields");
-  });
-
-  it("shows loading and failure states before the fields are known", () => {
-    expect(drawer({ levels: [level(school, null, "loading")] }).node.textContent).toContain("Loading fields…");
-    const failed = level(school, null, "failed");
-    failed.error = "Lookup failed";
-    expect(drawer({ levels: [failed] }).node.querySelector('[role="alert"]')?.textContent).toBe("Lookup failed");
+    const schoolLabel = root.node.querySelector<HTMLElement>('th[data-column="SchoolId"] .query-oquery-inline-column-label')!;
+    schoolLabel.click();
+    expect(onSortChange).not.toHaveBeenCalled();
+    schoolLabel.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    expect(onOpen).toHaveBeenCalledWith("SchoolId", school);
+    expect(root.node.querySelector(".query-oquery-lookup-drawer")).not.toBeNull();
   });
 });

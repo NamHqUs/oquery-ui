@@ -12,18 +12,18 @@ import {
   type InlineResultView,
 } from "./oquery-inline-result";
 import { lookupExpression, lookupTargetForColumn, type LookupTarget } from "./lookup-projection";
-import { buildLookupDrawer, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery, type LookupTab } from "./lookup-drawer";
+import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
 import type { GridSort } from "../../services/dynamic-query-service";
 
 type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement; dirty: boolean };
 // The lookup chain opened from one root foreign-key column: School, then District, and so on.
 // `gridNode` is the Records grid of the deepest level, kept so its scroll position survives a rebuild.
-type LookupChain = { rootColumn: string; levels: LookupLevel[]; tab: LookupTab; search: string; gridNode?: HTMLElement };
+type LookupChain = { rootColumn: string; levels: LookupLevel[]; gridNode?: HTMLElement };
 type InlineZoneLayout = { id: string; zone: monaco.editor.IViewZone };
 type InputFocus = { key: string; start: number | null; end: number | null };
 
-// Rebuilding a grid replaces its DOM and drops focus from an input. Inputs that must keep focus (filters, the lookup
-// field search) carry a data-focus-key, so the same input is found again in the rebuilt grid.
+// Rebuilding a grid replaces its DOM and drops focus from an input. Inputs that must keep focus (the column filters)
+// carry a data-focus-key, so the same input is found again in the rebuilt grid.
 function captureInputFocus(node: HTMLElement | undefined): InputFocus | null {
   const active = document.activeElement;
   if (!node || !(active instanceof HTMLInputElement) || !node.contains(active) || !active.dataset.focusKey) return null;
@@ -271,8 +271,8 @@ export class InlineResultZones {
     return block ? lookupTargetForColumn(block.entityName, column, latest.domain.relations) : null;
   }
 
-  // The drawer shows the deepest level of the chain. Its Fields tab adds columns to the root query; its Records tab is a
-  // compact read-only grid whose sort, filter, and paging reload that level.
+  // The lookup overlays the root grid. Its one Records grid is the whole lookup: the title bar carries the breadcrumb, record
+  // count, filter, sort, paging, and close, and sort, filter, and paging reload the deepest level.
   private lookupDrawerFor(contextName: string): InlineLookupDrawer | undefined {
     const chain = this.lookups.get(contextName);
     if (!chain) return undefined;
@@ -283,55 +283,37 @@ export class InlineResultZones {
     const toggleAttach = (expression: string, attached: boolean) => attached
       ? props.onRemoveInlineColumn?.(contextName, expression)
       : props.onAttachInlineLookupColumn?.(contextName, chain.rootColumn, expression);
-    let records: InlineResultView | null = null;
-    if (chain.tab === "records") {
-      const entry: InlineQueryResult = {
-        status: deepest.status,
-        result: deepest.result,
-        sql: null,
-        sqlSource: { text: "", columnFilters: deepest.columnFilters, sorts: deepest.sorts },
-        error: deepest.error,
-      };
-      records = buildInlineResultView({
-        contextName: lookupGridKey(contextName),
-        entry,
-        variant: "compact",
-        // Any grid change that needs a rebuild (a filter row toggle, for example) redraws the whole zone.
-        onModeChange: () => this.refresh(contextName),
-        onPageChange: (page) => this.pageLookup(contextName, page),
-        onFilterChange: (filters) => this.filterLookup(contextName, filters),
-        onSortChange: (sorts) => this.sortLookup(contextName, sorts),
-        lookup: { targetFor, onOpen: (_column, target) => this.pushLookup(contextName, target) },
-        attach: {
-          expressionFor: (column) => lookupExpression(deepest.target, column),
-          isAttached: (expression) => attachedColumns.includes(expression),
-          onToggle: toggleAttach,
-        },
-        currentSorts: () => this.deepestLevel(contextName)?.sorts ?? [],
-      });
-    }
-    chain.gridNode = records?.node;
-    return buildLookupDrawer({
-      rootColumn: chain.rootColumn,
-      levels: chain.levels,
-      tab: chain.tab,
-      search: chain.search,
-      records,
-      attachedColumns,
-      expressionFor: (column) => lookupExpression(deepest.target, column),
-      targetFor,
-      onTab: (tab) => {
-        chain.tab = tab;
-        this.refresh(contextName);
+    const entry: InlineQueryResult = {
+      status: deepest.status,
+      result: deepest.result,
+      sql: null,
+      sqlSource: { text: "", columnFilters: deepest.columnFilters, sorts: deepest.sorts },
+      error: deepest.error,
+    };
+    const records = buildInlineResultView({
+      contextName: lookupGridKey(contextName),
+      entry,
+      variant: "compact",
+      minRows: LOOKUP_PAGE_SIZE,
+      titleBar: {
+        lead: buildLookupTitle({ rootColumn: chain.rootColumn, levels: chain.levels, onBack: (depth) => this.backLookup(contextName, depth) }),
+        onClose: () => this.closeLookup(contextName),
       },
-      onSearch: (text) => {
-        chain.search = text;
+      // Any grid change that needs a rebuild (a filter row toggle, for example) redraws the whole zone.
+      onModeChange: () => this.refresh(contextName),
+      onPageChange: (page) => this.pageLookup(contextName, page),
+      onFilterChange: (filters) => this.filterLookup(contextName, filters),
+      onSortChange: (sorts) => this.sortLookup(contextName, sorts),
+      lookup: { targetFor, onOpen: (_column, target) => this.pushLookup(contextName, target) },
+      attach: {
+        expressionFor: (column) => lookupExpression(deepest.target, column),
+        isAttached: (expression) => attachedColumns.includes(expression),
+        onToggle: toggleAttach,
       },
-      onBack: (depth) => this.backLookup(contextName, depth),
-      onClose: () => this.closeLookup(contextName),
-      onDrill: (target) => this.pushLookup(contextName, target),
-      onToggleAttach: toggleAttach,
+      currentSorts: () => this.deepestLevel(contextName)?.sorts ?? [],
     });
+    chain.gridNode = records.node;
+    return buildLookupDrawer({ rootColumn: chain.rootColumn, grid: records });
   }
 
   // Opens the lookup of a root foreign-key column. Opening the same column again closes its lookup.
@@ -342,7 +324,7 @@ export class InlineResultZones {
       return;
     }
     this.dropLookup(contextName);
-    const chain: LookupChain = { rootColumn: column, levels: [newLookupLevel(target)], tab: current?.tab ?? "fields", search: "" };
+    const chain: LookupChain = { rootColumn: column, levels: [newLookupLevel(target)] };
     this.lookups.set(contextName, chain);
     this.fetchLookupLevel(contextName, chain.levels[0]!);
     this.refresh(contextName);
@@ -353,7 +335,6 @@ export class InlineResultZones {
     if (!chain) return;
     const level = newLookupLevel(target);
     chain.levels.push(level);
-    chain.search = "";
     forgetInlineScroll(lookupGridKey(contextName));
     this.fetchLookupLevel(contextName, level);
     this.refresh(contextName);
@@ -364,7 +345,6 @@ export class InlineResultZones {
     const chain = this.lookups.get(contextName);
     if (!chain) return;
     for (const level of chain.levels.splice(depth + 1)) level.controller?.abort();
-    chain.search = "";
     forgetInlineScroll(lookupGridKey(contextName));
     this.refresh(contextName);
   }
