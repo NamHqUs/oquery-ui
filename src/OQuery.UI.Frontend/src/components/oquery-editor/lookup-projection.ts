@@ -137,6 +137,8 @@ function expandWildcard(text: string, contextName: string, entities: MetadataEnt
   return text.slice(0, starAt) + fields.join(", ") + text.slice(starAt + 1);
 }
 
+export type InlineLookupColumnChanges = { attach: string[]; remove: string[] };
+
 // Removes the projection item whose output column is `column` (for example `School.Name`), with one adjoining separator.
 // A wildcard or empty projection is first expanded to the entity's explicit fields, so any column can be removed.
 // Returns null when no item produces that column.

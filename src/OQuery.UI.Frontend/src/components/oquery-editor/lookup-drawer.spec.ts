@@ -162,7 +162,6 @@ describe("lookup column checkboxes", () => {
 
     nameBox.click();
     expect(onToggle).toHaveBeenLastCalledWith("School.Name", true);
-    expect(nameBox.checked).toBe(true);
 
     idBox.click();
     expect(onToggle).toHaveBeenLastCalledWith("School.Id", false);
@@ -173,6 +172,32 @@ describe("lookup column checkboxes", () => {
     const records = attachableRecords([], vi.fn(), onSortChange);
     records.node.querySelector<HTMLInputElement>('th[data-column="Name"] input.query-oquery-inline-attach')!.click();
     expect(onSortChange).not.toHaveBeenCalled();
+  });
+
+  it("shows the Attach selected button in the action bar only while column checks are staged, and runs it on click", () => {
+    const onApply = vi.fn();
+    const idle = buildInlineResultView({
+      contextName: "lookup",
+      entry: { status: "succeeded", result: schoolRows, sql: null, error: "" },
+      variant: "compact",
+      onModeChange: vi.fn(),
+      attachSelection: { count: 0, onApply },
+      currentSorts: () => [],
+    });
+    expect(idle.node.querySelector(".query-oquery-inline-actions")).toBeNull();
+
+    const pending = buildInlineResultView({
+      contextName: "lookup",
+      entry: { status: "succeeded", result: schoolRows, sql: null, error: "" },
+      variant: "compact",
+      onModeChange: vi.fn(),
+      attachSelection: { count: 2, onApply },
+      currentSorts: () => [],
+    });
+    const applyButton = pending.node.querySelector<HTMLButtonElement>(".query-oquery-inline-actions button.button.primary")!;
+    expect(applyButton.getAttribute("aria-label")).toBe("Attach selected (2)");
+    applyButton.click();
+    expect(onApply).toHaveBeenCalledTimes(1);
   });
 
   it("reserves the checkbox's width in a fitted or dragged column, but not in a root grid", () => {

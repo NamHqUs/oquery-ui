@@ -16,8 +16,6 @@ export type GridLayoutInput = {
   showTable: boolean;
   sqlLines: number;
   rowCount: number;
-  // Rows the body keeps even when it has fewer, so a lookup holds its page size while it loads and between pages.
-  minRows?: number;
   showFilters: boolean;
   hasActions: boolean;
   drawerHeight?: number;
@@ -28,10 +26,10 @@ export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: n
 // The zone is as tall as its content, capped at INLINE_MAX_ROWS; longer grids scroll inside the body.
 export function computeGridLayout(input: GridLayoutInput): GridLayout {
   const headHeight = input.variant === "compact" ? INLINE_COMPACT_HEAD_HEIGHT : INLINE_HEAD_HEIGHT;
-  const minRows = Math.max(input.minRows ?? 0, 1);
+  // Rows the body shows: the displayed rows, at least one, capped at INLINE_MAX_ROWS. The body is as tall as its rows.
   const bodyRows = input.mode === "sql"
     ? Math.min(Math.max(input.sqlLines, 1), INLINE_MAX_ROWS)
-    : input.showTable ? Math.min(Math.max(input.rowCount, minRows), INLINE_MAX_ROWS) : minRows;
+    : input.showTable ? Math.min(Math.max(input.rowCount, 1), INLINE_MAX_ROWS) : 1;
   const bodyHeight = bodyRows * INLINE_ROW_HEIGHT
     + (input.showTable && input.mode === "data"
       ? INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE

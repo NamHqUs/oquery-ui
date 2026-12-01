@@ -453,13 +453,21 @@ describe("result grid", () => {
     expect(render().node.querySelector(".query-oquery-inline-actions")).toBeNull();
   });
 
-  it("renders a compact read-only grid without selection, editing, or Data/SQL", () => {
-    const { node } = render(entry, callbacks(), { variant: "compact", contextName: "Grid" });
+  it("renders a compact grid read-only without save and delete handlers", () => {
+    const { node } = render(entry, callbacks(), { variant: "compact", onSaveChanges: undefined, onDeleteRows: undefined });
     expect(node.querySelector(".query-oquery-inline-mode")).toBeNull();
     expect(node.querySelector('input[type="checkbox"]')).toBeNull();
     const name = cell(node, 0, "Name");
     name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     expect(name.querySelector("input")).toBeNull();
+  });
+
+  it("lets a compact lookup grid edit and select rows when it has save and delete handlers", () => {
+    const { node } = render(entry, callbacks(), { variant: "compact" });
+    expect(node.querySelector('input[type="checkbox"]')).not.toBeNull();
+    const name = cell(node, 0, "Name");
+    name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(name.querySelector("input")).not.toBeNull();
   });
 
   it("does not reserve a SQL row for a trailing newline", () => {

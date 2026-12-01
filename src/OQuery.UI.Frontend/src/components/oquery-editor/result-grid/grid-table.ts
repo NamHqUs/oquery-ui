@@ -125,22 +125,19 @@ function keyValuesOf(columns: string[], keyColumns: string[], row: (string | nul
   return Object.fromEntries(keyColumns.map((keyColumn) => [keyColumn, row[columns.indexOf(keyColumn)] ?? ""]));
 }
 
-// Ticking a lookup column attaches it to the root query; unticking removes it. The root reruns, so the checked state is read from its columns on rebuild.
+// Ticking or unticking a lookup column stages it; the root query changes only when the lookup's Attach button runs. The zone rebuilds after each change, so the box and the button count show the staged state.
 function buildAttachCheckbox(attach: InlineAttachOptions, column: string): HTMLInputElement {
   const expression = attach.expressionFor(column);
   const attached = attach.isAttached(expression);
   const box = el("input", "query-oquery-inline-attach");
   box.type = "checkbox";
   box.checked = attached;
-  box.title = attached ? `Remove ${expression} from query` : `Add ${expression} to query`;
+  box.dataset.focusKey = `attach:${expression}`;
+  box.title = attached ? `Uncheck to remove ${expression} from the query` : `Check to add ${expression} to the query`;
   box.setAttribute("aria-label", box.title);
   // The header's sort click must not run for a checkbox press.
   box.addEventListener("click", (event) => event.stopPropagation());
-  box.addEventListener("change", () => {
-    attach.onToggle(expression, attached);
-    // A change that the editor rejects leaves the root unchanged, so the box must show the attached state again.
-    box.checked = attached;
-  });
+  box.addEventListener("change", () => attach.onToggle(expression, attached));
   return box;
 }
 
@@ -149,8 +146,9 @@ export function buildGridBody(context: TableContext): HTMLElement {
   const result = options.entry.result!;
   const { columns, rows } = result;
   const compact = options.variant === "compact";
-  const editable = !compact;
-  const selectable = !compact;
+  // A compact grid (a lookup's Records grid) edits and selects rows only when it has the handlers to save and delete them.
+  const editable = !compact || !!options.onSaveChanges;
+  const selectable = !compact || !!options.onDeleteRows;
   const keyColumns = result.keyColumns ?? [];
   const lookup = options.lookup;
   const attach = options.attach;
@@ -186,7 +184,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
   const table = el("table", "query-oquery-inline-table");
   table.setAttribute("role", "grid");
   table.setAttribute("aria-label", compact ? `${result.name ?? "Lookup"} records` : `${options.contextName} result`);
-  if (compact) table.setAttribute("aria-readonly", "true");
+  if (!editable) table.setAttribute("aria-readonly", "true");
 
   // Widths are measured once per column, so a refreshed page keeps them until the column is fitted again.
   const widthParts = models.map((model) => {

@@ -107,8 +107,8 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const visibleRows = state.changedOnly && state.changes.size > 0
     ? new Set([...state.changes.values()].map((change) => change.rowIndex)).size
     : rows.length;
-  const hasActions = variant === "full" && mode === "data" && showTable
-    && (state.changes.size > 0 || (state.selection.size > 0 && !!options.onDeleteRows));
+  const hasActions = mode === "data" && showTable
+    && (state.changes.size > 0 || (state.selection.size > 0 && !!options.onDeleteRows) || (options.attachSelection?.count ?? 0) > 0);
   const drawer = showTable ? options.drawer : undefined;
   // An open lookup locks the whole root grid; its inert state and dimming are applied by setInlineResultLoading and the CSS.
   const locked = !!drawer;
@@ -120,7 +120,6 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     // Generated SQL may end with a newline; it does not create another visible line.
     sqlLines: (entry.sql ?? "").trimEnd().split("\n").length,
     rowCount: visibleRows,
-    minRows: options.minRows,
     showFilters,
     hasActions,
     drawerHeight: drawer?.height,

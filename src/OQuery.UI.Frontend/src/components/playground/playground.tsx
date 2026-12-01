@@ -6,12 +6,12 @@ import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-e
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
 import { useMessageBox } from "../shared/message-box/message-box";
 
-import { attachProjectionItem, removeProjectionColumn, reorderProjectionColumns } from "../oquery-editor/lookup-projection";
+import { attachProjectionItem, removeProjectionColumn, reorderProjectionColumns, type InlineLookupColumnChanges } from "../oquery-editor/lookup-projection";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
 import { getOqueryContextBlocks } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
-import { type GridSort } from "../../services/dynamic-query-service";
+import { type GridSort, type QueryResult } from "../../services/dynamic-query-service";
 import { columnTypesOf, requestGridPage, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import type { RootState } from "../../store/store";
 import {
@@ -446,11 +446,12 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletePreview, setDeletePreview] = useState<{
-    contextName: string;
     entityName: string;
     rows: Record<string, string>[];
     selectedCount: number;
     steps: { entityName: string; sql: string }[];
+    // Runs once the rows are deleted; each grid (root or lookup) decides what to reload.
+    onDeleted: () => void;
   } | null>(null);
   const [deleteProgress, setDeleteProgress] = useState("");
   const noticeId = notice?.id;
@@ -820,17 +821,35 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), filters });
   const changeInlineResultSort = (contextName: string, sorts: GridSort[]) =>
     requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), sorts });
-  // Writes a lookup expression (such as School.District.Name) into the context's projection, then reruns that context from the new text.
-  const attachInlineLookupColumn = (contextName: string, fkColumn: string, expression: string) => {
-    const text = editorRef.current?.getText() ?? activeTab.text;
-    const next = attachProjectionItem(text, contextName, fkColumn, expression, metadata);
-    if (next === null) {
-      notify(`Could not add ${expression}: the ${contextName} projection has no ${fkColumn} item or wildcard to attach to.`, "error");
-      return;
+  // Applies the lookup's checked choices in one edit of the context's text: removes first, then writes each new expression (such as School.District.Name)
+  // after its fkColumn item. Then reruns the context once. Returns false, and changes nothing, when an edit cannot be made.
+  const applyInlineLookupColumns = (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges): boolean => {
+    const original = editorRef.current?.getText() ?? activeTab.text;
+    let text = original;
+    for (const column of changes.remove) {
+      const next = removeProjectionColumn(text, contextName, column, metadata);
+      if (next === null) {
+        notify(`Could not remove ${column}: it is not an item of the ${contextName} projection.`, "error");
+        return false;
+      }
+      text = next;
     }
-    if (next !== text) editorRef.current?.setText(next);
+    for (const expression of changes.attach) {
+      const next = attachProjectionItem(text, contextName, fkColumn, expression, metadata);
+      if (next === null) {
+        notify(`Could not add ${expression}: the ${contextName} projection has no ${fkColumn} item or wildcard to attach to.`, "error");
+        return false;
+      }
+      text = next;
+    }
+    if (text !== original) editorRef.current?.setText(text);
+    const view = gridViewOf(contextName);
+    const removed = new Set(changes.remove);
+    const filters = Object.fromEntries(Object.entries(view.filters).filter(([name]) => !removed.has(name)));
+    const sorts = view.sorts.filter((sort) => !removed.has(sort.column));
     inlineRequests.current.get(contextName)?.abort();
-    runInlineContextFromText(contextName, gridViewOf(contextName));
+    runInlineContextFromText(contextName, { ...view, filters, sorts });
+    return true;
   };
   // Removes a column from the projection and from any filter or sort on it, then reruns the context.
   const removeInlineColumn = (contextName: string, column: string) => {
@@ -858,13 +877,13 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     if (next !== text) editorRef.current?.setText(next);
     runInlineContextFromText(contextName, gridViewOf(contextName));
   };
-  const saveInlineChanges = async (contextName: string, changes: ResultGridCellChange[]) => {    if (!projectId || !domainId) return;
-    const result = inlineResults[contextName]?.result;
-    if (!result || changes.length === 0) return;
+  // Writes the edited cells of one result, keyed by its primary key. Resolves true when the rows were saved.
+  const saveResultChanges = async (result: QueryResult, changes: ResultGridCellChange[]): Promise<boolean> => {
+    if (!projectId || !domainId || changes.length === 0) return false;
     const keyColumns = result.keyColumns ?? [];
     if (keyColumns.length === 0 || changes.some((change) => keyColumns.some((column) => !(column in change.keyValues)))) {
       notify("This result does not include all primary-key columns required to save changes.", "error");
-      return;
+      return false;
     }
     const rows = [...new Set(changes.map((change) => change.rowIndex))].map((rowIndex) => {
       const rowChanges = changes.filter((change) => change.rowIndex === rowIndex);
@@ -876,17 +895,28 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     });
     try {
       await updateResultGrid(projectId, domainId, result.name, rows);
-      clearInlineChanges(contextName);
       notify(`Saved ${changes.length} cell${changes.length === 1 ? "" : "s"}.`, "success");
-      await requeryInlineContext(contextName, gridViewOf(contextName));
+      return true;
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to save grid changes.", "error");
+      return false;
     }
   };
-  const deleteInlineRows = async (contextName: string, selected: InlineRowSelection[]) => {
-    if (!projectId || !domainId) return;
+  const saveInlineChanges = async (contextName: string, changes: ResultGridCellChange[]) => {
     const result = inlineResults[contextName]?.result;
-    if (!result || selected.length === 0) return;
+    if (!result || !(await saveResultChanges(result, changes))) return;
+    clearInlineChanges(contextName);
+    await requeryInlineContext(contextName, gridViewOf(contextName));
+  };
+  // A lookup save also reruns the root, because an attached lookup column may show the saved values.
+  const saveLookupChanges = async (contextName: string, result: QueryResult, changes: ResultGridCellChange[], onDone: () => void) => {
+    if (!(await saveResultChanges(result, changes))) return;
+    await requeryInlineContext(contextName, gridViewOf(contextName));
+    onDone();
+  };
+  // Previews the delete of the selected rows; the confirmation runs onDeleted.
+  const deleteResultRows = async (result: QueryResult, selected: InlineRowSelection[], onDeleted: () => void) => {
+    if (!projectId || !domainId || selected.length === 0) return;
     const keyColumns = result.keyColumns ?? [];
     if (keyColumns.length === 0 || selected.some((row) => keyColumns.some((column) => !(column in row.keyValues)))) {
       notify("This result does not include all primary-key columns required to delete rows.", "error");
@@ -895,19 +925,32 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const rows = selected.map(({ keyValues }) => keyValues);
     try {
       const preview = await previewResultGridDelete(projectId, domainId, result.name, rows);
-      setDeletePreview({ contextName, entityName: result.name, rows, selectedCount: selected.length, steps: preview.steps });
+      setDeletePreview({ entityName: result.name, rows, selectedCount: selected.length, steps: preview.steps, onDeleted });
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }
+  };
+  const deleteInlineRows = async (contextName: string, selected: InlineRowSelection[]) => {
+    const result = inlineResults[contextName]?.result;
+    if (!result) return;
+    await deleteResultRows(result, selected, () => {
+      clearInlineChanges(contextName);
+      dispatch(clearInlineResult(contextName));
+    });
+  };
+  const deleteLookupRows = async (contextName: string, result: QueryResult, rows: InlineRowSelection[], onDone: () => void) => {
+    await deleteResultRows(result, rows, () => {
+      void requeryInlineContext(contextName, gridViewOf(contextName));
+      onDone();
+    });
   };
   const confirmDeletePreview = async () => {
     if (!deletePreview || !projectId || !domainId) return;
     setDeleteProgress("Deleting selected records…");
     try {
       const deleted = await deleteResultGridRows(projectId, domainId, deletePreview.entityName, deletePreview.rows);
-      clearInlineChanges(deletePreview.contextName);
       notify(`Deleted ${deleted.deletedRows} record${deleted.deletedRows === 1 ? "" : "s"}.`, "success");
-      dispatch(clearInlineResult(deletePreview.contextName));
+      deletePreview.onDeleted();
       setDeletePreview(null);
     } catch (error) {
       setDeleteProgress("");
@@ -985,7 +1028,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onRequestInlineSql={requestInlineSql}
           onFilterInlineResult={changeInlineResultFilter}
           onSortInlineResult={changeInlineResultSort}
-          onAttachInlineLookupColumn={attachInlineLookupColumn}
+          onApplyInlineLookupColumns={applyInlineLookupColumns}
           requestLookupRows={(entity, query, signal) => {
             if (!projectId || !domainId) return Promise.reject(new Error("Select a project and domain to browse lookups."));
             return requestGridPage(`${entity}: *`, projectId, domainId, { filters: query.columnFilters, sorts: query.sorts, page: query.page, pageSize: query.pageSize }, signal);
@@ -995,6 +1038,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onSaveInlineChanges={saveInlineChanges}
           confirmDiscardInlineChanges={confirmDiscardGridChanges}
           onDeleteInlineRows={deleteInlineRows}
+          onSaveLookupChanges={saveLookupChanges}
+          onDeleteLookupRows={deleteLookupRows}
         />
       </div>
     </section>

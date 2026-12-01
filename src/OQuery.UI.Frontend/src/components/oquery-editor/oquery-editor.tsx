@@ -13,6 +13,7 @@ import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, get
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
 import type { InlineCellChange, InlineRowSelection } from "./oquery-inline-result";
 import type { LookupRowsQuery } from "./lookup-drawer";
+import type { InlineLookupColumnChanges } from "./lookup-projection";
 import { InlineResultZones } from "./oquery-inline-zones";
 import type { OQueryErrorPosition } from "./oquery-validation";
 
@@ -58,8 +59,9 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onRequestInlineSql?: (contextName: string) => void;
   onFilterInlineResult?: (contextName: string, filters: Record<string, string>) => void;
   onSortInlineResult?: (contextName: string, sorts: GridSort[]) => void;
-  // Called when the user adds a lookup column (such as School.District.Name) from the lookup's column menu under a root foreign-key column.
-  onAttachInlineLookupColumn?: (contextName: string, fkColumn: string, expression: string) => void;
+  // Applies the lookup's checked choices to a context's projection in one edit: `attach` expressions are added after the fkColumn item, and `remove` columns are dropped.
+  // Returns false when the projection cannot take the change, so the lookup stays open.
+  onApplyInlineLookupColumns?: (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges) => boolean;
   // Loads one page of a lookup entity for the lookup overlay, with the grid's filters and sorts. The editor keeps no project or domain ids of its own.
   requestLookupRows?: (entity: string, query: LookupRowsQuery, signal: AbortSignal) => Promise<QueryResult>;
   // Called when the user drags a result column to a new position. The columns are in their new order.
@@ -67,10 +69,14 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   // Called when the user removes an attached column (a dotted path such as School.Name) from a context result.
   onRemoveInlineColumn?: (contextName: string, column: string) => void;
   onSaveInlineChanges?: (contextName: string, changes: InlineCellChange[]) => void | Promise<void>;
+  // Saves the edited cells of a lookup's Records grid. `onDone` runs after a successful save, so the lookup and its root reload.
+  onSaveLookupChanges?: (contextName: string, result: QueryResult, changes: InlineCellChange[], onDone: () => void) => void | Promise<void>;
   onDiscardInlineChanges?: (contextName: string) => void;
   // Asks the user to confirm discarding unsaved grid edits (for example before a reload). Resolves true to discard.
   confirmDiscardInlineChanges?: () => Promise<boolean>;
   onDeleteInlineRows?: (contextName: string, rows: InlineRowSelection[]) => void;
+  // Deletes the selected rows of a lookup's Records grid after confirmation. `onDone` runs after a completed delete.
+  onDeleteLookupRows?: (contextName: string, result: QueryResult, rows: InlineRowSelection[], onDone: () => void) => void;
   inlineResults?: Record<string, InlineQueryResult>;
   onClearInlineResult?: (contextName: string) => void;
 };

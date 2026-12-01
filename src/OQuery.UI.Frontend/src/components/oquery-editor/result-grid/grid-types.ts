@@ -54,7 +54,8 @@ export type InlineGridOptions = {
   entry: InlineQueryResult;
   mode?: InlineResultMode;
   collapsed?: boolean;
-  // "full" is an editor result: Data/SQL, clear, editing and selection. "compact" is a read-only browse grid inside a lookup drawer.
+  // "full" is an editor result: Data/SQL, clear, editing and selection. "compact" is a lookup's Records grid: editing and selection
+  // are enabled only when its save and delete handlers are given.
   variant?: "full" | "compact";
   // Called for any change that needs the grid rebuilt (toggles, edits, selection). The mode is the one to render next.
   onModeChange: (mode: InlineResultMode) => void;
@@ -72,7 +73,8 @@ export type InlineGridOptions = {
   onRemoveColumn?: (column: string) => void;
   // A compact grid's title bar: its lead (a lookup's breadcrumb) comes first and its close control last.
   titleBar?: { lead: HTMLElement; onClose: () => void };
-  minRows?: number;
+  // A lookup's staged column choices. While any are pending, the action bar offers the button that attaches them to the root query.
+  attachSelection?: { count: number; onApply: () => void };
   lookup?: InlineLookupOptions;
   drawer?: InlineLookupDrawer;
   attach?: InlineAttachOptions;

@@ -8,19 +8,22 @@ import {
   hasInlineChanges,
   restoreInlineScroll,
   setInlineResultLoading,
+  type InlineCellChange,
   type InlineLookupDrawer,
   type InlineQueryResult,
   type InlineResultMode,
   type InlineResultView,
+  type InlineRowSelection,
 } from "./oquery-inline-result";
-import { lookupExpression, lookupTargetForColumn, type LookupTarget } from "./lookup-projection";
+import { lookupExpression, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
 import type { GridSort } from "../../services/dynamic-query-service";
 
 type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement; dirty: boolean };
 // The lookup chain opened from one root foreign-key column: School, then District, and so on.
 // `gridNode` is the Records grid of the deepest level, kept so its scroll position survives a rebuild.
-type LookupChain = { rootColumn: string; levels: LookupLevel[]; gridNode?: HTMLElement };
+// `staged` holds the checkbox choices (expression -> checked) that have not been applied to the root query yet.
+type LookupChain = { rootColumn: string; levels: LookupLevel[]; gridNode?: HTMLElement; staged: Map<string, boolean> };
 type InlineZoneLayout = { id: string; zone: monaco.editor.IViewZone };
 type InputFocus = { key: string; start: number | null; end: number | null };
 
@@ -247,7 +250,10 @@ export class InlineResultZones {
         if (cached) cached.dirty = true;
         this.sync();
       },
-      onCancel: () => props().onCancelInlineResult?.(contextName),
+      // While a lookup is open, Cancel closes it (and aborts its loads) instead of cancelling the root query.
+      onCancel: () => this.lookups.has(contextName)
+        ? this.closeLookup(contextName)
+        : props().onCancelInlineResult?.(contextName),
       onPageChange: (page) => props().onPageChangeInlineResult?.(contextName, page),
       onSaveChanges: (changes) => props().onSaveInlineChanges?.(contextName, changes),
       onDiscardChanges: () => props().onDiscardInlineChanges?.(contextName),
@@ -284,9 +290,8 @@ export class InlineResultZones {
     const deepest = chain.levels[chain.levels.length - 1]!;
     const attachedColumns = props.inlineResults?.[contextName]?.result?.columns ?? [];
     const targetFor = (column: string) => lookupTargetForColumn(deepest.target.refEntity, column, props.domain.relations, deepest.target.path);
-    const toggleAttach = (expression: string, attached: boolean) => attached
-      ? props.onRemoveInlineColumn?.(contextName, expression)
-      : props.onAttachInlineLookupColumn?.(contextName, chain.rootColumn, expression);
+    const isChecked = (expression: string) => chain.staged.get(expression) ?? attachedColumns.includes(expression);
+    const changes = this.lookupChanges(contextName);
     const entry: InlineQueryResult = {
       status: deepest.status,
       result: deepest.result,
@@ -298,21 +303,31 @@ export class InlineResultZones {
       contextName: lookupGridKey(contextName),
       entry,
       variant: "compact",
-      minRows: LOOKUP_PAGE_SIZE,
       titleBar: {
-        lead: buildLookupTitle({ rootColumn: chain.rootColumn, levels: chain.levels, onBack: (depth) => this.backLookup(contextName, depth) }),
+        lead: buildLookupTitle({
+          rootColumn: chain.rootColumn,
+          levels: chain.levels,
+          onBack: (depth) => this.backLookup(contextName, depth),
+        }),
         onClose: () => this.closeLookup(contextName),
       },
+      // Pending column checks are applied from the action bar, which appears only while any are staged.
+      attachSelection: { count: changes.attach.length + changes.remove.length, onApply: () => this.applyLookupSelection(contextName) },
       // Any grid change that needs a rebuild (a filter row toggle, for example) redraws the whole zone.
       onModeChange: () => this.refresh(contextName),
       onPageChange: (page) => this.pageLookup(contextName, page),
       onFilterChange: (filters) => this.filterLookup(contextName, filters),
       onSortChange: (sorts) => this.sortLookup(contextName, sorts),
-      lookup: { targetFor, onOpen: (_column, target) => this.pushLookup(contextName, target) },
+      onSaveChanges: (changes) => this.saveLookupChanges(contextName, changes),
+      onDeleteRows: (rows) => this.deleteLookupRows(contextName, rows),
+      lookup: { targetFor, onOpen: (_column, target) => this.pushLookup(contextName, target), onClose: () => this.closeLookup(contextName) },
       attach: {
         expressionFor: (column) => lookupExpression(deepest.target, column),
-        isAttached: (expression) => attachedColumns.includes(expression),
-        onToggle: toggleAttach,
+        isAttached: isChecked,
+        onToggle: (expression, attached) => {
+          chain.staged.set(expression, !attached);
+          this.refresh(contextName);
+        },
       },
       currentSorts: () => this.deepestLevel(contextName)?.sorts ?? [],
     });
@@ -322,49 +337,76 @@ export class InlineResultZones {
 
   // Opens the lookup of a root foreign-key column. Opening the same column again closes its lookup.
   private openRootLookup(contextName: string, column: string, target: LookupTarget): void {
-    const current = this.lookups.get(contextName);
-    if (current?.rootColumn === column) {
-      this.closeLookup(contextName);
-      return;
-    }
-    this.dropLookup(contextName);
-    const chain: LookupChain = { rootColumn: column, levels: [newLookupLevel(target)] };
-    this.lookups.set(contextName, chain);
-    this.fetchLookupLevel(contextName, chain.levels[0]!);
-    this.refresh(contextName);
+    this.changeLookup(contextName, () => {
+      const closing = this.lookups.get(contextName)?.rootColumn === column;
+      this.dropLookup(contextName);
+      if (closing) return;
+      const chain: LookupChain = { rootColumn: column, levels: [newLookupLevel(target)], staged: new Map() };
+      this.lookups.set(contextName, chain);
+      this.fetchLookupLevel(contextName, chain.levels[0]!);
+    });
   }
 
   private pushLookup(contextName: string, target: LookupTarget): void {
-    const chain = this.lookups.get(contextName);
-    if (!chain) return;
-    const level = newLookupLevel(target);
-    chain.levels.push(level);
-    forgetInlineScroll(lookupGridKey(contextName));
-    this.fetchLookupLevel(contextName, level);
-    this.refresh(contextName);
+    this.changeLookup(contextName, () => {
+      const chain = this.lookups.get(contextName);
+      if (!chain) return;
+      const level = newLookupLevel(target);
+      chain.levels.push(level);
+      forgetInlineScroll(lookupGridKey(contextName));
+      this.fetchLookupLevel(contextName, level);
+    });
   }
 
   // Keeps the levels up to `depth`, so that crumb becomes the deepest level.
   private backLookup(contextName: string, depth: number): void {
-    const chain = this.lookups.get(contextName);
-    if (!chain) return;
-    for (const level of chain.levels.splice(depth + 1)) level.controller?.abort();
-    forgetInlineScroll(lookupGridKey(contextName));
-    this.refresh(contextName);
+    this.changeLookup(contextName, () => {
+      const chain = this.lookups.get(contextName);
+      if (!chain) return;
+      for (const level of chain.levels.splice(depth + 1)) level.controller?.abort();
+      forgetInlineScroll(lookupGridKey(contextName));
+    });
   }
 
   private pageLookup(contextName: string, page: number): void {
-    const chain = this.lookups.get(contextName);
-    const level = chain?.levels[chain.levels.length - 1];
-    if (!level) return;
-    level.page = Math.max(1, page);
-    this.fetchLookupLevel(contextName, level);
-    this.refresh(contextName);
+    this.changeLookup(contextName, () => {
+      const level = this.deepestLevel(contextName);
+      if (!level) return;
+      level.page = Math.max(1, page);
+      this.fetchLookupLevel(contextName, level);
+    });
   }
 
   private closeLookup(contextName: string): void {
-    this.dropLookup(contextName);
-    this.refresh(contextName);
+    this.changeLookup(contextName, () => this.dropLookup(contextName));
+  }
+
+  // The staged checks that differ from the root query: columns to attach, and attached columns to remove.
+  private lookupChanges(contextName: string): { attach: string[]; remove: string[] } {
+    const staged = this.lookups.get(contextName)?.staged ?? new Map<string, boolean>();
+    const current = this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
+    const changes = { attach: [] as string[], remove: [] as string[] };
+    for (const [expression, checked] of staged) {
+      const attached = current.includes(expression);
+      if (checked && !attached) changes.attach.push(expression);
+      else if (!checked && attached) changes.remove.push(expression);
+    }
+    return changes;
+  }
+
+  // Applies every staged check in one edit of the root text, then closes the lookup. A rejected edit keeps the lookup open.
+  private applyLookupSelection(contextName: string): void {
+    this.changeLookup(contextName, () => {
+      const chain = this.lookups.get(contextName);
+      if (!chain) return;
+      const changes = this.lookupChanges(contextName);
+      if (changes.attach.length + changes.remove.length === 0) {
+        this.dropLookup(contextName);
+        return;
+      }
+      const applied = this.host.getProps().onApplyInlineLookupColumns?.(contextName, chain.rootColumn, changes) ?? false;
+      if (applied) this.dropLookup(contextName);
+    });
   }
 
   private dropLookup(contextName: string): void {
@@ -372,25 +414,71 @@ export class InlineResultZones {
     if (!chain) return;
     for (const level of chain.levels) level.controller?.abort();
     this.lookups.delete(contextName);
+    clearInlineChanges(lookupGridKey(contextName));
     forgetInlineScroll(lookupGridKey(contextName));
   }
 
-  private filterLookup(contextName: string, columnFilters: Record<string, string>): void {
+  // Every change of the lookup chain runs through here. Pending lookup edits are keyed by row, so a change asks first, as the root grid does.
+  // With no pending edits the change runs at once.
+  private changeLookup(contextName: string, change: () => void): void {
+    const key = lookupGridKey(contextName);
+    const apply = () => {
+      change();
+      this.refresh(contextName);
+    };
+    if (!hasInlineChanges(key)) {
+      apply();
+      return;
+    }
+    const confirm = this.host.getProps().confirmDiscardInlineChanges;
+    if (!confirm) return;
+    void confirm().then((discard) => {
+      if (!discard) return;
+      clearInlineChanges(key);
+      apply();
+    });
+  }
+
+  // Saves the lookup's edited cells through the editor's handler. A successful save reloads the lookup level.
+  private async saveLookupChanges(contextName: string, changes: InlineCellChange[]): Promise<void> {
+    const result = this.deepestLevel(contextName)?.result;
+    if (!result) return;
+    await this.host.getProps().onSaveLookupChanges?.(contextName, result, changes, () => this.reloadLookupAfterChange(contextName));
+  }
+
+  // Deletes the lookup's selected rows through the editor's handler, which asks for confirmation. A completed delete reloads the lookup level.
+  private deleteLookupRows(contextName: string, rows: InlineRowSelection[]): void {
+    const result = this.deepestLevel(contextName)?.result;
+    if (!result) return;
+    this.host.getProps().onDeleteLookupRows?.(contextName, result, rows, () => this.reloadLookupAfterChange(contextName));
+  }
+
+  // Edits and selections of the old rows no longer match the reloaded page, so they are dropped with the reload.
+  private reloadLookupAfterChange(contextName: string): void {
+    clearInlineChanges(lookupGridKey(contextName));
     const level = this.deepestLevel(contextName);
-    if (!level) return;
-    level.columnFilters = columnFilters;
-    level.page = 1;
-    this.fetchLookupLevel(contextName, level);
+    if (level) this.fetchLookupLevel(contextName, level);
     this.refresh(contextName);
   }
 
+  private filterLookup(contextName: string, columnFilters: Record<string, string>): void {
+    this.changeLookup(contextName, () => {
+      const level = this.deepestLevel(contextName);
+      if (!level) return;
+      level.columnFilters = columnFilters;
+      level.page = 1;
+      this.fetchLookupLevel(contextName, level);
+    });
+  }
+
   private sortLookup(contextName: string, sorts: GridSort[]): void {
-    const level = this.deepestLevel(contextName);
-    if (!level) return;
-    level.sorts = sorts;
-    level.page = 1;
-    this.fetchLookupLevel(contextName, level);
-    this.refresh(contextName);
+    this.changeLookup(contextName, () => {
+      const level = this.deepestLevel(contextName);
+      if (!level) return;
+      level.sorts = sorts;
+      level.page = 1;
+      this.fetchLookupLevel(contextName, level);
+    });
   }
 
   private deepestLevel(contextName: string): LookupLevel | undefined {
