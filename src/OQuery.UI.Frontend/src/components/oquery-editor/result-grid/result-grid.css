@@ -588,6 +588,8 @@
 
 .query-oquery-inline-body tbody td {
   background: var(--grid-bg);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-weight: 400;
 }
 
 .query-oquery-inline-body tbody tr:nth-child(even) td {
