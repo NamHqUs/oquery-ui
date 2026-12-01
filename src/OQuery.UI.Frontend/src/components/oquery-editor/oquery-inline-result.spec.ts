@@ -75,6 +75,16 @@ describe("result grid", () => {
     delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover;
   });
 
+  it("offers a reload control that runs the callback, and disables it while the grid loads", () => {
+    const onReload = vi.fn();
+    const { node } = render(entry, callbacks(), { onReload });
+    button(node, "Reload data").click();
+    expect(onReload).toHaveBeenCalledTimes(1);
+
+    const loading = render({ ...entry, status: "loading" }, callbacks(), { onReload });
+    expect(button(loading.node, "Reload data").disabled).toBe(true);
+  });
+
   it("shows values as read-only text, aligned by type, with NULL marked and datetimes normalized", () => {
     const { node } = render();
     expect(node.querySelector(".query-oquery-inline-cell-input")).toBeNull();

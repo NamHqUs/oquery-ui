@@ -68,6 +68,8 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onRemoveInlineColumn?: (contextName: string, column: string) => void;
   onSaveInlineChanges?: (contextName: string, changes: InlineCellChange[]) => void | Promise<void>;
   onDiscardInlineChanges?: (contextName: string) => void;
+  // Asks the user to confirm discarding unsaved grid edits (for example before a reload). Resolves true to discard.
+  confirmDiscardInlineChanges?: () => Promise<boolean>;
   onDeleteInlineRows?: (contextName: string, rows: InlineRowSelection[]) => void;
   inlineResults?: Record<string, InlineQueryResult>;
   onClearInlineResult?: (contextName: string) => void;

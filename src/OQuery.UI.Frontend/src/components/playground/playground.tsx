@@ -4,6 +4,7 @@ import Icon, { type IconName } from "../shared/icon/icon";
 import { Heading, PageHeader } from "../main-layout/main-layout";
 import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-editor";
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
+import { useMessageBox } from "../shared/message-box/message-box";
 
 import { attachProjectionItem, removeProjectionColumn, reorderProjectionColumns } from "../oquery-editor/lookup-projection";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
@@ -416,6 +417,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const runState = useSelector((state: RootState) => state.playground.run);
   const runStatus = runState.status;
   const dispatch = useDispatch();
+  const showMessageBox = useMessageBox();
   const editorRef = useRef<OQueryEditorHandle>(null);
   const inlineRequests = useRef(new Map<string, { abort: () => void }>());
   const nextTabNumber = useRef(2);
@@ -762,22 +764,32 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     if (!projectId || !domainId || !entry?.sqlSource || entry.sql !== null || entry.sqlLoading) return;
     dispatch(loadInlineSql({ contextName, projectId, domainId, source: entry.sqlSource }));
   };
-  const cancelInlineResult = (contextName: string) => {
-    if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
+  // Unsaved grid edits are discarded only after the user confirms in the app's message box.
+  const confirmDiscardGridChanges = () => showMessageBox({
+    eyebrow: "Unsaved changes",
+    title: "Discard grid changes?",
+    message: "Unsaved grid changes will be lost.",
+    actions: [
+      { value: "cancel", label: "Cancel" },
+      { value: "discard", label: "Discard", variant: "danger" },
+    ],
+  }).then((choice) => choice === "discard");
+  const cancelInlineResult = async (contextName: string) => {
+    if (hasInlineChanges(contextName) && !(await confirmDiscardGridChanges())) return;
     clearInlineChanges(contextName);
     inlineRequests.current.get(contextName)?.abort();
     inlineRequests.current.delete(contextName);
   };
-  const clearInlineResultWithConfirm = (contextName: string) => {
-    if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
+  const clearInlineResultWithConfirm = async (contextName: string) => {
+    if (hasInlineChanges(contextName) && !(await confirmDiscardGridChanges())) return;
     clearInlineChanges(contextName);
     dispatch(clearInlineResult(contextName));
   };
   // Paging, filtering, and sorting rerun the same context with the other view settings kept. Plain Run clears them.
-  const rerunInlineContext = (contextName: string, page: number, columnFilters?: Record<string, string>, sorts?: GridSort[]) => {
+  const rerunInlineContext = async (contextName: string, page: number, columnFilters?: Record<string, string>, sorts?: GridSort[]) => {
     if (!projectId || !domainId) return;
     // Pending edits are keyed by row index, so they would land on the wrong rows after a reload.
-    if (hasInlineChanges(contextName) && !window.confirm("Discard unsaved grid changes?")) return;
+    if (hasInlineChanges(contextName) && !(await confirmDiscardGridChanges())) return;
     clearInlineChanges(contextName);
     const selectedText = inlineResults[contextName]?.selectedQueryText;
     if (selectedText !== undefined) {
@@ -994,6 +1006,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onReorderInlineColumns={reorderInlineColumns}
           onRemoveInlineColumn={removeInlineColumn}
           onSaveInlineChanges={saveInlineChanges}
+          confirmDiscardInlineChanges={confirmDiscardGridChanges}
           onDeleteInlineRows={deleteInlineRows}
         />
       </div>

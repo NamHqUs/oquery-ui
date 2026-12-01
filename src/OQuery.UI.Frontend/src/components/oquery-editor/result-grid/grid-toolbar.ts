@@ -111,6 +111,9 @@ function buildTools(context: ToolbarContext): HTMLElement {
   const { options, state, popover, sorts, filterCount, showFilters, locked } = context;
   const tools = el("div", "query-oquery-inline-tools");
   if (!context.showTable || context.mode !== "data") return tools;
+  if (options.onReload) {
+    tools.append(button({ className: "query-oquery-inline-tool", label: "Reload data", title: "Reload data and reset filters, sorts, and selection", iconName: "refresh", iconSize: 13, disabled: locked, onClick: () => options.onReload?.() }));
+  }
   if (options.onFilterChange) {
     const filters = button({
       className: "query-oquery-inline-tool",

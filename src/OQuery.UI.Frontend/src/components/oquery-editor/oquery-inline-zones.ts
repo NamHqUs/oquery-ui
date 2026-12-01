@@ -3,7 +3,9 @@ import type { OQueryEditorProps } from "./oquery-editor";
 import { getOqueryContextBlocks } from "./oquery-monaco-adapters";
 import {
   buildInlineResultView,
+  clearInlineChanges,
   forgetInlineScroll,
+  hasInlineChanges,
   restoreInlineScroll,
   setInlineResultLoading,
   type InlineLookupDrawer,
@@ -237,6 +239,7 @@ export class InlineResultZones {
       mode,
       collapsed,
       onClear: () => props().onClearInlineResult?.(contextName),
+      onReload: props().onExecuteContext || props().onExecuteSelectedText ? () => this.reloadResult(contextName) : undefined,
       onModeChange: (nextMode) => {
         this.modes.set(contextName, nextMode);
         if (nextMode === "sql") props().onRequestInlineSql?.(contextName);
@@ -422,6 +425,22 @@ export class InlineResultZones {
         level.error = error instanceof Error ? error.message : "Unable to load the lookup entity.";
         this.refresh(contextName);
       });
+  }
+
+  // Reload is a plain run of the same source: a text-selection run reruns its selection, otherwise the whole context runs.
+  // Filters, sorts, paging, selection, and pending edits are reset; unsaved edits ask first.
+  private async reloadResult(contextName: string): Promise<void> {
+    if (hasInlineChanges(contextName)) {
+      const confirm = this.host.getProps().confirmDiscardInlineChanges;
+      if (!confirm || !(await confirm())) return;
+    }
+    // Read after the confirmation, since the user may have left or changed the result while the dialog was open.
+    const props = this.host.getProps();
+    const selectedText = props.inlineResults?.[contextName]?.selectedQueryText;
+    clearInlineChanges(contextName);
+    forgetInlineScroll(contextName);
+    if (selectedText !== undefined) props.onExecuteSelectedText?.(selectedText, contextName);
+    else props.onExecuteContext?.(contextName);
   }
 
   // Rebuilds one context's zone on the next sync.

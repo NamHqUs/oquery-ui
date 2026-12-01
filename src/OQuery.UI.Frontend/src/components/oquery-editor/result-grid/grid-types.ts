@@ -57,6 +57,8 @@ export type InlineGridOptions = {
   // Called for any change that needs the grid rebuilt (toggles, edits, selection). The mode is the one to render next.
   onModeChange: (mode: InlineResultMode) => void;
   onClear?: () => void;
+  // Runs the result's context again and resets its filters, sorts, paging, selection, and pending edits.
+  onReload?: () => void;
   onCancel?: () => void;
   onPageChange?: (page: number) => void;
   onSaveChanges?: (changes: InlineCellChange[]) => void | Promise<void>;

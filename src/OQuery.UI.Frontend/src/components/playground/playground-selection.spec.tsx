@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Provider } from "react-redux";
+import { MessageBoxProvider } from "../shared/message-box/message-box";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Playground from "./playground";
 import { store } from "../../store/store";
@@ -30,7 +31,7 @@ beforeEach(async () => {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root.render(<Provider store={store}><Playground queryId="" projectId="p1" domainId="d1" /></Provider>);
+    root.render(<Provider store={store}><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></Provider>);
   });
 });
 
