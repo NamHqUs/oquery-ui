@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QueryResult } from "../../services/dynamic-query-service";
 import { buildInlineResultView } from "./oquery-inline-result";
+import { ATTACH_CHECK_PX, fittedColumnWidth, minColumnWidthFor } from "./result-grid/grid-widths";
 import { buildLookupDrawer, buildLookupTitle, type LookupLevel } from "./lookup-drawer";
 import type { LookupTarget } from "./lookup-projection";
 
@@ -130,5 +131,54 @@ describe("lookup overlay", () => {
 
     lookup.querySelector<HTMLButtonElement>('[aria-label="Close lookup"]')!.click();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("lookup column checkboxes", () => {
+  // jsdom fires a checkbox's change event only while it is connected to the document.
+  afterEach(() => document.body.replaceChildren());
+
+  function attachableRecords(attached: string[], onToggle = vi.fn(), onSortChange = vi.fn()) {
+    const records = buildInlineResultView({
+      contextName: "lookup",
+      entry: { status: "succeeded", result: schoolRows, sql: null, error: "" },
+      variant: "compact",
+      onModeChange: vi.fn(),
+      onSortChange,
+      attach: { expressionFor: (column) => `School.${column}`, isAttached: (expression) => attached.includes(expression), onToggle },
+      currentSorts: () => [],
+    });
+    document.body.append(records.node);
+    return records;
+  }
+
+  it("shows each header's checkbox ticked when its column is attached, and tells the editor the expression to add or remove", () => {
+    const onToggle = vi.fn();
+    const records = attachableRecords(["School.Name"], onToggle);
+    const nameBox = records.node.querySelector<HTMLInputElement>('th[data-column="Name"] input.query-oquery-inline-attach')!;
+    const idBox = records.node.querySelector<HTMLInputElement>('th[data-column="Id"] input.query-oquery-inline-attach')!;
+    expect(nameBox.checked).toBe(true);
+    expect(idBox.checked).toBe(false);
+
+    nameBox.click();
+    expect(onToggle).toHaveBeenLastCalledWith("School.Name", true);
+    expect(nameBox.checked).toBe(true);
+
+    idBox.click();
+    expect(onToggle).toHaveBeenLastCalledWith("School.Id", false);
+  });
+
+  it("presses the checkbox without sorting its column", () => {
+    const onSortChange = vi.fn();
+    const records = attachableRecords([], vi.fn(), onSortChange);
+    records.node.querySelector<HTMLInputElement>('th[data-column="Name"] input.query-oquery-inline-attach')!.click();
+    expect(onSortChange).not.toHaveBeenCalled();
+  });
+
+  it("reserves the checkbox's width in a fitted or dragged column, but not in a root grid", () => {
+    expect(fittedColumnWidth("10px", "20px", true)).toContain(`+ ${ATTACH_CHECK_PX + 18}px`);
+    expect(fittedColumnWidth("10px", "20px", true)).toContain(`${minColumnWidthFor(true)}px`);
+    expect(fittedColumnWidth("10px", "20px")).not.toContain(`${ATTACH_CHECK_PX + 18}px`);
+    expect(minColumnWidthFor(false)).toBeLessThan(minColumnWidthFor(true));
   });
 });

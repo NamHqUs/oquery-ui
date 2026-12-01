@@ -507,6 +507,47 @@
   text-overflow: ellipsis;
 }
 
+/* Attach checkbox in a lookup header: a custom box (not the browser's) with a drawn check, sized so the label truncates instead of squeezing. */
+.query-oquery-inline-body input.query-oquery-inline-attach {
+  appearance: none;
+  display: grid;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  place-content: center;
+  margin: 0;
+  border: 1px solid #596274;
+  border-radius: 2px;
+  background: #10131b;
+  cursor: pointer;
+}
+
+.query-oquery-inline-body input.query-oquery-inline-attach::after {
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+  color: #fff;
+  content: "✓";
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 10px;
+  text-align: center;
+}
+
+.query-oquery-inline-body input.query-oquery-inline-attach:checked {
+  border-color: #8064e8;
+  background: #8064e8;
+}
+
+.query-oquery-inline-body input.query-oquery-inline-attach:checked::after {
+  transform: scale(1);
+}
+
+.query-oquery-inline-body input.query-oquery-inline-attach:focus-visible {
+  outline: 2px solid #b9a2ff;
+  outline-offset: 2px;
+}
+
 .query-oquery-inline-body thead th.is-sortable:hover {
   background: #232d41;
   color: #ffffff;

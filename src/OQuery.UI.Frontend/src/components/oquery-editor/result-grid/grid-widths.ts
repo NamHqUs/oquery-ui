@@ -7,6 +7,8 @@ export const SELECT_COLUMN_WIDTH = 32;
 const HEADER_CHROME_PX = 18;
 // Value cells pad 8px per side and have a 1px border.
 const VALUE_CHROME_PX = 18;
+// A lookup's attach checkbox (16px box) and the 4px gap before the header label. It is part of the header's width, not the text's.
+export const ATTACH_CHECK_PX = 20;
 const HEADER_FONT = "600 11px Manrope, system-ui, sans-serif";
 const VALUE_FONT = '12px "Cascadia Mono", Consolas, ui-monospace, monospace';
 // Used only when no canvas is available to measure text.
@@ -49,7 +51,13 @@ export function valueCssWidth(values: readonly string[]): string {
   return textCssWidth(values, VALUE_FONT);
 }
 
+// A header with an attach checkbox keeps room for it, so both dragging and fitting leave the checkbox whole.
+export function minColumnWidthFor(attachable: boolean): number {
+  return MIN_COLUMN_WIDTH + (attachable ? ATTACH_CHECK_PX : 0);
+}
+
 // The column is as wide as the wider of its header and its widest value, and never narrower than the minimum.
-export function fittedColumnWidth(header: string, value: string): string {
-  return `max(${header} + ${HEADER_CHROME_PX}px, ${value} + ${VALUE_CHROME_PX}px, ${MIN_COLUMN_WIDTH}px)`;
+export function fittedColumnWidth(header: string, value: string, attachable = false): string {
+  const headerChrome = HEADER_CHROME_PX + (attachable ? ATTACH_CHECK_PX : 0);
+  return `max(${header} + ${headerChrome}px, ${value} + ${VALUE_CHROME_PX}px, ${minColumnWidthFor(attachable)}px)`;
 }

@@ -16,12 +16,12 @@ import {
 import { menuItem, menuSection, type GridPopover } from "./grid-popover";
 import { nextGridSorts, setGridSort } from "./grid-sort";
 import { changeKey, type GridUiState } from "./grid-state";
-import type { InlineGridOptions, InlineRowSelection } from "./grid-types";
+import type { InlineAttachOptions, InlineGridOptions, InlineRowSelection } from "./grid-types";
 import {
   fittedColumnWidth,
   headerCssWidth,
+  minColumnWidthFor,
   valueCssWidth,
-  MIN_COLUMN_WIDTH,
   SELECT_COLUMN_WIDTH,
 } from "./grid-widths";
 
@@ -69,7 +69,7 @@ function widthKey(column: string): string {
 let endActiveColumnResize: (() => void) | null = null;
 
 // Dragging a header's right edge sets that column's width. The table widens by the same amount, and the width is kept for later rebuilds.
-function startColumnResize(event: MouseEvent, table: HTMLTableElement, state: GridUiState, column: string, col: HTMLTableColElement, startWidth: number, grip: HTMLElement) {
+function startColumnResize(event: MouseEvent, table: HTMLTableElement, state: GridUiState, column: string, col: HTMLTableColElement, startWidth: number, grip: HTMLElement, minWidth: number) {
   event.preventDefault();
   event.stopPropagation();
   endActiveColumnResize?.();
@@ -94,7 +94,7 @@ function startColumnResize(event: MouseEvent, table: HTMLTableElement, state: Gr
     if (!dragging && Math.abs(delta) < COLUMN_DRAG_START_PX) return;
     dragging = true;
     // The column never jumps to the minimum width on its first step, so a small drag stays near its width.
-    width = Math.max(Math.min(MIN_COLUMN_WIDTH, startWidth), Math.round(startWidth + delta));
+    width = Math.max(Math.min(minWidth, startWidth), Math.round(startWidth + delta));
     // Keeping an explicit table width prevents fixed-layout tables from redistributing the space across every column.
     table.style.width = `${startTableWidth + width - startWidth}px`;
     apply();
@@ -122,6 +122,25 @@ function keyValuesOf(columns: string[], keyColumns: string[], row: (string | nul
   return Object.fromEntries(keyColumns.map((keyColumn) => [keyColumn, row[columns.indexOf(keyColumn)] ?? ""]));
 }
 
+// Ticking a lookup column attaches it to the root query; unticking removes it. The root reruns, so the checked state is read from its columns on rebuild.
+function buildAttachCheckbox(attach: InlineAttachOptions, column: string): HTMLInputElement {
+  const expression = attach.expressionFor(column);
+  const attached = attach.isAttached(expression);
+  const box = el("input", "query-oquery-inline-attach");
+  box.type = "checkbox";
+  box.checked = attached;
+  box.title = attached ? `Remove ${expression} from query` : `Add ${expression} to query`;
+  box.setAttribute("aria-label", box.title);
+  // The header's sort click must not run for a checkbox press.
+  box.addEventListener("click", (event) => event.stopPropagation());
+  box.addEventListener("change", () => {
+    attach.onToggle(expression, attached);
+    // A change that the editor rejects leaves the root unchanged, so the box must show the attached state again.
+    box.checked = attached;
+  });
+  return box;
+}
+
 export function buildGridBody(context: TableContext): HTMLElement {
   const { options, state, popover, appliedFilters, showFilters, locked } = context;
   const result = options.entry.result!;
@@ -131,6 +150,9 @@ export function buildGridBody(context: TableContext): HTMLElement {
   const selectable = !compact;
   const keyColumns = result.keyColumns ?? [];
   const lookup = options.lookup;
+  const attach = options.attach;
+  // Only an attachable grid (a lookup's Records grid) draws a checkbox in each header, so its widths reserve room for it.
+  const minWidth = minColumnWidthFor(!!attach);
   const sorts = context.currentSorts();
   const rebuild = () => options.onModeChange("data");
 
@@ -176,7 +198,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       cached = { header: headerCssWidth(model.name), value: valueCssWidth(values) };
       state.automaticWidths.set(widthKey(model.name), cached);
     }
-    return fittedColumnWidth(cached.header, cached.value);
+    return fittedColumnWidth(cached.header, cached.value, !!attach);
   });
   const colgroup = el("colgroup");
   if (selectable) {
@@ -271,10 +293,9 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const relationItems: HTMLElement[] = [];
     if (model.target && lookup) {
       const target = model.target;
-      relationItems.push(menuItem(popover, `Open ${target.refEntity} lookup`, () => lookup.onOpen(model.name, target)));
+      relationItems.push(menuItem(popover, `Open ${target.refEntity} lookup`, () => lookup.onOpen(model.name, target), { hint: "Ctrl + Click" }));
     }
-    if (options.attach) {
-      const attach = options.attach;
+    if (attach) {
       const expression = attach.expressionFor(model.name);
       const attached = attach.isAttached(expression);
       relationItems.push(menuItem(popover, attached ? `Remove ${expression} from query` : `Add ${expression} to query`, () => attach.onToggle(expression, attached)));
@@ -323,7 +344,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const th = el("th", "query-oquery-inline-th");
     th.scope = "col";
     th.dataset.column = column;
-    th.title = model.relation ? `${column} · from ${model.relation.name}` : column;
+    const details = [model.type, model.isKey ? "key" : null, model.relation ? `from ${model.relation.name}` : null].filter(Boolean).join(" · ");
+    th.title = details ? `${column}\n${details}` : column;
     const position = sorts.findIndex((sort) => sort.column === column);
     const direction = position < 0 ? null : sorts[position]!.descending ? "desc" : "asc";
     th.setAttribute("aria-sort", direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none");
@@ -336,6 +358,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (appliedFilters[column]) th.classList.add("is-filtered");
 
     const content = el("div", "query-oquery-inline-th-content");
+    if (attach) content.append(buildAttachCheckbox(attach, column));
     const label = el("button", "query-oquery-inline-column-label");
     label.type = "button";
     label.append(el("span", "query-oquery-inline-column-name", column));
@@ -385,13 +408,13 @@ export function buildGridBody(context: TableContext): HTMLElement {
     grip.setAttribute("role", "separator");
     grip.setAttribute("aria-orientation", "vertical");
     grip.setAttribute("aria-label", `Resize ${column}`);
-    grip.setAttribute("aria-valuemin", String(MIN_COLUMN_WIDTH));
-    grip.setAttribute("aria-valuenow", String(state.resizedWidths.get(widthKey(column)) ?? MIN_COLUMN_WIDTH));
+    grip.setAttribute("aria-valuemin", String(minWidth));
+    grip.setAttribute("aria-valuenow", String(state.resizedWidths.get(widthKey(column)) ?? minWidth));
     grip.addEventListener("keydown", (event) => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();
       const previousWidth = th.getBoundingClientRect().width;
-      const width = Math.max(MIN_COLUMN_WIDTH, Math.round(previousWidth) + (event.key === "ArrowLeft" ? -RESIZE_STEP_PX : RESIZE_STEP_PX));
+      const width = Math.max(minWidth, Math.round(previousWidth) + (event.key === "ArrowLeft" ? -RESIZE_STEP_PX : RESIZE_STEP_PX));
       cols[model.index]!.style.width = `${width}px`;
       table.style.width = `${table.getBoundingClientRect().width + width - previousWidth}px`;
       state.resizedWidths.set(widthKey(column), width);
@@ -401,7 +424,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       event.stopPropagation();
       fitColumn(column);
     });
-    grip.addEventListener("mousedown", (event) => startColumnResize(event, table, state, column, cols[model.index]!, th.getBoundingClientRect().width, grip));
+    grip.addEventListener("mousedown", (event) => startColumnResize(event, table, state, column, cols[model.index]!, th.getBoundingClientRect().width, grip, minWidth));
     grip.addEventListener("click", (event) => event.stopPropagation());
     th.append(grip);
 

@@ -69,7 +69,7 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
   - Sort ascending, Sort descending, Add to sort, Clear sort.
   - Filter: an operator list filtered by column type (from `filter-operators.ts`), a value, and Apply / Clear. It reads and writes the same text as the filter row.
   - Open lookup (foreign keys).
-  - Add to query / Remove from query (lookup Records grid only).
+  - Add to query / Remove from query (lookup Records grid only). The same action is a checkbox before each lookup header label.
   - Fit width, Move left, Move right (projection reorder).
   - Remove from query (root grid only).
 - A dot marks a filtered column even when the filter row is hidden.
@@ -101,7 +101,7 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 
 - Opening a lookup overlays the root grid. The lookup is full width and starts directly under the root column header, covering the root filter row and rows. Nothing is split and the root grid is not dimmed, but it is locked while the lookup is open: its filter, sort, and paging tools, column sorting, column menus, resize, and drag reorder are disabled. Ctrl-click on a foreign-key header still opens another lookup, which replaces the chain.
 - The lookup has no tabs and no field list. Its one compact read-only grid shows the entity, 10 rows per page, and its title bar is the same row as the grid toolbar: the relation-colored icon and breadcrumb `DepartmentId › Department › Location` (earlier crumbs go back to that level), then the record count, the filter toggle and Reset, the sort button, the pager, and the close button, which drops the chain.
-- Adding a column to the query is done from the lookup grid's column menu (Relation section: Add to query / Remove from query). Its header lookup buttons open deeper levels.
+- Adding a column to the query is done from the lookup grid's header checkbox (tick to add, untick to remove) or its column menu (Relation section: Add to query / Remove from query). Its header lookup buttons open deeper levels.
 - The overlay keeps a fixed height for a full page (10 rows, so loading does not change the zone). The zone grows only when the overlay reaches below the root grid's rows. When the root grid is collapsed, the overlay takes the full zone height.
 - The active lookup is kept per context while the chain is open.
 

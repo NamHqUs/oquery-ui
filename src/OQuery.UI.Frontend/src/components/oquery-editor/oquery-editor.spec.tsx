@@ -125,6 +125,7 @@ describe("inline grid layout", () => {
     expect(cols[0]!.style.width).toBe("32px");
     expect(cols[4]!.style.width).toContain("48ch");
     expect(view.node.querySelector<HTMLElement>('td[data-column="Description"]')?.title).toBe("x".repeat(100));
+    expect(view.node.querySelector<HTMLElement>('th[data-column="Id"]')?.title).toBe("Id\nString");
     const outside = vi.fn();
     document.body.append(view.node);
     document.body.addEventListener("wheel", outside);

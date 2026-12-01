@@ -227,6 +227,18 @@ describe("result grid", () => {
     expect(header(node, "Manager.Department.Name").style.getPropertyValue("--relation-color")).toBe("#fbbf24");
   });
 
+  it("hints Ctrl + Click on the relation lookup menu item", () => {
+    const { node } = render({
+      status: "succeeded", sql: null, error: "",
+      result: { name: "Employee", columns: ["ManagerId"], rows: [["2"]], totalRecords: 1, keyColumns: ["Id"] },
+    }, callbacks(), {
+      lookup: { targetFor: () => ({ relationName: "Manager", refEntity: "Employee", path: ["Manager"] }), onOpen: vi.fn(), onClose: vi.fn() },
+    });
+    header(node, "ManagerId").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    const item = [...node.querySelectorAll<HTMLElement>(".query-oquery-inline-menu-item")].find((el) => el.textContent?.includes("Open Employee lookup"));
+    expect(item?.querySelector(".query-oquery-inline-menu-hint")?.textContent).toBe("Ctrl + Click");
+  });
+
   it("offers sort, typed filter, and column actions from the column menu", () => {
     const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
     header(node, "Id").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
