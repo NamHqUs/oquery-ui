@@ -16,4 +16,4 @@ export { clearInlineChanges, forgetInlineScroll, hasInlineChanges, restoreInline
 export { nextGridSorts } from "./result-grid/grid-sort";
 export { fittedColumnWidth } from "./result-grid/grid-widths";
 export { RELATION_COLORS } from "./result-grid/grid-table";
-export { INLINE_HEAD_HEIGHT, INLINE_MAX_ROWS, INLINE_ROW_HEIGHT } from "./result-grid/grid-layout";
+export { INLINE_HEAD_HEIGHT, INLINE_ROW_HEIGHT } from "./result-grid/grid-layout";

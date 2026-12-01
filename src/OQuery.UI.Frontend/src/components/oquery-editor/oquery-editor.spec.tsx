@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OQueryEditor from "./oquery-editor";
-import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, INLINE_HEAD_HEIGHT, INLINE_MAX_ROWS, INLINE_ROW_HEIGHT, type InlineGridOptions, type InlineQueryResult } from "./oquery-inline-result";
+import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, INLINE_HEAD_HEIGHT, INLINE_ROW_HEIGHT, type InlineGridOptions, type InlineQueryResult } from "./oquery-inline-result";
 import * as monacoMock from "./monaco-test-double";
 
 vi.mock("monaco-editor", () => import("./monaco-test-double"));
@@ -96,7 +96,7 @@ describe("inline grid column resize", () => {
 });
 
 describe("inline grid layout", () => {
-  it("sizes the zone to its content and caps it at the maximum row count, with no reserved page height", () => {
+  it("sizes the zone to all result rows, with no reserved page height or internal scroll cap", () => {
     const entry = {
       status: "succeeded" as const,
       result: { name: "LayoutRows", columns: ["Id"], rows: Array.from({ length: 25 }, (_, i) => [String(i)]), totalRecords: 26, page: 1, pageSize: 25 },
@@ -109,7 +109,7 @@ describe("inline grid layout", () => {
     entry.result.page = 2;
     const last = build();
 
-    expect(first.height).toBeGreaterThanOrEqual(INLINE_HEAD_HEIGHT + INLINE_MAX_ROWS * INLINE_ROW_HEIGHT);
+    expect(first.height).toBeGreaterThanOrEqual(INLINE_HEAD_HEIGHT + 25 * INLINE_ROW_HEIGHT);
     expect(last.height).toBeLessThan(first.height);
     expect(first.node.querySelector(".query-oquery-inline-body")?.classList.contains("is-grid")).toBe(true);
   });

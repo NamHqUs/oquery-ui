@@ -4,7 +4,6 @@ export const INLINE_HEAD_HEIGHT = 34;
 export const INLINE_COMPACT_HEAD_HEIGHT = 30;
 export const INLINE_COLUMN_HEAD_HEIGHT = 30;
 export const INLINE_FOOT_HEIGHT = 30;
-export const INLINE_MAX_ROWS = 20;
 export const INLINE_SCROLLBAR_SPACE = 12;
 
 export const LOOKUP_PAGE_SIZE = 10;
@@ -23,17 +22,18 @@ export type GridLayoutInput = {
 
 export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; footHeight: number; height: number };
 
-// The zone is as tall as its content, capped at INLINE_MAX_ROWS; longer grids scroll inside the body.
+// The zone is as tall as its content so Data and SQL results do not create an internal vertical scroll.
 export function computeGridLayout(input: GridLayoutInput): GridLayout {
   const headHeight = input.variant === "compact" ? INLINE_COMPACT_HEAD_HEIGHT : INLINE_HEAD_HEIGHT;
-  // Rows the body shows: the displayed rows, at least one, capped at INLINE_MAX_ROWS. The body is as tall as its rows.
+  // Rows the body shows: the displayed rows, at least one. The body is as tall as its rows.
   const bodyRows = input.mode === "sql"
-    ? Math.min(Math.max(input.sqlLines, 1), INLINE_MAX_ROWS)
-    : input.showTable ? Math.min(Math.max(input.rowCount, 1), INLINE_MAX_ROWS) : 1;
+    ? Math.max(input.sqlLines, 1)
+    : input.showTable ? Math.max(input.rowCount, 1) : 1;
+  // The SQL and grid bodies can scroll horizontally; the reserved space keeps that scrollbar from creating a vertical one.
   const bodyHeight = bodyRows * INLINE_ROW_HEIGHT
     + (input.showTable && input.mode === "data"
       ? INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE
-      : 0);
+      : input.mode === "sql" ? INLINE_SCROLLBAR_SPACE : 0);
   const drawer = input.drawerHeight ?? 0;
   // A lookup overlays the rows from under the column header, so the zone grows only when the overlay reaches below the rows.
   const overlayBottom = drawer > 0 ? (input.collapsed ? drawer : INLINE_COLUMN_HEAD_HEIGHT + drawer) : 0;

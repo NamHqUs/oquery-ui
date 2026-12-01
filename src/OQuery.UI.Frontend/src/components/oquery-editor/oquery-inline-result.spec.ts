@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, nextGridSorts, type InlineGridOptions, type InlineQueryResult } from "./oquery-inline-result";
 import { filterTextForCells, formatColumnFilter, formatFilterValue, parseColumnFilter, displayValue, splitFilterValues, withDefaultOperator } from "./result-grid/grid-format";
 import { setGridSort } from "./result-grid/grid-sort";
+import { INLINE_ROW_HEIGHT, INLINE_SCROLLBAR_SPACE } from "./result-grid/grid-layout";
 
 const school = { relationName: "School", refEntity: "School", path: ["School"] };
 
@@ -473,6 +474,11 @@ describe("result grid", () => {
   it("does not reserve a SQL row for a trailing newline", () => {
     const make = (sql: string) => buildInlineResultView({ contextName: "Sql", entry: { status: "succeeded", result: null, sql, error: "" }, mode: "sql", onModeChange: () => undefined });
     expect(make("SELECT 1\nSELECT 2\n").height).toBe(make("SELECT 1\nSELECT 2").height);
+  });
+
+  it("reserves room for a horizontal scrollbar so a one-line SQL does not scroll vertically", () => {
+    const view = buildInlineResultView({ contextName: "Sql", entry: { status: "succeeded", result: null, sql: "SELECT 1", error: "" }, mode: "sql", onModeChange: () => undefined });
+    expect((view.node.querySelector(".query-oquery-inline-body") as HTMLElement).style.height).toBe(`${INLINE_ROW_HEIGHT + INLINE_SCROLLBAR_SPACE}px`);
   });
 });
 
