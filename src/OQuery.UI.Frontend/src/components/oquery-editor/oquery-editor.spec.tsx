@@ -334,13 +334,13 @@ describe("OQueryEditor (Monaco)", () => {
     expect(editor.getSelection()?.getStartPosition()).toEqual({ lineNumber: 2, column: 1 });
   });
 
-  it("runs the selected text on Ctrl+Enter instead of inserting a line", () => {
+  it("runs the selected text on Alt+Enter instead of inserting a line", () => {
     const onExecuteSelectedText = vi.fn();
     render({ initialText: "Entity: User", onExecuteSelectedText });
     const editor = currentEditor();
     editor.setSelectionOffsets(8, 12);
 
-    const event = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
+    const event = new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(event); });
 
     expect(onExecuteSelectedText).toHaveBeenCalledWith("User", "Entity");
@@ -348,7 +348,7 @@ describe("OQueryEditor (Monaco)", () => {
     expect(editor.model.getValue()).toBe("Entity: User");
   });
 
-  it("places the caret below an inline result on Alt+Enter", () => {
+  it("places the caret below an inline result on Ctrl+Enter", () => {
     render({
       initialText: "User:",
       inlineResults: {
@@ -363,7 +363,7 @@ describe("OQueryEditor (Monaco)", () => {
     const editor = currentEditor();
     editor.setSelectionOffsets(editor.model.getValue().length);
 
-    const event = new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
+    const event = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(event); });
 
     expect(event.defaultPrevented).toBe(true);
@@ -371,7 +371,7 @@ describe("OQueryEditor (Monaco)", () => {
     expect(editor.getSelection()?.getStartPosition()).toEqual({ lineNumber: 2, column: 1 });
   });
 
-  it("keeps a normal Enter line below the grid after Alt+Enter", () => {
+  it("keeps a normal Enter line below the grid after Ctrl+Enter", () => {
     render({
       initialText: "User:\nOrders:",
       inlineResults: {
@@ -385,7 +385,7 @@ describe("OQueryEditor (Monaco)", () => {
     });
     const editor = currentEditor();
     editor.setSelectionOffsets("User:".length);
-    const altEvent = new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
+    const altEvent = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(altEvent); });
 
     const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
@@ -397,7 +397,7 @@ describe("OQueryEditor (Monaco)", () => {
     expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(1);
   });
 
-  it("keeps typed text and a following Enter below the grid after Alt+Enter", () => {
+  it("keeps typed text and a following Enter below the grid after Ctrl+Enter", () => {
     render({
       initialText: "User:",
       inlineResults: {
@@ -411,7 +411,7 @@ describe("OQueryEditor (Monaco)", () => {
     });
     const editor = currentEditor();
     editor.setSelectionOffsets(editor.model.getValue().length);
-    const altEvent = new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
+    const altEvent = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(altEvent); });
     act(() => { editor.model.applyEdit(editor.model.getValue().length, editor.model.getValue().length, "abc"); });
     editor.setSelectionOffsets(editor.model.getValue().length);
@@ -424,7 +424,7 @@ describe("OQueryEditor (Monaco)", () => {
     expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(1);
   });
 
-  it("moves to a new row below the inline result on Alt+Enter after a normal Enter", () => {
+  it("moves to a new row below the inline result on Ctrl+Enter after a normal Enter", () => {
     render({
       initialText: "User:",
       inlineResults: {
@@ -442,7 +442,7 @@ describe("OQueryEditor (Monaco)", () => {
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(enter); });
     expect(editor.model.getValue()).toBe("User:\n");
 
-    const altEvent = new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
+    const altEvent = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(altEvent); });
 
     expect(altEvent.defaultPrevented).toBe(true);
@@ -451,7 +451,7 @@ describe("OQueryEditor (Monaco)", () => {
     expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(2);
   });
 
-  it("keeps text below the grid below it when Alt+Enter is pressed on the header", () => {
+  it("keeps text below the grid below it when Ctrl+Enter is pressed on the header", () => {
     render({
       initialText: "User:",
       inlineResults: {
@@ -465,7 +465,7 @@ describe("OQueryEditor (Monaco)", () => {
     });
     const editor = currentEditor();
     editor.setSelectionOffsets(editor.model.getValue().length);
-    const alt = () => new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
+    const alt = () => new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(alt()); });
     act(() => { editor.model.applyEdit(editor.model.getValue().length, editor.model.getValue().length, "abc"); });
     editor.setSelectionOffsets("User:".length);
@@ -477,7 +477,7 @@ describe("OQueryEditor (Monaco)", () => {
     expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(1);
   });
 
-  it("keeps the grid above text typed on the row below it after Alt+Enter", () => {
+  it("keeps the grid above text typed on the row below it after Ctrl+Enter", () => {
     render({
       initialText: "User:",
       inlineResults: {
@@ -491,7 +491,7 @@ describe("OQueryEditor (Monaco)", () => {
     });
     const editor = currentEditor();
     editor.setSelectionOffsets(editor.model.getValue().length);
-    const altEvent = new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
+    const altEvent = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(altEvent); });
 
     act(() => { editor.model.applyEdit(editor.model.getValue().length, editor.model.getValue().length, "abc"); });
@@ -628,7 +628,7 @@ describe("OQueryEditor (Monaco)", () => {
     forgetInlineScroll("StableModes");
   });
 
-  it("inserts a new line below an inline result before following content on Alt+Enter", () => {
+  it("inserts a new line below an inline result before following content on Ctrl+Enter", () => {
     render({
       initialText: "User:\nOrders:",
       inlineResults: {
@@ -643,7 +643,7 @@ describe("OQueryEditor (Monaco)", () => {
     const editor = currentEditor();
     editor.setSelectionOffsets("User:".length);
 
-    const event = new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true, cancelable: true });
+    const event = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => { container.querySelector(".query-oquery-code-editor")!.dispatchEvent(event); });
 
     expect(event.defaultPrevented).toBe(true);

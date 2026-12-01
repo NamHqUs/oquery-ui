@@ -155,16 +155,16 @@ visible while the result panel is busy, preventing a temporary page-height
 collapse and scroll jump. Success replaces the displayed result; failure clears
 it and shows the execution error. Editing still clears obsolete results.
 
-In the Playground editor, **Ctrl+Enter** and a context's gutter Run control
+In the Playground editor, **Alt+Enter** and a context's gutter Run control
 execute only the selected text when a selection exists. Select a complete,
 valid OQuery, including any contexts it needs. Without a selection they run
 the current or clicked context. A blank line after a context belongs to the
-preceding context for Ctrl+Enter; before the first context, Ctrl+Enter runs the
+preceding context for Alt+Enter; before the first context, Alt+Enter runs the
 whole tab.
 Paging or refreshing an inline result from a selection reuses that selected
 text. The toolbar Run button continues to execute the whole tab.
 After a result is
-shown, **Alt+Enter** places the caret on a new line below that result so another
+shown, **Ctrl+Enter** places the caret on a new line below that result so another
 query can be entered without moving the result out of view.
 The inline data grid grows to fit up to 20 result rows, then scrolls internally;
 at its vertical edges scrolling returns to the editor. Column widths are calculated from the

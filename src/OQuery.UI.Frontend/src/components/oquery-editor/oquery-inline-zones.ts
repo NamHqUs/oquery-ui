@@ -174,7 +174,7 @@ export class InlineResultZones {
       }
       cached.view.node.style.marginRight = `${marginRight}px`;
       cached.view.node.style.width = `${nodeWidth}px`;
-      // A new result starts under its block; afterwards only Enter and Alt+Enter move the anchor.
+      // A new result starts under its block; afterwards only Enter and Ctrl+Enter move the anchor.
       const lineCount = model.getLineCount();
       const storedAnchor = this.getAnchorLine(contextName);
       const anchorLine = storedAnchor ?? block.endLine;

@@ -234,7 +234,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
   };
 
   // Results sit under the last line of their context block (see InlineResultZones).
-  // Ctrl+Enter and the gutter Run glyph share one behavior: a non-empty selection runs as-is,
+  // Alt+Enter and the gutter Run glyph share one behavior: a non-empty selection runs as-is,
   // otherwise the context at the cursor runs (the glyph passes its own context). With no context
   // at the cursor, the whole file runs.
   const runSelectionOrContext = (contextName?: string) => {
@@ -542,6 +542,12 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
       const selection = editor.getSelection();
       if (!selection) return;
       if (event.altKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        runSelectionOrContext();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey) {
         const cursorLine = selection.getStartPosition().lineNumber;
         // The owner is the nearest header above the caret, so a caret on a blank line below the header still works.
         const context = getOqueryContextBlocks(model.getValue())
@@ -573,12 +579,6 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           editor.setPosition({ lineNumber: targetLine, column: 1 });
           syncInlineZones();
         }
-        return;
-      }
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        event.stopPropagation();
-        runSelectionOrContext();
         return;
       }
       if (wrapper.querySelector(".suggest-widget.visible")) return;
@@ -659,7 +659,7 @@ const OQueryEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((props, r
         }}
         onBlur={(event) => { onSelectionChange?.(selectionText(event.currentTarget)); textareaProps.onBlur?.(event); }}
         onKeyDown={(event) => {
-          if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+          if (event.altKey && event.key === "Enter") {
             const selected = selectionText(event.currentTarget);
             if (selected) { event.preventDefault(); onExecuteSelectedText?.(selected); }
           }
