@@ -781,14 +781,15 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         notify(String(action.payload || action.error.message || "Unable to run query."), "error");
     });
   };
-  // Appends `Entity:` at the end of the editor and runs the query so its grid shows.
+  // Appends `Entity:` at the end of the editor and runs only that line, so earlier blocks never become contexts of it.
   const insertEntityAndRun = (entityName: string) => {
     const editor = editorRef.current;
     if (!editor) return;
     const current = editor.getText();
     const separator = current.length === 0 || current.endsWith("\n") ? "" : "\n";
-    editor.setText(`${current}${separator}${entityName}:`);
-    runEntry();
+    const entityBlock = `${entityName}:`;
+    editor.setText(`${current}${separator}${entityBlock}`);
+    runEntry(entityBlock);
   };
   const requestInlineSql = (contextName: string) => {
     const entry = inlineResults[contextName];

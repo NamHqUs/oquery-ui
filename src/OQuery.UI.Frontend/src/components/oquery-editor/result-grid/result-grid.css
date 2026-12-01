@@ -899,8 +899,15 @@
   border-radius: 2px;
   background: linear-gradient(160deg, #1d263b 0%, #151c2d 100%);
   color: #dbe3f1;
-  font: 12px Manrope, system-ui, sans-serif;
+  font: 11px var(--grid-ui-font);
   box-shadow: 0 18px 44px rgba(0, 0, 0, .6), 0 3px 10px rgba(0, 0, 0, .35);
+}
+
+/* Popover controls use the header cell's font family and size; the global .button class sets none. */
+.query-oquery-inline-popover button,
+.query-oquery-inline-popover input,
+.query-oquery-inline-popover select {
+  font-family: inherit;
 }
 
 .query-oquery-inline-popover-head {
@@ -921,9 +928,9 @@
 
 .query-oquery-inline-popover-titles strong {
   overflow-wrap: anywhere;
-  font-family: "Manrope", sans-serif;
+  font-family: var(--grid-ui-font);
   font-weight: 400;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .query-oquery-inline-popover-subtitle {
@@ -1211,7 +1218,7 @@
   height: 28px;
   padding: 0 10px;
   gap: 6px;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .query-oquery-inline-filters-toggle {
@@ -1224,7 +1231,7 @@
   background: transparent;
   color: #8993a5;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -1371,7 +1378,7 @@
   height: 28px;
   padding: 0 10px !important;
   border-radius: 2px;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .query-oquery-inline-sort-menu {
@@ -1408,7 +1415,7 @@
   color: #dbe3f1;
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .query-oquery-inline-sort-action:hover:not(:disabled) {
@@ -1440,7 +1447,7 @@
   background: #151c2b;
   color: #dbe3f1;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .query-oquery-inline-sort-columns {
