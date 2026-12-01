@@ -57,8 +57,20 @@
 .query-oquery-inline-result .query-oquery-inline-column-label,
 .query-oquery-inline-result .query-oquery-inline-mode,
 .query-oquery-inline-result .query-oquery-inline-action,
-.query-oquery-inline-result .query-oquery-inline-cancel {
+.query-oquery-inline-result .query-oquery-inline-cancel,
+.query-oquery-inline-result .query-oquery-inline-sort-choice {
   padding: 0 !important;
+}
+
+.query-oquery-inline-result .query-oquery-inline-sort-action {
+  padding: 0 10px !important;
+  background: transparent !important;
+  color: #dbe3f1 !important;
+}
+
+.query-oquery-inline-result .query-oquery-inline-sort-action.is-primary {
+  background: var(--grid-accent) !important;
+  color: #ffffff !important;
 }
 
 /* ---- Toolbar ---- */
@@ -985,30 +997,120 @@
   background: #4a7cf0;
 }
 
-.query-oquery-inline-sort-list {
-  margin: 0;
-  padding: 4px 4px 6px 8px;
-  list-style: none;
-  counter-reset: sort;
+.query-oquery-inline-sort-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 260px;
+  min-height: 0;
+  padding: 6px 8px 8px;
 }
 
-.query-oquery-inline-sort-item {
+/* A dropdown menu keeps its controls fixed and scrolls only the column list. */
+.query-oquery-inline-popover.is-dropdown {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.query-oquery-inline-sort-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.query-oquery-inline-sort-action {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid #36435c;
+  border-radius: 4px;
+  background: transparent;
+  color: #dbe3f1;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.query-oquery-inline-sort-action:hover:not(:disabled) {
+  background: #283453;
+}
+
+.query-oquery-inline-sort-action.is-primary {
+  border-color: var(--grid-accent);
+  background: var(--grid-accent);
+  color: #ffffff;
+}
+
+.query-oquery-inline-sort-action.is-primary:hover {
+  filter: brightness(1.1);
+}
+
+.query-oquery-inline-sort-action:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.query-oquery-inline-sort-search {
+  width: 100%;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #36435c;
+  border-radius: 4px;
+  background: #151c2b;
+  color: #dbe3f1;
+  font: inherit;
+  font-size: 12px;
+}
+
+.query-oquery-inline-sort-columns {
+  flex: 0 1 auto;
+  min-height: 0;
+  /* Six rows at 28px each; more fields scroll. */
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.query-oquery-inline-sort-column {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 28px;
-  counter-increment: sort;
+  padding: 0 2px;
 }
 
-.query-oquery-inline-sort-item::before {
-  content: counter(sort);
-  width: 16px;
-  color: #6f7d98;
-  font-size: 11px;
-  font-weight: 700;
+.query-oquery-inline-sort-column[hidden],
+.query-oquery-inline-sort-columns .query-oquery-inline-menu-hint[hidden] {
+  display: none;
 }
 
-.query-oquery-inline-sort-name {
+.query-oquery-inline-sort-handle {
+  display: none;
+  color: #5d6b86;
+  font-size: 10px;
+  letter-spacing: -2px;
+  cursor: grab;
+  user-select: none;
+}
+
+.query-oquery-inline-sort-column.is-sorted .query-oquery-inline-sort-handle {
+  display: inline;
+}
+
+.query-oquery-inline-sort-column.is-dragging {
+  opacity: .45;
+}
+
+.query-oquery-inline-sort-column.is-drop-target {
+  box-shadow: inset 0 2px 0 var(--grid-accent);
+}
+
+.query-oquery-inline-sort-column-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -1017,28 +1119,48 @@
   white-space: nowrap;
 }
 
-.query-oquery-inline-sort-direction,
-.query-oquery-inline-sort-remove {
+.query-oquery-inline-sort-choices {
+  display: inline-flex;
+  flex: none;
+}
+
+.query-oquery-inline-sort-choice {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 40px;
   height: 22px;
-  padding: 0 8px !important;
+  padding: 0;
   border: 1px solid #36435c;
-  border-radius: 4px;
+  margin-left: -1px;
   background: transparent;
   color: #dbe3f1;
   cursor: pointer;
   font: inherit;
   font-size: 11px;
+  line-height: 1;
+  text-align: center;
 }
 
-.query-oquery-inline-sort-remove {
-  width: 22px;
-  padding: 0 !important;
+.query-oquery-inline-sort-choice:first-child {
+  border-radius: 4px 0 0 4px;
 }
 
-.query-oquery-inline-sort-direction:hover,
-.query-oquery-inline-sort-remove:hover {
+.query-oquery-inline-sort-choice:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.query-oquery-inline-sort-choice:hover:not(:disabled) {
   background: #283453;
+}
+
+.query-oquery-inline-sort-choice.is-active {
+  background: var(--grid-accent);
+  border-color: var(--grid-accent);
+  color: #ffffff;
+}
+
+.query-oquery-inline-sort-choice:disabled {
+  opacity: .4;
+  cursor: default;
 }

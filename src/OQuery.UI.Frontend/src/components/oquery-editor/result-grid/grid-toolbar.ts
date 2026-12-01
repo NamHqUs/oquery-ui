@@ -1,6 +1,7 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
 import { button, el } from "./grid-dom";
-import { menuItem, type GridPopover } from "./grid-popover";
+import type { GridPopover } from "./grid-popover";
+import { openSortMenu } from "./grid-sort-menu";
 import type { GridUiState } from "./grid-state";
 import type { InlineGridOptions, InlineQueryResult, InlineResultMode } from "./grid-types";
 
@@ -129,40 +130,19 @@ function buildTools(context: ToolbarContext): HTMLElement {
     }
   }
   const onSortChange = options.onSortChange;
-  if (onSortChange && sorts.length) {
-    const chip = button({ className: "query-oquery-inline-tool query-oquery-inline-sort-chip", label: "Review active sort keys", title: "Sort order", iconName: "sort", iconSize: 13, text: String(sorts.length) });
-    chip.setAttribute("aria-haspopup", "dialog");
-    chip.addEventListener("click", () => {
-      const list = el("ol", "query-oquery-inline-sort-list");
-      sorts.forEach((sort, index) => {
-        const item = el("li", "query-oquery-inline-sort-item");
-        item.append(
-          el("span", "query-oquery-inline-sort-name", sort.column),
-          button({
-            className: "query-oquery-inline-sort-direction",
-            label: `${sort.column} ${sort.descending ? "descending" : "ascending"}; click to reverse`,
-            text: sort.descending ? "Desc" : "Asc",
-            onClick: () => {
-              popover.close();
-              onSortChange(sorts.map((candidate, position) => (position === index ? { ...candidate, descending: !candidate.descending } : candidate)));
-            },
-          }),
-          button({
-            className: "query-oquery-inline-sort-remove",
-            label: `Remove ${sort.column} from sorting`,
-            iconName: "close",
-            iconSize: 11,
-            onClick: () => {
-              popover.close();
-              onSortChange(sorts.filter((_, position) => position !== index));
-            },
-          }),
-        );
-        list.append(item);
-      });
-      popover.open(chip, "Sort order", [list, menuItem(popover, "Clear all sorting", () => onSortChange([]), { danger: true })]);
+  if (onSortChange) {
+    const columns = options.entry.result?.columns ?? [];
+    const sortButton = button({
+      className: "query-oquery-inline-tool",
+      label: "Sort columns",
+      title: sorts.length ? `Sort columns (${sorts.length} active)` : "Sort columns",
+      iconName: "sort",
+      iconSize: 13,
+      pressed: sorts.length > 0,
+      onClick: () => openSortMenu(popover, sortButton, columns, sorts, onSortChange),
     });
-    tools.append(chip);
+    if (sorts.length) sortButton.append(el("span", "query-oquery-inline-tool-badge", String(sorts.length)));
+    tools.append(sortButton);
   }
   return tools;
 }

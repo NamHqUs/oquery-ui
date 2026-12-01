@@ -25,24 +25,38 @@ export class GridPopover {
     }
   }
 
-  open(trigger: HTMLElement, title: string, content: HTMLElement[], anchor: HTMLElement = trigger, subtitle?: string): void {
+  // `header: false` drops the title bar for dropdown-style menus; the title stays as the accessible name.
+  open(trigger: HTMLElement, title: string, content: HTMLElement[], anchor: HTMLElement = trigger, subtitle?: string, options: { header?: boolean } = {}): void {
     this.detach();
-    const heading = el("div", "query-oquery-inline-popover-head");
-    const titles = el("div", "query-oquery-inline-popover-titles");
-    titles.append(el("strong", undefined, title));
-    if (subtitle) titles.append(el("span", "query-oquery-inline-popover-subtitle", subtitle));
-    heading.append(titles, button({ className: "query-oquery-inline-popover-close", label: "Close menu", iconName: "close", iconSize: 12, onClick: () => this.close() }));
-    this.node.replaceChildren(heading, ...content);
+    const showHeader = options.header !== false;
+    const children: HTMLElement[] = [];
+    if (showHeader) {
+      const heading = el("div", "query-oquery-inline-popover-head");
+      const titles = el("div", "query-oquery-inline-popover-titles");
+      titles.append(el("strong", undefined, title));
+      if (subtitle) titles.append(el("span", "query-oquery-inline-popover-subtitle", subtitle));
+      heading.append(titles, button({ className: "query-oquery-inline-popover-close", label: "Close menu", iconName: "close", iconSize: 12, onClick: () => this.close() }));
+      children.push(heading);
+    }
+    this.node.classList.toggle("is-dropdown", !showHeader);
+    this.node.replaceChildren(...children, ...content);
     this.node.setAttribute("aria-label", title);
     this.trigger = trigger;
     trigger.setAttribute("aria-expanded", "true");
     this.node.showPopover?.();
     const position = () => {
       const rect = anchor.getBoundingClientRect();
-      const height = this.node.getBoundingClientRect().height;
+      // Keep a gap from the anchor and the viewport edge; the menu scrolls inside whichever side has more room.
+      const gap = 4;
+      const edge = 8;
+      const spaceBelow = window.innerHeight - rect.bottom - gap - edge;
+      const spaceAbove = rect.top - gap - edge;
+      const below = spaceBelow >= spaceAbove;
+      const available = Math.max(0, below ? spaceBelow : spaceAbove);
+      this.node.style.maxHeight = `${available}px`;
+      const height = Math.min(this.node.offsetHeight, available);
       this.node.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - this.node.offsetWidth - 8))}px`;
-      const below = rect.bottom + 4;
-      this.node.style.top = `${below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : below}px`;
+      this.node.style.top = `${below ? rect.bottom + gap : rect.top - gap - height}px`;
     };
     position();
     const dismiss = (event: Event) => {

@@ -116,6 +116,71 @@ describe("result grid", () => {
     for (const icon of icons) expect(icon.dataset.sort).toBe("none");
   });
 
+  it("puts one sort control in the grid toolbar, beside the filter control, not in the column headers", () => {
+    const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
+    expect(node.querySelector("thead .query-oquery-inline-sort-button")).toBeNull();
+    const filter = button(node, "Show or hide column filters");
+    expect(button(node, "Sort columns").previousElementSibling).toBe(filter);
+    button(node, "Sort columns").click();
+    expect(actions.sort).not.toHaveBeenCalled();
+    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
+    expect(menu.querySelectorAll(".query-oquery-inline-sort-column")).toHaveLength(5);
+    expect(button(menu, "Sort Name ascending").getAttribute("aria-pressed")).toBe("true");
+    const search = menu.querySelector<HTMLInputElement>(".query-oquery-inline-sort-search")!;
+    search.value = "NAM";
+    search.dispatchEvent(new Event("input"));
+    const visible = Array.from(menu.querySelectorAll<HTMLElement>(".query-oquery-inline-sort-column")).filter((row) => !row.hidden);
+    expect(visible.map((row) => row.dataset.column)).toEqual(["Name"]);
+    button(menu, "Sort Name descending").click();
+    expect(actions.sort).not.toHaveBeenCalled();
+    button(menu, "Apply sort").click();
+    expect(actions.sort).toHaveBeenCalledWith([{ column: "Name", descending: true }]);
+  });
+
+  it("edits a draft from Asc, Desc, and × and applies it only with Apply, with Clear all as the first action", () => {
+    const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
+    button(node, "Sort columns").click();
+    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
+    expect(menu.querySelector(".query-oquery-inline-sort-actions")!.firstElementChild).toBe(button(menu, "Clear all sorting"));
+    button(menu, "Sort Id ascending").click();
+    button(menu, "Remove Name from sorting").click();
+    expect(button(menu, "Sort Id ascending").getAttribute("aria-pressed")).toBe("true");
+    expect(button(menu, "Remove Name from sorting").disabled).toBe(true);
+    expect(actions.sort).not.toHaveBeenCalled();
+    button(menu, "Clear all sorting").click();
+    expect(button(menu, "Clear all sorting").disabled).toBe(true);
+    button(menu, "Sort Birthday descending").click();
+    button(menu, "Apply sort").click();
+    expect(actions.sort).toHaveBeenCalledTimes(1);
+    expect(actions.sort).toHaveBeenCalledWith([{ column: "Birthday", descending: true }]);
+  });
+
+  it("opens the sort menu as a dropdown with no title header, so only the column list is the scroll region", () => {
+    const { node } = render({ ...entry, sqlSource: { text: "User: *", sorts: [] } });
+    button(node, "Sort columns").click();
+    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
+    expect(menu.classList.contains("is-dropdown")).toBe(true);
+    expect(menu.querySelector(".query-oquery-inline-popover-head")).toBeNull();
+    expect(menu.getAttribute("aria-label")).toBe("Sort columns");
+    expect(menu.querySelector(".query-oquery-inline-sort-columns")!.parentElement).toBe(menu.querySelector(".query-oquery-inline-sort-menu"));
+    expect(menu.querySelector(".query-oquery-inline-sort-menu")!.lastElementChild).toBe(menu.querySelector(".query-oquery-inline-sort-actions"));
+  });
+
+  it("keeps sorted fields at the top in priority order and reorders them with Alt+Arrow before Apply", () => {
+    const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
+    button(node, "Sort columns").click();
+    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
+    const order = () => Array.from(menu.querySelectorAll<HTMLElement>(".query-oquery-inline-sort-column")).map((row) => row.dataset.column);
+    expect(order()[0]).toBe("Name");
+    button(menu, "Sort Birthday descending").click();
+    expect(order().slice(0, 2)).toEqual(["Name", "Birthday"]);
+    button(menu, "Sort Birthday descending").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
+    expect(order().slice(0, 2)).toEqual(["Birthday", "Name"]);
+    expect(document.activeElement).toBe(button(menu, "Sort Birthday descending"));
+    button(menu, "Apply sort").click();
+    expect(actions.sort).toHaveBeenCalledWith([{ column: "Birthday", descending: true }, { column: "Name", descending: false }]);
+  });
+
   it("pages with previous, next, and a page number, and hides the pager on a single page", () => {
     const actions = callbacks();
     const paged = { ...entry, result: { ...entry.result!, rows: [["1"]], totalRecords: 51, page: 2, pageSize: 25 } };
