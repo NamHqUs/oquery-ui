@@ -419,7 +419,7 @@ describe("result grid", () => {
     expect(boolean.indeterminate).toBe(true);
     boolean.click();
     const edited = render();
-    expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("1 unsaved change");
+    expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("1 edit");
     button(edited.node, "Changed").click();
     const changedOnly = render();
     expect(button(changedOnly.node, "Changed").getAttribute("aria-pressed")).toBe("true");
@@ -437,7 +437,7 @@ describe("result grid", () => {
     const discarded = render();
     expect(discarded.node.querySelector(".is-changed")).toBeNull();
     expect(discarded.node.querySelectorAll("tbody tr")).toHaveLength(2);
-    expect(discarded.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("1 row selected");
+    expect(discarded.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("1 row");
   });
 
   it("selects and clears every row on the page from the header checkbox", () => {

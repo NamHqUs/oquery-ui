@@ -39,7 +39,7 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 | `grid-popover.ts` | One native-popover menu per grid: positioning, outside-click, Escape, and focus. |
 | `grid-toolbar.ts` | Toolbar (full and compact) and pager. |
 | `grid-table.ts` | Header row, filter row, body rows, cell editing, keyboard navigation, resize, and reorder. |
-| `grid-actions.ts` | The single bottom action bar (unsaved changes and selection). |
+| `grid-actions.ts` | The compact, horizontally scrollable bottom action bar for edits, row selection, and staged lookup columns. |
 | `grid-view.ts` | `buildInlineResultView(options)`: composes the parts and the lookup drawer split. |
 | `../lookup-drawer.ts` | Lookup title (breadcrumb) and the overlay section that hosts the lookup's Records grid. The Records grid is a compact grid built from the same options; its title bar carries the breadcrumb. |
 | `../oquery-inline-result.ts` | Facade that re-exports the public API, so the playground imports are unchanged. |
@@ -128,7 +128,9 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 
 ### Action bar (30px, only when needed)
 
-`● 3 unsaved changes  [Changed only]  [Discard] [Save changes]   |   2 rows selected  [Clear] [Delete selected]`
+`● 3 edits [Changed only] [Discard] [Save changes] | 2 rows [Clear] [Delete selected] | 2 columns [Attach selected (2)]`
+
+The action bar keeps each action group at its natural compact width and scrolls horizontally in narrow lookup grids instead of shrinking buttons into overlapping or clipped controls.
 
 ### Lookup overlay
 

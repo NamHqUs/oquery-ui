@@ -808,26 +808,30 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   height: var(--inline-foot-height);
   padding: 0 8px;
   box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
   border-top: 1px solid var(--grid-border);
   background: var(--grid-surface);
   font-family: var(--grid-ui-font);
   font-size: 11px;
+  scrollbar-width: thin;
 }
 
 .query-oquery-inline-actions-group {
   display: flex;
-  flex: 1 1 0;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .query-oquery-inline-actions-group + .query-oquery-inline-actions-group {
-  padding-left: 12px;
+  padding-left: 8px;
   border-left: 1px solid var(--grid-border-strong);
 }
 
@@ -854,6 +858,12 @@
 
 .query-oquery-inline-actions .button {
   flex: none;
+  min-height: 24px;
+  height: 24px;
+  padding: 4px 8px !important;
+  border-radius: 4px;
+  font-size: 10px !important;
+  font-weight: 600 !important;
   white-space: nowrap;
 }
 

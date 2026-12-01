@@ -19,7 +19,7 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
   if (hasEdits) {
     const group = el("div", "query-oquery-inline-actions-group is-edits");
     group.append(el("span", "query-oquery-inline-actions-dot"));
-    group.append(el("span", "query-oquery-inline-actions-summary", `${changes.size} unsaved change${changes.size === 1 ? "" : "s"}`));
+    group.append(el("span", "query-oquery-inline-actions-summary", `${changes.size} edit${changes.size === 1 ? "" : "s"}`));
     const changedOnly = button({
       className: "button",
       label: "Changed",
@@ -57,13 +57,13 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
         save.textContent = "Save changes";
       }
     });
-    group.append(changedOnly, el("span", "query-oquery-inline-spacer"), discard, save);
+    group.append(changedOnly, discard, save);
     bar.append(group);
   }
 
   if (hasSelection) {
     const group = el("div", "query-oquery-inline-actions-group is-selection");
-    group.append(el("span", "query-oquery-inline-actions-summary", `${selection.size} row${selection.size === 1 ? "" : "s"} selected`));
+    group.append(el("span", "query-oquery-inline-actions-summary", `${selection.size} row${selection.size === 1 ? "" : "s"}`));
     const clear = button({
       className: "button",
       label: "Clear selection",
@@ -76,13 +76,12 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
     const remove = el("button", "button danger", "Delete selected");
     remove.type = "button";
     remove.addEventListener("click", () => options.onDeleteRows?.([...selection.values()]));
-    group.append(el("span", "query-oquery-inline-spacer"), clear, remove);
+    group.append(clear, remove);
     bar.append(group);
   }
 
   if (hasAttach) {
     const group = el("div", "query-oquery-inline-actions-group is-attach");
-    group.append(el("span", "query-oquery-inline-actions-summary", `${attach.count} pending`));
     const apply = button({
       className: "button primary",
       label: `Attach selected (${attach.count})`,
@@ -90,7 +89,7 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
       title: "Attach the checked columns to the root query and close the lookup",
       onClick: attach.onApply,
     });
-    group.append(el("span", "query-oquery-inline-spacer"), apply);
+    group.append(apply);
     bar.append(group);
   }
   return bar;
