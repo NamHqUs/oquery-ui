@@ -20,8 +20,7 @@ import type { InlineGridOptions, InlineRowSelection } from "./grid-types";
 import {
   fittedColumnWidth,
   headerCssWidth,
-  INLINE_MAX_COLUMN_CHARS,
-  LOOKUP_BUTTON_CHROME_PX,
+  valueCssWidth,
   MIN_COLUMN_WIDTH,
   SELECT_COLUMN_WIDTH,
 } from "./grid-widths";
@@ -154,8 +153,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
     }
     return { name, index, type: normalizedType(result.columnTypes?.[index]), isKey, target, relation };
   });
-  // Only a ref key opens a lookup from a button; a dotted column of the same relation opens it from its menu or Ctrl-click.
-  const showsLookupButton = (model: ColumnModel) => !!model.target && !model.name.includes(".");
   const drawerColor = models.find((model) => model.name === options.drawer?.rootColumn)?.relation?.color;
   if (drawerColor) options.drawer!.node.style.setProperty("--lookup-color", drawerColor);
 
@@ -170,16 +167,14 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (dragged !== undefined) return `${dragged}px`;
     let cached = state.automaticWidths.get(widthKey(model.name));
     if (!cached) {
-      let valueChars = 0;
-      for (const [rowIndex, row] of rows.entries()) {
+      const values = rows.map((row, rowIndex) => {
         const change = state.changes.get(changeKey(rowIndex, model.name));
-        const value = change ? change.value : row[model.index] ?? null;
-        valueChars = Math.max(valueChars, displayValue(model.type, value).length);
-      }
-      cached = { header: headerCssWidth(model.name), value: Math.min(valueChars, INLINE_MAX_COLUMN_CHARS) };
+        return displayValue(model.type, change ? change.value : row[model.index] ?? null);
+      });
+      cached = { header: headerCssWidth(model.name), value: valueCssWidth(values) };
       state.automaticWidths.set(widthKey(model.name), cached);
     }
-    return fittedColumnWidth(cached.header, cached.value, showsLookupButton(model) ? LOOKUP_BUTTON_CHROME_PX : 0);
+    return fittedColumnWidth(cached.header, cached.value);
   });
   const colgroup = el("colgroup");
   if (selectable) {
@@ -341,28 +336,13 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const content = el("div", "query-oquery-inline-th-content");
     const label = el("button", "query-oquery-inline-column-label");
     label.type = "button";
-    label.append(el("span", "query-oquery-inline-column-name", column), sortIndicator(direction, position >= 0 && sorts.length > 1 ? position + 1 : null));
+    label.append(el("span", "query-oquery-inline-column-name", column));
     label.disabled = !options.onSortChange && !target;
     label.title = target
       ? "Click to sort · Shift-click to add to sort · Ctrl-click to browse related records"
       : "Click to sort · Shift-click to add to sort";
     label.setAttribute("aria-label", target ? `Sort ${column}; Ctrl-click to browse ${target.refEntity}` : `Sort ${column}`);
     content.append(label);
-    if (target && lookup && showsLookupButton(model)) {
-      const open = button({
-        className: "query-oquery-inline-lookup",
-        label: lookup.activeColumn === column ? `Close ${target.refEntity} lookup` : `Open ${target.refEntity} lookup`,
-        title: lookup.activeColumn === column ? `Close ${target.refEntity} lookup` : `Browse ${target.refEntity} and add its fields`,
-        iconName: "lookup",
-        iconSize: 12,
-        pressed: lookup.activeColumn === column,
-        onClick: (event) => {
-          event.stopPropagation();
-          lookup.onOpen(column, target);
-        },
-      });
-      content.append(open);
-    }
     if (appliedFilters[column]) {
       const dot = el("span", "query-oquery-inline-filter-dot");
       dot.title = `Filtered: ${describeColumnFilter(appliedFilters[column]!)}`;
@@ -370,10 +350,10 @@ export function buildGridBody(context: TableContext): HTMLElement {
       dot.setAttribute("role", "img");
       content.append(dot);
     }
-    th.append(content);
+    th.append(content, sortIndicator(direction, position >= 0 && sorts.length > 1 ? position + 1 : null));
 
     th.addEventListener("click", (event) => {
-      if ((event.target as Element).closest(".query-oquery-inline-lookup, .query-oquery-inline-column-menu-button, .query-oquery-inline-col-resize")) return;
+      if ((event.target as Element).closest(".query-oquery-inline-col-resize")) return;
       event.stopPropagation();
       if ((event.ctrlKey || event.metaKey) && target && lookup) {
         event.preventDefault();
@@ -385,23 +365,10 @@ export function buildGridBody(context: TableContext): HTMLElement {
     });
     if (options.onSortChange) th.classList.add("is-sortable");
 
-    const menuButton = button({
-      className: "query-oquery-inline-column-menu-button",
-      label: `${column} column options`,
-      title: "Column options",
-      iconName: "more",
-      iconSize: 14,
-      onClick: (event) => {
-        event.stopPropagation();
-        openColumnMenu(model, menuButton, th);
-      },
-    });
-    menuButton.setAttribute("aria-haspopup", "dialog");
-    th.append(menuButton);
     th.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      openColumnMenu(model, menuButton, th);
+      openColumnMenu(model, th, th);
     });
 
     const grip = el("span", "query-oquery-inline-col-resize");

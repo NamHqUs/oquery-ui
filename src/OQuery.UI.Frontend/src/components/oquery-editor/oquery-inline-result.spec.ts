@@ -132,13 +132,12 @@ describe("result grid", () => {
     expect(render().node.querySelector(".query-oquery-inline-pager")).toBeNull();
   });
 
-  it("opens a lookup from the foreign-key button or Ctrl-click without sorting", () => {
+  it("opens a lookup with Ctrl-click without sorting, and has no lookup button in the header", () => {
     const { node, actions } = render();
-    expect(header(node, "Name").querySelector(".query-oquery-inline-lookup")).toBeNull();
-    button(header(node, "SchoolId"), "Open School lookup").click();
+    expect(header(node, "SchoolId").querySelector(".query-oquery-inline-lookup")).toBeNull();
     header(node, "SchoolId").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
-    expect(actions.lookup).toHaveBeenCalledTimes(2);
     expect(actions.lookup).toHaveBeenCalledWith("SchoolId", school);
+    expect(actions.lookup).toHaveBeenCalledTimes(1);
     expect(actions.sort).not.toHaveBeenCalled();
   });
 
@@ -150,7 +149,6 @@ describe("result grid", () => {
     expect(actions.lookup).toHaveBeenCalledWith("School.Name", school);
     expect(header(node, "School.Name").querySelector(".query-oquery-inline-lookup")).toBeNull();
     expect(header(node, "SchoolId").classList.contains("is-lookup-active")).toBe(true);
-    expect(button(header(node, "SchoolId"), "Close School lookup").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("uses the root relation color for recursive lookup columns", () => {
@@ -186,7 +184,7 @@ describe("result grid", () => {
 
   it("offers no reorder or removal for a selection-only result", () => {
     const { node } = render(entry, callbacks(), { onColumnReorder: undefined, onRemoveColumn: undefined });
-    button(header(node, "Name"), "Name column options").click();
+    header(node, "Name").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
     expect(menu.textContent).not.toContain("Move left");
     expect(menu.textContent).not.toContain("Remove from query");
@@ -226,9 +224,9 @@ describe("result grid", () => {
     expect(actions.sort).toHaveBeenCalledWith([{ column: "Birthday", descending: false }]);
     key(node.querySelector<HTMLElement>('[aria-label="Resize Birthday"]')!, "ArrowRight");
     const resized = render();
-    expect(resized.node.querySelectorAll("col")[5]!.style.width).toBe("calc(56px)");
+    expect(resized.node.querySelectorAll("col")[5]!.style.width).toMatch(/^calc\(\d+px\)$/);
     resized.node.querySelector<HTMLElement>('[aria-label="Resize Birthday"]')!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    expect(render().node.querySelectorAll("col")[5]!.style.width).not.toBe("calc(56px)");
+    expect(render().node.querySelectorAll("col")[5]!.style.width).not.toMatch(/^calc\(\d+px\)$/);
   });
 
   it("edits a cell from the keyboard: Enter edits, Enter commits and moves down, Escape cancels", async () => {

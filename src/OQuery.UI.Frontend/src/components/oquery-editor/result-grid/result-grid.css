@@ -55,8 +55,6 @@
 .query-oquery-inline-result .query-oquery-inline-tool,
 .query-oquery-inline-result .query-oquery-inline-page-step,
 .query-oquery-inline-result .query-oquery-inline-column-label,
-.query-oquery-inline-result .query-oquery-inline-lookup,
-.query-oquery-inline-result .query-oquery-inline-column-menu-button,
 .query-oquery-inline-result .query-oquery-inline-mode,
 .query-oquery-inline-result .query-oquery-inline-action,
 .query-oquery-inline-result .query-oquery-inline-cancel {
@@ -405,8 +403,7 @@
   gap: 4px;
   min-width: 0;
   height: 100%;
-  /* Room for the column menu button, so it never covers the label or the lookup button. */
-  margin-right: 18px;
+  justify-content: center;
 }
 
 .query-oquery-inline-body thead th.is-num .query-oquery-inline-th-content {
@@ -417,6 +414,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  height: 100%;
   min-width: 0;
   max-width: 100%;
   border: 0;
@@ -442,11 +440,19 @@
   color: #ffffff;
 }
 
+/* Up arrow at the header's top center, down arrow at its bottom center. Absolute, so the row height is unchanged. */
 .query-oquery-inline-sort {
-  display: inline-flex;
-  flex: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 1px;
+  justify-content: space-between;
+  padding: 2px 0;
+  transform: translateX(-50%);
+  pointer-events: none;
   color: var(--grid-accent);
 }
 
@@ -460,36 +466,23 @@
   opacity: 1;
 }
 
+.query-oquery-inline-sort[data-sort="asc"] .query-oquery-inline-sort-down,
+.query-oquery-inline-sort[data-sort="desc"] .query-oquery-inline-sort-up {
+  opacity: .6;
+}
+
 .query-oquery-inline-sort svg {
   display: block;
 }
 
 .query-oquery-inline-sort-rank {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  margin-left: 2px;
   font-size: 9px;
   font-weight: 800;
   line-height: 1;
-}
-
-.query-oquery-inline-lookup {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--relation-color, var(--grid-accent));
-  cursor: pointer;
-  opacity: .75;
-}
-
-.query-oquery-inline-lookup:hover,
-.query-oquery-inline-lookup[aria-pressed="true"] {
-  border-color: var(--relation-color, var(--grid-accent));
-  background: color-mix(in srgb, var(--relation-color, var(--grid-accent)) 18%, transparent);
-  opacity: 1;
 }
 
 .query-oquery-inline-filter-dot {
@@ -498,39 +491,6 @@
   height: 6px;
   border-radius: 50%;
   background: var(--grid-accent);
-}
-
-/* The menu button sits in the slot reserved at the header's right edge. */
-.query-oquery-inline-column-menu-button {
-  position: absolute;
-  top: 50%;
-  right: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 20px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--grid-muted);
-  cursor: pointer;
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity .12s;
-}
-
-.query-oquery-inline-column-menu-button:hover,
-.query-oquery-inline-column-menu-button[aria-expanded="true"] {
-  border-color: var(--grid-border-strong);
-  background: #273248;
-  color: var(--grid-text);
-}
-
-.query-oquery-inline-body thead th:hover .query-oquery-inline-column-menu-button,
-.query-oquery-inline-column-menu-button:focus-visible,
-.query-oquery-inline-column-menu-button[aria-expanded="true"] {
-  opacity: 1;
 }
 
 .query-oquery-inline-col-resize {

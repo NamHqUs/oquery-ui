@@ -13,7 +13,7 @@ export class GridUiState {
   // Widths the user dragged, which outlive a cleared result.
   readonly resizedWidths = new Map<string, number>();
   // Widths measured from the first page shown, kept so paging does not make columns jump.
-  readonly automaticWidths = new Map<string, { header: string; value: number }>();
+  readonly automaticWidths = new Map<string, { header: string; value: string }>();
   scroll: { left: number; top: number } | undefined;
   activeCell: ActiveCell | undefined;
   // Set when an edit commit moved the active cell, so the rebuilt grid focuses it.

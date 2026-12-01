@@ -52,25 +52,28 @@ export function icon(name: IconName, size = 14): SVGSVGElement {
   return svgIcon(size, ICONS[name], name === "more");
 }
 
-// Always rendered in a header; unsorted shows both arrows dimmed, sorted shows the active direction and its multi-sort rank.
+// Always rendered in a header: an up arrow above the label and a down arrow below it. The active direction is shown; unsorted shows both dimmed.
 export function sortIndicator(direction: "asc" | "desc" | null, rank: number | null): HTMLSpanElement {
   const wrapper = el("span", "query-oquery-inline-sort");
   wrapper.dataset.sort = direction ?? "none";
   wrapper.setAttribute("aria-hidden", "true");
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 10 12");
-  svg.setAttribute("width", "8");
-  svg.setAttribute("height", "10");
-  const path = document.createElementNS(SVG_NS, "path");
-  const up = "M5 0 L9.5 5 H0.5 Z";
-  const down = "M5 12 L0.5 7 H9.5 Z";
-  path.setAttribute("d", direction === "asc" ? up : direction === "desc" ? down : `${up} ${down}`);
-  path.setAttribute("fill", "currentColor");
-  svg.append(path);
-  wrapper.append(svg);
+  const arrow = (className: string, d: string) => {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 10 5");
+    svg.setAttribute("width", "8");
+    svg.setAttribute("height", "5");
+    svg.classList.add(className);
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "currentColor");
+    svg.append(path);
+    return svg;
+  };
+  wrapper.append(arrow("query-oquery-inline-sort-up", "M5 0 L9.5 5 H0.5 Z"), arrow("query-oquery-inline-sort-down", "M0.5 0 H9.5 L5 5 Z"));
   if (rank !== null) wrapper.append(el("sup", "query-oquery-inline-sort-rank", String(rank)));
   return wrapper;
 }
+
 
 export type ButtonSpec = {
   className: string;
