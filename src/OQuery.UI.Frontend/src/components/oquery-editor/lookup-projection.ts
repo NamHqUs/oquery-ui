@@ -2,7 +2,8 @@ import { navigableRelationsForEntity, type DomainRelation, type MetadataEntity }
 import { getOqueryContextBlocks } from "./oquery-monaco-adapters";
 
 // `path` is the relation chain from the context's root entity, such as ["School", "District"] for School -> District.
-export type LookupTarget = { relationName: string; refEntity: string; path: string[] };
+// `refKey` is the referenced key on the lookup entity (Id for User.SchoolId -> School.Id), used to filter the lookup to a cell's value.
+export type LookupTarget = { relationName: string; refEntity: string; path: string[]; refKey?: string };
 
 // Deepest lookup chain the grid offers. It bounds self-relation chains, such as Employee.Manager.Manager.
 export const MAX_LOOKUP_DEPTH = 4;
@@ -33,7 +34,7 @@ export function lookupTargetForColumn(entityName: string, column: string, relati
   if (!view) return null;
   const path = [...parentPath, view.name];
   if (path.length > MAX_LOOKUP_DEPTH) return null;
-  return { relationName: view.name, refEntity: view.refEntity, path };
+  return { relationName: view.name, refEntity: view.refEntity, path, refKey: view.toFields.length === 1 ? view.toFields[0] : undefined };
 }
 
 // The projection expression for a column of the lookup entity, such as School.District.Name.

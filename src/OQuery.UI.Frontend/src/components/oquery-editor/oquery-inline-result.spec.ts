@@ -265,6 +265,15 @@ describe("result grid", () => {
     expect(actions.sort).not.toHaveBeenCalled();
   });
 
+  it("opens a foreign-key lookup with the cell's value when Ctrl-clicking a body cell", () => {
+    const { node, actions } = render();
+    cell(node, 0, "SchoolId").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    expect(actions.lookup).toHaveBeenCalledWith("SchoolId", school, "2");
+    expect(actions.lookup).toHaveBeenCalledTimes(1);
+    cell(node, 0, "Name").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    expect(actions.lookup).toHaveBeenCalledTimes(1);
+  });
+
   it("opens the key lookup when Ctrl-clicking an added related field, and marks the open lookup column", () => {
     const actions = callbacks();
     const related = { ...entry, result: { ...entry.result!, columns: ["SchoolId", "School.Name"], columnTypes: ["Number", "String"], rows: [["2", "Riverside"]] } };

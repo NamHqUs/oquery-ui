@@ -27,11 +27,11 @@ const relations: DomainRelation[] = [{
 
 describe("lookupTargetForColumn", () => {
   it("maps a foreign-key column to its lookup relation", () => {
-    expect(lookupTargetForColumn("User", "SchoolId", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"] });
+    expect(lookupTargetForColumn("User", "SchoolId", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"], refKey: "Id" });
   });
 
   it("maps a related projection column to the relation's foreign-key lookup", () => {
-    expect(lookupTargetForColumn("User", "School.Name", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"] });
+    expect(lookupTargetForColumn("User", "School.Name", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"], refKey: "Id" });
   });
 
   it("returns null for a column that is not a relation key", () => {
@@ -41,7 +41,7 @@ describe("lookupTargetForColumn", () => {
 
   it("extends the path of a nested lookup from the parent entity", () => {
     expect(lookupTargetForColumn("School", "DistrictId", relations, ["School"]))
-      .toEqual({ relationName: "District", refEntity: "District", path: ["School", "District"] });
+      .toEqual({ relationName: "District", refEntity: "District", path: ["School", "District"], refKey: "Id" });
     expect(lookupExpression({ relationName: "District", refEntity: "District", path: ["School", "District"] }, "Name")).toBe("School.District.Name");
   });
 
@@ -51,13 +51,13 @@ describe("lookupTargetForColumn", () => {
 
   it("continues a self-relation chain with the full dotted path", () => {
     expect(lookupTargetForColumn("Employee", "ManagerId", relations, ["Manager"]))
-      .toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager"] });
+      .toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager"], refKey: "Id" });
     expect(lookupExpression({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager"] }, "Name")).toBe("Manager.Manager.Name");
   });
 
   it("names a self-lookup by its foreign-key side, whichever way the relation is stored", () => {
     const stored = [{ sourceEntity: "Employee", sourceRelationName: "Members", sourceFields: ["Id"], targetEntity: "Employee", targetRelationName: "Manager", targetFields: ["ManagerId"] }];
-    expect(lookupTargetForColumn("Employee", "ManagerId", stored)).toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager"] });
+    expect(lookupTargetForColumn("Employee", "ManagerId", stored)).toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager"], refKey: "Id" });
     expect(lookupTargetForColumn("Employee", "Id", stored)).toBeNull();
   });
 });

@@ -802,8 +802,17 @@ export function buildGridBody(context: TableContext): HTMLElement {
   });
   tbody.addEventListener("click", (event) => {
     const td = cellOf(event.target);
-    if (td && !td.classList.contains("is-editing")) activate(td);
+    if (!td || td.classList.contains("is-editing")) return;
+    activate(td);
+    const model = modelOf(td);
+    // Ctrl-click on a foreign-key cell opens its lookup filtered to the cell's key. A related column (School.Name) holds no key, so it opens unfiltered, as its header does.
+    if ((event.ctrlKey || event.metaKey) && model.target && lookup && !locked) {
+      event.preventDefault();
+      const rowIndex = rowOf(td);
+      lookup.onOpen(model.name, model.target, model.name.includes(".") ? undefined : currentEditValue(rowIndex, model));
+    }
   });
+
   tbody.addEventListener("dblclick", (event) => {
     const td = cellOf(event.target);
     if (td) beginEdit(td);

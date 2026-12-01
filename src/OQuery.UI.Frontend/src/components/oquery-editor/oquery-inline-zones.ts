@@ -17,6 +17,7 @@ import {
 } from "./oquery-inline-result";
 import { lookupExpression, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
+import { filterTextForCells } from "./result-grid/grid-format";
 import type { GridSort } from "../../services/dynamic-query-service";
 
 type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement; dirty: boolean };
@@ -57,8 +58,11 @@ export type InlineZonesHost = {
   getProps: () => OQueryEditorProps;
 };
 
-function newLookupLevel(target: LookupTarget): LookupLevel {
-  return { target, page: 1, columnFilters: {}, sorts: [], status: "loading", result: null, error: "", controller: null };
+// A lookup opened from a foreign-key cell starts filtered to the referenced key (School.Id = 2). A NULL key has no row to show, so it opens unfiltered.
+function newLookupLevel(target: LookupTarget, keyValue?: string | null): LookupLevel {
+  const keyFilter = keyValue != null && target.refKey ? filterTextForCells([keyValue]) : null;
+  const columnFilters = keyFilter && target.refKey ? { [target.refKey]: keyFilter } : {};
+  return { target, page: 1, columnFilters, sorts: [], status: "loading", result: null, error: "", controller: null };
 }
 
 // Each Records grid has its own state (sort, filter, width, scroll), so its key is distinct from the root context's.
@@ -262,7 +266,7 @@ export class InlineResultZones {
       onSortChange: (sorts) => props().onSortInlineResult?.(contextName, sorts),
       lookup: {
         targetFor: (column) => this.lookupTargetFor(contextName, column),
-        onOpen: (column, target) => this.openRootLookup(contextName, column, target),
+        onOpen: (column, target, keyValue) => this.openRootLookup(contextName, column, target, keyValue),
         activeColumn: this.lookups.get(contextName)?.rootColumn,
         onClose: () => this.closeLookup(contextName),
       },
@@ -320,7 +324,7 @@ export class InlineResultZones {
       onSortChange: (sorts) => this.sortLookup(contextName, sorts),
       onSaveChanges: (changes) => this.saveLookupChanges(contextName, changes),
       onDeleteRows: (rows) => this.deleteLookupRows(contextName, rows),
-      lookup: { targetFor, onOpen: (_column, target) => this.pushLookup(contextName, target), onClose: () => this.closeLookup(contextName) },
+      lookup: { targetFor, onOpen: (_column, target, keyValue) => this.pushLookup(contextName, target, keyValue), onClose: () => this.closeLookup(contextName) },
       attach: {
         expressionFor: (column) => lookupExpression(deepest.target, column),
         isAttached: isChecked,
@@ -335,23 +339,24 @@ export class InlineResultZones {
     return buildLookupDrawer({ rootColumn: chain.rootColumn, grid: records });
   }
 
-  // Opens the lookup of a root foreign-key column. Opening the same column again closes its lookup.
-  private openRootLookup(contextName: string, column: string, target: LookupTarget): void {
+  // Opens the lookup of a root foreign-key column. Opening the same column from its header again closes its lookup.
+  // A cell's Ctrl-click (`keyValue` given, possibly null) always opens it, filtered to that cell's key, so another cell refilters it.
+  private openRootLookup(contextName: string, column: string, target: LookupTarget, keyValue?: string | null): void {
     this.changeLookup(contextName, () => {
-      const closing = this.lookups.get(contextName)?.rootColumn === column;
+      const closing = keyValue === undefined && this.lookups.get(contextName)?.rootColumn === column;
       this.dropLookup(contextName);
       if (closing) return;
-      const chain: LookupChain = { rootColumn: column, levels: [newLookupLevel(target)], staged: new Map() };
+      const chain: LookupChain = { rootColumn: column, levels: [newLookupLevel(target, keyValue)], staged: new Map() };
       this.lookups.set(contextName, chain);
       this.fetchLookupLevel(contextName, chain.levels[0]!);
     });
   }
 
-  private pushLookup(contextName: string, target: LookupTarget): void {
+  private pushLookup(contextName: string, target: LookupTarget, keyValue?: string | null): void {
     this.changeLookup(contextName, () => {
       const chain = this.lookups.get(contextName);
       if (!chain) return;
-      const level = newLookupLevel(target);
+      const level = newLookupLevel(target, keyValue);
       chain.levels.push(level);
       forgetInlineScroll(lookupGridKey(contextName));
       this.fetchLookupLevel(contextName, level);

@@ -40,6 +40,7 @@ The text is then rerun, so the new column comes from the server like any other p
 - **Key columns are not lookups.** A relation that is one-to-many is seen from its primary-key side, so a key column is never offered as a lookup. Results that have `keyColumns` skip those columns.
 - **Selected-text runs have no lookup.** When a result came from a text selection, Ctrl-click lookup is disabled, because the editor text is not the query that produced it.
 - **Related projection columns reuse their key lookup.** Ctrl-clicking `School.Name` or another dotted field opens the `School` lookup associated with `SchoolId`, not a separate lookup for the projected field.
+- **Ctrl-click on a foreign-key cell filters the lookup to that cell's key.** Ctrl-clicking the `SchoolId = 2` cell opens `School` filtered to `Id = 2` (the relation's referenced key, `LookupTarget.refKey`). A NULL cell opens the lookup unfiltered. A dotted cell opens it unfiltered, as its header does. Ctrl-clicking another cell of the same column refilters the open lookup.
 - **Joins and aggregates have no lookup.** Only contexts whose block entity is known and mapped in `domain.relations` get icons.
 - **Already present.** If `School.Name` is already projected, the text is unchanged and the context reruns.
 - **Projection not found.** If the FK item cannot be found and there is no `*`, the user sees an error and nothing changes.

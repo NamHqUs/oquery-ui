@@ -181,7 +181,10 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     }
     if (drawer) {
       // The lookup starts under the column header and covers the filter row and rows; a collapsed grid has no header to keep.
-      drawer.node.style.top = `${collapsed ? 0 : INLINE_COLUMN_HEAD_HEIGHT}px`;
+      const top = collapsed ? 0 : INLINE_COLUMN_HEAD_HEIGHT;
+      drawer.node.style.top = `${top}px`;
+      // The drawer is at least as tall as the root's main area below its top, so it covers the whole root grid.
+      drawer.node.style.minHeight = `${Math.max(0, layout.mainHeight - top)}px`;
       main.append(drawer.node);
     }
     node.append(main);

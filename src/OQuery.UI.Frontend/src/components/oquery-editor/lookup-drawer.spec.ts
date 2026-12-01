@@ -51,6 +51,20 @@ describe("lookup overlay", () => {
     expect(height).toBe(records.height);
   });
 
+  it("is at least as tall as the root grid below its header, so it covers the whole root grid", () => {
+    const root = buildInlineResultView({
+      contextName: "User",
+      entry: { status: "succeeded", result: userRows, sql: null, error: "" },
+      onModeChange: vi.fn(),
+      lookup: { targetFor: (column) => (column === "SchoolId" ? school : null), onOpen: vi.fn(), activeColumn: "SchoolId", onClose: vi.fn() },
+      drawer: buildLookupDrawer({ rootColumn: "SchoolId", grid: recordsGrid() }),
+      currentSorts: () => [],
+    });
+    const main = root.node.querySelector<HTMLElement>(".query-oquery-inline-main")!;
+    const lookup = root.node.querySelector<HTMLElement>(".query-oquery-lookup-drawer")!;
+    expect(parseFloat(lookup.style.top) + parseFloat(lookup.style.minHeight)).toBe(parseFloat(main.style.height));
+  });
+
   it("locks the root grid while the lookup is open: only the lookup's own header stays active, and clicking it closes the lookup", () => {
     const onSortChange = vi.fn();
     const onFilterChange = vi.fn();
