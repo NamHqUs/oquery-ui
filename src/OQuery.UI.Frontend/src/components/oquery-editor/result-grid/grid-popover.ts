@@ -26,7 +26,8 @@ export class GridPopover {
   }
 
   // `header: false` drops the title bar for dropdown-style menus; the title stays as the accessible name.
-  open(trigger: HTMLElement, title: string, content: HTMLElement[], anchor: HTMLElement = trigger, subtitle?: string, options: { header?: boolean } = {}): void {
+  // `headerAction` replaces the header's close icon, so a column menu can put its Remove action at the top right.
+  open(trigger: HTMLElement, title: string, content: HTMLElement[], anchor: HTMLElement = trigger, subtitle?: string, options: { header?: boolean; headerAction?: HTMLElement } = {}): void {
     this.detach();
     const showHeader = options.header !== false;
     const children: HTMLElement[] = [];
@@ -35,7 +36,9 @@ export class GridPopover {
       const titles = el("div", "query-oquery-inline-popover-titles");
       titles.append(el("strong", undefined, title));
       if (subtitle) titles.append(el("span", "query-oquery-inline-popover-subtitle", subtitle));
-      heading.append(titles, button({ className: "query-oquery-inline-popover-close", label: "Close menu", iconName: "close", iconSize: 12, onClick: () => this.close() }));
+      // The popover's close and menu buttons use the app's .button, with the ghost modifier for flat menu rows.
+      const closeButton = options.headerAction ?? button({ className: "button ghost query-oquery-inline-popover-close", label: "Close menu", iconName: "close", iconSize: 12, onClick: () => this.close() });
+      heading.append(titles, closeButton);
       children.push(heading);
     }
     this.node.classList.toggle("is-dropdown", !showHeader);
@@ -112,7 +115,7 @@ export class GridPopover {
 // A menu row. Clicking it closes the menu first, so a rebuild triggered by the action never leaves a stale popover open.
 export function menuItem(popover: GridPopover, text: string, action: () => void, options: { disabled?: boolean; danger?: boolean; hint?: string; icon?: IconName } = {}): HTMLButtonElement {
   const item = button({
-    className: `query-oquery-inline-menu-item${options.danger ? " is-danger" : ""}`,
+    className: `button ghost query-oquery-inline-menu-item${options.danger ? " is-danger" : ""}`,
     label: text,
     text,
     iconName: options.icon,
@@ -127,15 +130,16 @@ export function menuItem(popover: GridPopover, text: string, action: () => void,
 }
 
 // Icon-only buttons in one row. Each keeps its name as aria-label and tooltip. `active` marks the state the column is already in.
-export function menuIconRow(popover: GridPopover, actions: { label: string; icon: IconName; action: () => void; active?: boolean; danger?: boolean }[]): HTMLElement {
+export function menuIconRow(popover: GridPopover, actions: { label: string; icon: IconName; action: () => void; active?: boolean; danger?: boolean; disabled?: boolean }[]): HTMLElement {
   const row = el("div", "query-oquery-inline-menu-icons");
-  for (const { label, icon, action, active, danger } of actions) {
+  for (const { label, icon, action, active, danger, disabled } of actions) {
     row.append(button({
-      className: `query-oquery-inline-menu-icon${danger ? " is-danger" : ""}`,
+      className: `button ghost query-oquery-inline-menu-icon${danger ? " is-danger" : ""}`,
       label,
       iconName: icon,
       iconSize: 14,
       pressed: active,
+      disabled,
       onClick: () => {
         popover.close();
         action();
@@ -147,6 +151,7 @@ export function menuIconRow(popover: GridPopover, actions: { label: string; icon
 
 export function menuSection(title: string, ...items: HTMLElement[]): HTMLElement {
   const section = el("div", "query-oquery-inline-menu-section");
+  section.dataset.menuSection = title.toLowerCase();
   section.setAttribute("role", "group");
   section.setAttribute("aria-label", title);
   section.append(el("div", "query-oquery-inline-menu-section-title", title), ...items);

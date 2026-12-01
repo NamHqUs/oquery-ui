@@ -995,6 +995,11 @@
   color: #a78bfa;
 }
 
+.playground-row-entity.is-active .playground-row-button {
+  background: #1f2a44;
+  box-shadow: inset 2px 0 0 #a78bfa;
+}
+
 .playground-row-field {
   padding-left: 14px;
   color: #c8ced9;

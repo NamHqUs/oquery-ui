@@ -66,13 +66,11 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 - The toolbar has a reload button (refresh icon, before the filter button) that runs the result's context again as a plain run, so filters, sorts, paging, selection, and the filter row reset. A text-selection result reruns its selection. Pending cell edits make it ask "Discard unsaved grid changes?" first (in the app's message box, not a browser dialog); the button is disabled while the grid loads or a lookup is open.
 - The toolbar has a sort button beside the filter button, always visible. It opens one "Sort columns" menu for the whole grid. The menu behaves like a dropdown list: it has no title header or close button (Escape and outside click close it), and only the column list scrolls. The list shows at most 6 fields at a time (6 rows at 28px each); more fields scroll inside it. Sorted fields move to the top in sort-priority order. Drag a sorted field to reorder it, or select it and press Alt+ArrowUp / Alt+ArrowDown. Unsorted fields follow in their grid order. The search box stays at the top, and the Clear all sorting / Apply buttons sit at the bottom. The menu edits a draft: Clear all sorting (button) empties the draft, Asc / Desc / × per column change the draft only, and Apply (button, beside Clear all) commits it. Its badge shows the number of applied sort keys, and it is pressed while any column is sorted.
 - Foreign-key columns show a visible lookup button in their relation color, and Alt-click still opens the lookup. The active lookup column is highlighted.
-- A `⋯` button appears on hover or focus, and right-click opens the same menu:
-  - Sort, as icon buttons in one row: Sort ascending, Sort descending, Add to sort, Clear sort (icons only; each keeps its name as aria-label and tooltip, and the active direction is pressed).
-  - Filter: one row of an operator list filtered by column type (from `filter-operators.ts`), a value, Apply, and an icon-only Clear when a filter is applied. It reads and writes the same text as the filter row.
-  - Open lookup (foreign keys, hint "Alt + Click").
-  - Add to query / Remove from query (lookup Records grid only). The same action is a checkbox before each lookup header label.
-  - Fit width, Move left, Move right (projection reorder).
-  - Remove from query (root grid only, minus icon).
+- A `⋯` button appears on hover or focus, and right-click opens a compact menu. For a root-grid column, the menu's top-right header button is Remove (remove icon and text, tooltip and accessible name "Remove from query"), where the close icon otherwise sits:
+  - Open lookup... (foreign keys, link icon, hint "Alt + Click").
+  - Sort: a "Sort" label beside the sort icon, then icon buttons for ascending, descending, and removing the column from sorting. Each icon keeps its name as `aria-label` and tooltip, and the active direction is highlighted.
+  - Filter: a "Filter" label beside the filter icon, then one row: the operator as a short symbol button (for example `=`) that opens a dropdown of all operators for the column type, a value, and a primary Apply button. It reads and writes the same text as the filter row; clearing the value and applying removes the filter.
+  - The menu has no background or item borders; sections are separated by spacing only.
 - A dot marks a filtered column even when the filter row is hidden.
 
 ### Filters dropdown (replaces the toolbar funnel and Reset)

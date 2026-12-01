@@ -324,8 +324,9 @@ function Splitter({ label, hidden = false, minimized = false, onDrag }: { label:
   return <div className={`playground-splitter${hidden ? " is-hidden" : ""}${minimized ? " is-minimized" : ""}`} role="separator" aria-orientation="vertical" aria-label={label} onPointerDown={startDrag} />;
 }
 
-function EntityExplorer({ entities, relations, error }: { entities: MetadataEntity[]; relations: DomainRelation[]; error: string }) {
+function EntityExplorer({ entities, relations, error, onInsertEntity }: { entities: MetadataEntity[]; relations: DomainRelation[]; error: string; onInsertEntity: (entityName: string) => void }) {
   const [search, setSearch] = useState("");
+  const [activeEntity, setActiveEntity] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(480);
@@ -333,6 +334,40 @@ function EntityExplorer({ entities, relations, error }: { entities: MetadataEnti
   const term = search.trim().toLowerCase();
   const rows = useMemo(() => buildExplorerRows(entities, relations, term, expanded), [entities, relations, term, expanded]);
   const offsets = useMemo(() => rowOffsets(rows), [rows]);
+  const entityNames = useMemo(() => rows.flatMap((row) => (row.kind === "entity" ? [row.entity.name] : [])), [rows]);
+  // While searching, the first matching entity is active until the arrow keys move it, so Enter inserts it.
+  const activeListed = activeEntity !== null && entityNames.includes(activeEntity);
+  const activeName = !term ? null : activeListed ? activeEntity : (entityNames[0] ?? null);
+
+  const changeSearch = (value: string) => {
+    setSearch(value);
+    setActiveEntity(null);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  };
+
+  const moveActive = (step: number) => {
+    if (entityNames.length === 0) return;
+    const current = activeName ? entityNames.indexOf(activeName) : -1;
+    const nextName = entityNames[clamp(current + step, 0, entityNames.length - 1)];
+    setActiveEntity(nextName);
+    const list = listRef.current;
+    const index = rows.findIndex((row) => row.kind === "entity" && row.entity.name === nextName);
+    if (!list || index < 0) return;
+    const top = offsets[index];
+    const bottom = top + rowHeight(rows[index]);
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  };
+
+  const onSearchKeyDown = (event: { key: string; preventDefault: () => void }) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      moveActive(event.key === "ArrowDown" ? 1 : -1);
+    } else if (event.key === "Enter" && activeName) {
+      event.preventDefault();
+      onInsertEntity(activeName);
+    }
+  };
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -354,7 +389,7 @@ function EntityExplorer({ entities, relations, error }: { entities: MetadataEnti
   const last = Math.min(rows.length, rowAt(offsets, scrollTop + viewportHeight) + 1 + ROW_OVERSCAN);
 
   return <>
-    <label className="playground-search"><Icon name="search" size={14} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search entities or fields..." aria-label="Search entities or fields" /></label>
+    <label className="playground-search"><Icon name="search" size={14} /><input value={search} onChange={(event) => changeSearch(event.target.value)} onKeyDown={onSearchKeyDown} placeholder="Search entities or fields..." aria-label="Search entities or fields" /></label>
     {error && <p className="playground-message error">{error}</p>}
     {!error && rows.length === 0 && <p className="playground-message">{entities.length ? "No matches" : "No entities in this domain"}</p>}
     <div className="playground-list" ref={listRef} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
@@ -363,8 +398,9 @@ function EntityExplorer({ entities, relations, error }: { entities: MetadataEnti
           const top = offsets[first + offset];
           const height = rowHeight(row);
           if (row.kind === "entity") {
-            return <div key={row.key} className="playground-row playground-row-entity" style={{ top, height }}>
-              <button type="button" className="playground-row-button" aria-expanded={row.open} onClick={() => toggleEntity(row.entity.name)}>
+            const active = row.entity.name === activeName;
+            return <div key={row.key} className={`playground-row playground-row-entity${active ? " is-active" : ""}`} style={{ top, height }}>
+              <button type="button" className="playground-row-button" aria-expanded={row.open} aria-current={active || undefined} title="Click to expand. Alt+Click to add to the editor and run." onClick={(event) => { if (event.altKey) onInsertEntity(row.entity.name); else toggleEntity(row.entity.name); }}>
                 <Icon name="table" size={14} />
                 <span className="playground-name">{row.entity.name}</span>
                 <span className="playground-row-toggle"><Icon name={row.open ? "chevron-down" : "chevron-right"} size={12} /></span>
@@ -745,6 +781,15 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         notify(String(action.payload || action.error.message || "Unable to run query."), "error");
     });
   };
+  // Appends `Entity:` at the end of the editor and runs the query so its grid shows.
+  const insertEntityAndRun = (entityName: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const current = editor.getText();
+    const separator = current.length === 0 || current.endsWith("\n") ? "" : "\n";
+    editor.setText(`${current}${separator}${entityName}:`);
+    runEntry();
+  };
   const requestInlineSql = (contextName: string) => {
     const entry = inlineResults[contextName];
     if (!projectId || !domainId || !entry?.sqlSource || !entry.statement || entry.sql !== null || entry.sqlLoading) return;
@@ -984,7 +1029,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           </div>
         </div>
         {sidePanel === "entities"
-          ? <EntityExplorer entities={metadata} relations={metadataRelations} error={loadError} />
+          ? <EntityExplorer entities={metadata} relations={metadataRelations} error={loadError} onInsertEntity={insertEntityAndRun} />
           : <SavedPlaygroundList items={savedPlaygrounds.items} status={savedPlaygrounds.status} error={savedPlaygrounds.error} activeId={savedPlaygroundId} activeName={playgroundName} dirty={isDirty} onOpen={(item) => requestAction({ kind: "open", item })} onRename={setPlaygroundName} />}
       </aside>
     </div>

@@ -1,6 +1,6 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
-import { button, el, sortIndicator } from "./grid-dom";
+import { button, el, icon, sortIndicator } from "./grid-dom";
 import {
   alignOf,
   defaultOperatorFor,
@@ -223,40 +223,71 @@ export function buildGridBody(context: TableContext): HTMLElement {
     rebuild();
   };
 
-  const moveColumn = (column: string, offset: number) => {
-    const from = columns.indexOf(column);
-    const to = from + offset;
-    if (!options.onColumnReorder || to < 0 || to >= columns.length) return;
-    const next = [...columns];
-    next.splice(from, 1);
-    next.splice(to, 0, column);
-    options.onColumnReorder(next);
-  };
-
   const buildFilterEditor = (model: ColumnModel): HTMLElement => {
     const form = el("form", "query-oquery-inline-filter-menu");
     const existing = appliedFilters[model.name] ?? "";
     const parsed = existing ? parseColumnFilter(existing) : { operator: defaultOperatorFor(model.type), operand: "" };
     const available = operatorsFor(model.type);
-    const operator = el("select", "query-oquery-inline-filter-operator");
-    operator.setAttribute("aria-label", `Filter operator for ${model.name}`);
+    // The operator shows its short symbol; a click opens the full list of operators.
+    let operator = available.some((option) => option.symbol === parsed.operator) ? parsed.operator : available[0]!.symbol;
+    const operatorList = el("ul", "query-oquery-inline-filter-operator-list");
+    operatorList.setAttribute("role", "listbox");
+    operatorList.hidden = true;
+    const choices: { symbol: string; node: HTMLButtonElement }[] = [];
+    const operatorButton = button({
+      className: "button ghost query-oquery-inline-filter-operator",
+      label: `Filter operator for ${model.name}`,
+      text: available.find((option) => option.symbol === operator)!.short,
+      onClick: () => {
+        operatorList.hidden = !operatorList.hidden;
+        operatorButton.setAttribute("aria-expanded", String(!operatorList.hidden));
+        if (!operatorList.hidden) placeOperatorList();
+      },
+    });
+    operatorButton.setAttribute("aria-haspopup", "listbox");
+    operatorButton.setAttribute("aria-expanded", "false");
+    // The list is fixed to the viewport, so the popover's scroll area never clips it. It opens above the trigger when there is no room below.
+    const placeOperatorList = () => {
+      const rect = operatorButton.getBoundingClientRect();
+      const gap = 2;
+      const below = window.innerHeight - rect.bottom - gap >= operatorList.offsetHeight;
+      operatorList.style.left = `${rect.left}px`;
+      operatorList.style.top = `${below ? rect.bottom + gap : Math.max(8, rect.top - gap - operatorList.offsetHeight)}px`;
+    };
+    const operatorText = operatorButton.querySelector(".query-oquery-inline-button-text")!;
     for (const option of available) {
-      const item = el("option", undefined, option.short);
-      item.value = option.symbol;
-      item.title = option.label;
-      operator.append(item);
+      const symbolic = /^[<>=]/.test(option.symbol);
+      const node = button({
+        className: "button ghost query-oquery-inline-filter-operator-option",
+        label: option.label,
+        text: option.label,
+        onClick: () => {
+          operator = option.symbol;
+          operatorText.textContent = option.short;
+          operatorList.hidden = true;
+          operatorButton.setAttribute("aria-expanded", "false");
+          for (const choice of choices) choice.node.setAttribute("aria-pressed", String(choice.symbol === operator));
+          syncValueState();
+          value.focus({ preventScroll: true });
+        },
+      });
+      if (symbolic) {
+        node.append(el("span", "query-oquery-inline-filter-operator-symbol", option.symbol));
+      }
+      choices.push({ symbol: option.symbol, node });
+      const item = el("li");
+      item.append(node);
+      operatorList.append(item);
     }
-    operator.value = available.some((option) => option.symbol === parsed.operator) ? parsed.operator : available[0]!.symbol;
     const value = el("input", "query-oquery-inline-filter-value");
     value.type = "text";
     value.value = parsed.operand;
     value.setAttribute("aria-label", `Filter value for ${model.name}`);
     const syncValueState = () => {
-      const needsValue = available.find((option) => option.symbol === operator.value)?.needsValue ?? true;
+      const needsValue = available.find((option) => option.symbol === operator)?.needsValue ?? true;
       value.disabled = !needsValue;
       value.placeholder = needsValue ? (model.type === "Boolean" ? "true or false" : "Value") : "No value needed";
     };
-    operator.addEventListener("change", syncValueState);
     syncValueState();
     const apply = (text: string) => {
       popover.close();
@@ -267,54 +298,61 @@ export function buildGridBody(context: TableContext): HTMLElement {
     };
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      apply(formatColumnFilter(operator.value, value.value));
+      apply(formatColumnFilter(operator, value.value));
     });
-    const applyButton = el("button", "query-oquery-inline-filter-apply", "Apply");
+    const applyButton = button({ className: "button primary query-oquery-inline-filter-apply", label: "Apply filter", text: "Apply", iconName: "check", iconSize: 12 });
     applyButton.type = "submit";
-    form.append(operator, value, applyButton);
-    if (existing) form.append(button({ className: "query-oquery-inline-filter-clear", label: `Clear ${model.name} filter`, iconName: "close", iconSize: 12, onClick: () => apply("") }));
+    form.append(operatorButton, operatorList, value, applyButton);
     return form;
   };
 
   const openColumnMenu = (model: ColumnModel, trigger: HTMLElement, anchor: HTMLElement) => {
     const sections: HTMLElement[] = [];
+    let removeAction: HTMLButtonElement | undefined;
     const position = sorts.findIndex((sort) => sort.column === model.name);
     const onSortChange = options.onSortChange;
-    if (onSortChange) {
-      const sortActions: Parameters<typeof menuIconRow>[1] = [
-        { label: "Sort ascending", icon: "sort-asc", active: sorts[position]?.descending === false, action: () => onSortChange(setGridSort(sorts, model.name, false, false)) },
-        { label: "Sort descending", icon: "sort-desc", active: sorts[position]?.descending === true, action: () => onSortChange(setGridSort(sorts, model.name, true, false)) },
-      ];
-      if (sorts.length > 0 && position < 0) sortActions.push({ label: "Add to sort", icon: "plus", action: () => onSortChange(setGridSort(sorts, model.name, false, true)) });
-      if (position >= 0) sortActions.push({ label: "Clear sort", icon: "close", action: () => onSortChange(sorts.filter((sort) => sort.column !== model.name)) });
-      sections.push(menuSection("Sort", menuIconRow(popover, sortActions)));
-    }
-    if (options.onFilterChange) sections.push(menuSection("Filter", buildFilterEditor(model)));
-    const relationItems: HTMLElement[] = [];
     if (model.target && lookup) {
       const target = model.target;
-      relationItems.push(menuItem(popover, `Open ${target.refEntity} lookup`, () => lookup.onOpen(model.name, target), { hint: "Alt + Click", icon: "lookup" }));
+      sections.push(menuItem(popover, `Open ${target.refEntity} lookup...`, () => lookup.onOpen(model.name, target), { hint: "Alt + Click", icon: "lookup" }));
     }
     if (attach) {
       const expression = attach.expressionFor(model.name);
       const attached = attach.isAttached(expression);
-      relationItems.push(menuItem(popover, attached ? `Remove ${expression} from query` : `Add ${expression} to query`, () => attach.onToggle(expression, attached), { icon: attached ? "remove" : "plus" }));
-    }
-    if (relationItems.length) sections.push(menuSection("Relation", ...relationItems));
-    const layoutItems = [menuItem(popover, "Fit column width", () => fitColumn(model.name))];
-    if (options.onColumnReorder) {
-      layoutItems.push(
-        menuItem(popover, "Move left", () => moveColumn(model.name, -1), { disabled: model.index === 0 }),
-        menuItem(popover, "Move right", () => moveColumn(model.name, 1), { disabled: model.index === columns.length - 1 }),
-      );
+      sections.push(menuItem(popover, attached ? `Remove ${expression} from query` : `Add ${expression} to query`, () => attach.onToggle(expression, attached), { icon: attached ? "remove" : "plus" }));
     }
     if (options.onRemoveColumn) {
       const remove = options.onRemoveColumn;
-      layoutItems.push(menuItem(popover, "Remove from query", () => remove(model.name), { danger: true, icon: "remove" }));
+      removeAction = button({
+        className: "button danger query-oquery-inline-popover-remove",
+        label: "Remove from query",
+        text: "Remove",
+        iconName: "remove",
+        iconSize: 12,
+        onClick: () => {
+          popover.close();
+          remove(model.name);
+        },
+      });
     }
-    sections.push(menuSection("Column", ...layoutItems));
+    if (onSortChange) {
+      const sortActions: Parameters<typeof menuIconRow>[1] = [
+        { label: "Sort ascending", icon: "sort-asc", active: sorts[position]?.descending === false, action: () => onSortChange(setGridSort(sorts, model.name, false, true)) },
+        { label: "Sort descending", icon: "sort-desc", active: sorts[position]?.descending === true, action: () => onSortChange(setGridSort(sorts, model.name, true, true)) },
+        { label: `Remove ${model.name} from sorting`, icon: "remove", danger: true, action: () => {
+          if (position >= 0) onSortChange(sorts.filter((sort) => sort.column !== model.name));
+        } },
+      ];
+      const sortRow = menuIconRow(popover, sortActions);
+      sortRow.prepend(icon("sort", 14), el("span", "query-oquery-inline-menu-label", "Sort"));
+      sections.push(menuSection("Sort", sortRow));
+    }
+    if (options.onFilterChange) {
+      const filterEditor = buildFilterEditor(model);
+      filterEditor.prepend(icon("filter", 14), el("span", "query-oquery-inline-menu-label", "Filter"));
+      sections.push(menuSection("Filter", filterEditor));
+    }
     const subtitle = [model.type, model.isKey ? "key" : null, model.relation ? `from ${model.relation.name}` : null].filter(Boolean).join(" · ");
-    popover.open(trigger, model.name, sections, anchor, subtitle);
+    popover.open(trigger, model.name, sections, anchor, subtitle, { headerAction: removeAction });
   };
 
   const thead = el("thead");

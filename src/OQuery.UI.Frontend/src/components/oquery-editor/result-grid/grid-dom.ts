@@ -33,6 +33,7 @@ function svgIcon(size: number, shapes: IconShape[], filled = false): SVGSVGEleme
 
 const ICONS = {
   filter: [["path", { d: "M3 5h18l-7 8.2V19l-4 2v-7.8L3 5z" }]],
+  check: [["polyline", { points: "20 6 9 17 4 12" }]],
   refresh: [["path", { d: "M23 4v6h-6" }], ["path", { d: "M20.49 15a9 9 0 1 1-2.12-9.36L23 10" }]],
   close: [["line", { x1: "6", y1: "6", x2: "18", y2: "18" }], ["line", { x1: "18", y1: "6", x2: "6", y2: "18" }]],
   copy: [["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2" }], ["path", { d: "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" }]],
