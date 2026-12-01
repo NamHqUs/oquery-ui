@@ -1,10 +1,10 @@
 # Datagrid lookup columns (editor inline result)
 
-Status: lookup columns and compact result-grid UI implemented. Text-driven filter, sort, and paging remain planned; their existing server request parameters are unchanged.
+Status: lookup columns implemented. The grid and lookup UI were redesigned; see [result-grid-redesign.md](./result-grid-redesign.md), which supersedes the UI sections of this document (overlay panel, header attach icons, compact grid organization). The projection rules below still apply. Text-driven filter, sort, and paging remain planned.
 
 ## Goal
 
-In the inline result grid under an OQuery context, Ctrl-clicking a foreign-key column such as `SchoolId` in `User: *` opens a lookup overlay for the related entity (`School`). The user picks a column of that entity (for example `Name`), and the query text is changed so the grid shows it next to the key:
+In the inline result grid under an OQuery context, the lookup button on a foreign-key column such as `SchoolId` in `User: *` (or Ctrl-click on its header) opens a lookup drawer for the related entity (`School`). The user checks a field of that entity (for example `Name`), and the query text is changed so the grid shows it next to the key:
 
 ```text
 User: *            ->   User: Id, ManagerId, SchoolId, School.Name
@@ -16,7 +16,7 @@ The text is then rerun, so the new column comes from the server like any other p
 
 - The appended column keeps the dotted path as its name (`School.Name`), with no alias.
 - The column is inserted right after its FK item in the projection (`SchoolId, School.Name`). When the context uses `*`, it is appended after the `*` item.
-- The lookup opens as an overlay inside the same result zone. It hangs from the column header it was opened from and covers the rows below it, so the root grid keeps its size and the header that was clicked stays visible. There is no popup. It shows 10 records per page, with the compact header pager.
+- The lookup opens as a drawer beside the root grid inside the same result zone (originally an overlay; see the redesign). Its Records tab shows 10 records per page.
 - Lookups can recurse: `User -> School -> District` opens a chain of levels, and each attached column is written as its full dotted path (`School.District.Name`).
 - The change is written into the editor text, and the context is rerun from that text.
 
@@ -27,11 +27,11 @@ The text is then rerun, so the new column comes from the server like any other p
 | `lookupTargetForColumn` | `components/oquery-editor/lookup-projection.ts` | Pure. Maps `(entity, column, relations, parentPath)` to `{ relationName, refEntity, path }` using `navigableRelationsForEntity`. `path` is the relation chain from the context root. Only single-field relations match. A relation may repeat in the chain, so a self-relation continues as `Manager.Manager`; returns null past `MAX_LOOKUP_DEPTH` (4), which ends the recursion. |
 | `lookupExpression` | `components/oquery-editor/lookup-projection.ts` | Pure. Joins a target's path and a column into a projection expression, such as `School.District.Name`. |
 | `attachProjectionItem` | `components/oquery-editor/lookup-projection.ts` | Pure. Inserts `, <expression>` into the context block's projection. A one-hop expression goes right after the FK item. A multi-hop expression goes after the last item of its parent group (`School.District.*`, then `School.*`), or after the FK item when the group is absent. Works on the header projection and on a `Select` line. Returns the text unchanged when the expression already exists. |
-| `buildLookupPanel` | `components/oquery-editor/lookup-panel.ts` | Vanilla DOM, rendered inside the result zone. A breadcrumb of the chain (relation names) above the embedded result grid of the deepest level. The grid is the original result grid (`buildInlineResultView` with `embedded`), so sort, filter, paging, resize, scroll, and relation colors match it. Embedded grids have no Data/SQL toggle, no row selection, and read-only values. Each header has an attach icon for `School.Name`-style expressions; Ctrl-click opens another lookup level on foreign keys. |
-| Header actions | `components/oquery-editor/oquery-inline-result.ts` | Sortable labels; Ctrl-clicking a supported foreign-key header opens its lookup. Removal uses the close icon in the header while Ctrl is held. |
-| Column resize | `components/oquery-editor/oquery-inline-result.ts` | Drag a header's right edge, or focus its separator and use Left/Right in 16px steps. Minimum 80px keeps header controls usable. Double-click or choose Fit column width to restore automatic sizing. Widths are kept per context and column across rebuilds. |
-| Typed cell editors | `components/oquery-editor/oquery-inline-result.ts`, `OQuery.UI/Services/DynamicQueryService.cs` | The query result carries `columnTypes` and keeps NULL as `null`. Boolean cells are a checkbox cycling NULL, true, false. Datetime cells use `datetime-local`. Other cells stay text. |
-| Lookup chain state | `components/oquery-editor/oquery-inline-zones.ts` | `InlineResultZones` keeps one `LookupChain` per context (`rootColumn` plus `levels`). It opens, pushes, pages, goes back, and closes chains. Each level's rows load through `requestLookupRows`, and a superseded or closed request is aborted. A chain is dropped when its context leaves the results. |
+| `buildLookupDrawer` | `components/oquery-editor/lookup-drawer.ts` | Drawer beside the root grid: breadcrumb from the root column, a Fields tab (checkbox per field attaches `School.Name`-style expressions, Open › drills into a foreign key), and a Records tab (a compact read-only result grid with sort, filter, and paging). |
+| Header actions | `components/oquery-editor/result-grid/grid-table.ts` | Sortable labels, a lookup button on foreign-key headers (Ctrl-click also opens it), and a column menu (`⋯` or right-click) for sort, filter, lookup, fit, move, and remove. |
+| Column resize | `components/oquery-editor/result-grid/grid-table.ts` | Drag a header's right edge, or focus its separator and use Left/Right in 16px steps. Minimum 56px. Double-click or choose Fit column width to restore automatic sizing. Widths are kept per context and column across rebuilds. |
+| Typed cell editors | `components/oquery-editor/result-grid/grid-table.ts`, `OQuery.UI/Services/DynamicQueryService.cs` | The query result carries `columnTypes` and keeps NULL as `null`. Cells are read-only until edited (double-click, Enter, F2, or typing). Boolean cells are a checkbox cycling NULL, true, false. Datetime cells use `datetime-local`. |
+| Lookup chain state | `components/oquery-editor/oquery-inline-zones.ts` | `InlineResultZones` keeps one `LookupChain` per context (`rootColumn`, `levels`, the active tab, and the field search). It opens, pushes, pages, goes back, and closes chains. Each level's rows load through `requestLookupRows`, and a superseded or closed request is aborted. A chain is dropped when its context leaves the results. |
 | Editor props | `components/oquery-editor/oquery-editor.tsx` | `requestLookupRows(entity, page, signal)` loads one page, and `onAttachInlineLookupColumn(context, fkColumn, expression)` writes a column. The editor holds no project or domain ids. |
 | Wiring | `components/playground/playground.tsx` | `requestLookupRows` calls `requestQueryResultFromText(\`${entity}: *\`, ..., page, 10)`. `attachInlineLookupColumn` rewrites the text with `attachProjectionItem`, calls `setText`, and reruns the context at its current page. |
 
@@ -97,7 +97,7 @@ Columns that come from a relation share one color per relation, so the user can 
 ## Validation
 
 - `npm run build` passes.
-- Focused lookup-projection, inline-result, lookup-panel, and editor tests pass: 83 tests.
+- Focused lookup-projection, result-grid, lookup-drawer, and editor tests pass.
 - The full frontend suite currently has four unrelated pre-existing failures in API request headers and OQuery language CSS expectations.
 
 ## Phase 2 (planned, not in this change)

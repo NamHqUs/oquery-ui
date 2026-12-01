@@ -1,0 +1,351 @@
+/* Lookup drawer: split beside the root grid body inside the result zone. */
+
+.query-oquery-lookup-drawer {
+  --lookup-color: #7aa2ff;
+  display: flex;
+  flex: 0 0 clamp(320px, 42%, 560px);
+  flex-direction: column;
+  align-self: stretch;
+  height: auto !important;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-left: 1px solid #2f3b53;
+  background: #161d2b;
+  box-shadow: -8px 0 18px rgba(0, 0, 0, .28);
+  color: #d8dfeb;
+  font-family: Manrope, system-ui, sans-serif;
+  font-size: 12px;
+}
+
+.query-oquery-lookup-drawer.is-full-width {
+  flex-basis: 100%;
+  border-left: 0;
+  box-shadow: none;
+}
+
+.query-oquery-lookup-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px 0 10px;
+  box-sizing: border-box;
+  border-top: 2px solid var(--lookup-color);
+  border-bottom: 1px solid #2a3448;
+  background: color-mix(in srgb, var(--lookup-color) 7%, #1b2333);
+}
+
+.query-oquery-lookup-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--lookup-color) 18%, transparent);
+  color: var(--lookup-color);
+}
+
+.query-oquery-lookup-crumbs {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.query-oquery-lookup-root {
+  color: var(--lookup-color);
+}
+
+.query-oquery-lookup-separator {
+  color: #5f6c86;
+}
+
+.query-oquery-lookup-crumb {
+  height: 22px;
+  padding: 0 5px !important;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #9fb0cc;
+  cursor: pointer;
+  font: inherit;
+}
+
+.query-oquery-lookup-crumb:hover {
+  border-color: #3a4763;
+  color: #ffffff;
+}
+
+.query-oquery-lookup-current {
+  overflow: hidden;
+  color: #ffffff;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.query-oquery-lookup-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0 !important;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #8c99b2;
+  cursor: pointer;
+}
+
+.query-oquery-lookup-close:hover {
+  background: #283247;
+  color: #ffffff;
+}
+
+.query-oquery-lookup-tabs {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 32px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-bottom: 1px solid #2a3448;
+}
+
+.query-oquery-lookup-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px !important;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #8c99b2;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.query-oquery-lookup-tab:hover {
+  color: #ffffff;
+}
+
+.query-oquery-lookup-tab[aria-selected="true"] {
+  border-bottom-color: var(--lookup-color);
+  color: #ffffff;
+}
+
+.query-oquery-lookup-tab-count {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(140, 153, 178, .14);
+  color: #aab6cc;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.query-oquery-lookup-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #364259 transparent;
+}
+
+.query-oquery-lookup-content > .query-oquery-inline-result {
+  flex: none;
+  background: transparent;
+}
+
+.query-oquery-lookup-panel-fields {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.query-oquery-lookup-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 8px 4px;
+  padding: 0 8px;
+  height: 28px;
+  border: 1px solid #36435c;
+  border-radius: 5px;
+  background: #111723;
+  color: #6f7d98;
+}
+
+.query-oquery-lookup-search:focus-within {
+  border-color: var(--lookup-color);
+}
+
+.query-oquery-lookup-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: #dbe3f1;
+  font: inherit;
+}
+
+.query-oquery-lookup-search input:focus {
+  outline: 0;
+}
+
+.query-oquery-lookup-fields {
+  margin: 0;
+  padding: 2px 4px;
+  list-style: none;
+}
+
+.query-oquery-lookup-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 6px;
+  border-radius: 5px;
+}
+
+.query-oquery-lookup-field:hover {
+  background: #1f2a3d;
+}
+
+.query-oquery-lookup-field.is-attached {
+  background: color-mix(in srgb, var(--lookup-color) 9%, transparent);
+}
+
+.query-oquery-lookup-field[hidden] {
+  display: none;
+}
+
+.query-oquery-lookup-field-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  cursor: pointer;
+}
+
+.query-oquery-lookup-field-toggle input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--lookup-color);
+  cursor: pointer;
+}
+
+.query-oquery-lookup-field-name {
+  overflow: hidden;
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.query-oquery-lookup-field.is-attached .query-oquery-lookup-field-name {
+  color: var(--lookup-color);
+}
+
+.query-oquery-lookup-field-meta {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.query-oquery-lookup-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(140, 153, 178, .12);
+  color: #8c99b2;
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.query-oquery-lookup-badge.is-key {
+  background: rgba(251, 191, 36, .12);
+  color: #fbbf24;
+}
+
+.query-oquery-lookup-drill {
+  display: inline-flex;
+  flex: none;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 4px 0 8px !important;
+  border: 1px solid #36435c;
+  border-radius: 4px;
+  background: transparent;
+  color: #b9c6dc;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.query-oquery-lookup-drill:hover {
+  border-color: var(--lookup-color);
+  color: #ffffff;
+}
+
+.query-oquery-lookup-empty {
+  padding: 8px 10px;
+  color: #6f7d98;
+  font-style: italic;
+}
+
+.query-oquery-lookup-empty[hidden] {
+  display: none;
+}
+
+.query-oquery-lookup-hint {
+  margin: auto 10px 8px;
+  padding-top: 8px;
+  color: #6f7d98;
+  font-size: 11px;
+}
+
+.query-oquery-lookup-hint code {
+  color: #aab6cc;
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  white-space: nowrap;
+}
+
+.query-oquery-lookup-message {
+  margin: 0;
+  padding: 12px;
+  color: #8c99b2;
+}
+
+.query-oquery-lookup-message.is-error {
+  color: #ff8d8d;
+}
+
+.query-oquery-lookup-drawer button:focus-visible {
+  outline: 2px solid var(--lookup-color);
+  outline-offset: -1px;
+}

@@ -166,8 +166,10 @@ describe("Playground selected text execution", () => {
       container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
     });
     const host = editor.viewZones.at(-1)!.domNode;
-    const input = host.querySelector<HTMLInputElement>(".query-oquery-inline-cell-input")!;
-    act(() => { input.value = "2"; input.dispatchEvent(new Event("change")); });
+    const cell = host.querySelector<HTMLElement>("td.query-oquery-inline-cell")!;
+    act(() => { cell.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
+    const input = cell.querySelector<HTMLInputElement>(".query-oquery-inline-cell-input")!;
+    act(() => { input.value = "2"; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
     const updatedHost = editor.viewZones.at(-1)!.domNode;
     const save = [...updatedHost.querySelectorAll("button")].find((button) => button.textContent === "Save changes")!;
     await act(async () => { save.click(); });

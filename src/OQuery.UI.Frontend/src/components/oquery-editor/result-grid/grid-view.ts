@@ -1,0 +1,135 @@
+import { el } from "./grid-dom";
+import { computeGridLayout, INLINE_COLUMN_HEAD_HEIGHT, INLINE_FOOT_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
+import { GridPopover } from "./grid-popover";
+import { gridState } from "./grid-state";
+import { buildActionBar } from "./grid-actions";
+import { buildGridBody } from "./grid-table";
+import { buildToolbar } from "./grid-toolbar";
+import type { InlineGridOptions, InlineResultView } from "./grid-types";
+import "./result-grid.css";
+
+// Only the grid's own controls change with loading; a lookup drawer inside it has its own loading state.
+export function setInlineResultLoading(node: HTMLElement, loading: boolean): void {
+  node.classList.toggle("is-loading", loading);
+  node.setAttribute("aria-busy", String(loading));
+  const head = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-head");
+  const cancel = head?.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel");
+  if (cancel) cancel.hidden = !loading;
+  for (const control of Array.from(head?.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-tools button") ?? [])) control.disabled = loading;
+  // The filter row sits in the table head, so only the rows become inert; a filter keeps focus while the grid reloads.
+  const body = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-body");
+  const rows = body?.querySelector<HTMLElement>("tbody") ?? null;
+  if (body) body.inert = loading && !rows;
+  if (rows) rows.inert = loading;
+}
+
+// Keeps grid input inside the grid: Monaco must not see keys, pointer captures, drags, or wheel input it would act on.
+function isolateFromEditor(node: HTMLElement, mode: string): void {
+  node.addEventListener("wheel", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const scroller = target?.closest<HTMLElement>(".query-oquery-inline-body, .query-oquery-lookup-fields");
+    const canScroll = !!scroller && (event.deltaY < 0
+      ? scroller.scrollTop > 0
+      : scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight);
+    const overDrawer = !!target?.closest(".query-oquery-lookup-drawer");
+    // Full pages scroll inside the capped grid; at its vertical edges, scrolling returns to the editor.
+    if (mode === "sql" || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey || canScroll || overDrawer) event.stopPropagation();
+  }, { passive: true });
+  for (const type of ["keydown", "keyup", "keypress", "pointerdown", "mousedown", "dragstart", "dragover", "drop"] as const) {
+    node.addEventListener(type, (event) => event.stopPropagation());
+  }
+}
+
+// Builds one result grid. A "full" grid is an editor result; a "compact" grid is the read-only Records view of a lookup drawer.
+export function buildInlineResultView(options: InlineGridOptions): InlineResultView {
+  const mode = options.mode ?? "data";
+  const collapsed = options.collapsed ?? false;
+  const variant = options.variant ?? "full";
+  const { entry, contextName } = options;
+  const state = gridState(contextName);
+  const loading = entry.status === "loading";
+  const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
+  const appliedFilters = entry.sqlSource?.columnFilters ?? {};
+  const filterCount = Object.values(appliedFilters).filter((value) => value.trim() !== "").length;
+  const showFilters = !!options.onFilterChange && showTable && (state.filtersVisible ?? filterCount > 0);
+  const currentSorts = options.currentSorts ?? (() => entry.sqlSource?.sorts ?? []);
+  const rows = entry.result?.rows ?? [];
+  const visibleRows = state.changedOnly && state.changes.size > 0
+    ? new Set([...state.changes.values()].map((change) => change.rowIndex)).size
+    : rows.length;
+  const hasActions = variant === "full" && mode === "data" && showTable
+    && (state.changes.size > 0 || (state.selection.size > 0 && !!options.onDeleteRows));
+  const drawer = showTable ? options.drawer : undefined;
+  const layout = computeGridLayout({
+    variant,
+    mode,
+    collapsed,
+    showTable,
+    // Generated SQL may end with a newline; it does not create another visible line.
+    sqlLines: (entry.sql ?? "").trimEnd().split("\n").length,
+    rowCount: visibleRows,
+    showFilters,
+    hasActions,
+    drawerHeight: drawer?.height,
+  });
+
+  const node = el("div", "query-oquery-inline-result");
+  node.classList.toggle("is-compact", variant === "compact");
+  node.classList.toggle("has-drawer", !!drawer);
+  node.style.setProperty("--inline-row-height", `${INLINE_ROW_HEIGHT}px`);
+  node.style.setProperty("--inline-head-height", `${layout.headHeight}px`);
+  node.style.setProperty("--inline-column-head-height", `${INLINE_COLUMN_HEAD_HEIGHT}px`);
+  node.style.setProperty("--inline-foot-height", `${INLINE_FOOT_HEIGHT}px`);
+  node.style.height = `${layout.height}px`;
+  if (variant === "full") isolateFromEditor(node, mode);
+
+  const popover = new GridPopover();
+  node.append(buildToolbar({
+    options,
+    mode,
+    loading,
+    showTable,
+    filterCount,
+    showFilters,
+    sorts: currentSorts(),
+    state,
+    popover,
+  }));
+
+  if (layout.mainHeight > 0) {
+    const main = el("div", "query-oquery-inline-main");
+    main.style.height = `${layout.mainHeight}px`;
+    if (!collapsed) {
+      if (mode === "sql") {
+        const body = el("div", "query-oquery-inline-body");
+        body.style.height = `${layout.mainHeight}px`;
+        const sql = el("pre", entry.sql ? "query-oquery-inline-sql" : "query-oquery-inline-sql query-oquery-inline-message",
+          entry.sql ?? (entry.sqlLoading ? "Loading SQL…" : "SQL is not available for this context yet."));
+        body.append(sql);
+        main.append(body);
+      } else if (!showTable) {
+        const body = el("div", "query-oquery-inline-body");
+        body.style.height = `${layout.mainHeight}px`;
+        const message = el("p", entry.status === "failed" ? "query-oquery-inline-message error" : "query-oquery-inline-message",
+          entry.status === "failed" ? entry.error : "Running query…");
+        if (entry.status === "failed") message.setAttribute("role", "alert");
+        body.append(message);
+        main.append(body);
+      } else {
+        main.append(buildGridBody({ options, state, popover, currentSorts, appliedFilters, showFilters, height: layout.mainHeight }));
+      }
+    }
+    if (drawer) {
+      drawer.node.classList.toggle("is-full-width", collapsed);
+      main.append(drawer.node);
+    }
+    node.append(main);
+  }
+  if (hasActions && !collapsed) {
+    const bar = buildActionBar(options, state);
+    if (bar) node.append(bar);
+  }
+  node.append(popover.node);
+  setInlineResultLoading(node, loading);
+  return { node, height: layout.height };
+}

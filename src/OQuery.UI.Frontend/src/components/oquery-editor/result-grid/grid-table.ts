@@ -1,0 +1,767 @@
+import type { GridSort } from "../../../services/dynamic-query-service";
+import type { LookupTarget } from "../lookup-projection";
+import { button, el, sortIndicator } from "./grid-dom";
+import {
+  alignOf,
+  defaultOperatorFor,
+  describeColumnFilter,
+  displayValue,
+  editValueOf,
+  formatColumnFilter,
+  isDateTimeLocal,
+  normalizedType,
+  operatorsFor,
+  parseColumnFilter,
+} from "./grid-format";
+import { menuItem, menuSection, type GridPopover } from "./grid-popover";
+import { nextGridSorts, setGridSort } from "./grid-sort";
+import { changeKey, type GridUiState } from "./grid-state";
+import type { InlineGridOptions, InlineRowSelection } from "./grid-types";
+import {
+  fittedColumnWidth,
+  headerCssWidth,
+  INLINE_MAX_COLUMN_CHARS,
+  LOOKUP_BUTTON_CHROME_PX,
+  MIN_COLUMN_WIDTH,
+  SELECT_COLUMN_WIDTH,
+} from "./grid-widths";
+
+// One color per relation, in order of first appearance. Red is avoided because it marks errors.
+export const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
+
+export type TableContext = {
+  options: InlineGridOptions;
+  state: GridUiState;
+  popover: GridPopover;
+  currentSorts: () => GridSort[];
+  appliedFilters: Record<string, string>;
+  showFilters: boolean;
+  height: number;
+};
+
+type ColumnModel = {
+  name: string;
+  index: number;
+  type: ReturnType<typeof normalizedType>;
+  isKey: boolean;
+  target: LookupTarget | null;
+  relation: { name: string; color: string } | null;
+};
+
+const PAGE_JUMP_ROWS = 10;
+const RESIZE_STEP_PX = 16;
+// Pointer movement below this distance (in px) is a click, not a resize.
+const COLUMN_DRAG_START_PX = 6;
+
+const FILTER_PLACEHOLDERS: Record<ColumnModel["type"], string> = {
+  String: "Contains…",
+  Number: "= 10, > 5…",
+  Datetime: "> 2020-01-01…",
+  Boolean: "true / false",
+};
+
+function widthKey(column: string): string {
+  return column;
+}
+
+// The drag in progress, if any. Starting another drag, or fitting a column, ends it first.
+let endActiveColumnResize: (() => void) | null = null;
+
+// Dragging a header's right edge sets that column's width. The table widens by the same amount, and the width is kept for later rebuilds.
+function startColumnResize(event: MouseEvent, table: HTMLTableElement, state: GridUiState, column: string, col: HTMLTableColElement, startWidth: number, grip: HTMLElement) {
+  event.preventDefault();
+  event.stopPropagation();
+  endActiveColumnResize?.();
+  const startX = event.clientX;
+  const originalColWidth = col.style.width;
+  const originalTableWidth = table.style.width;
+  const startTableWidth = table.getBoundingClientRect().width;
+  let width = startWidth;
+  let dragging = false;
+  grip.classList.add("is-active");
+  const apply = () => {
+    col.style.width = `${width}px`;
+    grip.setAttribute("aria-valuenow", String(width));
+  };
+  const move = (moveEvent: MouseEvent) => {
+    // A release outside the window can be missed, so a move with no button pressed ends the drag.
+    if (moveEvent.buttons === 0) {
+      end();
+      return;
+    }
+    const delta = moveEvent.clientX - startX;
+    if (!dragging && Math.abs(delta) < COLUMN_DRAG_START_PX) return;
+    dragging = true;
+    // The column never jumps to the minimum width on its first step, so a small drag stays near its width.
+    width = Math.max(Math.min(MIN_COLUMN_WIDTH, startWidth), Math.round(startWidth + delta));
+    // Keeping an explicit table width prevents fixed-layout tables from redistributing the space across every column.
+    table.style.width = `${startTableWidth + width - startWidth}px`;
+    apply();
+  };
+  const end = () => {
+    window.removeEventListener("mousemove", move);
+    window.removeEventListener("mouseup", end);
+    grip.classList.remove("is-active");
+    if (endActiveColumnResize === end) endActiveColumnResize = null;
+    if (dragging) {
+      apply();
+      state.resizedWidths.set(widthKey(column), width);
+    } else {
+      // A click is not a resize: the column keeps exactly its automatic width.
+      col.style.width = originalColWidth;
+      table.style.width = originalTableWidth;
+    }
+  };
+  endActiveColumnResize = end;
+  window.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", end);
+}
+
+function keyValuesOf(columns: string[], keyColumns: string[], row: (string | null)[]): Record<string, string> {
+  return Object.fromEntries(keyColumns.map((keyColumn) => [keyColumn, row[columns.indexOf(keyColumn)] ?? ""]));
+}
+
+export function buildGridBody(context: TableContext): HTMLElement {
+  const { options, state, popover, appliedFilters, showFilters } = context;
+  const result = options.entry.result!;
+  const { columns, rows } = result;
+  const compact = options.variant === "compact";
+  const editable = !compact;
+  const selectable = !compact;
+  const keyColumns = result.keyColumns ?? [];
+  const lookup = options.lookup;
+  const sorts = context.currentSorts();
+  const rebuild = () => options.onModeChange("data");
+
+  const body = el("div", "query-oquery-inline-body is-grid");
+  body.style.height = `${context.height}px`;
+  // A grid that was replaced is detached; its scroll must not overwrite the position of the grid that replaced it.
+  body.addEventListener("scroll", () => {
+    if (body.isConnected) state.scroll = { left: body.scrollLeft, top: body.scrollTop };
+  }, { passive: true });
+
+  // Columns from one relation share a color, so a relation's columns and its ref key read as one group. Root-entity columns get no color.
+  const relationColors = new Map<string, string>();
+  const models: ColumnModel[] = columns.map((name, index) => {
+    const isKey = keyColumns.includes(name);
+    const target = lookup && !isKey ? lookup.targetFor(name) : null;
+    const dot = name.indexOf(".");
+    const relationName = dot > 0 ? name.slice(0, dot) : target?.relationName ?? null;
+    let relation: ColumnModel["relation"] = null;
+    if (relationName) {
+      if (!relationColors.has(relationName)) relationColors.set(relationName, RELATION_COLORS[relationColors.size % RELATION_COLORS.length]!);
+      relation = { name: relationName, color: relationColors.get(relationName)! };
+    }
+    return { name, index, type: normalizedType(result.columnTypes?.[index]), isKey, target, relation };
+  });
+  // Only a ref key opens a lookup from a button; a dotted column of the same relation opens it from its menu or Ctrl-click.
+  const showsLookupButton = (model: ColumnModel) => !!model.target && !model.name.includes(".");
+  const drawerColor = models.find((model) => model.name === options.drawer?.rootColumn)?.relation?.color;
+  if (drawerColor) options.drawer!.node.style.setProperty("--lookup-color", drawerColor);
+
+  const table = el("table", "query-oquery-inline-table");
+  table.setAttribute("role", "grid");
+  table.setAttribute("aria-label", compact ? `${result.name ?? "Lookup"} records` : `${options.contextName} result`);
+  if (compact) table.setAttribute("aria-readonly", "true");
+
+  // Widths are measured once per column, so a refreshed page keeps them until the column is fitted again.
+  const widthParts = models.map((model) => {
+    const dragged = state.resizedWidths.get(widthKey(model.name));
+    if (dragged !== undefined) return `${dragged}px`;
+    let cached = state.automaticWidths.get(widthKey(model.name));
+    if (!cached) {
+      let valueChars = 0;
+      for (const [rowIndex, row] of rows.entries()) {
+        const change = state.changes.get(changeKey(rowIndex, model.name));
+        const value = change ? change.value : row[model.index] ?? null;
+        valueChars = Math.max(valueChars, displayValue(model.type, value).length);
+      }
+      cached = { header: headerCssWidth(model.name), value: Math.min(valueChars, INLINE_MAX_COLUMN_CHARS) };
+      state.automaticWidths.set(widthKey(model.name), cached);
+    }
+    return fittedColumnWidth(cached.header, cached.value, showsLookupButton(model) ? LOOKUP_BUTTON_CHROME_PX : 0);
+  });
+  const colgroup = el("colgroup");
+  if (selectable) {
+    const selectCol = el("col");
+    selectCol.style.width = `${SELECT_COLUMN_WIDTH}px`;
+    colgroup.append(selectCol);
+  }
+  const cols = widthParts.map((part) => {
+    const col = el("col");
+    col.style.width = `calc(${part})`;
+    colgroup.append(col);
+    return col;
+  });
+  table.style.width = `calc(${[selectable ? `${SELECT_COLUMN_WIDTH}px` : "", ...widthParts].filter(Boolean).join(" + ")})`;
+  if (rows.length === 0) table.style.minWidth = "calc(36ch + 20px)";
+
+  const fitColumn = (column: string) => {
+    endActiveColumnResize?.();
+    state.resizedWidths.delete(widthKey(column));
+    state.automaticWidths.delete(widthKey(column));
+    rebuild();
+  };
+
+  const moveColumn = (column: string, offset: number) => {
+    const from = columns.indexOf(column);
+    const to = from + offset;
+    if (!options.onColumnReorder || to < 0 || to >= columns.length) return;
+    const next = [...columns];
+    next.splice(from, 1);
+    next.splice(to, 0, column);
+    options.onColumnReorder(next);
+  };
+
+  const buildFilterEditor = (model: ColumnModel): HTMLElement => {
+    const form = el("form", "query-oquery-inline-filter-menu");
+    const existing = appliedFilters[model.name] ?? "";
+    const parsed = existing ? parseColumnFilter(existing) : { operator: defaultOperatorFor(model.type), operand: "" };
+    const available = operatorsFor(model.type);
+    const operator = el("select", "query-oquery-inline-filter-operator");
+    operator.setAttribute("aria-label", `Filter operator for ${model.name}`);
+    for (const option of available) {
+      const item = el("option", undefined, option.label);
+      item.value = option.symbol;
+      operator.append(item);
+    }
+    operator.value = available.some((option) => option.symbol === parsed.operator) ? parsed.operator : available[0]!.symbol;
+    const value = el("input", "query-oquery-inline-filter-value");
+    value.type = "text";
+    value.value = parsed.operand;
+    value.setAttribute("aria-label", `Filter value for ${model.name}`);
+    const syncValueState = () => {
+      const needsValue = available.find((option) => option.symbol === operator.value)?.needsValue ?? true;
+      value.disabled = !needsValue;
+      value.placeholder = needsValue ? (model.type === "Boolean" ? "true or false" : "Value") : "No value needed";
+    };
+    operator.addEventListener("change", syncValueState);
+    syncValueState();
+    const apply = (text: string) => {
+      popover.close();
+      const next = { ...appliedFilters };
+      if (text) next[model.name] = text;
+      else delete next[model.name];
+      options.onFilterChange?.(next);
+    };
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      apply(formatColumnFilter(operator.value, value.value));
+    });
+    const actions = el("div", "query-oquery-inline-filter-actions");
+    const applyButton = el("button", "query-oquery-inline-filter-apply", "Apply");
+    applyButton.type = "submit";
+    actions.append(applyButton);
+    if (existing) actions.append(button({ className: "query-oquery-inline-filter-clear", label: `Clear ${model.name} filter`, text: "Clear", onClick: () => apply("") }));
+    form.append(operator, value, actions);
+    return form;
+  };
+
+  const openColumnMenu = (model: ColumnModel, trigger: HTMLElement, anchor: HTMLElement) => {
+    const sections: HTMLElement[] = [];
+    const position = sorts.findIndex((sort) => sort.column === model.name);
+    const onSortChange = options.onSortChange;
+    if (onSortChange) {
+      const items = [
+        menuItem(popover, "Sort ascending", () => onSortChange(setGridSort(sorts, model.name, false, false))),
+        menuItem(popover, "Sort descending", () => onSortChange(setGridSort(sorts, model.name, true, false))),
+      ];
+      if (sorts.length > 0 && position < 0) items.push(menuItem(popover, "Add to sort", () => onSortChange(setGridSort(sorts, model.name, false, true)), { hint: `#${sorts.length + 1}` }));
+      if (position >= 0) items.push(menuItem(popover, "Clear sort", () => onSortChange(sorts.filter((sort) => sort.column !== model.name))));
+      sections.push(menuSection("Sort", ...items));
+    }
+    if (options.onFilterChange) sections.push(menuSection("Filter", buildFilterEditor(model)));
+    const relationItems: HTMLElement[] = [];
+    if (model.target && lookup) {
+      const target = model.target;
+      relationItems.push(menuItem(popover, `Open ${target.refEntity} lookup`, () => lookup.onOpen(model.name, target)));
+    }
+    if (options.attach) {
+      const attach = options.attach;
+      const expression = attach.expressionFor(model.name);
+      const attached = attach.isAttached(expression);
+      relationItems.push(menuItem(popover, attached ? `Remove ${expression} from query` : `Add ${expression} to query`, () => attach.onToggle(expression, attached)));
+    }
+    if (relationItems.length) sections.push(menuSection("Relation", ...relationItems));
+    const layoutItems = [menuItem(popover, "Fit column width", () => fitColumn(model.name))];
+    if (options.onColumnReorder) {
+      layoutItems.push(
+        menuItem(popover, "Move left", () => moveColumn(model.name, -1), { disabled: model.index === 0 }),
+        menuItem(popover, "Move right", () => moveColumn(model.name, 1), { disabled: model.index === columns.length - 1 }),
+      );
+    }
+    if (options.onRemoveColumn) {
+      const remove = options.onRemoveColumn;
+      layoutItems.push(menuItem(popover, "Remove from query", () => remove(model.name), { danger: true }));
+    }
+    sections.push(menuSection("Column", ...layoutItems));
+    const subtitle = [model.type, model.isKey ? "key" : null, model.relation ? `from ${model.relation.name}` : null].filter(Boolean).join(" · ");
+    popover.open(trigger, model.name, sections, anchor, subtitle);
+  };
+
+  const thead = el("thead");
+  const headRow = el("tr", "query-oquery-inline-head-row");
+  if (selectable) {
+    const selectHeader = el("th", "is-select");
+    selectHeader.scope = "col";
+    const visibleRows = rows.length;
+    const all = el("input");
+    all.type = "checkbox";
+    all.className = "query-oquery-inline-select-all";
+    all.setAttribute("aria-label", "Select all rows on this page");
+    all.checked = visibleRows > 0 && state.selection.size === visibleRows;
+    all.indeterminate = state.selection.size > 0 && state.selection.size < visibleRows;
+    all.disabled = visibleRows === 0 || !options.onDeleteRows;
+    all.addEventListener("change", () => {
+      if (all.checked) {
+        rows.forEach((row, rowIndex) => state.selection.set(rowIndex, { rowIndex, keyValues: keyValuesOf(columns, keyColumns, row) }));
+      } else state.selection.clear();
+      rebuild();
+    });
+    selectHeader.append(all);
+    headRow.append(selectHeader);
+  }
+  for (const model of models) {
+    const { name: column, target } = model;
+    const th = el("th", "query-oquery-inline-th");
+    th.scope = "col";
+    th.dataset.column = column;
+    th.title = model.relation ? `${column} · from ${model.relation.name}` : column;
+    const position = sorts.findIndex((sort) => sort.column === column);
+    const direction = position < 0 ? null : sorts[position]!.descending ? "desc" : "asc";
+    th.setAttribute("aria-sort", direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none");
+    if (model.relation) {
+      th.classList.add("is-relation");
+      th.style.setProperty("--relation-color", model.relation.color);
+    }
+    if (alignOf(model.type) === "end") th.classList.add("is-num");
+    if (lookup?.activeColumn === column) th.classList.add("is-lookup-active");
+    if (appliedFilters[column]) th.classList.add("is-filtered");
+
+    const content = el("div", "query-oquery-inline-th-content");
+    const label = el("button", "query-oquery-inline-column-label");
+    label.type = "button";
+    label.append(el("span", "query-oquery-inline-column-name", column), sortIndicator(direction, position >= 0 && sorts.length > 1 ? position + 1 : null));
+    label.disabled = !options.onSortChange && !target;
+    label.title = target
+      ? "Click to sort · Shift-click to add to sort · Ctrl-click to browse related records"
+      : "Click to sort · Shift-click to add to sort";
+    label.setAttribute("aria-label", target ? `Sort ${column}; Ctrl-click to browse ${target.refEntity}` : `Sort ${column}`);
+    content.append(label);
+    if (target && lookup && showsLookupButton(model)) {
+      const open = button({
+        className: "query-oquery-inline-lookup",
+        label: lookup.activeColumn === column ? `Close ${target.refEntity} lookup` : `Open ${target.refEntity} lookup`,
+        title: lookup.activeColumn === column ? `Close ${target.refEntity} lookup` : `Browse ${target.refEntity} and add its fields`,
+        iconName: "lookup",
+        iconSize: 12,
+        pressed: lookup.activeColumn === column,
+        onClick: (event) => {
+          event.stopPropagation();
+          lookup.onOpen(column, target);
+        },
+      });
+      content.append(open);
+    }
+    if (appliedFilters[column]) {
+      const dot = el("span", "query-oquery-inline-filter-dot");
+      dot.title = `Filtered: ${describeColumnFilter(appliedFilters[column]!)}`;
+      dot.setAttribute("aria-label", dot.title);
+      dot.setAttribute("role", "img");
+      content.append(dot);
+    }
+    th.append(content);
+
+    th.addEventListener("click", (event) => {
+      if ((event.target as Element).closest(".query-oquery-inline-lookup, .query-oquery-inline-column-menu-button, .query-oquery-inline-col-resize")) return;
+      event.stopPropagation();
+      if ((event.ctrlKey || event.metaKey) && target && lookup) {
+        event.preventDefault();
+        lookup.onOpen(column, target);
+        return;
+      }
+      if (!options.onSortChange) return;
+      options.onSortChange(nextGridSorts(context.currentSorts(), column, event.shiftKey));
+    });
+    if (options.onSortChange) th.classList.add("is-sortable");
+
+    const menuButton = button({
+      className: "query-oquery-inline-column-menu-button",
+      label: `${column} column options`,
+      title: "Column options",
+      iconName: "more",
+      iconSize: 14,
+      onClick: (event) => {
+        event.stopPropagation();
+        openColumnMenu(model, menuButton, th);
+      },
+    });
+    menuButton.setAttribute("aria-haspopup", "dialog");
+    th.append(menuButton);
+    th.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openColumnMenu(model, menuButton, th);
+    });
+
+    const grip = el("span", "query-oquery-inline-col-resize");
+    grip.title = "Drag to resize · double-click to fit";
+    grip.tabIndex = 0;
+    grip.setAttribute("role", "separator");
+    grip.setAttribute("aria-orientation", "vertical");
+    grip.setAttribute("aria-label", `Resize ${column}`);
+    grip.setAttribute("aria-valuemin", String(MIN_COLUMN_WIDTH));
+    grip.setAttribute("aria-valuenow", String(state.resizedWidths.get(widthKey(column)) ?? MIN_COLUMN_WIDTH));
+    grip.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      const previousWidth = th.getBoundingClientRect().width;
+      const width = Math.max(MIN_COLUMN_WIDTH, Math.round(previousWidth) + (event.key === "ArrowLeft" ? -RESIZE_STEP_PX : RESIZE_STEP_PX));
+      cols[model.index]!.style.width = `${width}px`;
+      table.style.width = `${table.getBoundingClientRect().width + width - previousWidth}px`;
+      state.resizedWidths.set(widthKey(column), width);
+      grip.setAttribute("aria-valuenow", String(width));
+    });
+    grip.addEventListener("dblclick", (event) => {
+      event.stopPropagation();
+      fitColumn(column);
+    });
+    grip.addEventListener("mousedown", (event) => startColumnResize(event, table, state, column, cols[model.index]!, th.getBoundingClientRect().width, grip));
+    grip.addEventListener("click", (event) => event.stopPropagation());
+    th.append(grip);
+
+    if (options.onColumnReorder) {
+      const onColumnReorder = options.onColumnReorder;
+      // Dragging a header onto another header moves the dragged column to the target's position.
+      th.draggable = true;
+      th.classList.add("is-draggable");
+      th.addEventListener("dragstart", (event) => {
+        event.dataTransfer?.setData("text/plain", column);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+        th.classList.add("is-dragging");
+      });
+      th.addEventListener("dragend", () => th.classList.remove("is-dragging"));
+      th.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        th.classList.add("is-drop-target");
+      });
+      th.addEventListener("dragleave", () => th.classList.remove("is-drop-target"));
+      th.addEventListener("drop", (event) => {
+        event.preventDefault();
+        th.classList.remove("is-drop-target");
+        const dragged = event.dataTransfer?.getData("text/plain") ?? "";
+        if (!dragged || dragged === column || !columns.includes(dragged)) return;
+        const next = columns.filter((name) => name !== dragged);
+        next.splice(columns.indexOf(column), 0, dragged);
+        onColumnReorder(next);
+      });
+    }
+    headRow.append(th);
+  }
+  thead.append(headRow);
+
+  if (options.onFilterChange && showFilters) {
+    const onFilterChange = options.onFilterChange;
+    // Filters are applied by the server, so a change commits on Enter or blur and reruns the context.
+    const filterRow = el("tr", "query-oquery-inline-filter-row");
+    if (selectable) filterRow.append(el("th", "is-select"));
+    const inputs = models.map((model) => {
+      const th = el("th");
+      const input = el("input", "query-oquery-inline-filter-input");
+      input.type = "search";
+      input.value = appliedFilters[model.name] ?? "";
+      input.placeholder = FILTER_PLACEHOLDERS[model.type];
+      input.title = input.value ? `${describeColumnFilter(input.value)} · operators: = <> > >= < <= LIKE IS NULL` : "Type a value (contains) or start with an operator: = <> > >= < <= LIKE IS NULL";
+      input.setAttribute("aria-label", `Filter ${model.name}`);
+      input.dataset.focusKey = `${options.contextName}\u0000filter\u0000${model.name}`;
+      th.append(input);
+      filterRow.append(th);
+      return { column: model.name, input };
+    });
+    let lastFilters = appliedFilters;
+    const commitFilters = () => {
+      const filters = Object.fromEntries(inputs.map(({ column, input }) => [column, input.value.trim()] as const).filter(([, value]) => value !== ""));
+      const same = Object.keys(filters).length === Object.keys(lastFilters).length
+        && Object.entries(filters).every(([column, value]) => lastFilters[column] === value);
+      if (same) return;
+      lastFilters = filters;
+      onFilterChange(filters);
+    };
+    for (const { input } of inputs) {
+      input.addEventListener("change", commitFilters);
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        commitFilters();
+      });
+    }
+    thead.append(filterRow);
+  }
+
+  const tbody = el("tbody");
+  const columnOffset = selectable ? 1 : 0;
+  if (rows.length === 0) {
+    const tr = el("tr");
+    const td = el("td", "is-empty", "No records matched this query.");
+    td.colSpan = Math.max(columns.length, 1) + columnOffset;
+    td.title = td.textContent ?? "";
+    tr.append(td);
+    tbody.append(tr);
+  }
+  const changes = state.changes;
+  const showChangedOnly = changes.size > 0 && state.changedOnly;
+  const changedRowIndexes = showChangedOnly ? new Set([...changes.values()].map((change) => change.rowIndex)) : null;
+  const firstVisibleRow = rows.findIndex((_, rowIndex) => !changedRowIndexes || changedRowIndexes.has(rowIndex));
+  const active = state.activeCell && columns.includes(state.activeCell.column) && state.activeCell.row < rows.length
+    ? state.activeCell
+    : firstVisibleRow >= 0 && columns.length ? { row: firstVisibleRow, column: columns[0]! } : undefined;
+  let focusTarget: HTMLElement | null = null;
+
+  const currentEditValue = (rowIndex: number, model: ColumnModel): string | null => {
+    const change = changes.get(changeKey(rowIndex, model.name));
+    return change ? change.value : editValueOf(model.type, rows[rowIndex]![model.index] ?? null);
+  };
+
+  // Records an edit. Returning to the original value drops the change. `next` is where the active cell goes afterwards;
+  // `focus` is false when the edit ended because focus moved elsewhere, so the rebuilt grid does not take it back.
+  const commitCell = (rowIndex: number, model: ColumnModel, value: string | null, next?: { row: number; column: string }, focus = true) => {
+    const raw = rows[rowIndex]![model.index] ?? null;
+    const key = changeKey(rowIndex, model.name);
+    if (value === editValueOf(model.type, raw)) changes.delete(key);
+    else {
+      const row = rows[rowIndex]!;
+      changes.set(key, {
+        rowIndex,
+        column: model.name,
+        value,
+        originalValue: raw,
+        keyValues: keyValuesOf(columns, keyColumns, row),
+        rowValues: Object.fromEntries(columns.map((name, index) => [name, row[index] ?? ""])),
+      });
+    }
+    if (changes.size === 0) state.changedOnly = false;
+    state.activeCell = next ?? { row: rowIndex, column: model.name };
+    state.focusActiveCell = focus;
+    rebuild();
+  };
+
+  const cycleBoolean = (rowIndex: number, model: ColumnModel) => {
+    const edit = currentEditValue(rowIndex, model);
+    commitCell(rowIndex, model, edit === null ? "true" : edit === "true" ? "false" : null);
+  };
+
+  for (const [rowIndex, row] of rows.entries()) {
+    if (changedRowIndexes && !changedRowIndexes.has(rowIndex)) continue;
+    const tr = el("tr");
+    tr.dataset.row = String(rowIndex);
+    if (selectable) {
+      const selected = state.selection.has(rowIndex);
+      tr.classList.toggle("is-selected", selected);
+      const selectCell = el("td", "is-select");
+      const selector = el("input", "query-oquery-inline-row-select");
+      selector.type = "checkbox";
+      selector.checked = selected;
+      selector.setAttribute("aria-label", `Select row ${rowIndex + 1}`);
+      selectCell.append(selector);
+      tr.append(selectCell);
+    }
+    for (const model of models) {
+      const td = el("td", "query-oquery-inline-cell");
+      td.dataset.column = model.name;
+      const raw = row[model.index] ?? null;
+      const change = changes.get(changeKey(rowIndex, model.name));
+      const edit = change ? change.value : editValueOf(model.type, raw);
+      const align = alignOf(model.type);
+      if (align !== "start") td.classList.add(align === "end" ? "is-num" : "is-bool");
+      if (change) td.classList.add("is-changed");
+      if (model.relation) {
+        td.classList.add("is-relation");
+        td.style.setProperty("--relation-color", model.relation.color);
+      }
+      const isActive = active?.row === rowIndex && active.column === model.name;
+      td.tabIndex = isActive ? 0 : -1;
+      if (isActive && state.focusActiveCell) focusTarget = td;
+      if (model.type === "Boolean" && editable) {
+        const box = el("input", "query-oquery-inline-cell-check");
+        box.type = "checkbox";
+        box.tabIndex = -1;
+        box.checked = edit === "true";
+        box.indeterminate = edit === null;
+        box.title = edit === null ? "NULL" : edit === "true" ? "True" : "False";
+        box.setAttribute("aria-label", `${model.name} row ${rowIndex + 1}`);
+        // The click is cancelled because the commit redraws the grid with the cycled state.
+        box.addEventListener("click", (event) => {
+          event.preventDefault();
+          cycleBoolean(rowIndex, model);
+        });
+        td.append(box);
+      } else {
+        const text = displayValue(model.type, change ? change.value : raw);
+        const isNull = (change ? change.value : raw) === null;
+        const value = el("span", isNull ? "query-oquery-inline-value is-null" : "query-oquery-inline-value", text);
+        td.append(value);
+        td.title = isNull ? "NULL" : text;
+      }
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  if (state.focusActiveCell) {
+    state.focusActiveCell = false;
+    const target = focusTarget as HTMLElement | null;
+    // The zone moves the new cells into the live grid synchronously; focus once that has happened.
+    if (target) queueMicrotask(() => {
+      if (target.isConnected) target.focus({ preventScroll: false });
+    });
+  }
+
+  // Cell interaction is delegated: one set of listeners serves every cell of the page.
+  const cellOf = (target: EventTarget | null): HTMLTableCellElement | null =>
+    target instanceof Element ? target.closest<HTMLTableCellElement>("td.query-oquery-inline-cell") : null;
+  const modelOf = (td: HTMLTableCellElement) => models.find((model) => model.name === td.dataset.column)!;
+  const rowOf = (td: HTMLTableCellElement) => Number((td.parentElement as HTMLTableRowElement).dataset.row);
+
+  const activate = (td: HTMLTableCellElement, focus = true) => {
+    for (const cell of Array.from(tbody.querySelectorAll<HTMLElement>('td.query-oquery-inline-cell[tabindex="0"]'))) {
+      if (cell !== td) cell.tabIndex = -1;
+    }
+    td.tabIndex = 0;
+    state.activeCell = { row: rowOf(td), column: td.dataset.column! };
+    if (focus) td.focus({ preventScroll: false });
+  };
+
+  const cellAt = (rowElement: Element | null | undefined, columnIndex: number): HTMLTableCellElement | null => {
+    if (!(rowElement instanceof HTMLTableRowElement)) return null;
+    return (rowElement.cells[columnIndex + columnOffset] as HTMLTableCellElement | undefined) ?? null;
+  };
+
+  const neighbour = (td: HTMLTableCellElement, rowDelta: number, columnDelta: number): HTMLTableCellElement | null => {
+    const bodyRows = Array.from(tbody.rows).filter((candidate) => candidate.dataset.row !== undefined);
+    const rowPosition = bodyRows.indexOf(td.parentElement as HTMLTableRowElement);
+    const columnIndex = modelOf(td).index;
+    const nextRow = Math.max(0, Math.min(bodyRows.length - 1, rowPosition + rowDelta));
+    const nextColumn = Math.max(0, Math.min(models.length - 1, columnIndex + columnDelta));
+    return cellAt(bodyRows[nextRow], nextColumn);
+  };
+
+  const beginEdit = (td: HTMLTableCellElement, initialText?: string) => {
+    if (!editable || td.classList.contains("is-editing")) return;
+    const model = modelOf(td);
+    const rowIndex = rowOf(td);
+    if (model.type === "Boolean") {
+      cycleBoolean(rowIndex, model);
+      return;
+    }
+    const edit = currentEditValue(rowIndex, model);
+    // A typed character starts a text edit; a datetime always opens its picker with the current value.
+    const typed = model.type === "Datetime" ? undefined : initialText;
+    const input = el("input", "query-oquery-inline-cell-input");
+    input.type = model.type === "Datetime" && (edit === null || isDateTimeLocal(edit)) ? "datetime-local" : "text";
+    input.value = typed ?? edit ?? "";
+    input.setAttribute("aria-label", `${model.name} row ${rowIndex + 1}`);
+    const saved = Array.from(td.childNodes);
+    td.classList.add("is-editing");
+    td.replaceChildren(input);
+    let finished = false;
+    const finish = (commit: boolean, move?: HTMLTableCellElement | null, refocus = true) => {
+      if (finished) return;
+      finished = true;
+      const value = model.type === "Datetime" && input.value === "" ? null : input.value;
+      if (commit && value !== edit) {
+        commitCell(rowIndex, model, value, move ? { row: rowOf(move), column: move.dataset.column! } : undefined, refocus);
+        return;
+      }
+      td.classList.remove("is-editing");
+      td.replaceChildren(...saved);
+      activate(move ?? td, refocus);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        finish(false);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        finish(true, neighbour(td, event.shiftKey ? -1 : 1, 0));
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        finish(true, neighbour(td, 0, event.shiftKey ? -1 : 1));
+      }
+    });
+    input.addEventListener("blur", () => finish(true, undefined, false));
+    input.focus({ preventScroll: true });
+    if (typed === undefined) input.select();
+    else input.setSelectionRange(input.value.length, input.value.length);
+  };
+
+  const copyCell = (td: HTMLTableCellElement) => {
+    const model = modelOf(td);
+    const value = currentEditValue(rowOf(td), model);
+    void navigator.clipboard?.writeText(value === null ? "" : displayValue(model.type, value)).catch(() => undefined);
+    td.classList.add("is-copied");
+    window.setTimeout(() => td.classList.remove("is-copied"), 600);
+  };
+
+  tbody.addEventListener("change", (event) => {
+    const selector = event.target;
+    if (!(selector instanceof HTMLInputElement) || !selector.classList.contains("query-oquery-inline-row-select")) return;
+    const tr = selector.closest("tr")!;
+    const rowIndex = Number(tr.dataset.row);
+    if (selector.checked) state.selection.set(rowIndex, { rowIndex, keyValues: keyValuesOf(columns, keyColumns, rows[rowIndex]!) });
+    else state.selection.delete(rowIndex);
+    rebuild();
+  });
+  tbody.addEventListener("click", (event) => {
+    const td = cellOf(event.target);
+    if (td && !td.classList.contains("is-editing")) activate(td);
+  });
+  tbody.addEventListener("dblclick", (event) => {
+    const td = cellOf(event.target);
+    if (td) beginEdit(td);
+  });
+  tbody.addEventListener("keydown", (event) => {
+    const td = cellOf(event.target);
+    if (!td || event.target !== td) return;
+    const ctrl = event.ctrlKey || event.metaKey;
+    const moves: Record<string, [number, number]> = {
+      ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
+      PageUp: [-PAGE_JUMP_ROWS, 0], PageDown: [PAGE_JUMP_ROWS, 0],
+    };
+    let target: HTMLTableCellElement | null = null;
+    if (moves[event.key]) {
+      const [rowDelta, columnDelta] = moves[event.key]!;
+      target = neighbour(td, rowDelta, columnDelta);
+    } else if (event.key === "Home") {
+      target = neighbour(td, ctrl ? -rows.length : 0, -models.length);
+    } else if (event.key === "End") {
+      target = neighbour(td, ctrl ? rows.length : 0, models.length);
+    } else if (event.key === "Enter" || event.key === "F2") {
+      event.preventDefault();
+      beginEdit(td);
+      return;
+    } else if (event.key === " " && modelOf(td).type === "Boolean" && editable) {
+      event.preventDefault();
+      cycleBoolean(rowOf(td), modelOf(td));
+      return;
+    } else if (ctrl && event.key.toLowerCase() === "c") {
+      event.preventDefault();
+      copyCell(td);
+      return;
+    } else if (editable && event.key.length === 1 && !ctrl && !event.altKey && modelOf(td).type !== "Boolean") {
+      event.preventDefault();
+      beginEdit(td, event.key);
+      return;
+    }
+    if (target) {
+      event.preventDefault();
+      activate(target);
+    }
+  });
+
+  table.append(colgroup, thead, tbody);
+  body.append(table);
+  return body;
+}
+
+export function selectedRowsOf(state: GridUiState): InlineRowSelection[] {
+  return [...state.selection.values()];
+}

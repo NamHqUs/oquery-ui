@@ -1,0 +1,98 @@
+// Small DOM helpers for the vanilla grid. Values are always set with textContent, so query data is never parsed as HTML.
+
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+type IconShape = [tag: string, attrs: Record<string, string>];
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// Stroke icons on a 24-unit grid. Icon-only buttons carry their accessible name in aria-label.
+function svgIcon(size: number, shapes: IconShape[], filled = false): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", filled ? "currentColor" : "none");
+  svg.setAttribute("stroke", filled ? "none" : "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attrs] of shapes) {
+    const element = document.createElementNS(SVG_NS, tag);
+    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
+    svg.append(element);
+  }
+  return svg;
+}
+
+const ICONS = {
+  filter: [["path", { d: "M3 5h18l-7 8.2V19l-4 2v-7.8L3 5z" }]],
+  reset: [["path", { d: "M3 12a9 9 0 1 0 3-6.7L3 8" }], ["polyline", { points: "3 3 3 8 8 8" }]],
+  close: [["line", { x1: "6", y1: "6", x2: "18", y2: "18" }], ["line", { x1: "18", y1: "6", x2: "6", y2: "18" }]],
+  copy: [["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2" }], ["path", { d: "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" }]],
+  prev: [["polyline", { points: "15 6 9 12 15 18" }]],
+  next: [["polyline", { points: "9 6 15 12 9 18" }]],
+  more: [["circle", { cx: "5", cy: "12", r: "1.6" }], ["circle", { cx: "12", cy: "12", r: "1.6" }], ["circle", { cx: "19", cy: "12", r: "1.6" }]],
+  // A link: the column refers to a row of another entity.
+  lookup: [["path", { d: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" }], ["path", { d: "M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" }]],
+  sort: [["path", { d: "M7 4v16M3 16l4 4 4-4" }], ["path", { d: "M17 20V4M13 8l4-4 4 4" }]],
+  search: [["circle", { cx: "11", cy: "11", r: "7" }], ["line", { x1: "21", y1: "21", x2: "16.65", y2: "16.65" }]],
+  key: [["circle", { cx: "8", cy: "15", r: "4" }], ["path", { d: "M10.8 12.2 20 3M16 7l3 3M14 9l2 2" }]],
+} satisfies Record<string, IconShape[]>;
+
+export type IconName = keyof typeof ICONS;
+
+export function icon(name: IconName, size = 14): SVGSVGElement {
+  return svgIcon(size, ICONS[name], name === "more");
+}
+
+// Always rendered in a header; unsorted shows both arrows dimmed, sorted shows the active direction and its multi-sort rank.
+export function sortIndicator(direction: "asc" | "desc" | null, rank: number | null): HTMLSpanElement {
+  const wrapper = el("span", "query-oquery-inline-sort");
+  wrapper.dataset.sort = direction ?? "none";
+  wrapper.setAttribute("aria-hidden", "true");
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 10 12");
+  svg.setAttribute("width", "8");
+  svg.setAttribute("height", "10");
+  const path = document.createElementNS(SVG_NS, "path");
+  const up = "M5 0 L9.5 5 H0.5 Z";
+  const down = "M5 12 L0.5 7 H9.5 Z";
+  path.setAttribute("d", direction === "asc" ? up : direction === "desc" ? down : `${up} ${down}`);
+  path.setAttribute("fill", "currentColor");
+  svg.append(path);
+  wrapper.append(svg);
+  if (rank !== null) wrapper.append(el("sup", "query-oquery-inline-sort-rank", String(rank)));
+  return wrapper;
+}
+
+export type ButtonSpec = {
+  className: string;
+  label: string;
+  text?: string;
+  iconName?: IconName;
+  iconSize?: number;
+  title?: string;
+  disabled?: boolean;
+  pressed?: boolean;
+  onClick?: (event: MouseEvent) => void;
+};
+
+export function button(spec: ButtonSpec): HTMLButtonElement {
+  const element = el("button", spec.className);
+  element.type = "button";
+  if (spec.iconName) element.append(icon(spec.iconName, spec.iconSize));
+  if (spec.text !== undefined) element.append(el("span", "query-oquery-inline-button-text", spec.text));
+  element.title = spec.title ?? spec.label;
+  element.setAttribute("aria-label", spec.label);
+  if (spec.pressed !== undefined) element.setAttribute("aria-pressed", String(spec.pressed));
+  element.disabled = spec.disabled ?? false;
+  if (spec.onClick) element.addEventListener("click", spec.onClick);
+  return element;
+}

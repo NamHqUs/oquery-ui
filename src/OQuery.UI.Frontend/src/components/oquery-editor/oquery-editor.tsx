@@ -12,7 +12,7 @@ import { normalizeOqueryEditorText } from "./oquery-editor-text";
 import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange, getOqueryFoldingRanges } from "./oquery-monaco-adapters";
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
 import type { InlineCellChange, InlineRowSelection } from "./oquery-inline-result";
-import type { LookupRowsQuery } from "./lookup-panel";
+import type { LookupRowsQuery } from "./lookup-drawer";
 import { InlineResultZones } from "./oquery-inline-zones";
 import type { OQueryErrorPosition } from "./oquery-validation";
 

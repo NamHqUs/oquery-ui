@@ -1,0 +1,73 @@
+import type { GridSort, QueryResult } from "../../../services/dynamic-query-service";
+import type { LookupTarget } from "../lookup-projection";
+
+// The OQuery text a run executed. Its SQL is generated only when the user opens the SQL view.
+export type InlineSqlSource = { text: string; context?: string; columnFilters?: Record<string, string>; sorts?: GridSort[] };
+
+// Inline results are keyed by OQuery context name and stay until cleared or replaced by another run of that context.
+export type InlineQueryResult = {
+  status: "loading" | "succeeded" | "failed";
+  result: QueryResult | null;
+  sql: string | null;
+  sqlSource?: InlineSqlSource;
+  sqlLoading?: boolean;
+  error: string;
+  selectedQueryText?: string;
+};
+
+export type InlineResultMode = "data" | "sql";
+export type InlineResultView = { node: HTMLElement; height: number };
+
+// A null value is a database NULL; it is what a Boolean editor's NULL state and a cleared datetime produce.
+export type InlineCellChange = {
+  rowIndex: number;
+  column: string;
+  value: string | null;
+  originalValue: string | null;
+  keyValues: Record<string, string>;
+  rowValues: Record<string, string>;
+};
+export type InlineRowSelection = { rowIndex: number; keyValues: Record<string, string> };
+
+export type InlineLookupOptions = {
+  targetFor: (column: string) => LookupTarget | null;
+  onOpen: (column: string, target: LookupTarget) => void;
+  // The root column whose lookup drawer is open, highlighted in the header.
+  activeColumn?: string;
+};
+
+// The lookup drawer sits beside the grid body. `height` is its fixed height; the zone grows to fit it.
+export type InlineLookupDrawer = { node: HTMLElement; height: number; rootColumn: string };
+
+// Column-menu actions of a lookup Records grid: a column of the lookup entity can be added to or removed from the root query.
+export type InlineAttachOptions = {
+  expressionFor: (column: string) => string;
+  isAttached: (expression: string) => boolean;
+  onToggle: (expression: string, attached: boolean) => void;
+};
+
+export type InlineGridOptions = {
+  contextName: string;
+  entry: InlineQueryResult;
+  mode?: InlineResultMode;
+  collapsed?: boolean;
+  // "full" is an editor result: Data/SQL, clear, editing and selection. "compact" is a read-only browse grid inside a lookup drawer.
+  variant?: "full" | "compact";
+  // Called for any change that needs the grid rebuilt (toggles, edits, selection). The mode is the one to render next.
+  onModeChange: (mode: InlineResultMode) => void;
+  onClear?: () => void;
+  onCancel?: () => void;
+  onPageChange?: (page: number) => void;
+  onSaveChanges?: (changes: InlineCellChange[]) => void | Promise<void>;
+  onDiscardChanges?: () => void;
+  onDeleteRows?: (rows: InlineRowSelection[]) => void;
+  onFilterChange?: (filters: Record<string, string>) => void;
+  onSortChange?: (sorts: GridSort[]) => void;
+  onColumnReorder?: (columns: string[]) => void;
+  onRemoveColumn?: (column: string) => void;
+  lookup?: InlineLookupOptions;
+  drawer?: InlineLookupDrawer;
+  attach?: InlineAttachOptions;
+  // The sorts the user has asked for, read when a header is clicked. A reload may not have replaced entry yet.
+  currentSorts?: () => GridSort[];
+};
