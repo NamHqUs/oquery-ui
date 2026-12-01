@@ -69,9 +69,9 @@ function isolateFromEditor(node: HTMLElement, mode: string): void {
     const control = target?.closest("button, input, select, textarea, label, [tabindex]");
     if (!control || control === node) node.focus({ preventScroll: true });
   });
-  // Ctrl+F with no cell focused opens the Filters dropdown, not Monaco's find widget.
+  // Alt+R with no cell focused opens the Filters dropdown.
   node.addEventListener("keydown", (event) => {
-    if (event.target !== node || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "f") return;
+    if (event.target !== node || !event.altKey || event.key.toLowerCase() !== "r") return;
     event.preventDefault();
     node.querySelector<HTMLButtonElement>('.query-oquery-inline-tools button[aria-label="Filters"]')?.click();
   });

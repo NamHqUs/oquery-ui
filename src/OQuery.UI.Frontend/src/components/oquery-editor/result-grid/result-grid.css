@@ -1021,6 +1021,34 @@
   font-weight: 600;
 }
 
+.query-oquery-inline-filters-menu .query-oquery-inline-filter-operator {
+  box-sizing: border-box;
+  width: max-content;
+  height: 24px;
+  min-width: 0;
+  padding: 0 4px !important;
+  border: 0;
+  border-radius: 3px;
+  appearance: none;
+  background: transparent;
+  color: #cfc3fb;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.query-oquery-inline-filters-menu .query-oquery-inline-filter-operator:focus-visible {
+  background-color: rgba(124, 92, 224, .22);
+  outline: 0;
+}
+
+.query-oquery-inline-filters-menu .query-oquery-inline-filter-operator option {
+  background: #1a2235;
+  color: #dbe3f1;
+}
+
 .query-oquery-inline-filter-operator-list {
   position: fixed;
   z-index: 10;
@@ -1124,9 +1152,9 @@
 .query-oquery-inline-filter-value {
   box-sizing: border-box;
   width: 100%;
-  height: 28px;
+  height: 24px;
   padding: 0 8px;
-  border: 1px solid #3e4c6c;
+  border: 0;
   border-radius: 2px;
   background: #111827;
   color: #dbe3f1;
@@ -1155,17 +1183,34 @@
 .query-oquery-inline-filters-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
   padding-top: 10px;
   border-top: 1px solid #242c3b;
 }
 
-.query-oquery-inline-filters-footer-end {
+.query-oquery-inline-filters-top {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.query-oquery-inline-filters-top .query-oquery-inline-sort-search {
+  flex: 0 0 120px;
+  width: 120px;
+  height: 26px;
+}
+
+.query-oquery-inline-filters-top .query-oquery-inline-filters-toggle {
+  margin-left: auto;
+}
+
+.query-oquery-inline-filters-footer .button {
+  height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-filters-toggle {
@@ -1218,52 +1263,6 @@
   background: #f3edff;
 }
 
-.query-oquery-inline-filters-clear {
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #aab3c2;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.query-oquery-inline-filters-clear:hover:not(:disabled),
-.query-oquery-inline-filters-clear:focus-visible {
-  background: #1d2433;
-  color: #dbe3f1;
-  outline: 0;
-}
-
-.query-oquery-inline-filters-clear:disabled {
-  opacity: .35;
-  cursor: default;
-}
-
-.query-oquery-inline-filters-apply {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 10px 0 12px;
-  border: 1px solid #7c5cd6;
-  border-radius: 5px;
-  background: #6d4fd0;
-  color: #fff;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.query-oquery-inline-filters-apply:hover,
-.query-oquery-inline-filters-apply:focus-visible {
-  background: #7d61de;
-  outline: 0;
-}
-
 .query-oquery-inline-filters-kbd {
   padding: 1px 5px;
   border: 1px solid rgba(255, 255, 255, .35);
@@ -1284,7 +1283,7 @@
 }
 
 .query-oquery-inline-popover:has(> .query-oquery-inline-filters-menu) {
-  width: 380px;
+  width: max-content;
 }
 
 .query-oquery-inline-filters-menu {
@@ -1292,11 +1291,12 @@
 }
 
 .query-oquery-inline-filter-field {
+  position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(72px, 96px) 116px minmax(120px, 1fr) 22px;
+  grid-template-columns: 16px minmax(72px, 96px) 64px 70px;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 26px;
 }
 
 .query-oquery-inline-filter-field[hidden] {
@@ -1313,6 +1313,7 @@
 
 .query-oquery-inline-filter-field-name {
   min-width: 0;
+  font-weight: 400;
   overflow: hidden;
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
   text-overflow: ellipsis;
@@ -1321,14 +1322,19 @@
 
 .query-oquery-inline-filter-field .query-oquery-inline-filter-value {
   min-width: 0;
+  padding-right: 0;
+  text-overflow: ellipsis;
 }
 
 .query-oquery-inline-filter-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
   border-radius: 4px;

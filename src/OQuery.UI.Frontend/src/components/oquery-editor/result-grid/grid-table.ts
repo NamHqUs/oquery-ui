@@ -541,7 +541,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const td = el("td", "is-empty", "No records matched this query.");
     td.colSpan = Math.max(columns.length, 1) + columnOffset;
     td.title = td.textContent ?? "";
-    // Focusable so the click keeps focus in the grid; otherwise Monaco keeps the keyboard and Ctrl+F opens its find widget.
+    // Focusable so the click keeps focus in the grid; otherwise Monaco keeps the keyboard and Alt+R opens nothing in the grid.
     td.tabIndex = 0;
     td.addEventListener("mousedown", () => td.focus());
     tr.append(td);
@@ -765,7 +765,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     for (const td of selectedCellsOf(selection)) td.classList.add("is-in-selection");
   };
 
-  // Ctrl+F: the Filters dropdown opens filled from the selected cells, or empty when no cell is selected.
+  // Alt+R: the Filters dropdown opens filled from the selected cells, or empty when no cell is selected.
   const openFiltersForSelection = (td: HTMLTableCellElement) => {
     if (!options.onFilterChange) return;
     const selection = state.cellSelection?.result === result ? state.cellSelection : undefined;
@@ -881,7 +881,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
   });
   tbody.addEventListener("keydown", (event) => {
     if (event.target instanceof HTMLTableCellElement && event.target.classList.contains("is-empty")) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+      if (event.altKey && event.key.toLowerCase() === "r") {
         event.preventDefault();
         openFiltersForSelection(event.target);
       }
@@ -910,7 +910,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       event.preventDefault();
       cycleBoolean(rowOf(td), modelOf(td));
       return;
-    } else if (ctrl && event.key.toLowerCase() === "f") {
+    } else if (event.altKey && event.key.toLowerCase() === "r") {
       event.preventDefault();
       openFiltersForSelection(td);
       return;

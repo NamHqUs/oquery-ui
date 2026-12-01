@@ -7,12 +7,12 @@ export type FilterField = { name: string; type: string };
 export type FilterMenuRequest = {
   fields: FilterField[];
   applied: Record<string, string>;
-  // Text filled in for some fields (from Ctrl+F). It replaces their applied filter in the draft; nothing applies until Apply.
+  // Text filled in for some fields (from Alt+R). It replaces their applied filter in the draft; nothing applies until Apply.
   prefill?: Record<string, string>;
   showSearchBar: boolean;
   onToggleSearchBar: () => void;
   onApply: (filters: Record<string, string>) => void;
-  // Ctrl+F: the first filled row's value is focused with its text selected, so the user can type over it.
+  // Alt+R: the first filled row's value is focused with its text selected, so the user can type over it.
   focusFirstPrefill?: boolean;
 };
 
@@ -149,7 +149,7 @@ export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, reque
     empty.hidden = matches > 0;
   });
 
-  // The bottom bar: a switch for the header search bar on the left; Clear all (text action) and Apply (primary, Enter) on the right.
+  // The top row holds the search field and the header search bar switch; the footer holds Clear all and Apply (Enter).
   const showBar = el("button", "query-oquery-inline-filters-toggle");
   showBar.type = "button";
   showBar.setAttribute("aria-label", "Show search bar");
@@ -159,18 +159,21 @@ export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, reque
     popover.close();
     request.onToggleSearchBar();
   });
-  const clearAll = el("button", "query-oquery-inline-filters-clear", "Clear all");
-  clearAll.type = "button";
-  clearAll.setAttribute("aria-label", "Clear all filters");
-  clearAll.addEventListener("click", () => {
-    for (const name of Object.keys(draft)) delete draft[name];
-    invalid.clear();
-    sync();
+  const clearAll = button({
+    className: "button secondary query-oquery-inline-filters-clear",
+    label: "Clear all filters",
+    text: "Clear all",
+    iconName: "close",
+    iconSize: 12,
+    onClick: () => {
+      for (const name of Object.keys(draft)) delete draft[name];
+      invalid.clear();
+      sync();
+    },
   });
-  const apply = el("button", "query-oquery-inline-filters-apply");
+  const apply = button({ className: "button primary query-oquery-inline-filters-apply", label: "Apply filters", text: "Apply", iconName: "check", iconSize: 12 });
   apply.type = "submit";
-  apply.setAttribute("aria-label", "Apply filters");
-  apply.append(el("span", undefined, "Apply"), el("kbd", "query-oquery-inline-filters-kbd", "Enter"));
+  apply.append(el("kbd", "query-oquery-inline-filters-kbd", "Enter"));
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -182,11 +185,11 @@ export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, reque
     request.onApply(Object.fromEntries(Object.entries(draft).filter(([, text]) => text !== "")));
   });
 
-  const endActions = el("div", "query-oquery-inline-filters-footer-end");
-  endActions.append(clearAll, apply);
+  const top = el("div", "query-oquery-inline-filters-top");
+  top.append(search, showBar);
   const footer = el("div", "query-oquery-inline-filters-footer");
-  footer.append(showBar, endActions);
-  form.append(search, list, hint, footer);
+  footer.append(clearAll, apply);
+  form.append(top, list, hint, footer);
   list.append(empty);
   sync();
   popover.open(trigger, "Filters", [form], trigger, undefined, { header: false });
