@@ -203,15 +203,13 @@ describe("result grid", () => {
     expect(menu.querySelector<HTMLElement>('[data-column="IsMale"]')!.classList.contains("is-filtered")).toBe(false);
   });
 
-  it("edits a draft from the ascending, descending, and remove icons and applies it only with Apply, with Clear all as the first action", () => {
+  it("edits a draft from the ascending and descending icons and applies it only with Apply, with Clear all as the first action", () => {
     const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
     button(node, "Sort columns").click();
     const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
     expect(menu.querySelector(".query-oquery-inline-sort-actions")!.firstElementChild).toBe(button(menu, "Clear all sorting"));
     button(menu, "Sort Id ascending").click();
-    button(menu, "Remove Name from sorting").click();
     expect(button(menu, "Sort Id ascending").getAttribute("aria-pressed")).toBe("true");
-    expect(button(menu, "Remove Name from sorting").disabled).toBe(true);
     expect(actions.sort).not.toHaveBeenCalled();
     button(menu, "Clear all sorting").click();
     expect(button(menu, "Clear all sorting").disabled).toBe(true);

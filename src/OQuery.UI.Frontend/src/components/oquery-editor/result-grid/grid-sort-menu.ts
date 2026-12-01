@@ -6,7 +6,7 @@ import { setGridSort } from "./grid-sort";
 
 export type GridField = { name: string; type: string };
 
-type ColumnRow = { column: string; row: HTMLElement; asc: HTMLButtonElement; desc: HTMLButtonElement; remove: HTMLButtonElement };
+type ColumnRow = { column: string; row: HTMLElement; asc: HTMLButtonElement; desc: HTMLButtonElement };
 
 // Moves one sort key to a new priority position; the position is clamped to the list.
 function moveDraftSort(draft: GridSort[], column: string, toIndex: number): GridSort[] {
@@ -18,7 +18,7 @@ function moveDraftSort(draft: GridSort[], column: string, toIndex: number): Grid
   return next;
 }
 
-// The menu edits a draft. The ascending, descending, and remove icons change only the draft; Clear all empties it; Apply commits it.
+// The menu edits a draft. The ascending and descending icons change only the draft; Clear all empties it; Apply commits it.
 // Sorted columns sit at the top in priority order and can be reordered by drag or Alt+ArrowUp/ArrowDown.
 export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields: GridField[], sorts: GridSort[], onSortChange: (sorts: GridSort[]) => void): void {
   let draft = sorts;
@@ -66,17 +66,13 @@ export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields:
     const desc = choice("sort-desc", `Sort ${column} descending`, () => {
       draft = setGridSort(draft, column, true, true);
     });
-    const remove = choice("remove", `Remove ${column} from sorting`, () => {
-      draft = draft.filter((item) => item.column !== column);
-    });
-    remove.classList.add("is-remove");
+    choices.append(asc, desc);
     const handle = el("span", "query-oquery-inline-sort-handle", "⋮⋮");
     handle.setAttribute("aria-hidden", "true");
     const typeBadge = el("span", "query-oquery-inline-field-type");
     typeBadge.append(icon(typeIconName(type), 13));
     typeBadge.title = type;
     typeBadge.setAttribute("aria-hidden", "true");
-    choices.append(asc, desc, remove);
     row.append(handle, typeBadge, el("span", "query-oquery-inline-sort-column-name", column), choices);
     list.append(row);
 
@@ -119,7 +115,7 @@ export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields:
       sync();
       (event.target as HTMLElement).focus({ preventScroll: true });
     });
-    return { column, row, asc, desc, remove };
+    return { column, row, asc, desc };
   });
   list.append(empty);
   search.addEventListener("input", () => {
@@ -143,7 +139,6 @@ export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields:
       row.asc.setAttribute("aria-pressed", String(ascending));
       row.desc.classList.toggle("is-active", descending);
       row.desc.setAttribute("aria-pressed", String(descending));
-      row.remove.disabled = !sort;
       row.row.draggable = Boolean(sort);
       row.row.classList.toggle("is-sorted", Boolean(sort));
       row.row.classList.remove("is-dragging", "is-drop-target");
