@@ -49,17 +49,13 @@ export class GridPopover {
     this.node.showPopover?.();
     const position = () => {
       const rect = anchor.getBoundingClientRect();
-      // Keep a gap from the anchor and the viewport edge; the menu scrolls inside whichever side has more room.
+      // Always opens below the anchor, keeping a gap from it and the viewport edge; the menu scrolls when there is too little room.
       const gap = 4;
       const edge = 8;
-      const spaceBelow = window.innerHeight - rect.bottom - gap - edge;
-      const spaceAbove = rect.top - gap - edge;
-      const below = spaceBelow >= spaceAbove;
-      const available = Math.max(0, below ? spaceBelow : spaceAbove);
+      const available = Math.max(0, window.innerHeight - rect.bottom - gap - edge);
       this.node.style.maxHeight = `${available}px`;
-      const height = Math.min(this.node.offsetHeight, available);
       this.node.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - this.node.offsetWidth - 8))}px`;
-      this.node.style.top = `${below ? rect.bottom + gap : rect.top - gap - height}px`;
+      this.node.style.top = `${rect.bottom + gap}px`;
     };
     position();
     const dismiss = (event: Event) => {

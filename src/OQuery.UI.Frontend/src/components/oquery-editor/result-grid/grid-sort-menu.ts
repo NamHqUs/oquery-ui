@@ -1,5 +1,5 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
-import { button, el, icon } from "./grid-dom";
+import { button, el, icon, type IconName } from "./grid-dom";
 import { typeIconName } from "./grid-format";
 import type { GridPopover } from "./grid-popover";
 import { setGridSort } from "./grid-sort";
@@ -18,7 +18,7 @@ function moveDraftSort(draft: GridSort[], column: string, toIndex: number): Grid
   return next;
 }
 
-// The menu edits a draft. Asc, Desc, and × change only the draft; Clear all empties it; Apply commits it.
+// The menu edits a draft. The ascending, descending, and remove icons change only the draft; Clear all empties it; Apply commits it.
 // Sorted columns sit at the top in priority order and can be reordered by drag or Alt+ArrowUp/ArrowDown.
 export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields: GridField[], sorts: GridSort[], onSortChange: (sorts: GridSort[]) => void): void {
   let draft = sorts;
@@ -45,11 +45,12 @@ export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields:
     const row = el("li", "query-oquery-inline-sort-column");
     row.dataset.column = column;
     const choices = el("span", "query-oquery-inline-sort-choices");
-    const choice = (text: string, label: string, action: () => void): HTMLButtonElement => {
+    const choice = (iconName: IconName, label: string, action: () => void): HTMLButtonElement => {
       const control: HTMLButtonElement = button({
         className: "query-oquery-inline-sort-choice",
         label,
-        text,
+        iconName,
+        iconSize: 13,
         onClick: () => {
           action();
           sync();
@@ -59,15 +60,16 @@ export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields:
       });
       return control;
     };
-    const asc = choice("Asc", `Sort ${column} ascending`, () => {
+    const asc = choice("sort-asc", `Sort ${column} ascending`, () => {
       draft = setGridSort(draft, column, false, true);
     });
-    const desc = choice("Desc", `Sort ${column} descending`, () => {
+    const desc = choice("sort-desc", `Sort ${column} descending`, () => {
       draft = setGridSort(draft, column, true, true);
     });
-    const remove = choice("×", `Remove ${column} from sorting`, () => {
+    const remove = choice("remove", `Remove ${column} from sorting`, () => {
       draft = draft.filter((item) => item.column !== column);
     });
+    remove.classList.add("is-remove");
     const handle = el("span", "query-oquery-inline-sort-handle", "⋮⋮");
     handle.setAttribute("aria-hidden", "true");
     const typeBadge = el("span", "query-oquery-inline-field-type");

@@ -203,7 +203,7 @@ describe("result grid", () => {
     expect(menu.querySelector<HTMLElement>('[data-column="IsMale"]')!.classList.contains("is-filtered")).toBe(false);
   });
 
-  it("edits a draft from Asc, Desc, and × and applies it only with Apply, with Clear all as the first action", () => {
+  it("edits a draft from the ascending, descending, and remove icons and applies it only with Apply, with Clear all as the first action", () => {
     const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
     button(node, "Sort columns").click();
     const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;

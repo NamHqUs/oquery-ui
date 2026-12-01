@@ -1377,7 +1377,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 260px;
+  min-width: 200px;
   min-height: 0;
   padding: 6px 8px 8px;
 }
@@ -1539,5 +1539,12 @@
 
 .query-oquery-inline-sort-choice:disabled {
   opacity: .4;
+  cursor: default;
+}
+
+.query-oquery-inline-sort-choice.is-remove,
+.query-oquery-inline-sort-choice.is-remove:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
   cursor: default;
 }
