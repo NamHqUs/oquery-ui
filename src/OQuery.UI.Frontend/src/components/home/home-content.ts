@@ -115,7 +115,7 @@ export const INTERFACE_CARDS: (HomeCard & { audience: string; code?: string })[]
   { icon: "query", title: PRODUCT_NAME, text: "Express queries in concise, readable text.", audience: "For interactive query experiences, users, and programmatic clients.", code: HERO_QUERY },
   { icon: "code", title: "QueryDefinition", text: "Define queries with structured .NET classes.", audience: "For developers who prefer explicit, structured query definitions." },
   { icon: "function", title: "Fluent API", text: "Build queries naturally in C#.", audience: "For .NET developers who want a programmatic, fluent experience." },
-  { icon: "upload", title: "Frontend API", text: "Submit dynamic queries over HTTP.", audience: "For frontend applications that need flexible data access without a dedicated endpoint per variation.", code: "POST /dynamic-query/query/from-text" },
+  { icon: "upload", title: "Frontend API", text: "Submit dynamic queries over HTTP.", audience: "For frontend applications that need flexible data access without a dedicated endpoint per variation.", code: "POST /dynamic-query/query/run" },
 ];
 
 export const HERO_BENEFITS: HomeCard[] = [

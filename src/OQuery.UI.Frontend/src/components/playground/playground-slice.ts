@@ -1,9 +1,10 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import * as dynamicQueryService from "../../services/dynamic-query-service";
-import type { GridSort, QueryResult } from "../../services/dynamic-query-service";
+import type { GridSort, QueryResult, QueryStatementJson } from "../../services/dynamic-query-service";
 import * as playgroundService from "../../services/playground-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import type { InlineQueryResult, InlineSqlSource } from "../oquery-editor/oquery-inline-result";
+import { applyGridView, statementForSql, type GridView } from "../oquery-editor/result-grid/grid-statement";
 
 export const fetchSavedPlaygrounds = createAsyncThunk(
   "playground/fetchSaved",
@@ -67,34 +68,29 @@ function toQueryResult(payload: ContextPayload): QueryResult {
   };
 }
 
-// The engine decides the kind: a query fills the inline grid, an Update reports its affected row count.
-export type OQueryRunResult =
-  | { kind: "query"; result: QueryResult }
-  | { kind: "update"; affectedRows: number };
+type RunArgs = {
+  text: string;
+  projectId: string;
+  domainId: string;
+  context?: string;
+  inlineContext?: string;
+  page?: number;
+  pageSize?: number;
+  confirmMultipleRows?: boolean;
+  selected?: boolean;
+};
 
-export const executeContextFromText = createAsyncThunk(
-  "playground/executeContextFromText",
-  async ({ text, context, projectId, domainId, page = 1, pageSize = INLINE_PAGE_SIZE, confirmMultipleRows = false, columnFilters, sorts }: { text: string; context: string; projectId: string; domainId: string; page?: number; pageSize?: number; confirmMultipleRows?: boolean; columnFilters?: Record<string, string>; sorts?: GridSort[]; selected?: boolean },   { rejectWithValue, signal }) => {
+// Runs the tab text or one context. A query returns its statement and data for the grid. An Update is posted as its parsed statement.
+export const runQueryText = createAsyncThunk(
+  "playground/runQueryText",
+  async ({ text, projectId, domainId, context, page = 1, pageSize = INLINE_PAGE_SIZE, confirmMultipleRows = false }: RunArgs, { rejectWithValue, signal }) => {
     try {
-      const response = await dynamicQueryService.executeOQueryContext(text, context, projectId, domainId, page, pageSize, signal, confirmMultipleRows, columnFilters, sorts);
-      if (response.kind === "update") return { kind: "update", affectedRows: response.affectedRows };
-      return { kind: "query", result: toQueryResult(response.data) };
-    } catch (error) {
-      if (error instanceof dynamicQueryService.ConfirmationRequiredError)
-        return rejectWithValue({ code: "confirmation_required", reasons: error.reasons, message: error.message });
-      return rejectWithValue(error instanceof Error ? error.message : "Unable to execute context.");
-    }
-  },
-);
-
-// Run posts the whole tab text; the API detects the entry point and returns its context name, which keys the inline result.
-export const executeQueryFromText = createAsyncThunk(
-  "playground/executeQueryFromText",
-  async ({ text, projectId, domainId, page = 1, pageSize = INLINE_PAGE_SIZE, confirmMultipleRows = false, columnFilters, sorts }: { text: string; projectId: string; domainId: string; page?: number; pageSize?: number; confirmMultipleRows?: boolean; columnFilters?: Record<string, string>; sorts?: GridSort[]; inlineContext?: string; selected?: boolean },   { rejectWithValue, signal }) => {
-    try {
-      const response = await dynamicQueryService.executeOQueryText(text, projectId, domainId, page, pageSize, signal, confirmMultipleRows, columnFilters, sorts);
-      if (response.kind === "update") return { kind: "update", affectedRows: response.affectedRows };
-      return { kind: "query", result: toQueryResult(response.data) };
+      const response = await dynamicQueryService.runOQueryText(text, projectId, domainId, { context, page, pageSize, signal });
+      if (response.kind === "update") {
+        const affectedRows = await dynamicQueryService.executeUpdateStatement(response.update, projectId, domainId, confirmMultipleRows);
+        return { kind: "update" as const, affectedRows };
+      }
+      return { kind: "query" as const, statement: response.statement, result: toQueryResult(response.data) };
     } catch (error) {
       if (error instanceof dynamicQueryService.ConfirmationRequiredError)
         return rejectWithValue({ code: "confirmation_required", reasons: error.reasons, message: error.message });
@@ -103,13 +99,27 @@ export const executeQueryFromText = createAsyncThunk(
   },
 );
 
-// Fetched only when the user opens the SQL view. The source is the text the run executed, so the SQL matches the grid.
+// Grid changes (filter, sort, page) apply the view to the statement from the last run and post that statement back.
+export const requeryInlineResult = createAsyncThunk(
+  "playground/requeryInlineResult",
+  async ({ projectId, domainId, statement, view }: { contextName: string; text: string; projectId: string; domainId: string; statement: QueryStatementJson; view: GridView }, { rejectWithValue, signal }) => {
+    try {
+      return toQueryResult(await dynamicQueryService.requeryStatement(applyGridView(statement, view), projectId, domainId, view.page, view.pageSize, signal));
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to load rows.");
+    }
+  },
+);
+
+// Fetched only when the user opens the SQL view. The SQL is generated from the same statement and view the grid shows.
 export const loadInlineSql = createAsyncThunk(
   "playground/loadInlineSql",
-  async ({ projectId, domainId, source }: { contextName: string; projectId: string; domainId: string; source: InlineSqlSource }) =>
-    source.context
-      ? dynamicQueryService.oqueryContextToSql(source.text, source.context, projectId, domainId, source.columnFilters, source.sorts)
-      : dynamicQueryService.oqueryTextToSql(source.text, projectId, domainId, source.columnFilters, source.sorts),
+  async ({ projectId, domainId, source, statement }: { contextName: string; projectId: string; domainId: string; source: InlineSqlSource; statement: QueryStatementJson }) =>
+    dynamicQueryService.definitionToSql(
+      statementForSql(statement, { filters: source.columnFilters ?? {}, sorts: source.sorts ?? [] }),
+      projectId,
+      domainId,
+    ),
 );
 
 // SQL is a pure function of the executed text, context, filters, and sorts, so a response matches its run by those values.
@@ -138,9 +148,9 @@ function markInlineLoading(state: { inlineResults: Record<string, InlineQueryRes
   state.inlineResults[context] = { ...previous, status: "loading", result: previous?.result ?? null, sql: previous?.sql ?? null, error: "", ...(sqlSource ? { sqlSource } : {}) };
 }
 
-function markInlineSucceeded(state: { inlineResults: Record<string, InlineQueryResult> }, context: string | undefined, result: QueryResult, sqlSource: InlineSqlSource, selectedQueryText?: string) {
+function markInlineSucceeded(state: { inlineResults: Record<string, InlineQueryResult> }, context: string | undefined, result: QueryResult, sqlSource: InlineSqlSource, statement: QueryStatementJson | null, selectedQueryText?: string) {
   if (!context) return;
-  state.inlineResults[context] = { status: "succeeded", result, sql: null, sqlSource, error: "", ...(selectedQueryText !== undefined ? { selectedQueryText } : {}) };
+  state.inlineResults[context] = { status: "succeeded", result, statement, sql: null, sqlSource, error: "", ...(selectedQueryText !== undefined ? { selectedQueryText } : {}) };
 }
 
 function markInlineFailed(state: { inlineResults: Record<string, InlineQueryResult> }, context: string | undefined, error: string) {
@@ -180,40 +190,46 @@ const playgroundSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(executeContextFromText.pending, (state, action) => {
-        const { context, text, columnFilters, sorts } = action.meta.arg;
-        markInlineLoading(state, context, sqlSourceOf(text, context, columnFilters, sorts));
+      .addCase(runQueryText.pending, (state, action) => {
+        const { context, inlineContext, text } = action.meta.arg;
+        if (!context) state.run = { status: "running", error: "" };
+        markInlineLoading(state, context ?? inlineContext, context ? sqlSourceOf(text, context) : undefined);
       })
-      .addCase(executeContextFromText.fulfilled, (state, action) => {
-        const { context, text, columnFilters, sorts, selected } = action.meta.arg;
-        if (action.payload.kind === "query") markInlineSucceeded(state, context, action.payload.result, sqlSourceOf(text, context, columnFilters, sorts), selected ? text : undefined);
-        else delete state.inlineResults[context];
+      .addCase(runQueryText.fulfilled, (state, action) => {
+        const { context, inlineContext, selected, text } = action.meta.arg;
+        if (!context) state.run = { status: "idle", error: "" };
+        if (action.payload.kind === "query") {
+          const key = context ?? inlineContext ?? action.payload.result.name;
+          markInlineSucceeded(state, key, action.payload.result, sqlSourceOf(text, context), action.payload.statement, selected ? text : undefined);
+        } else if (context ?? inlineContext) {
+          delete state.inlineResults[(context ?? inlineContext)!];
+        }
       })
-      .addCase(executeContextFromText.rejected, (state, action) => {
+      .addCase(runQueryText.rejected, (state, action) => {
+        const key = action.meta.arg.context ?? action.meta.arg.inlineContext;
         if (action.meta.aborted || isConfirmationRejection(action.payload)) {
-          delete state.inlineResults[action.meta.arg.context];
+          if (!action.meta.arg.context) state.run = { status: "idle", error: "" };
+          if (key) delete state.inlineResults[key];
           return;
         }
-        markInlineFailed(state, action.meta.arg.context, String(action.payload || action.error.message || "Unable to execute context."));
+        const message = String(action.payload || action.error.message || "Unable to run query.");
+        if (!action.meta.arg.context) state.run = { status: "failed", error: message };
+        markInlineFailed(state, key, message);
       })
-      .addCase(executeQueryFromText.pending, (state, action) => {
-        state.run = { status: "running", error: "" };
-        markInlineLoading(state, action.meta.arg.inlineContext);
+      .addCase(requeryInlineResult.pending, (state, action) => {
+        const { contextName, text, view } = action.meta.arg;
+        markInlineLoading(state, contextName, sqlSourceOf(text, contextName, view.filters, view.sorts));
       })
-      .addCase(executeQueryFromText.fulfilled, (state, action) => {
-        const { inlineContext, selected, text, columnFilters, sorts } = action.meta.arg;
-        if (action.payload.kind === "query") markInlineSucceeded(state, inlineContext ?? action.payload.result.name, action.payload.result, sqlSourceOf(text, undefined, columnFilters, sorts), selected ? text : undefined);
-        else if (inlineContext) delete state.inlineResults[inlineContext];
-        state.run = { status: "idle", error: "" };
+      .addCase(requeryInlineResult.fulfilled, (state, action) => {
+        const { contextName, text, statement, view } = action.meta.arg;
+        markInlineSucceeded(state, contextName, action.payload, sqlSourceOf(text, contextName, view.filters, view.sorts), statement);
       })
-      .addCase(executeQueryFromText.rejected, (state, action) => {
-        if (action.meta.aborted || isConfirmationRejection(action.payload)) {
-          state.run = { status: "idle", error: "" };
-          if (action.meta.arg.inlineContext) delete state.inlineResults[action.meta.arg.inlineContext];
+      .addCase(requeryInlineResult.rejected, (state, action) => {
+        if (action.meta.aborted) {
+          delete state.inlineResults[action.meta.arg.contextName];
           return;
         }
-        state.run = { status: "failed", error: String(action.payload || action.error.message || "Unable to run query.") };
-        markInlineFailed(state, action.meta.arg.inlineContext, state.run.error);
+        markInlineFailed(state, action.meta.arg.contextName, String(action.payload || action.error.message || "Unable to load rows."));
       })
       .addCase(loadInlineSql.pending, (state, action) => {
         const entry = state.inlineResults[action.meta.arg.contextName];

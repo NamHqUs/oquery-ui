@@ -32,15 +32,63 @@ export class ConfirmationRequiredError extends Error {
   }
 }
 
-/** Result of OQuery text. The engine decides the kind: a query returns its grid data, an Update returns the affected row count. */
-export type OQueryExecutionResponse =
-  | { kind: "query"; data: { name: string; columns: string[]; rows: (string | null)[][]; totalRecords: number; page?: number | null; pageSize?: number | null; keyColumns?: string[]; columnTypes?: string[] } }
-  | { kind: "update"; affectedRows: number };
+/** One grid sort key. Keys apply in array order, so the first key is the primary sort. */
+export type GridSort = { column: string; descending: boolean };
 
-async function postOQueryText(url: string, text: string, signal?: AbortSignal, confirmMultipleRows = false): Promise<OQueryExecutionResponse> {
-  const target = confirmMultipleRows ? `${url}&confirmMultipleRows=true` : url;
+/** A QueryStatement as the server serializes it. The grid edits a copy of this model and posts it back. */
+export type QueryStatementJson = {
+  entity: string;
+  projections?: unknown[] | null;
+  filter?: unknown;
+  sorts?: unknown[] | null;
+  take?: number | null;
+  skip?: number | null;
+  joins?: unknown[] | null;
+  contexts?: Record<string, unknown> | null;
+  [key: string]: unknown;
+};
+
+export type UpdateStatementJson = Record<string, unknown>;
+
+type TableDataJson = {
+  name: string;
+  columns: string[];
+  rows: (string | null)[][];
+  totalRecords: number;
+  page?: number | null;
+  pageSize?: number | null;
+  keyColumns?: string[];
+  columnTypes?: string[];
+};
+
+/** Result of running OQuery text. A query returns the statement the grid binds to and its data; an Update returns the parsed update to post. */
+export type OQueryRunResponse =
+  | { kind: "query"; statement: QueryStatementJson; data: TableDataJson }
+  | { kind: "update"; update: UpdateStatementJson };
+
+export type RunOptions = { context?: string; page?: number; pageSize?: number; signal?: AbortSignal };
+
+/** Parses OQuery text on the server. The client decides whether to requery a statement or post an update. */
+export function runOQueryText(text: string, projectId: string, domainId: string, options: RunOptions = {}): Promise<OQueryRunResponse> {
+  const query = new URLSearchParams({ projectId, domainId });
+  if (options.context) query.set("context", options.context);
+  if (options.page !== undefined) query.set("page", String(options.page));
+  if (options.pageSize !== undefined) query.set("pageSize", String(options.pageSize));
+  return requestJson<OQueryRunResponse>(`${apiUrls.dynamicQuery.run}?${query.toString()}`, { ...textBody(text), signal: options.signal });
+}
+
+/** Posts the grid's statement and returns the requested page of rows. */
+export function requeryStatement(statement: QueryStatementJson, projectId: string, domainId: string, page: number, pageSize: number, signal?: AbortSignal): Promise<TableDataJson> {
+  const query = new URLSearchParams({ projectId, domainId, page: String(page), pageSize: String(pageSize) });
+  return requestJson<TableDataJson>(`${apiUrls.dynamicQuery.execute}?${query.toString()}`, { ...jsonBody(statement), signal });
+}
+
+/** Posts a parsed Update and returns the affected row count. Throws ConfirmationRequiredError when the server needs confirmation. */
+export async function executeUpdateStatement(update: UpdateStatementJson, projectId: string, domainId: string, confirmMultipleRows = false): Promise<number> {
+  const query = new URLSearchParams({ projectId, domainId, confirmMultipleRows: String(confirmMultipleRows) });
   try {
-    return await requestJson(target, { ...textBody(text), signal });
+    const response = await requestJson<{ affectedRows: number }>(`${apiUrls.dynamicQuery.update}?${query.toString()}`, jsonBody(update));
+    return response.affectedRows;
   } catch (error) {
     if (error instanceof ApiHttpError && error.status === 409) {
       const body = JSON.parse(error.body) as { code?: string; reasons?: string[]; message?: string };
@@ -49,19 +97,6 @@ async function postOQueryText(url: string, text: string, signal?: AbortSignal, c
     }
     throw error;
   }
-}
-
-/** One grid sort key. Keys apply in array order, so the first key is the primary sort. */
-export type GridSort = { column: string; descending: boolean };
-
-/** Runs OQuery text as a query or an Update, whichever the engine detects. columnFilters and sorts shape the grid on the server. */
-export function executeOQueryText(text: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal, confirmMultipleRows = false, columnFilters?: Record<string, string>, sorts?: GridSort[]) {
-  return postOQueryText(withScope(apiUrls.dynamicQuery.executeText, projectId, domainId, page, pageSize, columnFilters, sorts), text, signal, confirmMultipleRows);
-}
-
-/** Runs one OQuery context as a query or an Update, whichever the engine detects. */
-export function executeOQueryContext(text: string, context: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal, confirmMultipleRows = false, columnFilters?: Record<string, string>, sorts?: GridSort[]) {
-  return postOQueryText(withScope(apiUrls.dynamicQuery.executeContextText(context), projectId, domainId, page, pageSize, columnFilters, sorts), text, signal, confirmMultipleRows);
 }
 
 export function definitionToSql(definition: object, projectId: string, domainId: string): Promise<string> {
@@ -97,9 +132,19 @@ export type QueryResult = {
   columnTypes?: string[];
 };
 
-/** Executes OQuery text and returns the result rows. */
-export async function requestQueryResultFromText(text: string, projectId: string, domainId: string, page?: number, pageSize?: number, signal?: AbortSignal, columnFilters?: Record<string, string>, sorts?: GridSort[]): Promise<QueryResult> {
-  const payload = unwrapQueryResponse(await executeOQueryText(text, projectId, domainId, page, pageSize, signal, false, columnFilters, sorts));
+/** Runs OQuery text that must be a query and returns its result rows. Update text is rejected here; the playground posts it to /update. */
+export async function requestQueryResultFromText(text: string, projectId: string, domainId: string, options: RunOptions = {}): Promise<QueryResult> {
+  const response = await runOQueryText(text, projectId, domainId, options);
+  if (response.kind !== "query") throw new Error("This OQuery text is an update, not a query.");
+  return toQueryResult(response.data);
+}
+
+/** Runs one OQuery context and returns its result rows. */
+export function requestContextResultFromText(text: string, context: string, projectId: string, domainId: string): Promise<QueryResult> {
+  return requestQueryResultFromText(text, projectId, domainId, { context });
+}
+
+export function toQueryResult(payload: TableDataJson): QueryResult {
   if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isCellRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number" || !Number.isFinite(payload.totalRecords) || payload.totalRecords < -1) {
     throw new Error("Query API must return a name, column names, an array of string rows, and a valid total record count.");
   }
@@ -108,28 +153,11 @@ export async function requestQueryResultFromText(text: string, projectId: string
     columns: payload.columns,
     rows: payload.rows,
     totalRecords: payload.totalRecords,
+    page: payload.page,
+    pageSize: payload.pageSize,
+    keyColumns: payload.keyColumns,
     columnTypes: payload.columnTypes,
   };
-}
-
-/** Executes one OQuery context and returns its result rows. */
-export async function requestContextResultFromText(text: string, context: string, projectId: string, domainId: string): Promise<QueryResult> {
-  const payload = unwrapQueryResponse(await executeOQueryContext(text, context, projectId, domainId));
-  if (!payload || typeof payload.name !== "string" || !Array.isArray(payload.rows) || payload.rows.some((row: unknown) => !isCellRow(row)) || !Array.isArray(payload.columns) || typeof payload.totalRecords !== "number") {
-    throw new Error("Query API returned an invalid context result.");
-  }
-  return {
-    name: payload.name,
-    columns: payload.columns,
-    rows: payload.rows,
-    totalRecords: payload.totalRecords,
-    columnTypes: payload.columnTypes,
-  };
-}
-
-function unwrapQueryResponse(response: OQueryExecutionResponse) {
-  if (response.kind !== "query") throw new Error("This OQuery text is an update, not a query.");
-  return response.data;
 }
 
 function isCellRow(row: unknown): row is (string | null)[] {

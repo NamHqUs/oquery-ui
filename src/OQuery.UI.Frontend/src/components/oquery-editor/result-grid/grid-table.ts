@@ -469,7 +469,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       input.type = "search";
       input.value = appliedFilters[model.name] ?? "";
       input.placeholder = FILTER_PLACEHOLDERS[model.type];
-      input.title = input.value ? `${describeColumnFilter(input.value)} · operators: = <> > >= < <= LIKE IS NULL` : "Type a value (contains) or start with an operator: = <> > >= < <= LIKE IS NULL";
+      input.title = input.value ? `${describeColumnFilter(input.value)} · operators: = <> != > >= < <= BETWEEN IN LIKE STARTS WITH ENDS WITH IS NULL` : "Type a value (contains) or start with an operator: = <> != > >= < <= BETWEEN IN LIKE STARTS WITH ENDS WITH IS NULL";
       input.setAttribute("aria-label", `Filter ${model.name}`);
       input.dataset.focusKey = `${options.contextName}\u0000filter\u0000${model.name}`;
       th.append(input);

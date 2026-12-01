@@ -59,7 +59,7 @@ public sealed class DynamicQueryController(
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
         CancellationToken cancellationToken)
-        => Ok(await dynamicQueryService.ExecuteQueryAsync(ApplyPaging(query, page, pageSize), projectId, domainId, cancellationToken));
+        => Ok(await dynamicQueryService.ExecuteQueryAsync(QueryPaging.Apply(query, page, pageSize), projectId, domainId, cancellationToken));
 
     [HttpPost("to-string-from-text")]
     public async Task<IActionResult> GetSqlQueryStringFromText(
@@ -93,61 +93,27 @@ public sealed class DynamicQueryController(
         return Content(dynamicQueryService.GetContextSqlQueryString(text, contextName, projectId, domainId, view.Filters, view.Sorts), "text/plain");
     }
 
-    // Runs the whole text or one context. The engine detects Update clauses. Returns 409 with code
-    // "confirmation_required" when an update has no Where or changes a collection relation and
-    // confirmMultipleRows is false; the client asks the user and retries with confirmMultipleRows=true.
-    [HttpPost("from-text")]
-    public Task<IActionResult> ExecuteQueryFromText(
+    // Parses the OQuery text (whole text, or one context when context is set). A query returns its statement and data
+    // for the grid to bind. Update text returns the parsed UpdateStatement, which the client posts to /update.
+    [HttpPost("run")]
+    public async Task<IActionResult> RunText(
         [FromQuery] string projectId,
         [FromQuery] string domainId,
+        [FromQuery] string? context,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
-        [FromQuery] bool confirmMultipleRows,
-        [FromQuery] string? columnFilters,
-        [FromQuery] string? sorts,
-        CancellationToken cancellationToken)
-        => ExecuteTextAsync(null, projectId, domainId, page, pageSize, confirmMultipleRows, columnFilters, sorts, cancellationToken);
-
-    [HttpPost("from-text/{contextName}")]
-    public Task<IActionResult> ExecuteContextFromText(
-        [FromRoute] string contextName,
-        [FromQuery] string projectId,
-        [FromQuery] string domainId,
-        [FromQuery] int? page,
-        [FromQuery] int? pageSize,
-        [FromQuery] bool confirmMultipleRows,
-        [FromQuery] string? columnFilters,
-        [FromQuery] string? sorts,
-        CancellationToken cancellationToken)
-        => ExecuteTextAsync(contextName, projectId, domainId, page, pageSize, confirmMultipleRows, columnFilters, sorts, cancellationToken);
-
-    private async Task<IActionResult> ExecuteTextAsync(
-        string? contextName,
-        string projectId,
-        string domainId,
-        int? page,
-        int? pageSize,
-        bool confirmMultipleRows,
-        string? columnFilters,
-        string? sorts,
         CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var text = await reader.ReadToEndAsync(cancellationToken);
-        if (!TryParseGridView(columnFilters, sorts, out var view, out var error))
-            return BadRequest(error);
-        try
-        {
-            return Ok(await dynamicQueryService.ExecuteTextAsync(text, contextName, projectId, domainId, confirmMultipleRows, page, pageSize, view.Filters, view.Sorts, cancellationToken));
-        }
-        catch (UpdateConfirmationRequiredException exception)
-        {
-            return Conflict(new ConfirmationRequiredResponse(ConfirmationRequiredCode, exception.Reasons, exception.Message));
-        }
-        catch (ArgumentException exception) when (exception.ParamName == "sorts")
-        {
-            return BadRequest(exception.Message);
-        }
+        return Ok(await dynamicQueryService.RunTextAsync(
+            text,
+            string.IsNullOrWhiteSpace(context) ? null : context,
+            projectId,
+            domainId,
+            page,
+            pageSize,
+            cancellationToken));
     }
 
     private sealed record GridView(IReadOnlyDictionary<string, string>? Filters, IReadOnlyList<ColumnSortRequest>? Sorts);
@@ -183,17 +149,6 @@ public sealed class DynamicQueryController(
             return false;
         }
     }
-
-    private static QueryStatement ApplyPaging(QueryStatement query, int? page, int? pageSize)
-    {
-
-            return query;
-
-        var size = pageSize is > 0 and <= 500 ? pageSize.Value : 20;
-        var number = page is > 0 ? page.Value : 1;
-        return query with { Take = size, Skip = (number - 1) * size };
-    }
-
 
     public sealed record OQueryTextRequest(string? Text);
 

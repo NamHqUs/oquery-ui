@@ -16,13 +16,15 @@ vi.mock("./copilot-chat/copilot-thread", () => ({ default: () => null }));
 let container: HTMLDivElement;
 let root: Root;
 let fetchMock: ReturnType<typeof vi.fn>;
+const table = { name: "Orders", columns: ["Id"], rows: [["1"]], totalRecords: 12, page: 1, pageSize: 10, keyColumns: ["Id"] };
 
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   fetchMock = vi.fn(async (url: string, _options?: RequestInit) => {
     if (url.includes("to-string-from-text")) return new Response("SELECT 1");
-    return new Response(JSON.stringify({ kind: "query", data: { name: "Orders", columns: ["Id"], rows: [["1"]], totalRecords: 12, page: 1, pageSize: 10, keyColumns: ["Id"] } }), { headers: { "Content-Type": "application/json" } });
+    if (url.includes("/dynamic-query/query/run")) return new Response(JSON.stringify({ kind: "query", statement: { entity: "Orders" }, data: table }), { headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify(table), { headers: { "Content-Type": "application/json" } });
   });
   vi.stubGlobal("fetch", fetchMock);
   monacoMock.reset();
@@ -42,6 +44,9 @@ afterEach(() => {
 });
 
 describe("Playground selected text execution", () => {
+  const runCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/dynamic-query/query/run"));
+  const requeryCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/dynamic-query/query?"));
+
   for (const trigger of ["keyboard", "gutter"] as const) {
     it(`posts exactly the selection when using ${trigger}`, async () => {
       const text = "Customers:\n  Name\nOrders:\n  Id\nProducts:\n  Name";
@@ -61,10 +66,9 @@ describe("Playground selected text execution", () => {
         }
       });
 
-      const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
-      expect(executionCalls).toHaveLength(1);
-      expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text?");
-      expect(executionCalls[0][1].body).toBe(selected);
+      expect(runCalls()).toHaveLength(1);
+      expect(runCalls()[0][0]).toContain("/dynamic-query/query/run?");
+      expect(runCalls()[0][1].body).toBe(selected);
       expect(fetchMock.mock.calls.filter(([url]) => url.includes("/to-string"))).toHaveLength(0);
       expect(store.getState().playground.inlineResults.Orders.selectedQueryText).toBe(selected);
     });
@@ -77,10 +81,9 @@ describe("Playground selected text execution", () => {
     await act(async () => {
       editor.emitMouseDown({ target: { type: monacoMock.editor.MouseTargetType.GUTTER_GLYPH_MARGIN, position: { lineNumber: 3 } } });
     });
-    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
-    expect(executionCalls).toHaveLength(1);
-    expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text/Orders?");
-    expect(executionCalls[0][1].body).toBe(text);
+    expect(runCalls()).toHaveLength(1);
+    expect(runCalls()[0][0]).toContain("context=Orders");
+    expect(runCalls()[0][1].body).toBe(text);
   });
 
   it("runs the preceding context on Ctrl+Enter from the blank line below it", async () => {
@@ -90,10 +93,9 @@ describe("Playground selected text execution", () => {
     await act(async () => {
       container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
     });
-    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
-    expect(executionCalls).toHaveLength(1);
-    expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text/OrderItems?");
-    expect(executionCalls[0][1].body).toBe(text);
+    expect(runCalls()).toHaveLength(1);
+    expect(runCalls()[0][0]).toContain("context=OrderItems");
+    expect(runCalls()[0][1].body).toBe(text);
     expect(fetchMock.mock.calls.filter(([url]) => url.includes("/to-string"))).toHaveLength(0);
   });
 
@@ -104,10 +106,9 @@ describe("Playground selected text execution", () => {
     await act(async () => {
       container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
     });
-    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
-    expect(executionCalls).toHaveLength(1);
-    expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text?");
-    expect(executionCalls[0][1].body).toBe(text);
+    expect(runCalls()).toHaveLength(1);
+    expect(runCalls()[0][0]).not.toContain("context=");
+    expect(runCalls()[0][1].body).toBe(text);
   });
 
   it("uses the preceding context on a blank line between contexts", async () => {
@@ -117,13 +118,12 @@ describe("Playground selected text execution", () => {
     await act(async () => {
       container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
     });
-    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
-    expect(executionCalls).toHaveLength(1);
-    expect(executionCalls[0][0]).toContain("/dynamic-query/query/from-text/Products?");
-    expect(executionCalls[0][1].body).toBe(text);
+    expect(runCalls()).toHaveLength(1);
+    expect(runCalls()[0][0]).toContain("context=Products");
+    expect(runCalls()[0][1].body).toBe(text);
   });
 
-  it("uses the same selected text when paging its result", async () => {
+  it("pages its result by requerying the run's statement, not the selected text", async () => {
     const text = "Customers:\n  Name\nOrders:\n  Id";
     const selected = "Orders:\n  Id";
     const editor = monacoMock.lastEditor()!;
@@ -140,10 +140,10 @@ describe("Playground selected text execution", () => {
       page.value = "2";
       page.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
-    expect(executionCalls).toHaveLength(2);
-    expect(executionCalls[1][0]).toContain("page=2");
-    expect(executionCalls[1][1].body).toBe(selected);
+    expect(runCalls()).toHaveLength(1);
+    expect(requeryCalls()).toHaveLength(1);
+    expect(String(requeryCalls()[0][0])).toContain("page=2");
+    expect(JSON.parse(requeryCalls()[0][1].body)).toMatchObject({ entity: "Orders", skip: 10, take: 10 });
   });
 
   it("anchors a selection ending at the next line to the last selected context", async () => {
@@ -158,7 +158,7 @@ describe("Playground selected text execution", () => {
     expect(store.getState().playground.inlineResults.Products).toBeUndefined();
   });
 
-  it("refreshes a saved selection result using the selected text", async () => {
+  it("refreshes a saved selection result by requerying its statement after a cell save", async () => {
     const text = "Customers:\n  Name\nOrders:\n  Id";
     const selected = "Orders:\n  Id";
     const editor = monacoMock.lastEditor()!;
@@ -174,9 +174,9 @@ describe("Playground selected text execution", () => {
     const updatedHost = editor.viewZones.at(-1)!.domNode;
     const save = [...updatedHost.querySelectorAll("button")].find((button) => button.textContent === "Save changes")!;
     await act(async () => { save.click(); });
-    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
-    expect(executionCalls).toHaveLength(2);
-    expect(executionCalls[1][1].body).toBe(selected);
+    expect(runCalls()).toHaveLength(1);
+    expect(requeryCalls()).toHaveLength(1);
+    expect(JSON.parse(requeryCalls()[0][1].body)).toMatchObject({ entity: "Orders" });
   });
 
   it("shows a selected-query API failure instead of running the full tab", async () => {
@@ -189,9 +189,8 @@ describe("Playground selected text execution", () => {
     await act(async () => {
       container.querySelector(".query-oquery-code-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
     });
-    const executionCalls = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query/from-text"));
-    expect(executionCalls).toHaveLength(1);
-    expect(executionCalls[0][1].body).toBe("Orders");
+    expect(runCalls()).toHaveLength(1);
+    expect(runCalls()[0][1].body).toBe("Orders");
     expect(store.getState().playground.inlineResults.Orders.status).toBe("failed");
     expect(container.querySelector(".playground-toast.error")?.textContent).toContain("Invalid query");
   });

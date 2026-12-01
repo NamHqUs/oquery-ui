@@ -57,23 +57,44 @@ export type GridFilterOperator = { symbol: string; label: string; needsValue: bo
 
 const ALL = ["String", "Number", "Datetime", "Boolean"] as const;
 const ORDERED = ["Number", "Datetime"] as const;
+const TEXT = ["String"] as const;
 
 // Menu order. A filter without an operator is "contains" on the server, so LIKE is the default for text.
+// BETWEEN and IN take a comma-separated operand, for example "BETWEEN 10,20" or "IN 1,2,3".
 export const GRID_FILTER_OPERATORS: readonly GridFilterOperator[] = [
-  { symbol: "LIKE", label: "Contains", needsValue: true, types: ["String"] },
-  { symbol: "NOT LIKE", label: "Does not contain", needsValue: true, types: ["String"] },
+  { symbol: "LIKE", label: "Contains", needsValue: true, types: TEXT },
+  { symbol: "NOT LIKE", label: "Does not contain", needsValue: true, types: TEXT },
+  { symbol: "STARTS WITH", label: "Starts with", needsValue: true, types: TEXT },
+  { symbol: "ENDS WITH", label: "Ends with", needsValue: true, types: TEXT },
   { symbol: "=", label: "Equals", needsValue: true, types: ALL },
   { symbol: "<>", label: "Not equals", needsValue: true, types: ALL },
   { symbol: ">", label: "Greater than", needsValue: true, types: ORDERED },
   { symbol: ">=", label: "Greater than or equal", needsValue: true, types: ORDERED },
   { symbol: "<", label: "Less than", needsValue: true, types: ORDERED },
   { symbol: "<=", label: "Less than or equal", needsValue: true, types: ORDERED },
+  { symbol: "BETWEEN", label: "Between (a,b)", needsValue: true, types: ORDERED },
+  { symbol: "NOT BETWEEN", label: "Not between (a,b)", needsValue: true, types: ORDERED },
+  { symbol: "IN", label: "In list (a,b,…)", needsValue: true, types: ALL },
+  { symbol: "NOT IN", label: "Not in list (a,b,…)", needsValue: true, types: ALL },
   { symbol: "IS NULL", label: "Is null", needsValue: false, types: ALL },
   { symbol: "IS NOT NULL", label: "Is not null", needsValue: false, types: ALL },
 ];
 
-// Same order as ColumnFilter.ParseOperator on the server, so the grid reads a filter exactly as the server applies it.
-const PARSE_ORDER = ["IS NOT NULL", "IS NULL", "NOT LIKE", "LIKE", ">=", "<=", "<>", ">", "<", "="];
+// Same order as ColumnFilter.OperatorOrder on the server, so the grid reads a filter exactly as the server applies it.
+// "!=" is accepted when typed and read as "<>".
+const PARSE_ORDER = [
+  "IS NOT NULL", "IS NULL", "NOT BETWEEN", "NOT IN", "NOT LIKE", "BETWEEN", "IN", "STARTS WITH", "ENDS WITH", "LIKE",
+  ">=", "<=", "<>", "!=", ">", "<", "=",
+];
+
+// A word operator must be followed by whitespace or the end, so a contains value such as "Likely" is not read as LIKE.
+function operatorAt(upper: string): string | undefined {
+  return PARSE_ORDER.find((candidate) => {
+    if (!upper.startsWith(candidate)) return false;
+    const next = upper[candidate.length];
+    return !/[A-Z]$/.test(candidate) || next === undefined || /\s/.test(next);
+  });
+}
 
 export function operatorsFor(type: string): GridFilterOperator[] {
   const normalized = normalizedType(type);
@@ -86,10 +107,9 @@ export function defaultOperatorFor(type: string): string {
 
 export function parseColumnFilter(text: string): { operator: string; operand: string } {
   const value = text.trim();
-  const upper = value.toUpperCase();
-  const operator = PARSE_ORDER.find((candidate) => upper.startsWith(candidate));
+  const operator = operatorAt(value.toUpperCase());
   if (!operator) return { operator: "LIKE", operand: value };
-  return { operator, operand: value.slice(operator.length).trim() };
+  return { operator: operator === "!=" ? "<>" : operator, operand: value.slice(operator.length).trim() };
 }
 
 // The filter text sent to the server, or "" when the filter is empty and should be removed.

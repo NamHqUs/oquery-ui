@@ -33,7 +33,7 @@ The text is then rerun, so the new column comes from the server like any other p
 | Typed cell editors | `components/oquery-editor/result-grid/grid-table.ts`, `OQuery.UI/Services/DynamicQueryService.cs` | The query result carries `columnTypes` and keeps NULL as `null`. Cells are read-only until edited (double-click, Enter, F2, or typing). Boolean cells are a checkbox cycling NULL, true, false. Datetime cells use `datetime-local`. |
 | Lookup chain state | `components/oquery-editor/oquery-inline-zones.ts` | `InlineResultZones` keeps one `LookupChain` per context (`rootColumn`, `levels`, the active tab, and the field search). It opens, pushes, pages, goes back, and closes chains. Each level's rows load through `requestLookupRows`, and a superseded or closed request is aborted. A chain is dropped when its context leaves the results. |
 | Editor props | `components/oquery-editor/oquery-editor.tsx` | `requestLookupRows(entity, page, signal)` loads one page, and `onAttachInlineLookupColumn(context, fkColumn, expression)` writes a column. The editor holds no project or domain ids. |
-| Wiring | `components/playground/playground.tsx` | `requestLookupRows` calls `requestQueryResultFromText(\`${entity}: *\`, ..., page, 10)`. `attachInlineLookupColumn` rewrites the text with `attachProjectionItem`, calls `setText`, and reruns the context at its current page. |
+| Wiring | `components/playground/playground.tsx` | `requestLookupRows` calls `requestGridPage(\`${entity}: *\`, ..., page, 10)`. `attachInlineLookupColumn` rewrites the text with `attachProjectionItem`, calls `setText`, and reruns the context at its current page. |
 
 ## Rules and edge cases
 

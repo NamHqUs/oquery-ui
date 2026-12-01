@@ -13,19 +13,16 @@ public interface IDynamicQueryService
         string domainId,
         CancellationToken cancellationToken = default);
     /// <summary>
-    /// Runs OQuery text as a query or, when it has an Update clause, as an update. <paramref name="contextName"/>
-    /// selects one context block; null runs the whole text.
+    /// Parses OQuery text. A query is executed and returned with its statement; an Update is returned parsed
+    /// and not executed. <paramref name="contextName"/> selects one context block; null uses the whole text.
     /// </summary>
-    Task<OQueryExecutionResultDto> ExecuteTextAsync(
+    Task<OQueryRunResultDto> RunTextAsync(
         string text,
         string? contextName,
         string projectId,
         string domainId,
-        bool confirmMultipleRows = false,
         int? page = null,
         int? pageSize = null,
-        IReadOnlyDictionary<string, string>? columnFilters = null,
-        IReadOnlyList<ColumnSortRequest>? sorts = null,
         CancellationToken cancellationToken = default);
     string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null);
     /// <summary>Runs an Update statement and returns the number of affected rows.</summary>

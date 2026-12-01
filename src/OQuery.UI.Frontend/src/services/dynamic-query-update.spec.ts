@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConfirmationRequiredError, executeOQueryText } from "./dynamic-query-service";
+import { ConfirmationRequiredError, executeUpdateStatement, runOQueryText } from "./dynamic-query-service";
 
-describe("executeOQueryText with Update text", () => {
+describe("OQuery Update text", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("maps a 409 confirmation_required response to ConfirmationRequiredError with the reasons", async () => {
@@ -9,25 +9,37 @@ describe("executeOQueryText with Update text", () => {
     vi.stubGlobal("fetch", vi.fn(async () =>
       new Response(JSON.stringify({ code: "confirmation_required", reasons, message: "This update needs confirmation." }), { status: 409 })));
 
-    const error = await executeOQueryText("Customers:", "p1", "d1").catch((caught: unknown) => caught);
+    const error = await executeUpdateStatement({ entity: "Customers" }, "p1", "d1").catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ConfirmationRequiredError);
     expect((error as ConfirmationRequiredError).reasons).toEqual(reasons);
   });
 
-  it("sends confirmMultipleRows to the same from-text endpoint and returns the update outcome", async () => {
+  it("posts the parsed UpdateStatement with confirmMultipleRows and returns the affected row count", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ kind: "update", affectedRows: 79 }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await executeOQueryText("Customers:", "p1", "d1", undefined, undefined, undefined, true);
+    const affected = await executeUpdateStatement({ entity: "Customers" }, "p1", "d1", true);
 
-    expect(result).toEqual({ kind: "update", affectedRows: 79 });
-    expect(String(fetchMock.mock.calls[0][0])).toContain("/dynamic-query/query/from-text?projectId=p1&domainId=d1&confirmMultipleRows=true");
+    expect(affected).toBe(79);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("/dynamic-query/query/update?projectId=p1&domainId=d1&confirmMultipleRows=true");
+    expect(init.body).toBe(JSON.stringify({ entity: "Customers" }));
+  });
+
+  it("returns the parsed Update from run without executing it", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ kind: "update", update: { entity: "Customers" } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await runOQueryText("Customers: Update", "p1", "d1");
+
+    expect(response).toEqual({ kind: "update", update: { entity: "Customers" } });
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/dynamic-query/query/run?projectId=p1&domainId=d1");
   });
 
   it("rethrows other API failures unchanged", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "Unsupported match operator [=]." }), { status: 400 })));
 
-    await expect(executeOQueryText("Customers:", "p1", "d1")).rejects.not.toBeInstanceOf(ConfirmationRequiredError);
+    await expect(executeUpdateStatement({ entity: "Customers" }, "p1", "d1")).rejects.not.toBeInstanceOf(ConfirmationRequiredError);
   });
 });

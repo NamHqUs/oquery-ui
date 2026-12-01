@@ -184,7 +184,7 @@ internal sealed class ResultGridServiceTests
         public string GetQueryRequestString(QueryStatement query) => throw new NotSupportedException();
         public QueryStatement ParseQueryRequestString(string text) => throw new NotSupportedException();
         public Task<TableDataDto> ExecuteQueryAsync(QueryStatement query, string projectId, string domainId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<OQueryExecutionResultDto> ExecuteTextAsync(string text, string? contextName, string projectId, string domainId, bool confirmMultipleRows = false, int? page = null, int? pageSize = null, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<OQueryRunResultDto> RunTextAsync(string text, string? contextName, string projectId, string domainId, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null) => throw new NotSupportedException();
         public int ExecuteUpdate(UpdateStatement update, string projectId, string domainId, bool confirmMultipleRows = false) => throw new NotSupportedException();
     }

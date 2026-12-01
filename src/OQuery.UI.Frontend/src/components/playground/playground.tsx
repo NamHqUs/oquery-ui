@@ -11,18 +11,18 @@ import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data
 import { getOqueryContextBlocks } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
-import { requestQueryResultFromText, type GridSort } from "../../services/dynamic-query-service";
+import { type GridSort } from "../../services/dynamic-query-service";
+import { requestGridPage, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
   clearInlineResult,
   deletePlayground,
-  executeContextFromText,
-  executeQueryFromText,
   fetchSavedPlaygrounds,
   INLINE_PAGE_SIZE,
   loadInlineSql,
-  type OQueryRunResult,
+  requeryInlineResult,
+  runQueryText,
   savePlayground,
 } from "./playground-slice";
 import {
@@ -704,17 +704,17 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     const text = editorRef.current?.getText() ?? activeTab.text;
-    const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId }));
+    const request = dispatch(runQueryText({ text, context: contextName, projectId, domainId }));
     inlineRequests.current.set(contextName, request);
     request.then((action) => settleRun(action, text, contextName));
   };
   // The engine decides Query vs Update; the slice stores query results. Returns true when this handled the outcome.
   const settleRun = (action: { meta: { aborted?: boolean }; payload?: unknown }, text: string, contextName?: string): boolean => {
     if (action.meta.aborted) return true;
-    const payload = action.payload as OQueryRunResult | { code?: string; reasons?: string[] } | string | undefined;
+    const payload = action.payload as { kind?: string; affectedRows?: number; code?: string; reasons?: string[] } | string | undefined;
     if (payload && typeof payload === "object" && "kind" in payload) {
       if (payload.kind !== "update") return false;
-      const count = payload.affectedRows;
+      const count = payload.affectedRows ?? 0;
       notify(`Updated ${count} row${count === 1 ? "" : "s"}.`, "success");
       return true;
     }
@@ -727,42 +727,27 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
   const confirmPendingUpdate = (pending: { text: string; contextName?: string }) => {
     if (!projectId || !domainId) return;
-    if (pending.contextName) {
-      dispatch(executeContextFromText({ text: pending.text, context: pending.contextName, projectId, domainId, confirmMultipleRows: true }))
-        .then((action) => settleRun(action, pending.text, pending.contextName));
-      return;
-    }
-    dispatch(executeQueryFromText({ text: pending.text, projectId, domainId, confirmMultipleRows: true }))
-      .then((action) => settleRun(action, pending.text));
+    dispatch(runQueryText({ text: pending.text, context: pending.contextName, projectId, domainId, confirmMultipleRows: true }))
+      .then((action) => settleRun(action, pending.text, pending.contextName));
   };
-  const runEntry = (selectedText?: string, inlineContext?: string, page?: number, pageSize?: number, columnFilters?: Record<string, string>, sorts?: GridSort[]) => {
+  const runEntry = (selectedText?: string, inlineContext?: string) => {
     if (!projectId || !domainId) {
       notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
     const text = selectedText ?? editorRef.current?.getText() ?? activeTab.text;
-    const request = dispatch(executeQueryFromText({
-      text,
-      projectId, domainId, inlineContext, selected: selectedText !== undefined, page, pageSize, columnFilters, sorts,
-    }));
+    const request = dispatch(runQueryText({ text, projectId, domainId, inlineContext, selected: selectedText !== undefined }));
     inlineRequests.current.set(inlineContext ?? "__entry__", request);
     request.then((action) => {
       if (settleRun(action, text, inlineContext)) return;
-      if (inlineContext && page !== undefined && executeQueryFromText.fulfilled.match(action) && action.payload.kind === "query") {
-        const lastPage = lastPageForResult(action.payload.result);
-        if (lastPage !== null && page > lastPage) {
-          rerunInlineContext(inlineContext, lastPage, columnFilters, sorts);
-          return;
-        }
-      }
-      if (executeQueryFromText.rejected.match(action) && !action.meta.aborted)
+      if (runQueryText.rejected.match(action) && !action.meta.aborted)
         notify(String(action.payload || action.error.message || "Unable to run query."), "error");
     });
   };
   const requestInlineSql = (contextName: string) => {
     const entry = inlineResults[contextName];
-    if (!projectId || !domainId || !entry?.sqlSource || entry.sql !== null || entry.sqlLoading) return;
-    dispatch(loadInlineSql({ contextName, projectId, domainId, source: entry.sqlSource }));
+    if (!projectId || !domainId || !entry?.sqlSource || !entry.statement || entry.sql !== null || entry.sqlLoading) return;
+    dispatch(loadInlineSql({ contextName, projectId, domainId, source: entry.sqlSource, statement: entry.statement }));
   };
   // Unsaved grid edits are discarded only after the user confirms in the app's message box.
   const confirmDiscardGridChanges = () => showMessageBox({
@@ -785,33 +770,55 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     clearInlineChanges(contextName);
     dispatch(clearInlineResult(contextName));
   };
-  // Paging, filtering, and sorting rerun the same context with the other view settings kept. Plain Run clears them.
-  const rerunInlineContext = async (contextName: string, page: number, columnFilters?: Record<string, string>, sorts?: GridSort[]) => {
+  // The grid view of a context (filters, sorts, page) from its last result.
+  const gridViewOf = (contextName: string, page?: number): GridView => {
+    const entry = inlineResults[contextName];
+    return {
+      filters: entry?.sqlSource?.columnFilters ?? {},
+      sorts: entry?.sqlSource?.sorts ?? [],
+      page: page ?? entry?.result?.page ?? 1,
+      pageSize: entry?.result?.pageSize ?? INLINE_PAGE_SIZE,
+    };
+  };
+  // Paging, filtering, and sorting requery the statement from the last run with the view applied. The text is not run again.
+  const requeryInlineContext = async (contextName: string, view: GridView, statement = inlineResults[contextName]?.statement) => {
     if (!projectId || !domainId) return;
     // Pending edits are keyed by row index, so they would land on the wrong rows after a reload.
     if (hasInlineChanges(contextName) && !(await confirmDiscardGridChanges())) return;
     clearInlineChanges(contextName);
-    const selectedText = inlineResults[contextName]?.selectedQueryText;
-    if (selectedText !== undefined) {
-      runEntry(selectedText, contextName, page, INLINE_PAGE_SIZE, columnFilters, sorts);
+    if (!statement) {
+      runInlineContextFromText(contextName, view);
       return;
     }
-    const text = editorRef.current?.getText() ?? activeTab.text;
-    const request = dispatch(executeContextFromText({ text, context: contextName, projectId, domainId, page, pageSize: INLINE_PAGE_SIZE, columnFilters, sorts }));
+    const text = inlineResults[contextName]?.sqlSource?.text ?? activeTab.text;
+    const request = dispatch(requeryInlineResult({ contextName, text, projectId, domainId, statement, view }));
     inlineRequests.current.set(contextName, request);
     request.then((action) => {
-      if (page === undefined || !executeContextFromText.fulfilled.match(action) || action.payload.kind !== "query") return;
-      const lastPage = lastPageForResult(action.payload.result);
-      if (lastPage !== null && page > lastPage) rerunInlineContext(contextName, lastPage, columnFilters, sorts);
+      if (!requeryInlineResult.fulfilled.match(action)) return;
+      const lastPage = lastPageForResult(action.payload);
+      if (lastPage !== null && view.page > lastPage) requeryInlineContext(contextName, { ...view, page: lastPage }, statement);
     });
   };
-  const currentView = (contextName: string) => inlineResults[contextName]?.sqlSource;
-  const changeInlineResultPage = (contextName: string, page: number) =>
-    rerunInlineContext(contextName, page, currentView(contextName)?.columnFilters, currentView(contextName)?.sorts);
-  const changeInlineResultFilter = (contextName: string, columnFilters: Record<string, string>) =>
-    rerunInlineContext(contextName, 1, columnFilters, currentView(contextName)?.sorts);
+  // Edits to the text (lookup columns, projection order, removed columns) run the text again, then reapply the view kept for the context.
+  const runInlineContextFromText = async (contextName: string, view: GridView) => {
+    if (!projectId || !domainId) return;
+    if (hasInlineChanges(contextName) && !(await confirmDiscardGridChanges())) return;
+    clearInlineChanges(contextName);
+    const selectedText = inlineResults[contextName]?.selectedQueryText;
+    const text = selectedText ?? editorRef.current?.getText() ?? activeTab.text;
+    const request = dispatch(runQueryText({ text, context: contextName, projectId, domainId, page: view.page, pageSize: view.pageSize, selected: selectedText !== undefined }));
+    inlineRequests.current.set(contextName, request);
+    request.then((action) => {
+      if (!runQueryText.fulfilled.match(action) || action.payload.kind !== "query") return;
+      if (view.sorts.length === 0 && Object.keys(view.filters).length === 0) return;
+      requeryInlineContext(contextName, view, action.payload.statement);
+    });
+  };
+  const changeInlineResultPage = (contextName: string, page: number) => requeryInlineContext(contextName, gridViewOf(contextName, page));
+  const changeInlineResultFilter = (contextName: string, filters: Record<string, string>) =>
+    requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), filters });
   const changeInlineResultSort = (contextName: string, sorts: GridSort[]) =>
-    rerunInlineContext(contextName, 1, currentView(contextName)?.columnFilters, sorts);
+    requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), sorts });
   // Writes a lookup expression (such as School.District.Name) into the context's projection, then reruns that context from the new text.
   const attachInlineLookupColumn = (contextName: string, fkColumn: string, expression: string) => {
     const text = editorRef.current?.getText() ?? activeTab.text;
@@ -821,10 +828,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     if (next !== text) editorRef.current?.setText(next);
-    const result = inlineResults[contextName]?.result;
-    const view = currentView(contextName);
     inlineRequests.current.get(contextName)?.abort();
-    rerunInlineContext(contextName, result?.page ?? 1, view?.columnFilters, view?.sorts);
+    runInlineContextFromText(contextName, gridViewOf(contextName));
   };
   // Removes a column from the projection and from any filter or sort on it, then reruns the context.
   const removeInlineColumn = (contextName: string, column: string) => {
@@ -835,12 +840,11 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     if (next !== text) editorRef.current?.setText(next);
-    const result = inlineResults[contextName]?.result;
-    const view = currentView(contextName);
-    const columnFilters = Object.fromEntries(Object.entries(view?.columnFilters ?? {}).filter(([name]) => name !== column));
-    const sorts = (view?.sorts ?? []).filter((sort) => sort.column !== column);
+    const view = gridViewOf(contextName);
+    const filters = Object.fromEntries(Object.entries(view.filters).filter(([name]) => name !== column));
+    const sorts = view.sorts.filter((sort) => sort.column !== column);
     inlineRequests.current.get(contextName)?.abort();
-    rerunInlineContext(contextName, result?.page ?? 1, columnFilters, sorts);
+    runInlineContextFromText(contextName, { ...view, filters, sorts });
   };
   // Rewrites the projection order to match the dragged grid columns, then reruns the context from the new text.
   const reorderInlineColumns = (contextName: string, columns: string[]) => {
@@ -851,12 +855,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     if (next !== text) editorRef.current?.setText(next);
-    const result = inlineResults[contextName]?.result;
-    const view = currentView(contextName);
-    rerunInlineContext(contextName, result?.page ?? 1, view?.columnFilters, view?.sorts);
+    runInlineContextFromText(contextName, gridViewOf(contextName));
   };
-  const saveInlineChanges = async (contextName: string, changes: ResultGridCellChange[]) => {
-    if (!projectId || !domainId) return;
+  const saveInlineChanges = async (contextName: string, changes: ResultGridCellChange[]) => {    if (!projectId || !domainId) return;
     const result = inlineResults[contextName]?.result;
     if (!result || changes.length === 0) return;
     const keyColumns = result.keyColumns ?? [];
@@ -876,22 +877,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       await updateResultGrid(projectId, domainId, result.name, rows);
       clearInlineChanges(contextName);
       notify(`Saved ${changes.length} cell${changes.length === 1 ? "" : "s"}.`, "success");
-      const selectedText = inlineResults[contextName]?.selectedQueryText;
-      if (selectedText !== undefined) {
-        runEntry(selectedText, contextName, result.page ?? 1, result.pageSize ?? INLINE_PAGE_SIZE, inlineResults[contextName]?.sqlSource?.columnFilters, inlineResults[contextName]?.sqlSource?.sorts);
-        return;
-      }
-      const request = dispatch(executeContextFromText({
-        text: editorRef.current?.getText() ?? activeTab.text,
-        context: contextName,
-        projectId,
-        domainId,
-        page: result.page ?? 1,
-        pageSize: result.pageSize ?? INLINE_PAGE_SIZE,
-        columnFilters: inlineResults[contextName]?.sqlSource?.columnFilters,
-        sorts: inlineResults[contextName]?.sqlSource?.sorts,
-      }));
-      inlineRequests.current.set(contextName, request);
+      await requeryInlineContext(contextName, gridViewOf(contextName));
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to save grid changes.", "error");
     }
@@ -1001,7 +987,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onAttachInlineLookupColumn={attachInlineLookupColumn}
           requestLookupRows={(entity, query, signal) => {
             if (!projectId || !domainId) return Promise.reject(new Error("Select a project and domain to browse lookups."));
-            return requestQueryResultFromText(`${entity}: *`, projectId, domainId, query.page, query.pageSize, signal, query.columnFilters, query.sorts);
+            return requestGridPage(`${entity}: *`, projectId, domainId, { filters: query.columnFilters, sorts: query.sorts, page: query.page, pageSize: query.pageSize }, signal);
           }}
           onReorderInlineColumns={reorderInlineColumns}
           onRemoveInlineColumn={removeInlineColumn}

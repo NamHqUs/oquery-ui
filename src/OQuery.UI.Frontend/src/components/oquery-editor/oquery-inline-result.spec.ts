@@ -450,10 +450,18 @@ describe("grid filter model", () => {
     expect(parseColumnFilter(">=5")).toEqual({ operator: ">=", operand: "5" });
     expect(parseColumnFilter("is not null")).toEqual({ operator: "IS NOT NULL", operand: "" });
     expect(parseColumnFilter("Ali")).toEqual({ operator: "LIKE", operand: "Ali" });
+    expect(parseColumnFilter("between 10,20")).toEqual({ operator: "BETWEEN", operand: "10,20" });
+    expect(parseColumnFilter("not in 1,2")).toEqual({ operator: "NOT IN", operand: "1,2" });
+    expect(parseColumnFilter("starts with Al")).toEqual({ operator: "STARTS WITH", operand: "Al" });
+    expect(parseColumnFilter("ends with ork")).toEqual({ operator: "ENDS WITH", operand: "ork" });
+    expect(parseColumnFilter("!= 4")).toEqual({ operator: "<>", operand: "4" });
+    expect(parseColumnFilter("Likely")).toEqual({ operator: "LIKE", operand: "Likely" });
+    expect(parseColumnFilter("Include")).toEqual({ operator: "LIKE", operand: "Include" });
   });
 
   it("writes a filter, dropping empty values and values of operators that take none", () => {
     expect(formatColumnFilter("=", " 3 ")).toBe("= 3");
+    expect(formatColumnFilter("BETWEEN", "10,20")).toBe("BETWEEN 10,20");
     expect(formatColumnFilter("LIKE", "  ")).toBe("");
     expect(formatColumnFilter("IS NULL", "ignored")).toBe("IS NULL");
   });

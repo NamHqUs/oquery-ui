@@ -1,13 +1,15 @@
-import type { GridSort, QueryResult } from "../../../services/dynamic-query-service";
+import type { GridSort, QueryResult, QueryStatementJson } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
 
 // The OQuery text a run executed. Its SQL is generated only when the user opens the SQL view.
 export type InlineSqlSource = { text: string; context?: string; columnFilters?: Record<string, string>; sorts?: GridSort[] };
 
 // Inline results are keyed by OQuery context name and stay until cleared or replaced by another run of that context.
+// statement is the QueryStatement the run returned; the grid applies its filters, sorts, and paging to a copy of it.
 export type InlineQueryResult = {
   status: "loading" | "succeeded" | "failed";
   result: QueryResult | null;
+  statement?: QueryStatementJson | null;
   sql: string | null;
   sqlSource?: InlineSqlSource;
   sqlLoading?: boolean;

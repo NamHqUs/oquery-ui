@@ -4,8 +4,9 @@ using OQuery.QueryDefinitions.Parsers;
 namespace OQuery.UI.Services;
 
 /// <summary>
-/// Turns per-column grid filters into server-side Where conditions. Each column becomes
-/// <c>Column LIKE &lt;%value%&gt;</c>, and the conditions are AND-ed with the statement's own Where.
+/// Turns per-column grid filters into server-side Where conditions. A value without an operator becomes
+/// <c>Column LIKE &lt;%value%&gt;</c>; an explicit operator such as <c>BETWEEN 1,5</c> or <c>IN a,b</c> is used as typed.
+/// The conditions are AND-ed with the statement's own Where.
 /// </summary>
 public static partial class ColumnFilter
 {
@@ -45,11 +46,16 @@ public static partial class ColumnFilter
                 operand = null;
             if (operand is not null && (operand.Contains('<') || operand.Contains('>')))
                 throw new ArgumentException($"Filter value for [{column}] cannot contain < or >.", nameof(filters));
+            if (operatorText is "BETWEEN" or "NOT BETWEEN" && operand!.Split(',').Length != 2)
+                throw new ArgumentException($"Filter [{column}] BETWEEN needs two values separated by a comma.", nameof(filters));
             var expression = operatorText switch
             {
                 "LIKE" => $"{column} LIKE <%{operand}%>",
                 "NOT LIKE" => $"{column} NOT LIKE <%{operand}%>",
+                "STARTS WITH" => $"{column} LIKE <{operand}%>",
+                "ENDS WITH" => $"{column} LIKE <%{operand}>",
                 "IS NULL" or "IS NOT NULL" => $"{column} {operatorText}",
+                "!=" => $"{column} <> <{operand}>",
                 _ => $"{column} {operatorText} <{operand}>",
             };
             var condition = QueryDefinitionJsonParser.ParseFilter(expression);
@@ -62,15 +68,24 @@ public static partial class ColumnFilter
             : new ConditionDefinition(LogicalOperator.And, conditions.ToArray());
     }
 
+    // Word operators must be followed by whitespace or the end, so a contains value such as "Likely" or "Include" is not read as an operator.
     private static (string Operator, string? Operand) ParseOperator(string value)
     {
-        foreach (var operatorText in new[] { "IS NOT NULL", "IS NULL", "NOT LIKE", "LIKE", ">=", "<=", "<>", ">", "<", "=" })
+        foreach (var operatorText in OperatorOrder)
         {
             if (!value.StartsWith(operatorText, StringComparison.OrdinalIgnoreCase))
                 continue;
-            var operand = value[operatorText.Length..].Trim();
-            return (operatorText, operand);
+            var rest = value[operatorText.Length..];
+            if (char.IsLetter(operatorText[^1]) && rest.Length > 0 && !char.IsWhiteSpace(rest[0]))
+                continue;
+            return (operatorText, rest.Trim());
         }
         return ("LIKE", value);
     }
+
+    private static readonly string[] OperatorOrder =
+    [
+        "IS NOT NULL", "IS NULL", "NOT BETWEEN", "NOT IN", "NOT LIKE", "BETWEEN", "IN", "STARTS WITH", "ENDS WITH", "LIKE",
+        ">=", "<=", "<>", "!=", ">", "<", "=",
+    ];
 }

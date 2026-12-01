@@ -46,45 +46,64 @@ internal sealed class DynamicQueryServiceTests
 
     [TestCase(null)]
     [TestCase("Clients")]
-    public async Task UpdateTextIsRunAsUpdateFromWholeTextOrContext(string? contextName)
+    public async Task UpdateTextIsReturnedParsedAndNotExecutedByRun(string? contextName)
     {
         var service = CreateService(new SqliteDbConnectionService(_connectionString));
 
-        var result = await service.ExecuteTextAsync(UpdateOneRowText, contextName, "PROJECT", "TEST_DOMAIN");
+        var result = await service.RunTextAsync(UpdateOneRowText, contextName, "PROJECT", "TEST_DOMAIN");
 
         Assert.Multiple(() =>
         {
             Assert.That(result.Kind, Is.EqualTo("update"));
-            Assert.That(result.AffectedRows, Is.EqualTo(1));
+            Assert.That(result.Update, Is.Not.Null);
+            Assert.That(result.Statement, Is.Null);
             Assert.That(result.Data, Is.Null);
         });
-        Assert.That(ReadNames(), Is.EqualTo(new[] { "Alicia", "Bob", "Charlie" }));
+        Assert.That(ReadNames(), Is.EqualTo(new[] { "Alice", "Bob", "Charlie" }));
     }
 
     [TestCase(null)]
     [TestCase("Clients")]
-    public async Task QueryTextIsRunAsQueryAndLeavesRowsUnchanged(string? contextName)
+    public async Task QueryTextReturnsStatementAndDataAndLeavesRowsUnchanged(string? contextName)
     {
         var service = CreateService(new SqliteDbConnectionService(_connectionString));
 
-        var result = await service.ExecuteTextAsync(QueryOneRowText, contextName, "PROJECT", "TEST_DOMAIN");
+        var result = await service.RunTextAsync(QueryOneRowText, contextName, "PROJECT", "TEST_DOMAIN");
 
         Assert.Multiple(() =>
         {
             Assert.That(result.Kind, Is.EqualTo("query"));
-            Assert.That(result.AffectedRows, Is.Null);
+            Assert.That(result.Statement, Is.Not.Null);
+            Assert.That(result.Update, Is.Null);
             Assert.That(result.Data!.Rows, Has.Length.EqualTo(1));
         });
         Assert.That(ReadNames(), Is.EqualTo(new[] { "Alice", "Bob", "Charlie" }));
     }
 
     [Test]
-    public void UpdateWithoutConfirmationChangesNothing()
+    public async Task RunAppliesPagingToTheStatementAndData()
     {
         var service = CreateService(new SqliteDbConnectionService(_connectionString));
 
-        Assert.ThrowsAsync<UpdateConfirmationRequiredException>(() =>
-            service.ExecuteTextAsync(UpdateManyRowsText, null, "PROJECT", "TEST_DOMAIN", confirmMultipleRows: false));
+        var result = await service.RunTextAsync("Clients: Id, Name", null, "PROJECT", "TEST_DOMAIN", page: 2, pageSize: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Statement!.Take, Is.EqualTo(1));
+            Assert.That(result.Statement.Skip, Is.EqualTo(1));
+            Assert.That(result.Data!.Page, Is.EqualTo(2));
+            Assert.That(result.Data.Rows, Has.Length.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task UpdateWithoutConfirmationChangesNothing()
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+        var update = (await service.RunTextAsync(UpdateManyRowsText, null, "PROJECT", "TEST_DOMAIN")).Update!;
+
+        Assert.Throws<UpdateConfirmationRequiredException>(() =>
+            service.ExecuteUpdate(update, "PROJECT", "TEST_DOMAIN", confirmMultipleRows: false));
 
         Assert.That(ReadNames(), Is.EqualTo(new[] { "Alice", "Bob", "Charlie" }));
     }
@@ -93,10 +112,11 @@ internal sealed class DynamicQueryServiceTests
     public async Task UpdateWithConfirmationChangesEveryRow()
     {
         var service = CreateService(new SqliteDbConnectionService(_connectionString));
+        var update = (await service.RunTextAsync(UpdateManyRowsText, null, "PROJECT", "TEST_DOMAIN")).Update!;
 
-        var result = await service.ExecuteTextAsync(UpdateManyRowsText, null, "PROJECT", "TEST_DOMAIN", confirmMultipleRows: true);
+        var affected = service.ExecuteUpdate(update, "PROJECT", "TEST_DOMAIN", confirmMultipleRows: true);
 
-        Assert.That(result.AffectedRows, Is.EqualTo(3));
+        Assert.That(affected, Is.EqualTo(3));
         Assert.That(ReadNames(), Is.EqualTo(new[] { "Same", "Same", "Same" }));
     }
 

@@ -100,31 +100,22 @@ public sealed class DynamicQueryService(
         return data;
     }
 
-    public async Task<OQueryExecutionResultDto> ExecuteTextAsync(
+    public async Task<OQueryRunResultDto> RunTextAsync(
         string text,
         string? contextName,
         string projectId,
         string domainId,
-        bool confirmMultipleRows = false,
         int? page = null,
         int? pageSize = null,
-        IReadOnlyDictionary<string, string>? columnFilters = null,
-        IReadOnlyList<ColumnSortRequest>? sorts = null,
         CancellationToken cancellationToken = default)
     {
         var parsed = QueryDefinitionOQueryParser.ParseText(text, contextName);
         if (parsed.Update is { } update)
-            return OQueryExecutionResultDto.Update(ExecuteUpdate(update, projectId, domainId, confirmMultipleRows));
+            return OQueryRunResultDto.ForUpdate(update);
 
-        var definition = ColumnSort.Apply(ColumnFilter.Apply(parsed.Query!, columnFilters), sorts);
-
-        if (page is not null || pageSize is not null)
-        {
-            var size = pageSize is > 0 and <= 500 ? pageSize.Value : 20;
-            var number = page is > 0 ? page.Value : 1;
-            definition = definition with { Take = size, Skip = (number - 1) * size };
-        }
-        return OQueryExecutionResultDto.Query(await ExecuteQueryAsync(definition, projectId, domainId, cancellationToken));
+        var statement = QueryPaging.Apply(parsed.Query!, page, pageSize);
+        var data = await ExecuteQueryAsync(statement, projectId, domainId, cancellationToken);
+        return OQueryRunResultDto.Query(statement, data);
     }
 
     public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null)

@@ -34,6 +34,42 @@ internal sealed class ColumnFilterTests
     }
 
     [Test]
+    public void Build_ReadsBetweenInStartsWithAndEndsWithOperators()
+    {
+        var filter = ColumnFilter.Build(new Dictionary<string, string>
+        {
+            ["Salary"] = "BETWEEN 100,200",
+            ["Id"] = "not in 1,2",
+            ["Name"] = "starts with Al",
+            ["City"] = "ends with ork",
+            ["Code"] = "!= X",
+        });
+
+        Assert.That(filter!.ToText(), Does.Contain("Salary BETWEEN <100> + <200>"));
+        Assert.That(filter.ToText(), Does.Contain("Id NOT IN <1> + <2>"));
+        Assert.That(filter.ToText(), Does.Contain("Name LIKE <Al%>"));
+        Assert.That(filter.ToText(), Does.Contain("City LIKE <%ork>"));
+        Assert.That(filter.ToText(), Does.Contain("Code <> <X>"));
+    }
+
+    [Test]
+    public void Build_TreatsWordLikeTextAsContains_WhenNoOperatorWordFollows()
+    {
+        var filter = ColumnFilter.Build(new Dictionary<string, string> { ["Name"] = "Likely", ["City"] = "Include" });
+
+        Assert.That(filter!.ToText(), Does.Contain("Name LIKE <%Likely%>"));
+        Assert.That(filter.ToText(), Does.Contain("City LIKE <%Include%>"));
+    }
+
+    [Test]
+    public void Build_RejectsBetweenWithoutTwoValues()
+    {
+        Assert.That(
+            () => ColumnFilter.Build(new Dictionary<string, string> { ["Salary"] = "BETWEEN 100" }),
+            Throws.TypeOf<ArgumentException>());
+    }
+
+    [Test]
     public void Build_RejectsValueThatWouldEndTheLiteral()
     {
         Assert.That(
