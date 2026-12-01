@@ -99,7 +99,7 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 
 ### Multi-cell selection and Ctrl+F
 
-- Drag from one cell to another to select a rectangle of visible cells. A click without drag selects one cell (the active cell), as today. Selection is kept in `GridUiState` and cleared by a reload, a page change, or a rebuild that drops the rows.
+- Drag from one cell to another to select a rectangle of visible cells. Shift+click extends the rectangle from its anchor cell. Ctrl+click adds or removes a single cell, so non-consecutive cells can be selected; Alt+click on a foreign-key cell opens its lookup. A click without modifiers selects one cell (the active cell). Selection is kept in `GridUiState` and cleared by a reload, a page change, or a rebuild that drops the rows.
 - Ctrl+F inside the grid opens the Filters dropdown and fills it from the selection:
   - Cells are grouped by column, in grid order. One non-null value gives `=`; two or more give `IN` with their values. NULL cells are skipped; a column whose selected cells are all NULL gives `IS NULL`.
   - A column that already has a filter is replaced.

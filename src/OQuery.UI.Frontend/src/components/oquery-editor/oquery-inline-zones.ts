@@ -340,7 +340,7 @@ export class InlineResultZones {
   }
 
   // Opens the lookup of a root foreign-key column. Opening the same column from its header again closes its lookup.
-  // A cell's Ctrl-click (`keyValue` given, possibly null) always opens it, filtered to that cell's key, so another cell refilters it.
+  // A cell's Alt-click (`keyValue` given, possibly null) always opens it, filtered to that cell's key, so another cell refilters it.
   private openRootLookup(contextName: string, column: string, target: LookupTarget, keyValue?: string | null): void {
     this.changeLookup(contextName, () => {
       const closing = keyValue === undefined && this.lookups.get(contextName)?.rootColumn === column;

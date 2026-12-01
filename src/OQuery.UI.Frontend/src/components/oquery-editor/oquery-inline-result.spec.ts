@@ -97,6 +97,13 @@ describe("result grid", () => {
     expect(empty.classList.contains("is-null")).toBe(true);
   });
 
+  it("keeps the filter row hidden when filters are already applied, until the user opens it", () => {
+    const filtered = { ...entry, sqlSource: { text: "User: *", columnFilters: { Name: "LIKE Bob" } } };
+    const { node } = render(filtered);
+    expect(node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
+    expect(button(node, "Filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
+  });
+
   it("opens the Filters dropdown, shows the search bar from it, and applies filters on Enter", () => {
     const first = render();
     expect(first.node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
@@ -265,13 +272,26 @@ describe("result grid", () => {
     expect(actions.sort).not.toHaveBeenCalled();
   });
 
-  it("opens a foreign-key lookup with the cell's value when Ctrl-clicking a body cell", () => {
+  it("opens a foreign-key lookup with the cell's value when Alt-clicking a body cell", () => {
     const { node, actions } = render();
-    cell(node, 0, "SchoolId").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    cell(node, 0, "SchoolId").dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(actions.lookup).toHaveBeenCalledWith("SchoolId", school, "2");
     expect(actions.lookup).toHaveBeenCalledTimes(1);
-    cell(node, 0, "Name").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    cell(node, 0, "Name").dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(actions.lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it("selects non-consecutive cells with Ctrl+click and extends a rectangle with Shift+click", () => {
+    const { node } = render();
+    const selected = () => Array.from(node.querySelectorAll<HTMLElement>(".is-in-selection")).map((td) => `${td.parentElement!.dataset.row}:${td.dataset.column}`);
+    cell(node, 0, "Id").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    cell(node, 1, "Name").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
+    expect(selected().sort()).toEqual(["0:Id", "1:Name"]);
+    cell(node, 0, "Id").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
+    expect(selected()).toEqual(["1:Name"]);
+    cell(node, 0, "Id").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    cell(node, 1, "Name").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, shiftKey: true }));
+    expect(selected().sort()).toEqual(["0:Id", "0:Name", "0:SchoolId", "1:Id", "1:Name", "1:SchoolId"]);
   });
 
   it("opens the key lookup when Ctrl-clicking an added related field, and marks the open lookup column", () => {

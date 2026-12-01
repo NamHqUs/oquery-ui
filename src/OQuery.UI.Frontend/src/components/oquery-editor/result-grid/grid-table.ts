@@ -18,7 +18,7 @@ import { openFilterMenu } from "./grid-filter-menu";
 import { menuItem, menuSection, type GridPopover } from "./grid-popover";
 import { filterTextForCells } from "./grid-format";
 import { nextGridSorts, setGridSort } from "./grid-sort";
-import { changeKey, type ActiveCell, type GridUiState } from "./grid-state";
+import { changeKey, type ActiveCell, type CellSelection, type GridUiState } from "./grid-state";
 import type { InlineAttachOptions, InlineGridOptions, InlineRowSelection } from "./grid-types";
 import {
   fittedColumnWidth,
@@ -726,14 +726,14 @@ export function buildGridBody(context: TableContext): HTMLElement {
     for (const td of tbody.querySelectorAll<HTMLElement>("td.query-oquery-inline-cell.is-in-selection")) td.classList.remove("is-in-selection");
     const selection = state.cellSelection;
     if (!selection || selection.result !== result) return;
-    for (const td of rectangleOf(selection.anchor, selection.focus)) td.classList.add("is-in-selection");
+    for (const td of selectedCellsOf(selection)) td.classList.add("is-in-selection");
   };
 
   // Ctrl+F: the Filters dropdown opens filled from the selected cells, or empty when no cell is selected.
   const openFiltersForSelection = (td: HTMLTableCellElement) => {
     if (!options.onFilterChange) return;
     const selection = state.cellSelection?.result === result ? state.cellSelection : undefined;
-    const cells = rows.length === 0 ? [] : selection ? rectangleOf(selection.anchor, selection.focus) : [td];
+    const cells = rows.length === 0 ? [] : selection ? selectedCellsOf(selection) : [td];
     const valuesByColumn = new Map<string, (string | null)[]>();
     for (const cell of cells) {
       const model = modelOf(cell);
@@ -762,16 +762,42 @@ export function buildGridBody(context: TableContext): HTMLElement {
     });
   };
 
+  // Every selected cell, each once: the anchor-focus rectangle, then the cells picked with Ctrl+click.
+  const selectedCellsOf = (selection: CellSelection): HTMLTableCellElement[] => {
+    const cells = new Set(selection.focus ? rectangleOf(selection.anchor, selection.focus) : []);
+    for (const picked of selection.picked) for (const td of rectangleOf(picked, picked)) cells.add(td);
+    return [...cells];
+  };
+
+  const activeCellOf = (td: HTMLTableCellElement): ActiveCell => ({ row: rowOf(td), column: td.dataset.column! });
+  const sameCell = (a: ActiveCell, b: ActiveCell) => a.row === b.row && a.column === b.column;
+
   // A drag selects the rectangle from the cell pressed to the cell under the pointer. The selection is painted in place, not rebuilt.
+  // Ctrl+click toggles one cell in or out of the selection, Shift+click extends the rectangle from its anchor.
   let dragAnchor: ActiveCell | null = null;
   tbody.addEventListener("mousedown", (event) => {
     const td = cellOf(event.target);
-    if (!td || event.button !== 0 || td.classList.contains("is-editing")) return;
+    // Alt+click only opens a lookup, so it leaves the selection alone.
+    if (!td || event.button !== 0 || event.altKey || td.classList.contains("is-editing")) return;
     // Stops the browser from selecting text while the pointer drags across cells.
     event.preventDefault();
-    const cell = { row: rowOf(td), column: td.dataset.column! };
-    dragAnchor = cell;
-    state.cellSelection = { result, anchor: cell, focus: cell };
+    const cell = activeCellOf(td);
+    const current = state.cellSelection?.result === result ? state.cellSelection : undefined;
+    let next: CellSelection;
+    if (event.ctrlKey || event.metaKey) {
+      // The current rectangle is frozen into picked cells first, so this cell can be removed from it as well.
+      const frozen = current ? selectedCellsOf(current).map(activeCellOf) : [];
+      const picked = frozen.some((item) => sameCell(item, cell))
+        ? frozen.filter((item) => !sameCell(item, cell))
+        : [...frozen, cell];
+      next = { result, anchor: cell, focus: undefined, picked };
+    } else if (event.shiftKey && current) {
+      next = { ...current, focus: cell };
+    } else {
+      next = { result, anchor: cell, focus: cell, picked: [] };
+    }
+    state.cellSelection = next;
+    dragAnchor = next.anchor;
     activate(td);
     paintSelection();
   });
@@ -784,7 +810,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     }
     const td = cellOf(event.target);
     if (!td) return;
-    state.cellSelection = { result, anchor: dragAnchor, focus: { row: rowOf(td), column: td.dataset.column! } };
+    state.cellSelection = { result, anchor: dragAnchor, focus: activeCellOf(td), picked: state.cellSelection?.picked ?? [] };
     paintSelection();
   });
   tbody.addEventListener("mouseup", () => {
@@ -805,8 +831,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (!td || td.classList.contains("is-editing")) return;
     activate(td);
     const model = modelOf(td);
-    // Ctrl-click on a foreign-key cell opens its lookup filtered to the cell's key. A related column (School.Name) holds no key, so it opens unfiltered, as its header does.
-    if ((event.ctrlKey || event.metaKey) && model.target && lookup && !locked) {
+    // Alt-click on a foreign-key cell opens its lookup filtered to the cell's key. A related column (School.Name) holds no key, so it opens unfiltered, as its header does.
+    if (event.altKey && model.target && lookup && !locked) {
       event.preventDefault();
       const rowIndex = rowOf(td);
       lookup.onOpen(model.name, model.target, model.name.includes(".") ? undefined : currentEditValue(rowIndex, model));

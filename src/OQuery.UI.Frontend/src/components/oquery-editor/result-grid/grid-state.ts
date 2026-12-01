@@ -2,22 +2,25 @@ import type { InlineCellChange, InlineRowSelection } from "./grid-types";
 
 export type ActiveCell = { row: number; column: string };
 
+// A rectangle from `anchor` to `focus` (drag or Shift+click; no focus means no rectangle), plus single cells picked with Ctrl+click.
+export type CellSelection = { result: object; anchor: ActiveCell; focus: ActiveCell | undefined; picked: ActiveCell[] };
+
 // Everything the user did to one context's grid that must survive a rebuild. One object per context, so forgetting a
 // context is a single operation instead of clearing many maps.
 export class GridUiState {
   readonly changes = new Map<string, InlineCellChange>();
   readonly selection = new Map<number, InlineRowSelection>();
   changedOnly = false;
-  // Undefined until the user toggles the filter row; until then it is shown only when filters are applied.
-  filtersVisible: boolean | undefined;
+  // The filter row is hidden until the user opens it. Applied filters still apply while it is hidden.
+  filtersVisible = false;
   // Widths the user dragged, which outlive a cleared result.
   readonly resizedWidths = new Map<string, number>();
   // Widths measured from the first page shown, kept so paging does not make columns jump.
   readonly automaticWidths = new Map<string, { header: string; value: string }>();
   scroll: { left: number; top: number } | undefined;
   activeCell: ActiveCell | undefined;
-  // Cells a drag selected: a rectangle between two cells of one result. Tied to that result object, so a reload or page drops it.
-  cellSelection: { result: object; anchor: ActiveCell; focus: ActiveCell } | undefined;
+  // Cells the user selected in one result. Tied to that result object, so a reload or page drops it.
+  cellSelection: CellSelection | undefined;
   // Set when an edit commit moved the active cell, so the rebuilt grid focuses it.
   focusActiveCell = false;
 }
@@ -54,7 +57,7 @@ export function forgetInlineScroll(contextName: string): void {
   const state = states.get(contextName);
   if (!state) return;
   state.scroll = undefined;
-  state.filtersVisible = undefined;
+  state.filtersVisible = false;
   state.automaticWidths.clear();
   state.activeCell = undefined;
   state.focusActiveCell = false;

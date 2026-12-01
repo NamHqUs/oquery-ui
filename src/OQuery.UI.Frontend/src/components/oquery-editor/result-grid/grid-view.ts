@@ -101,7 +101,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
   const appliedFilters = entry.sqlSource?.columnFilters ?? {};
   const filterCount = Object.values(appliedFilters).filter((value) => value.trim() !== "").length;
-  const showFilters = !!options.onFilterChange && showTable && (state.filtersVisible ?? filterCount > 0);
+  const showFilters = !!options.onFilterChange && showTable && state.filtersVisible;
   const currentSorts = options.currentSorts ?? (() => entry.sqlSource?.sorts ?? []);
   const rows = entry.result?.rows ?? [];
   const visibleRows = state.changedOnly && state.changes.size > 0
