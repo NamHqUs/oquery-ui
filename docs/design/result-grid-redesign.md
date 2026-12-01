@@ -83,6 +83,14 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 - Values are stored in the existing text format (`<operator> <operand>`), so the server and the grid read the same filters.
 - Sort menu: the search box reads "Search fields", and each sorted field row shows its data-type icon before the name.
 
+### Datetime filters
+
+- A Datetime filter value is `[year]-[month]-[day] [time]`. Each date part is optional or `*` (any): `2025`, `2025-*`, `2025-11`, `2025-11-21`, `2025-1-21 14:30`, `*-12` (month 12 of every year), `*-11-*`, `*-*-15`.
+- A value names a period, and the period's end is excluded. Comparisons use its edges: `= 2025-11` is `>= 2025-11-01` and `< 2025-12-01`; `> 2025-11` is `>= 2025-12-01`; `<> 2025` is outside 2025.
+- `BETWEEN` takes the start of the first value and the end of the second: `BETWEEN 2023-12, 2025-1-21` is from 2023-12-01 up to the end of 2025-01-21.
+- A value with a wildcard before a named part (`*-12`, `*-*-15`) matches by `Year()`, `Month()`, or `Day()`. Only `=` and `<>` accept it.
+- The grid applies these rules on the client (`datetime-filter.ts`, `grid-statement.ts`) from the column's Datetime type. The server's text-based `ColumnFilter.cs` does not read them.
+
 ### Multiple values and commas
 
 - A list operand (`IN`, `NOT IN`, `BETWEEN`, `NOT BETWEEN`) is a comma-separated list. A value that contains a comma is wrapped: `"Smith, John"` by default, or `<Smith, John>` when the value already contains `"`. A value cannot contain `<` or `>` in either form, as before.

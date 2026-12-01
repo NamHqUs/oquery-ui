@@ -12,7 +12,7 @@ import { getOqueryContextBlocks } from "../oquery-editor/oquery-monaco-adapters"
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import { type GridSort } from "../../services/dynamic-query-service";
-import { requestGridPage, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { columnTypesOf, requestGridPage, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
@@ -747,7 +747,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const requestInlineSql = (contextName: string) => {
     const entry = inlineResults[contextName];
     if (!projectId || !domainId || !entry?.sqlSource || !entry.statement || entry.sql !== null || entry.sqlLoading) return;
-    dispatch(loadInlineSql({ contextName, projectId, domainId, source: entry.sqlSource, statement: entry.statement }));
+    dispatch(loadInlineSql({ contextName, projectId, domainId, source: entry.sqlSource, statement: entry.statement, columnTypes: columnTypesOf(entry.result) }));
   };
   // Unsaved grid edits are discarded only after the user confirms in the app's message box.
   const confirmDiscardGridChanges = () => showMessageBox({
@@ -778,6 +778,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       sorts: entry?.sqlSource?.sorts ?? [],
       page: page ?? entry?.result?.page ?? 1,
       pageSize: entry?.result?.pageSize ?? INLINE_PAGE_SIZE,
+      columnTypes: columnTypesOf(entry?.result),
     };
   };
   // Paging, filtering, and sorting requery the statement from the last run with the view applied. The text is not run again.

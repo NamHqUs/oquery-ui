@@ -1321,8 +1321,9 @@
   padding: 6px 8px 8px;
 }
 
-/* A dropdown menu keeps its controls fixed and scrolls only the column list. */
-.query-oquery-inline-popover.is-dropdown {
+/* A dropdown menu keeps its controls fixed and scrolls only the column list.
+   Scoped to :popover-open so a closed menu keeps the browser's display:none. */
+.query-oquery-inline-popover.is-dropdown:popover-open {
   display: flex;
   flex-direction: column;
   overflow: hidden;

@@ -28,6 +28,58 @@ describe("grid statement model", () => {
     expect(() => conditionForColumnFilter("Age", "BETWEEN 100")).toThrow(/two values/);
   });
 
+  it("reads a datetime value as the period it names, with the end excluded", () => {
+    const range = (start: string, end: string) => ({
+      logicalOperation: 0,
+      filters: [
+        { logicalOperator: null, left: { kind: "field", field: "Born" }, operation: 6, right: { kind: "value", value: start }, parameterized: true },
+        { logicalOperator: null, left: { kind: "field", field: "Born" }, operation: 5, right: { kind: "value", value: end }, parameterized: true },
+      ],
+    });
+    expect(conditionForColumnFilter("Born", "= 2025", "Datetime")).toEqual(range("2025-01-01 00:00:00", "2026-01-01 00:00:00"));
+    expect(conditionForColumnFilter("Born", "= 2025-11", "Datetime")).toEqual(range("2025-11-01 00:00:00", "2025-12-01 00:00:00"));
+    expect(conditionForColumnFilter("Born", "= 2025-1-21 14:30", "Datetime")).toEqual(range("2025-01-21 14:30:00", "2025-01-21 14:31:00"));
+    expect(conditionForColumnFilter("Born", "= 2025-12-31", "Datetime")).toEqual(range("2025-12-31 00:00:00", "2026-01-01 00:00:00"));
+  });
+
+  it("compares a datetime with the start or end of its period", () => {
+    expect(conditionForColumnFilter("Born", "> 2025-11", "Datetime")).toMatchObject({ operation: 6, right: { value: "2025-12-01 00:00:00" } });
+    expect(conditionForColumnFilter("Born", "<= 2025-11", "Datetime")).toMatchObject({ operation: 5, right: { value: "2025-12-01 00:00:00" } });
+    expect(conditionForColumnFilter("Born", "<> 2025", "Datetime")).toMatchObject({ logicalOperation: 1 });
+    expect(conditionForColumnFilter("Born", "BETWEEN 2023-12, 2025-1-21", "Datetime")).toEqual({
+      logicalOperation: 0,
+      filters: [
+        { logicalOperator: null, left: { kind: "field", field: "Born" }, operation: 6, right: { kind: "value", value: "2023-12-01 00:00:00" }, parameterized: true },
+        { logicalOperator: null, left: { kind: "field", field: "Born" }, operation: 5, right: { kind: "value", value: "2025-01-22 00:00:00" }, parameterized: true },
+      ],
+    });
+  });
+
+  it("filters a wildcard part by its date-part function", () => {
+    expect(conditionForColumnFilter("Born", "= *-12", "Datetime")).toEqual({
+      logicalOperation: 0,
+      filters: [{
+        logicalOperator: null,
+        left: { kind: "function", function: "Month", arguments: [{ kind: "field", field: "Born" }] },
+        operation: 0,
+        right: { kind: "value", value: 12 },
+        parameterized: true,
+      }],
+    });
+    expect(conditionForColumnFilter("Born", "= 2025-*-15", "Datetime")).toMatchObject({ logicalOperation: 0, filters: [{ left: { function: "Year" } }, { left: { function: "Day" } }] });
+    expect(() => conditionForColumnFilter("Born", "> *-12", "Datetime")).toThrow(/full date/);
+  });
+
+  it("rejects a datetime that does not exist and a value with no year, month, or day", () => {
+    expect(() => conditionForColumnFilter("Born", "= 2025-02-30", "Datetime")).toThrow(/does not exist/);
+    expect(() => conditionForColumnFilter("Born", "= *", "Datetime")).toThrow(/needs a year, month, or day/);
+  });
+
+  it("leaves text and number columns on their existing conditions", () => {
+    expect(conditionForColumnFilter("Name", "= 2025-11", "String")).toMatchObject({ operation: 0, right: { value: "2025-11" } });
+    expect(conditionForColumnFilter("Age", "= 2025", "Number")).toMatchObject({ operation: 0, right: { value: "2025" } });
+  });
+
   it("ANDs grid filters with the base filter and leaves the base untouched", () => {
     const applied = applyGridView(base, view({ filters: { Name: "Ali" } }));
 

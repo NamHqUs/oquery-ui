@@ -60,7 +60,7 @@ const COLUMN_DRAG_START_PX = 6;
 const FILTER_PLACEHOLDERS: Record<ColumnModel["type"], string> = {
   String: "Contains…",
   Number: "= 10, > 5…",
-  Datetime: "> 2020-01-01…",
+  Datetime: "2025, 2025-11, *-12…",
   Boolean: "true / false",
 };
 

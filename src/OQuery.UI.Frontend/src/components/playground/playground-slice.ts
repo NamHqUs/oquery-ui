@@ -114,9 +114,9 @@ export const requeryInlineResult = createAsyncThunk(
 // Fetched only when the user opens the SQL view. The SQL is generated from the same statement and view the grid shows.
 export const loadInlineSql = createAsyncThunk(
   "playground/loadInlineSql",
-  async ({ projectId, domainId, source, statement }: { contextName: string; projectId: string; domainId: string; source: InlineSqlSource; statement: QueryStatementJson }) =>
+  async ({ projectId, domainId, source, statement, columnTypes }: { contextName: string; projectId: string; domainId: string; source: InlineSqlSource; statement: QueryStatementJson; columnTypes: Record<string, string> }) =>
     dynamicQueryService.definitionToSql(
-      statementForSql(statement, { filters: source.columnFilters ?? {}, sorts: source.sorts ?? [] }),
+      statementForSql(statement, { filters: source.columnFilters ?? {}, sorts: source.sorts ?? [], columnTypes }),
       projectId,
       domainId,
     ),

@@ -1,6 +1,7 @@
 import * as dynamicQueryService from "../../../services/dynamic-query-service";
 import type { GridSort, QueryResult, QueryStatementJson } from "../../../services/dynamic-query-service";
-import { parseColumnFilter, splitFilterValues } from "./grid-format";
+import { normalizedType, parseColumnFilter, splitFilterValues } from "./grid-format";
+import { dateRangeOf, datePartsOf, parseDatePattern, type DatePart, type DatePattern, type DateRange } from "./datetime-filter";
 
 // Integer values of OQuery's BinaryOperator enum, as the server reads them from JSON.
 const BINARY_OPERATOR: Record<string, number> = {
@@ -23,16 +24,93 @@ const BINARY_OPERATOR: Record<string, number> = {
 };
 
 const LOGICAL_AND = 0;
+const LOGICAL_OR = 1;
 const SORT_ASCENDING = 0;
+
 const SORT_DESCENDING = 1;
 
-/** The grid's own view of a result: column filter text, sort keys, and the page being shown. */
-export type GridView = { filters: Record<string, string>; sorts: GridSort[]; page: number; pageSize: number };
+/**
+ * The grid's own view of a result: column filter text, sort keys, the page being shown, and the OQuery type of each
+ * column. The type decides how a filter value is read, for example "2025-11" on a Datetime column is a month.
+ */
+export type GridView = { filters: Record<string, string>; sorts: GridSort[]; page: number; pageSize: number; columnTypes?: Record<string, string> };
 
 type ConditionJson = Record<string, unknown>;
 
+/** The column types of a result, keyed by column name. */
+export function columnTypesOf(result: { columns: string[]; columnTypes?: string[] } | null | undefined): Record<string, string> {
+  if (!result) return {};
+  return Object.fromEntries(result.columns.map((column, index) => [column, result.columnTypes?.[index] ?? "String"]));
+}
+
 function statementCondition(column: string, operation: number, right: unknown): ConditionJson {
   return { logicalOperator: null, left: { kind: "field", field: column }, operation, right, parameterized: true };
+}
+
+function comparison(left: ConditionJson, operator: string, right: unknown): ConditionJson {
+  return { logicalOperator: null, left, operation: BINARY_OPERATOR[operator], right, parameterized: true };
+}
+
+function group(logicalOperation: number, filters: ConditionJson[]): ConditionJson {
+  return { logicalOperation, filters };
+}
+
+function partField(column: string, part: DatePart): ConditionJson {
+  return { kind: "function", function: part.fn, arguments: [{ kind: "field", field: column }] };
+}
+
+/** A datetime value as conditions: a range compares the column with its start and end, a wildcard pattern its date parts. */
+function rangeCondition(column: string, operator: string, range: DateRange): ConditionJson {
+  const left = { kind: "field", field: column };
+  switch (operator) {
+    case "=": return group(LOGICAL_AND, [comparison(left, ">=", valueOperand(range.start)), comparison(left, "<", valueOperand(range.end))]);
+    case "<>": return group(LOGICAL_OR, [comparison(left, "<", valueOperand(range.start)), comparison(left, ">=", valueOperand(range.end))]);
+    case ">": return comparison(left, ">=", valueOperand(range.end));
+    case ">=": return comparison(left, ">=", valueOperand(range.start));
+    case "<": return comparison(left, "<", valueOperand(range.start));
+    default: return comparison(left, "<", valueOperand(range.end));
+  }
+}
+
+function partsCondition(column: string, operator: string, parts: DatePart[]): ConditionJson {
+  const each = parts.map((part) => comparison(partField(column, part), operator === "<>" ? "<>" : "=", { kind: "value", value: part.value }));
+  return operator === "<>" ? group(LOGICAL_OR, each) : group(LOGICAL_AND, each);
+}
+
+const DATETIME_OPERATORS = new Set(["=", "<>", ">", ">=", "<", "<=", "BETWEEN", "NOT BETWEEN"]);
+
+/**
+ * The condition for a Datetime column filter, or undefined when the value is not a datetime pattern and the column is
+ * filtered as text. Throws for an invalid pattern and for a comparison that needs a range, such as "> *-12".
+ */
+function datetimeCondition(column: string, operator: string, operand: string): ConditionJson | undefined {
+  if (!DATETIME_OPERATORS.has(operator) || operand === "") return undefined;
+
+  if (operator === "BETWEEN" || operator === "NOT BETWEEN") {
+    const values = splitFilterValues(operand);
+    if (values.length !== 2) return undefined;
+    const [low, high] = values.map((value) => parseDatePattern(value));
+    if (!low || !high) return undefined;
+    const lowRange = contiguousRange(column, operator, low);
+    const highRange = contiguousRange(column, operator, high);
+    const left = { kind: "field", field: column };
+    return operator === "BETWEEN"
+      ? group(LOGICAL_AND, [comparison(left, ">=", valueOperand(lowRange.start)), comparison(left, "<", valueOperand(highRange.end))])
+      : group(LOGICAL_OR, [comparison(left, "<", valueOperand(lowRange.start)), comparison(left, ">=", valueOperand(highRange.end))]);
+  }
+
+  const pattern = parseDatePattern(operand);
+  if (!pattern) return undefined;
+  const range = dateRangeOf(pattern);
+  if (range) return rangeCondition(column, operator, range);
+  if (operator === "=" || operator === "<>") return partsCondition(column, operator, datePartsOf(pattern));
+  throw new Error(`Filter [${column}] ${operator} needs a full date such as 2025-11, not a value with * before it.`);
+}
+
+function contiguousRange(column: string, operator: string, pattern: DatePattern): DateRange {
+  const range = dateRangeOf(pattern);
+  if (!range) throw new Error(`Filter [${column}] ${operator} needs full dates such as 2025-11, not a value with * before it.`);
+  return range;
 }
 
 function valueOperand(value: string): ConditionJson {
@@ -44,8 +122,12 @@ function listOperand(values: string[]): ConditionJson {
 }
 
 /** One column filter as a condition. Throws when a BETWEEN has not exactly two values. */
-export function conditionForColumnFilter(column: string, text: string): ConditionJson | null {
+export function conditionForColumnFilter(column: string, text: string, type = "String"): ConditionJson | null {
   const { operator, operand } = parseColumnFilter(text);
+  if (normalizedType(type) === "Datetime") {
+    const condition = datetimeCondition(column, operator, operand);
+    if (condition) return condition;
+  }
   if (operator === "IS NULL" || operator === "IS NOT NULL")
     return statementCondition(column, BINARY_OPERATOR[operator], null);
   if (operand === "") return null;
@@ -83,7 +165,7 @@ export function conditionForColumnFilter(column: string, text: string): Conditio
  */
 export function applyGridView(base: QueryStatementJson, view: GridView): QueryStatementJson {
   const conditions = Object.entries(view.filters)
-    .map(([column, text]) => conditionForColumnFilter(column, text))
+    .map(([column, text]) => conditionForColumnFilter(column, text, view.columnTypes?.[column]))
     .filter((condition): condition is ConditionJson => condition !== null);
 
   const gridFilter = conditions.length > 0 ? { logicalOperation: LOGICAL_AND, filters: conditions } : null;
