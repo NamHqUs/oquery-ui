@@ -140,7 +140,7 @@ describe("lookup overlay", () => {
 
     lookup.querySelector<HTMLElement>('th[data-column="Name"]')!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     const menu = root.node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
-    expect(menu.textContent).toContain("Sort ascending");
+    expect(menu.querySelector('[aria-label="Sort ascending"]')).not.toBeNull();
     expect(menu.textContent).toContain("Fit column width");
 
     lookup.querySelector<HTMLButtonElement>('[aria-label="Close lookup"]')!.click();

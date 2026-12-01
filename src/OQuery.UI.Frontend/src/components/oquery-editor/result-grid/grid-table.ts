@@ -15,7 +15,7 @@ import {
   withDefaultOperator,
 } from "./grid-format";
 import { openFilterMenu } from "./grid-filter-menu";
-import { menuItem, menuSection, type GridPopover } from "./grid-popover";
+import { menuIconRow, menuItem, menuSection, type GridPopover } from "./grid-popover";
 import { filterTextForCells } from "./grid-format";
 import { nextGridSorts, setGridSort } from "./grid-sort";
 import { changeKey, type ActiveCell, type CellSelection, type GridUiState } from "./grid-state";
@@ -39,7 +39,7 @@ export type TableContext = {
   appliedFilters: Record<string, string>;
   showFilters: boolean;
   height: number;
-  // A lookup is open over this grid: only a header's Ctrl-click (its lookup) still acts.
+  // A lookup is open over this grid: only a header's Alt-click (its lookup) still acts.
   locked: boolean;
 };
 
@@ -269,12 +269,10 @@ export function buildGridBody(context: TableContext): HTMLElement {
       event.preventDefault();
       apply(formatColumnFilter(operator.value, value.value));
     });
-    const actions = el("div", "query-oquery-inline-filter-actions");
     const applyButton = el("button", "query-oquery-inline-filter-apply", "Apply");
     applyButton.type = "submit";
-    actions.append(applyButton);
-    if (existing) actions.append(button({ className: "query-oquery-inline-filter-clear", label: `Clear ${model.name} filter`, text: "Clear", onClick: () => apply("") }));
-    form.append(operator, value, actions);
+    form.append(operator, value, applyButton);
+    if (existing) form.append(button({ className: "query-oquery-inline-filter-clear", label: `Clear ${model.name} filter`, iconName: "close", iconSize: 12, onClick: () => apply("") }));
     return form;
   };
 
@@ -283,24 +281,24 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const position = sorts.findIndex((sort) => sort.column === model.name);
     const onSortChange = options.onSortChange;
     if (onSortChange) {
-      const items = [
-        menuItem(popover, "Sort ascending", () => onSortChange(setGridSort(sorts, model.name, false, false))),
-        menuItem(popover, "Sort descending", () => onSortChange(setGridSort(sorts, model.name, true, false))),
+      const sortActions: Parameters<typeof menuIconRow>[1] = [
+        { label: "Sort ascending", icon: "sort-asc", active: sorts[position]?.descending === false, action: () => onSortChange(setGridSort(sorts, model.name, false, false)) },
+        { label: "Sort descending", icon: "sort-desc", active: sorts[position]?.descending === true, action: () => onSortChange(setGridSort(sorts, model.name, true, false)) },
       ];
-      if (sorts.length > 0 && position < 0) items.push(menuItem(popover, "Add to sort", () => onSortChange(setGridSort(sorts, model.name, false, true)), { hint: `#${sorts.length + 1}` }));
-      if (position >= 0) items.push(menuItem(popover, "Clear sort", () => onSortChange(sorts.filter((sort) => sort.column !== model.name))));
-      sections.push(menuSection("Sort", ...items));
+      if (sorts.length > 0 && position < 0) sortActions.push({ label: "Add to sort", icon: "plus", action: () => onSortChange(setGridSort(sorts, model.name, false, true)) });
+      if (position >= 0) sortActions.push({ label: "Clear sort", icon: "close", action: () => onSortChange(sorts.filter((sort) => sort.column !== model.name)) });
+      sections.push(menuSection("Sort", menuIconRow(popover, sortActions)));
     }
     if (options.onFilterChange) sections.push(menuSection("Filter", buildFilterEditor(model)));
     const relationItems: HTMLElement[] = [];
     if (model.target && lookup) {
       const target = model.target;
-      relationItems.push(menuItem(popover, `Open ${target.refEntity} lookup`, () => lookup.onOpen(model.name, target), { hint: "Ctrl + Click" }));
+      relationItems.push(menuItem(popover, `Open ${target.refEntity} lookup`, () => lookup.onOpen(model.name, target), { hint: "Alt + Click", icon: "lookup" }));
     }
     if (attach) {
       const expression = attach.expressionFor(model.name);
       const attached = attach.isAttached(expression);
-      relationItems.push(menuItem(popover, attached ? `Remove ${expression} from query` : `Add ${expression} to query`, () => attach.onToggle(expression, attached)));
+      relationItems.push(menuItem(popover, attached ? `Remove ${expression} from query` : `Add ${expression} to query`, () => attach.onToggle(expression, attached), { icon: attached ? "remove" : "plus" }));
     }
     if (relationItems.length) sections.push(menuSection("Relation", ...relationItems));
     const layoutItems = [menuItem(popover, "Fit column width", () => fitColumn(model.name))];
@@ -312,7 +310,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     }
     if (options.onRemoveColumn) {
       const remove = options.onRemoveColumn;
-      layoutItems.push(menuItem(popover, "Remove from query", () => remove(model.name), { danger: true }));
+      layoutItems.push(menuItem(popover, "Remove from query", () => remove(model.name), { danger: true, icon: "remove" }));
     }
     sections.push(menuSection("Column", ...layoutItems));
     const subtitle = [model.type, model.isKey ? "key" : null, model.relation ? `from ${model.relation.name}` : null].filter(Boolean).join(" · ");
@@ -366,9 +364,9 @@ export function buildGridBody(context: TableContext): HTMLElement {
     label.append(el("span", "query-oquery-inline-column-name", column));
     label.disabled = !options.onSortChange && !target;
     label.title = target
-      ? "Click to sort · Shift-click to add to sort · Ctrl-click to browse related records"
+      ? "Click to sort · Shift-click to add to sort · Alt-click to browse related records"
       : "Click to sort · Shift-click to add to sort";
-    label.setAttribute("aria-label", target ? `Sort ${column}; Ctrl-click to browse ${target.refEntity}` : `Sort ${column}`);
+    label.setAttribute("aria-label", target ? `Sort ${column}; Alt-click to browse ${target.refEntity}` : `Sort ${column}`);
     content.append(label);
     if (appliedFilters[column]) {
       const dot = el("span", "query-oquery-inline-filter-dot");
@@ -387,7 +385,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
         if (lookup?.activeColumn === column) lookup.onClose();
         return;
       }
-      if ((event.ctrlKey || event.metaKey) && target && lookup) {
+      if (event.altKey && target && lookup) {
         event.preventDefault();
         lookup.onOpen(column, target);
         return;

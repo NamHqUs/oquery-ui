@@ -551,11 +551,11 @@
   color: #ffffff;
 }
 
-/* The active sort arrow, in the header's top-right corner. Absolute, so the row height is unchanged. */
+/* The active sort arrow, in the header's top-left corner. Absolute, so the row height is unchanged. */
 .query-oquery-inline-sort {
   position: absolute;
   top: 4px;
-  right: 4px;
+  left: 4px;
   display: flex;
   align-items: center;
   pointer-events: none;
@@ -573,8 +573,8 @@
 .query-oquery-inline-sort-rank {
   position: absolute;
   top: -2px;
-  right: 100%;
-  margin-right: 2px;
+  left: 100%;
+  margin-left: 2px;
   font-size: 9px;
   font-weight: 800;
   line-height: 1;
@@ -1000,26 +1000,74 @@
   color: #ff9d9d;
 }
 
+.query-oquery-inline-menu-item > svg {
+  flex: none;
+  margin-right: 6px;
+  color: #8c99b2;
+}
+
+.query-oquery-inline-menu-item > .query-oquery-inline-button-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .query-oquery-inline-menu-hint {
   color: #6f7d98;
   font-size: 11px;
 }
 
 .query-oquery-inline-filter-menu {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  align-items: center;
   gap: 6px;
   padding: 2px 8px 6px;
 }
 
 .query-oquery-inline-filter-menu > .query-oquery-inline-filter-operator {
-  width: auto;
-  min-width: 96px;
+  flex: none;
+  width: 84px;
   padding: 0 6px;
 }
 
-.query-oquery-inline-filter-menu > .query-oquery-inline-filter-actions {
-  grid-column: 1 / -1;
+.query-oquery-inline-filter-menu > .query-oquery-inline-filter-value {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.query-oquery-inline-menu-icons {
+  display: flex;
+  gap: 4px;
+  padding: 2px 8px 4px;
+}
+
+.query-oquery-inline-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #b4c0d6;
+  cursor: pointer;
+}
+
+.query-oquery-inline-menu-icon:hover:not(:disabled),
+.query-oquery-inline-menu-icon:focus-visible {
+  background: #283453;
+  color: #ffffff;
+  outline: 0;
+}
+
+.query-oquery-inline-menu-icon[aria-pressed="true"] {
+  background: #2e3f66;
+  color: var(--grid-accent);
+}
+
+.query-oquery-inline-menu-icon.is-danger {
+  color: #ff9d9d;
 }
 
 .query-oquery-inline-filter-operator,
@@ -1274,6 +1322,15 @@
   cursor: pointer;
   font: inherit;
   font-weight: 600;
+}
+
+.query-oquery-inline-filter-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  padding: 0 !important;
 }
 
 .query-oquery-inline-filter-apply {

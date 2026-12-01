@@ -42,6 +42,11 @@ const ICONS = {
   // A link: the column refers to a row of another entity.
   lookup: [["path", { d: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" }], ["path", { d: "M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" }]],
   sort: [["path", { d: "M7 4v16M3 16l4 4 4-4" }], ["path", { d: "M17 20V4M13 8l4-4 4 4" }]],
+  "sort-asc": [["line", { x1: "12", y1: "19", x2: "12", y2: "5" }], ["polyline", { points: "5 12 12 5 19 12" }]],
+  "sort-desc": [["line", { x1: "12", y1: "5", x2: "12", y2: "19" }], ["polyline", { points: "19 12 12 19 5 12" }]],
+  plus: [["line", { x1: "12", y1: "5", x2: "12", y2: "19" }], ["line", { x1: "5", y1: "12", x2: "19", y2: "12" }]],
+  // Removes a column from the query.
+  remove: [["circle", { cx: "12", cy: "12", r: "9" }], ["line", { x1: "8", y1: "12", x2: "16", y2: "12" }]],
   search: [["circle", { cx: "11", cy: "11", r: "7" }], ["line", { x1: "21", y1: "21", x2: "16.65", y2: "16.65" }]],
   key: [["circle", { cx: "8", cy: "15", r: "4" }], ["path", { d: "M10.8 12.2 20 3M16 7l3 3M14 9l2 2" }]],
   // Data-type icons, the same shapes as the shared Icon set: text, number, boolean, datetime.

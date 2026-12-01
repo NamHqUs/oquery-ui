@@ -1,4 +1,4 @@
-import { button, el } from "./grid-dom";
+import { button, el, type IconName } from "./grid-dom";
 
 // One menu surface per grid. Native popovers render in the top layer, above Monaco's clipped view zone.
 // Dismissal is handled here (outside pointer, Escape, scrolling) so behavior is the same in every browser that supports popovers.
@@ -110,11 +110,12 @@ export class GridPopover {
 }
 
 // A menu row. Clicking it closes the menu first, so a rebuild triggered by the action never leaves a stale popover open.
-export function menuItem(popover: GridPopover, text: string, action: () => void, options: { disabled?: boolean; danger?: boolean; hint?: string } = {}): HTMLButtonElement {
+export function menuItem(popover: GridPopover, text: string, action: () => void, options: { disabled?: boolean; danger?: boolean; hint?: string; icon?: IconName } = {}): HTMLButtonElement {
   const item = button({
     className: `query-oquery-inline-menu-item${options.danger ? " is-danger" : ""}`,
     label: text,
     text,
+    iconName: options.icon,
     disabled: options.disabled,
     onClick: () => {
       popover.close();
@@ -123,6 +124,25 @@ export function menuItem(popover: GridPopover, text: string, action: () => void,
   });
   if (options.hint) item.append(el("span", "query-oquery-inline-menu-hint", options.hint));
   return item;
+}
+
+// Icon-only buttons in one row. Each keeps its name as aria-label and tooltip. `active` marks the state the column is already in.
+export function menuIconRow(popover: GridPopover, actions: { label: string; icon: IconName; action: () => void; active?: boolean; danger?: boolean }[]): HTMLElement {
+  const row = el("div", "query-oquery-inline-menu-icons");
+  for (const { label, icon, action, active, danger } of actions) {
+    row.append(button({
+      className: `query-oquery-inline-menu-icon${danger ? " is-danger" : ""}`,
+      label,
+      iconName: icon,
+      iconSize: 14,
+      pressed: active,
+      onClick: () => {
+        popover.close();
+        action();
+      },
+    }));
+  }
+  return row;
 }
 
 export function menuSection(title: string, ...items: HTMLElement[]): HTMLElement {

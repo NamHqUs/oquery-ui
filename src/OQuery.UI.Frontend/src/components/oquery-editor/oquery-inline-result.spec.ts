@@ -263,10 +263,10 @@ describe("result grid", () => {
     expect(render().node.querySelector(".query-oquery-inline-pager")).toBeNull();
   });
 
-  it("opens a lookup with Ctrl-click without sorting, and has no lookup button in the header", () => {
+  it("opens a lookup with Alt-click without sorting, and has no lookup button in the header", () => {
     const { node, actions } = render();
     expect(header(node, "SchoolId").querySelector(".query-oquery-inline-lookup")).toBeNull();
-    header(node, "SchoolId").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    header(node, "SchoolId").dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(actions.lookup).toHaveBeenCalledWith("SchoolId", school);
     expect(actions.lookup).toHaveBeenCalledTimes(1);
     expect(actions.sort).not.toHaveBeenCalled();
@@ -294,11 +294,11 @@ describe("result grid", () => {
     expect(selected().sort()).toEqual(["0:Id", "0:Name", "0:SchoolId", "1:Id", "1:Name", "1:SchoolId"]);
   });
 
-  it("opens the key lookup when Ctrl-clicking an added related field, and marks the open lookup column", () => {
+  it("opens the key lookup when Alt-clicking an added related field, and marks the open lookup column", () => {
     const actions = callbacks();
     const related = { ...entry, result: { ...entry.result!, columns: ["SchoolId", "School.Name"], columnTypes: ["Number", "String"], rows: [["2", "Riverside"]] } };
     const { node } = render(related, actions, { lookup: { targetFor: () => school, onOpen: actions.lookup, activeColumn: "SchoolId", onClose: vi.fn() } });
-    header(node, "School.Name").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    header(node, "School.Name").dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(actions.lookup).toHaveBeenCalledWith("School.Name", school);
     expect(header(node, "School.Name").querySelector(".query-oquery-inline-lookup")).toBeNull();
     expect(header(node, "SchoolId").classList.contains("is-lookup-active")).toBe(true);
@@ -315,7 +315,7 @@ describe("result grid", () => {
     expect(header(node, "Manager.Department.Name").style.getPropertyValue("--relation-color")).toBe("#fbbf24");
   });
 
-  it("hints Ctrl + Click on the relation lookup menu item", () => {
+  it("hints Alt + Click on the relation lookup menu item", () => {
     const { node } = render({
       status: "succeeded", sql: null, error: "",
       result: { name: "Employee", columns: ["ManagerId"], rows: [["2"]], totalRecords: 1, keyColumns: ["Id"] },
@@ -324,7 +324,7 @@ describe("result grid", () => {
     });
     header(node, "ManagerId").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     const item = [...node.querySelectorAll<HTMLElement>(".query-oquery-inline-menu-item")].find((el) => el.textContent?.includes("Open Employee lookup"));
-    expect(item?.querySelector(".query-oquery-inline-menu-hint")?.textContent).toBe("Ctrl + Click");
+    expect(item?.querySelector(".query-oquery-inline-menu-hint")?.textContent).toBe("Alt + Click");
   });
 
   it("offers sort, typed filter, and column actions from the column menu", () => {
