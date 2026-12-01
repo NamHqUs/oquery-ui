@@ -95,18 +95,28 @@
   padding: 0 8px;
 }
 
-/* A thin indeterminate bar along the toolbar signals a running query without moving any rows. */
-.query-oquery-inline-result.is-loading > .query-oquery-inline-head::after {
+/* A thin indeterminate bar along the toolbar signals a running query without moving any rows.
+   It fades in only after 300ms of loading, so a fast sort or search never flashes it, and fades out when loading ends. */
+.query-oquery-inline-head::after {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
   bottom: -1px;
   height: 2px;
+  opacity: 0;
+  pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--grid-accent), transparent);
   background-size: 40% 100%;
   background-repeat: no-repeat;
-  animation: query-oquery-inline-progress 1.1s linear infinite;
+  animation: query-oquery-inline-progress 1.1s linear infinite paused;
+  transition: opacity .2s ease;
+}
+
+.query-oquery-inline-result.is-loading > .query-oquery-inline-head::after {
+  opacity: 1;
+  animation-play-state: running;
+  transition: opacity .2s ease 300ms;
 }
 
 @keyframes query-oquery-inline-progress {
@@ -115,7 +125,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .query-oquery-inline-result.is-loading > .query-oquery-inline-head::after {
+  .query-oquery-inline-head::after {
     animation: none;
     background: var(--grid-accent);
   }
@@ -479,6 +489,16 @@
 
 .query-oquery-inline-column-label:disabled {
   cursor: default;
+}
+
+/* A mouse click focuses the header label; only keyboard focus shows the ring. */
+.query-oquery-inline-result .query-oquery-inline-column-label:focus {
+  outline: 0;
+}
+
+.query-oquery-inline-result .query-oquery-inline-column-label:focus-visible {
+  outline: 2px solid var(--grid-accent);
+  outline-offset: -1px;
 }
 
 .query-oquery-inline-column-name {
