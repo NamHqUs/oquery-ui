@@ -62,6 +62,19 @@ export function setInlineResultLoading(node: HTMLElement, loading: boolean): voi
 
 // Keeps grid input inside the grid: Monaco must not see keys, pointer captures, drags, or wheel input it would act on.
 function isolateFromEditor(node: HTMLElement, mode: string): void {
+  // A click on grid space that is not a control moves focus to the grid, so Monaco does not keep the keyboard.
+  node.tabIndex = -1;
+  node.addEventListener("mousedown", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const control = target?.closest("button, input, select, textarea, label, [tabindex]");
+    if (!control || control === node) node.focus({ preventScroll: true });
+  });
+  // Ctrl+F with no cell focused opens the Filters dropdown, not Monaco's find widget.
+  node.addEventListener("keydown", (event) => {
+    if (event.target !== node || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "f") return;
+    event.preventDefault();
+    node.querySelector<HTMLButtonElement>('.query-oquery-inline-tools button[aria-label="Filters"]')?.click();
+  });
   node.addEventListener("wheel", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const scroller = target?.closest<HTMLElement>(".query-oquery-inline-body");

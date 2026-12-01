@@ -69,7 +69,7 @@ describe("lookup overlay", () => {
     });
     expect(root.node.classList.contains("is-lookup-open")).toBe(true);
     expect(root.node.querySelector<HTMLButtonElement>('[aria-label="Sort columns"]')!.disabled).toBe(true);
-    expect(root.node.querySelector<HTMLButtonElement>('[aria-label="Show or hide column filters"]')!.disabled).toBe(true);
+    expect(root.node.querySelector<HTMLButtonElement>('[aria-label="Filters"]')!.disabled).toBe(true);
 
     const body = root.node.querySelector<HTMLElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-body")!;
     const activeHeader = root.node.querySelector<HTMLElement>('th[data-column="SchoolId"]')!;

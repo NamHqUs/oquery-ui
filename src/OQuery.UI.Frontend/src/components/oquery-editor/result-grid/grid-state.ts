@@ -16,6 +16,8 @@ export class GridUiState {
   readonly automaticWidths = new Map<string, { header: string; value: string }>();
   scroll: { left: number; top: number } | undefined;
   activeCell: ActiveCell | undefined;
+  // Cells a drag selected: a rectangle between two cells of one result. Tied to that result object, so a reload or page drops it.
+  cellSelection: { result: object; anchor: ActiveCell; focus: ActiveCell } | undefined;
   // Set when an edit commit moved the active cell, so the rebuilt grid focuses it.
   focusActiveCell = false;
 }

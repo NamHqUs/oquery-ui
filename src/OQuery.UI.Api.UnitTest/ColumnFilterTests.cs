@@ -78,6 +78,22 @@ internal sealed class ColumnFilterTests
     }
 
     [Test]
+    public void Build_KeepsCommasInsideQuotedAndAngleWrappedListValues()
+    {
+        var filter = ColumnFilter.Build(new Dictionary<string, string> { ["Name"] = "IN \"Smith, John\",Alice,<Doe, Jane>" });
+
+        Assert.That(filter!.ToText(), Is.EqualTo("Name IN <Smith, John> + <Alice> + <Doe, Jane>"));
+    }
+
+    [Test]
+    public void Build_RejectsUnterminatedQuotedListValue()
+    {
+        Assert.That(
+            () => ColumnFilter.Build(new Dictionary<string, string> { ["Name"] = "IN \"Smith, John" }),
+            Throws.TypeOf<ArgumentException>());
+    }
+
+    [Test]
     public void Build_RejectsColumnNameThatIsNotAnIdentifier()
     {
         Assert.That(

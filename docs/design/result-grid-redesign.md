@@ -55,10 +55,10 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 
 ### Toolbar (34px)
 
-`[Data | SQL]  Sellers  91 records            [Filter ²] [Reset] [Sort 2]  ‹ Page [1] of 10 ›  [Cancel] [Copy] [×]`
+`[Data | SQL]  Sellers  91 records            [Filters 2] [Reset] [Sort 2]  ‹ Page [1] of 10 ›  [Cancel] [Copy] [×]`
 
 - The record count sits next to the title, and the pager has previous and next buttons around the page input.
-- The filter toggle shows a badge with the number of active filters. Reset appears only when filters are active.
+- The Filters button opens the Filters dropdown (see below). Its badge shows the number of active filters.
 
 ### Column header
 
@@ -74,6 +74,30 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
   - Fit width, Move left, Move right (projection reorder).
   - Remove from query (root grid only).
 - A dot marks a filtered column even when the filter row is hidden.
+
+### Filters dropdown (replaces the toolbar funnel and Reset)
+
+- The toolbar's Filters button opens one "Filters" dropdown, built like the sort menu. It edits a draft; Apply commits it, and Enter applies and closes the menu.
+- The menu has a "Search fields" box, then one row per field: a data-type icon, the field name, an operator select (`operatorsFor(type)` from `grid-format.ts`), a value input (hidden for Is null / Is not null), and a remove (×) button. Fields with a filter sort to the top; the rest follow in grid order.
+- Footer buttons: "Show search bar" (a toggle that shows or hides the header filter row; it edits the same filters), "Clear all filters", and "Apply". The Filters button shows a badge with the applied filter count.
+- Values are stored in the existing text format (`<operator> <operand>`), so the server and the grid read the same filters.
+- Sort menu: the search box reads "Search fields", and each sorted field row shows its data-type icon before the name.
+
+### Multiple values and commas
+
+- A list operand (`IN`, `NOT IN`, `BETWEEN`, `NOT BETWEEN`) is a comma-separated list. A value that contains a comma is wrapped: `"Smith, John"` by default, or `<Smith, John>` when the value already contains `"`. A value cannot contain `<` or `>` in either form, as before.
+- Readers (server `ColumnFilter.cs` and client `grid-statement.ts`) split the list with the same quote-aware rule: a `"…"` or `<…>` span is one value, and an unwrapped value ends at the next comma. Writers (`formatColumnFilter`) wrap a value only when it needs it.
+- The server builds list conditions from the split values directly, not from the `<a,b>` string, because the OQuery string parser splits `<…>` on every comma.
+
+### Multi-cell selection and Ctrl+F
+
+- Drag from one cell to another to select a rectangle of visible cells. A click without drag selects one cell (the active cell), as today. Selection is kept in `GridUiState` and cleared by a reload, a page change, or a rebuild that drops the rows.
+- Ctrl+F inside the grid opens the Filters dropdown and fills it from the selection:
+  - Cells are grouped by column, in grid order. One non-null value gives `=`; two or more give `IN` with their values. NULL cells are skipped; a column whose selected cells are all NULL gives `IS NULL`.
+  - A column that already has a filter is replaced.
+  - With no cell selected, the dropdown opens with no new filter.
+- Example: two cells in `Id` and two in `Name` open the dropdown with `Id IN 1,2` and `Name IN name1,name2`.
+- Ctrl+F in the editor and in the Monaco text area is unchanged.
 
 ### Cells
 

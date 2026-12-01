@@ -1,7 +1,10 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
-import { button, el } from "./grid-dom";
+import { button, el, icon } from "./grid-dom";
+import { typeIconName } from "./grid-format";
 import type { GridPopover } from "./grid-popover";
 import { setGridSort } from "./grid-sort";
+
+export type GridField = { name: string; type: string };
 
 type ColumnRow = { column: string; row: HTMLElement; asc: HTMLButtonElement; desc: HTMLButtonElement; remove: HTMLButtonElement };
 
@@ -17,7 +20,7 @@ function moveDraftSort(draft: GridSort[], column: string, toIndex: number): Grid
 
 // The menu edits a draft. Asc, Desc, and × change only the draft; Clear all empties it; Apply commits it.
 // Sorted columns sit at the top in priority order and can be reordered by drag or Alt+ArrowUp/ArrowDown.
-export function openSortMenu(popover: GridPopover, trigger: HTMLElement, columns: string[], sorts: GridSort[], onSortChange: (sorts: GridSort[]) => void): void {
+export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields: GridField[], sorts: GridSort[], onSortChange: (sorts: GridSort[]) => void): void {
   let draft = sorts;
   let dragging: string | null = null;
 
@@ -32,13 +35,13 @@ export function openSortMenu(popover: GridPopover, trigger: HTMLElement, columns
 
   const search = el("input", "query-oquery-inline-sort-search");
   search.type = "search";
-  search.placeholder = "Search columns";
-  search.setAttribute("aria-label", "Search columns");
+  search.placeholder = "Search fields";
+  search.setAttribute("aria-label", "Search fields");
   const list = el("ul", "query-oquery-inline-sort-columns");
-  const empty = el("li", "query-oquery-inline-menu-hint", "No matching columns");
+  const empty = el("li", "query-oquery-inline-menu-hint", "No matching fields");
   empty.hidden = true;
 
-  const rows: ColumnRow[] = columns.map((column) => {
+  const rows: ColumnRow[] = fields.map(({ name: column, type }) => {
     const row = el("li", "query-oquery-inline-sort-column");
     row.dataset.column = column;
     const choices = el("span", "query-oquery-inline-sort-choices");
@@ -67,8 +70,12 @@ export function openSortMenu(popover: GridPopover, trigger: HTMLElement, columns
     });
     const handle = el("span", "query-oquery-inline-sort-handle", "⋮⋮");
     handle.setAttribute("aria-hidden", "true");
+    const typeBadge = el("span", "query-oquery-inline-field-type");
+    typeBadge.append(icon(typeIconName(type), 13));
+    typeBadge.title = type;
+    typeBadge.setAttribute("aria-hidden", "true");
     choices.append(asc, desc, remove);
-    row.append(handle, el("span", "query-oquery-inline-sort-column-name", column), choices);
+    row.append(handle, typeBadge, el("span", "query-oquery-inline-sort-column-name", column), choices);
     list.append(row);
 
     const isSorted = () => draft.some((item) => item.column === column);

@@ -33,7 +33,6 @@ function svgIcon(size: number, shapes: IconShape[], filled = false): SVGSVGEleme
 
 const ICONS = {
   filter: [["path", { d: "M3 5h18l-7 8.2V19l-4 2v-7.8L3 5z" }]],
-  reset: [["path", { d: "M3 12a9 9 0 1 0 3-6.7L3 8" }], ["polyline", { points: "3 3 3 8 8 8" }]],
   refresh: [["path", { d: "M23 4v6h-6" }], ["path", { d: "M20.49 15a9 9 0 1 1-2.12-9.36L23 10" }]],
   close: [["line", { x1: "6", y1: "6", x2: "18", y2: "18" }], ["line", { x1: "18", y1: "6", x2: "6", y2: "18" }]],
   copy: [["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2" }], ["path", { d: "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" }]],
@@ -45,6 +44,11 @@ const ICONS = {
   sort: [["path", { d: "M7 4v16M3 16l4 4 4-4" }], ["path", { d: "M17 20V4M13 8l4-4 4 4" }]],
   search: [["circle", { cx: "11", cy: "11", r: "7" }], ["line", { x1: "21", y1: "21", x2: "16.65", y2: "16.65" }]],
   key: [["circle", { cx: "8", cy: "15", r: "4" }], ["path", { d: "M10.8 12.2 20 3M16 7l3 3M14 9l2 2" }]],
+  // Data-type icons, the same shapes as the shared Icon set: text, number, boolean, datetime.
+  type: [["path", { d: "M4 6h16M12 6v14M8 20h8" }]],
+  "type-number": [["path", { d: "m9 4-2 16M16 4l-2 16M4 9h16M3 15h16" }]],
+  "type-boolean": [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "m8 12 3 3 5-6" }]],
+  "type-datetime": [["rect", { x: "4", y: "5", width: "16", height: "15", rx: "2" }], ["path", { d: "M8 3v4m8-4v4M4 10h16" }]],
 } satisfies Record<string, IconShape[]>;
 
 export type IconName = keyof typeof ICONS;

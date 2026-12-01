@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, nextGridSorts, type InlineGridOptions, type InlineQueryResult } from "./oquery-inline-result";
-import { formatColumnFilter, parseColumnFilter, displayValue } from "./result-grid/grid-format";
+import { filterTextForCells, formatColumnFilter, formatFilterValue, parseColumnFilter, displayValue, splitFilterValues, withDefaultOperator } from "./result-grid/grid-format";
 import { setGridSort } from "./result-grid/grid-sort";
 
 const school = { relationName: "School", refEntity: "School", path: ["School"] };
@@ -96,27 +96,37 @@ describe("result grid", () => {
     expect(empty.classList.contains("is-null")).toBe(true);
   });
 
-  it("toggles filters without running a query, keeps hidden filters, and resets them explicitly", () => {
+  it("opens the Filters dropdown, shows the search bar from it, and applies filters on Enter", () => {
     const first = render();
     expect(first.node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
-    button(first.node, "Show or hide column filters").click();
+    button(first.node, "Filters").click();
+    button(first.node, "Show search bar").click();
+    expect(first.actions.mode).toHaveBeenCalledWith("data");
     expect(first.actions.filter).not.toHaveBeenCalled();
     const expanded = render();
     expect(expanded.height - first.height).toBe(26);
     const input = expanded.node.querySelector<HTMLInputElement>('[aria-label="Filter Name"]')!;
-    input.value = " Alice ";
-    key(input, "Enter");
-    input.dispatchEvent(new Event("change"));
-    expect(expanded.actions.filter).toHaveBeenCalledWith({ Name: "Alice" });
+    expect(input).not.toBeNull();
+    button(expanded.node, "Filters").click();
+    const menu = expanded.node.querySelector<HTMLFormElement>(".query-oquery-inline-filters-menu")!;
+    const value = menu.querySelector<HTMLInputElement>('[aria-label="Filter value for Name"]')!;
+    value.value = " Alice ";
+    value.dispatchEvent(new Event("input"));
+    menu.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(expanded.actions.filter).toHaveBeenCalledWith({ Name: "LIKE Alice" });
     expect(expanded.actions.filter).toHaveBeenCalledTimes(1);
-    const filtered = { ...entry, sqlSource: { text: "User: *", columnFilters: { Name: "Alice" } } };
-    button(render(filtered).node, "Show or hide column filters").click();
+    const filtered = { ...entry, sqlSource: { text: "User: *", columnFilters: { Name: "LIKE Alice" } } };
     const hidden = render(filtered);
-    expect(hidden.node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
-    expect(button(hidden.node, "Show or hide column filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
+    button(hidden.node, "Filters").click();
+    button(hidden.node, "Show search bar").click();
+    expect(render(filtered).node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
+    expect(button(hidden.node, "Filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
     expect(header(hidden.node, "Name").querySelector(".query-oquery-inline-filter-dot")).not.toBeNull();
-    button(hidden.node, "Clear all column filters").click();
-    expect(hidden.actions.filter).toHaveBeenCalledWith({});
+    const clearing = render(filtered);
+    button(clearing.node, "Filters").click();
+    button(clearing.node, "Clear all filters").click();
+    clearing.node.querySelector<HTMLFormElement>(".query-oquery-inline-filters-menu")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(clearing.actions.filter).toHaveBeenCalledWith({});
   });
 
   it("shows a sort icon in every header, unsorted until the column is sorted", () => {
@@ -129,7 +139,7 @@ describe("result grid", () => {
   it("puts one sort control in the grid toolbar, beside the filter control, not in the column headers", () => {
     const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
     expect(node.querySelector("thead .query-oquery-inline-sort-button")).toBeNull();
-    const filter = button(node, "Show or hide column filters");
+    const filter = button(node, "Filters");
     expect(button(node, "Sort columns").previousElementSibling).toBe(filter);
     button(node, "Sort columns").click();
     expect(actions.sort).not.toHaveBeenCalled();
@@ -137,6 +147,7 @@ describe("result grid", () => {
     expect(menu.querySelectorAll(".query-oquery-inline-sort-column")).toHaveLength(5);
     expect(button(menu, "Sort Name ascending").getAttribute("aria-pressed")).toBe("true");
     const search = menu.querySelector<HTMLInputElement>(".query-oquery-inline-sort-search")!;
+    expect(search.placeholder).toBe("Search fields");
     search.value = "NAM";
     search.dispatchEvent(new Event("input"));
     const visible = Array.from(menu.querySelectorAll<HTMLElement>(".query-oquery-inline-sort-column")).filter((row) => !row.hidden);
@@ -145,6 +156,43 @@ describe("result grid", () => {
     expect(actions.sort).not.toHaveBeenCalled();
     button(menu, "Apply sort").click();
     expect(actions.sort).toHaveBeenCalledWith([{ column: "Name", descending: true }]);
+  });
+
+  it("opens the Filters dropdown on Ctrl+F from an empty grid, after its empty cell takes focus", () => {
+    const { node } = render({ ...entry, result: { ...entry.result!, rows: [], totalRecords: 0 } });
+    const empty = node.querySelector<HTMLTableCellElement>("tbody td.is-empty")!;
+    empty.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    expect(document.activeElement).toBe(empty);
+    key(empty, "f", { ctrlKey: true });
+    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-filters-menu")!;
+    expect(menu).not.toBeNull();
+    expect(menu.querySelector<HTMLInputElement>('[aria-label="Filter value for Name"]')!.value).toBe("");
+  });
+
+  it("keeps focus in the grid when blank grid space is clicked, and Ctrl+F there opens Filters", () => {
+    const { node } = render();
+    node.querySelector(".query-oquery-inline-body")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    expect(document.activeElement).toBe(node);
+    key(node, "f", { ctrlKey: true });
+    expect(node.querySelector(".query-oquery-inline-filters-menu")).not.toBeNull();
+  });
+
+  it("fills the Filters dropdown from a dragged cell selection on Ctrl+F", () => {
+    const { node } = render();
+    const start = cell(node, 0, "Id");
+    start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    cell(node, 1, "Name").dispatchEvent(new MouseEvent("mouseover", { bubbles: true, buttons: 1 }));
+    expect(node.querySelectorAll(".is-in-selection")).toHaveLength(6);
+    key(start, "f", { ctrlKey: true });
+    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-filters-menu")!;
+    const idRow = menu.querySelector<HTMLElement>('[data-column="Id"]')!;
+    expect(idRow.querySelector<HTMLSelectElement>("select")!.value).toBe("IN");
+    expect(idRow.querySelector<HTMLInputElement>("input")!.value).toBe("1,2");
+    expect(menu.querySelector<HTMLInputElement>('[aria-label="Filter value for Name"]')!.value).toBe("Alice,Bob");
+    const idValue = idRow.querySelector<HTMLInputElement>("input")!;
+    expect(document.activeElement).toBe(idValue);
+    expect([idValue.selectionStart, idValue.selectionEnd]).toEqual([0, "1,2".length]);
+    expect(menu.querySelector<HTMLElement>('[data-column="IsMale"]')!.classList.contains("is-filtered")).toBe(false);
   });
 
   it("edits a draft from Asc, Desc, and × and applies it only with Apply, with Clear all as the first action", () => {
@@ -445,6 +493,30 @@ describe("grid sorting", () => {
 });
 
 describe("grid filter model", () => {
+  it("splits list values on commas, except inside quoted or angle-wrapped values", () => {
+    expect(splitFilterValues('"Smith, John",Alice,<Doe, Jane>')).toEqual(["Smith, John", "Alice", "Doe, Jane"]);
+    expect(splitFilterValues(" 1 , , 2 ")).toEqual(["1", "2"]);
+    expect(() => splitFilterValues('"Smith, John')).toThrow(/Unterminated/);
+    expect(() => splitFilterValues('"Smith" John')).toThrow(/followed by a comma/);
+  });
+
+  it("wraps only the values that need it, and re-encodes typed list text", () => {
+    expect(formatFilterValue("Alice")).toBe("Alice");
+    expect(formatFilterValue("Smith, John")).toBe('"Smith, John"');
+    expect(formatFilterValue('Say "hi", ok')).toBe('<Say "hi", ok>');
+    expect(formatColumnFilter("IN", "Smith, John")).toBe("IN Smith,John");
+    expect(formatColumnFilter("IN", '"Smith, John",Alice')).toBe('IN "Smith, John",Alice');
+  });
+
+  it("builds the Ctrl+F filter text from the selected cells of one column", () => {
+    expect(filterTextForCells(["1"])).toBe("= 1");
+    expect(filterTextForCells(["1", "2", "1"])).toBe("IN 1,2");
+    expect(filterTextForCells(["Smith, John", "Alice"])).toBe('IN "Smith, John",Alice');
+    expect(filterTextForCells([null, "Bob"])).toBe("= Bob");
+    expect(filterTextForCells([null, null])).toBe("IS NULL");
+    expect(filterTextForCells([])).toBeNull();
+  });
+
   it("reads a filter the way the server does: an operator prefix, otherwise contains", () => {
     expect(parseColumnFilter("> 5")).toEqual({ operator: ">", operand: "5" });
     expect(parseColumnFilter(">=5")).toEqual({ operator: ">=", operand: "5" });
@@ -457,6 +529,14 @@ describe("grid filter model", () => {
     expect(parseColumnFilter("!= 4")).toEqual({ operator: "<>", operand: "4" });
     expect(parseColumnFilter("Likely")).toEqual({ operator: "LIKE", operand: "Likely" });
     expect(parseColumnFilter("Include")).toEqual({ operator: "LIKE", operand: "Include" });
+  });
+
+  it("defaults a bare value to Equals on non-text columns and keeps Contains on text", () => {
+    expect(withDefaultOperator("true", "Boolean")).toBe("= true");
+    expect(withDefaultOperator(" 10 ", "Number")).toBe("= 10");
+    expect(withDefaultOperator("> 2020-01-01", "Datetime")).toBe("> 2020-01-01");
+    expect(withDefaultOperator("Ali", "String")).toBe("Ali");
+    expect(withDefaultOperator("  ", "Number")).toBe("");
   });
 
   it("writes a filter, dropping empty values and values of operators that take none", () => {

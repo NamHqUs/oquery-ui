@@ -12,10 +12,13 @@ import {
   normalizedType,
   operatorsFor,
   parseColumnFilter,
+  withDefaultOperator,
 } from "./grid-format";
+import { openFilterMenu } from "./grid-filter-menu";
 import { menuItem, menuSection, type GridPopover } from "./grid-popover";
+import { filterTextForCells } from "./grid-format";
 import { nextGridSorts, setGridSort } from "./grid-sort";
-import { changeKey, type GridUiState } from "./grid-state";
+import { changeKey, type ActiveCell, type GridUiState } from "./grid-state";
 import type { InlineAttachOptions, InlineGridOptions, InlineRowSelection } from "./grid-types";
 import {
   fittedColumnWidth,
@@ -240,8 +243,9 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const operator = el("select", "query-oquery-inline-filter-operator");
     operator.setAttribute("aria-label", `Filter operator for ${model.name}`);
     for (const option of available) {
-      const item = el("option", undefined, option.label);
+      const item = el("option", undefined, option.short);
       item.value = option.symbol;
+      item.title = option.label;
       operator.append(item);
     }
     operator.value = available.some((option) => option.symbol === parsed.operator) ? parsed.operator : available[0]!.symbol;
@@ -474,11 +478,11 @@ export function buildGridBody(context: TableContext): HTMLElement {
       input.dataset.focusKey = `${options.contextName}\u0000filter\u0000${model.name}`;
       th.append(input);
       filterRow.append(th);
-      return { column: model.name, input };
+      return { column: model.name, type: model.type, input };
     });
     let lastFilters = appliedFilters;
     const commitFilters = () => {
-      const filters = Object.fromEntries(inputs.map(({ column, input }) => [column, input.value.trim()] as const).filter(([, value]) => value !== ""));
+      const filters = Object.fromEntries(inputs.map(({ column, type, input }) => [column, withDefaultOperator(input.value, type)] as const).filter(([, value]) => value !== ""));
       const same = Object.keys(filters).length === Object.keys(lastFilters).length
         && Object.entries(filters).every(([column, value]) => lastFilters[column] === value);
       if (same) return;
@@ -503,6 +507,9 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const td = el("td", "is-empty", "No records matched this query.");
     td.colSpan = Math.max(columns.length, 1) + columnOffset;
     td.title = td.textContent ?? "";
+    // Focusable so the click keeps focus in the grid; otherwise Monaco keeps the keyboard and Ctrl+F opens its find widget.
+    td.tabIndex = 0;
+    td.addEventListener("mousedown", () => td.focus());
     tr.append(td);
     tbody.append(tr);
   }
@@ -699,6 +706,93 @@ export function buildGridBody(context: TableContext): HTMLElement {
     window.setTimeout(() => td.classList.remove("is-copied"), 600);
   };
 
+  // The cells between two cells, as the rendered rows and columns show them. Hidden (changed-only) rows are skipped.
+  const rectangleOf = (anchor: ActiveCell, focus: ActiveCell): HTMLTableCellElement[] => {
+    const bodyRows = Array.from(tbody.rows).filter((candidate) => candidate.dataset.row !== undefined);
+    const rowPosition = (rowIndex: number) => bodyRows.findIndex((candidate) => Number(candidate.dataset.row) === rowIndex);
+    const columnPosition = (name: string) => models.findIndex((model) => model.name === name);
+    const [r1, r2] = [rowPosition(anchor.row), rowPosition(focus.row)];
+    const [c1, c2] = [columnPosition(anchor.column), columnPosition(focus.column)];
+    if (r1 < 0 || r2 < 0 || c1 < 0 || c2 < 0) return [];
+    const cells: HTMLTableCellElement[] = [];
+    for (let row = Math.min(r1, r2); row <= Math.max(r1, r2); row += 1) {
+      for (let column = Math.min(c1, c2); column <= Math.max(c1, c2); column += 1) {
+        const td = cellAt(bodyRows[row], column);
+        if (td) cells.push(td);
+      }
+    }
+    return cells;
+  };
+
+  const paintSelection = () => {
+    for (const td of tbody.querySelectorAll<HTMLElement>("td.query-oquery-inline-cell.is-in-selection")) td.classList.remove("is-in-selection");
+    const selection = state.cellSelection;
+    if (!selection || selection.result !== result) return;
+    for (const td of rectangleOf(selection.anchor, selection.focus)) td.classList.add("is-in-selection");
+  };
+
+  // Ctrl+F: the Filters dropdown opens filled from the selected cells, or empty when no cell is selected.
+  const openFiltersForSelection = (td: HTMLTableCellElement) => {
+    if (!options.onFilterChange) return;
+    const selection = state.cellSelection?.result === result ? state.cellSelection : undefined;
+    const cells = rows.length === 0 ? [] : selection ? rectangleOf(selection.anchor, selection.focus) : [td];
+    const valuesByColumn = new Map<string, (string | null)[]>();
+    for (const cell of cells) {
+      const model = modelOf(cell);
+      const rowIndex = rowOf(cell);
+      const change = changes.get(changeKey(rowIndex, model.name));
+      const values = valuesByColumn.get(model.name) ?? [];
+      values.push(change ? change.value : rows[rowIndex]![model.index] ?? null);
+      valuesByColumn.set(model.name, values);
+    }
+    const prefill: Record<string, string> = {};
+    for (const [column, values] of valuesByColumn) {
+      const text = filterTextForCells(values);
+      if (text) prefill[column] = text;
+    }
+    openFilterMenu(popover, td, {
+      fields: models.map((model) => ({ name: model.name, type: model.type })),
+      applied: appliedFilters,
+      prefill,
+      focusFirstPrefill: true,
+      showSearchBar: showFilters,
+      onToggleSearchBar: () => {
+        state.filtersVisible = !showFilters;
+        rebuild();
+      },
+      onApply: options.onFilterChange,
+    });
+  };
+
+  // A drag selects the rectangle from the cell pressed to the cell under the pointer. The selection is painted in place, not rebuilt.
+  let dragAnchor: ActiveCell | null = null;
+  tbody.addEventListener("mousedown", (event) => {
+    const td = cellOf(event.target);
+    if (!td || event.button !== 0 || td.classList.contains("is-editing")) return;
+    // Stops the browser from selecting text while the pointer drags across cells.
+    event.preventDefault();
+    const cell = { row: rowOf(td), column: td.dataset.column! };
+    dragAnchor = cell;
+    state.cellSelection = { result, anchor: cell, focus: cell };
+    activate(td);
+    paintSelection();
+  });
+  tbody.addEventListener("mouseover", (event) => {
+    if (!dragAnchor) return;
+    // A pointer that comes back without its button pressed ended the drag outside the grid.
+    if (!(event.buttons & 1)) {
+      dragAnchor = null;
+      return;
+    }
+    const td = cellOf(event.target);
+    if (!td) return;
+    state.cellSelection = { result, anchor: dragAnchor, focus: { row: rowOf(td), column: td.dataset.column! } };
+    paintSelection();
+  });
+  tbody.addEventListener("mouseup", () => {
+    dragAnchor = null;
+  });
+
   tbody.addEventListener("change", (event) => {
     const selector = event.target;
     if (!(selector instanceof HTMLInputElement) || !selector.classList.contains("query-oquery-inline-row-select")) return;
@@ -717,6 +811,13 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (td) beginEdit(td);
   });
   tbody.addEventListener("keydown", (event) => {
+    if (event.target instanceof HTMLTableCellElement && event.target.classList.contains("is-empty")) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        openFiltersForSelection(event.target);
+      }
+      return;
+    }
     const td = cellOf(event.target);
     if (!td || event.target !== td) return;
     const ctrl = event.ctrlKey || event.metaKey;
@@ -740,6 +841,10 @@ export function buildGridBody(context: TableContext): HTMLElement {
       event.preventDefault();
       cycleBoolean(rowOf(td), modelOf(td));
       return;
+    } else if (ctrl && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      openFiltersForSelection(td);
+      return;
     } else if (ctrl && event.key.toLowerCase() === "c") {
       event.preventDefault();
       copyCell(td);
@@ -755,6 +860,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     }
   });
 
+  paintSelection();
   table.append(colgroup, thead, tbody);
   body.append(table);
   return body;

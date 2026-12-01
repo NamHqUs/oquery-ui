@@ -53,7 +53,18 @@ export function alignOf(type: string): "start" | "end" | "center" {
   return "start";
 }
 
-export type GridFilterOperator = { symbol: string; label: string; needsValue: boolean; types: readonly string[] };
+// The data-type icon shown beside a field name in the sort and filter menus.
+export function typeIconName(type: string): "type" | "type-number" | "type-boolean" | "type-datetime" {
+  switch (normalizedType(type)) {
+    case "Number": return "type-number";
+    case "Boolean": return "type-boolean";
+    case "Datetime": return "type-datetime";
+    default: return "type";
+  }
+}
+
+// `short` is the compact text shown in the operator dropdown; `label` is the full name used in descriptions and tooltips.
+export type GridFilterOperator = { symbol: string; label: string; short: string; needsValue: boolean; types: readonly string[] };
 
 const ALL = ["String", "Number", "Datetime", "Boolean"] as const;
 const ORDERED = ["Number", "Datetime"] as const;
@@ -62,22 +73,22 @@ const TEXT = ["String"] as const;
 // Menu order. A filter without an operator is "contains" on the server, so LIKE is the default for text.
 // BETWEEN and IN take a comma-separated operand, for example "BETWEEN 10,20" or "IN 1,2,3".
 export const GRID_FILTER_OPERATORS: readonly GridFilterOperator[] = [
-  { symbol: "LIKE", label: "Contains", needsValue: true, types: TEXT },
-  { symbol: "NOT LIKE", label: "Does not contain", needsValue: true, types: TEXT },
-  { symbol: "STARTS WITH", label: "Starts with", needsValue: true, types: TEXT },
-  { symbol: "ENDS WITH", label: "Ends with", needsValue: true, types: TEXT },
-  { symbol: "=", label: "Equals", needsValue: true, types: ALL },
-  { symbol: "<>", label: "Not equals", needsValue: true, types: ALL },
-  { symbol: ">", label: "Greater than", needsValue: true, types: ORDERED },
-  { symbol: ">=", label: "Greater than or equal", needsValue: true, types: ORDERED },
-  { symbol: "<", label: "Less than", needsValue: true, types: ORDERED },
-  { symbol: "<=", label: "Less than or equal", needsValue: true, types: ORDERED },
-  { symbol: "BETWEEN", label: "Between (a,b)", needsValue: true, types: ORDERED },
-  { symbol: "NOT BETWEEN", label: "Not between (a,b)", needsValue: true, types: ORDERED },
-  { symbol: "IN", label: "In list (a,b,…)", needsValue: true, types: ALL },
-  { symbol: "NOT IN", label: "Not in list (a,b,…)", needsValue: true, types: ALL },
-  { symbol: "IS NULL", label: "Is null", needsValue: false, types: ALL },
-  { symbol: "IS NOT NULL", label: "Is not null", needsValue: false, types: ALL },
+  { symbol: "LIKE", label: "Contains", short: "Contains", needsValue: true, types: TEXT },
+  { symbol: "NOT LIKE", label: "Does not contain", short: "Not contains", needsValue: true, types: TEXT },
+  { symbol: "STARTS WITH", label: "Starts with", short: "Starts", needsValue: true, types: TEXT },
+  { symbol: "ENDS WITH", label: "Ends with", short: "Ends", needsValue: true, types: TEXT },
+  { symbol: "=", label: "Equals", short: "=", needsValue: true, types: ALL },
+  { symbol: "<>", label: "Not equals", short: "<>", needsValue: true, types: ALL },
+  { symbol: ">", label: "Greater than", short: ">", needsValue: true, types: ORDERED },
+  { symbol: ">=", label: "Greater than or equal", short: ">=", needsValue: true, types: ORDERED },
+  { symbol: "<", label: "Less than", short: "<", needsValue: true, types: ORDERED },
+  { symbol: "<=", label: "Less than or equal", short: "<=", needsValue: true, types: ORDERED },
+  { symbol: "BETWEEN", label: "Between", short: "Between", needsValue: true, types: ORDERED },
+  { symbol: "NOT BETWEEN", label: "Not between", short: "Not between", needsValue: true, types: ORDERED },
+  { symbol: "IN", label: "In list", short: "In", needsValue: true, types: ALL },
+  { symbol: "NOT IN", label: "Not in list", short: "Not in", needsValue: true, types: ALL },
+  { symbol: "IS NULL", label: "Is null", short: "Null", needsValue: false, types: ALL },
+  { symbol: "IS NOT NULL", label: "Is not null", short: "Not null", needsValue: false, types: ALL },
 ];
 
 // Same order as ColumnFilter.OperatorOrder on the server, so the grid reads a filter exactly as the server applies it.
@@ -105,6 +116,14 @@ export function defaultOperatorFor(type: string): string {
   return normalizedType(type) === "String" ? "LIKE" : "=";
 }
 
+// A value typed without an operator is Equals on non-text columns, so "true" on a Boolean column is sent as "= true".
+// Text columns keep the Contains default, and an empty value stays empty.
+export function withDefaultOperator(text: string, type: string): string {
+  const value = text.trim();
+  if (value === "" || normalizedType(type) === "String" || operatorAt(value.toUpperCase())) return value;
+  return `= ${value}`;
+}
+
 export function parseColumnFilter(text: string): { operator: string; operand: string } {
   const value = text.trim();
   const operator = operatorAt(value.toUpperCase());
@@ -112,10 +131,54 @@ export function parseColumnFilter(text: string): { operator: string; operand: st
   return { operator: operator === "!=" ? "<>" : operator, operand: value.slice(operator.length).trim() };
 }
 
+// The list operators take comma-separated values. A value wrapped in "…" or <…> is one value and may contain commas.
+const LIST_OPERATORS = new Set(["IN", "NOT IN", "BETWEEN", "NOT BETWEEN"]);
+
+// Splits a list operand the way the server's ColumnFilter does: an unwrapped value is trimmed and an empty one is dropped.
+export function splitFilterValues(operand: string): string[] {
+  const values: string[] = [];
+  let index = 0;
+  while (index < operand.length) {
+    while (index < operand.length && /\s/.test(operand[index]!)) index += 1;
+    if (index >= operand.length) break;
+    const first = operand[index];
+    if (first === '"' || first === "<") {
+      const close = first === '"' ? '"' : ">";
+      const end = operand.indexOf(close, index + 1);
+      if (end < 0) throw new Error("Unterminated quoted filter value.");
+      values.push(operand.slice(index + 1, end));
+      index = end + 1;
+      while (index < operand.length && /\s/.test(operand[index]!)) index += 1;
+      if (index < operand.length && operand[index] !== ",") throw new Error("A quoted filter value must be followed by a comma or the end of the list.");
+    } else {
+      const end = operand.indexOf(",", index);
+      const stop = end < 0 ? operand.length : end;
+      const value = operand.slice(index, stop).trim();
+      if (value !== "") values.push(value);
+      index = stop;
+    }
+    index += 1;
+  }
+  return values;
+}
+
+// Wraps a value only when it would not read back as itself: a comma, surrounding spaces, or a leading quote or angle bracket.
+// A value that contains a double quote is wrapped in angle brackets instead.
+export function formatFilterValue(value: string): string {
+  const needsWrap = /[,]/.test(value) || value !== value.trim() || /^["<]/.test(value);
+  if (!needsWrap) return value;
+  return value.includes('"') ? `<${value}>` : `"${value}"`;
+}
+
 // The filter text sent to the server, or "" when the filter is empty and should be removed.
+// A list operand is re-encoded value by value, so typed text and generated text give the same filter.
 export function formatColumnFilter(operator: string, operand: string): string {
   const definition = GRID_FILTER_OPERATORS.find((candidate) => candidate.symbol === operator);
   if (definition && !definition.needsValue) return operator;
+  if (LIST_OPERATORS.has(operator)) {
+    const values = splitFilterValues(operand);
+    return values.length === 0 ? "" : `${operator} ${values.map(formatFilterValue).join(",")}`;
+  }
   const value = operand.trim();
   return value === "" ? "" : `${operator} ${value}`;
 }
@@ -124,4 +187,14 @@ export function describeColumnFilter(text: string): string {
   const { operator, operand } = parseColumnFilter(text);
   const label = GRID_FILTER_OPERATORS.find((candidate) => candidate.symbol === operator)?.label ?? operator;
   return operand ? `${label} ${operand}` : label;
+}
+
+// The filter text for the selected cells of one column (Ctrl+F). NULL cells are skipped; a column whose selected cells
+// are all NULL becomes IS NULL. One value gives "=", several give "IN" with each value encoded. Null means no filter.
+export function filterTextForCells(values: (string | null)[]): string | null {
+  if (values.length === 0) return null;
+  const present = [...new Set(values.filter((value): value is string => value !== null))];
+  if (present.length === 0) return "IS NULL";
+  if (present.length === 1) return `= ${present[0]}`;
+  return `IN ${present.map(formatFilterValue).join(",")}`;
 }

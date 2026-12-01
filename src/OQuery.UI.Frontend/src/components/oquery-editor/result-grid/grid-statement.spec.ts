@@ -17,6 +17,13 @@ describe("grid statement model", () => {
     expect(conditionForColumnFilter("ManagerId", "IS NULL")).toMatchObject({ operation: 12, right: null });
   });
 
+  it("keeps commas inside quoted or angle-wrapped list values", () => {
+    expect(conditionForColumnFilter("Name", 'IN "Smith, John",Alice,<Doe, Jane>')).toMatchObject({
+      operation: 10,
+      right: { kind: "group", fields: [{ value: "Smith, John" }, { value: "Alice" }, { value: "Doe, Jane" }] },
+    });
+  });
+
   it("rejects a BETWEEN that does not have two values", () => {
     expect(() => conditionForColumnFilter("Age", "BETWEEN 100")).toThrow(/two values/);
   });

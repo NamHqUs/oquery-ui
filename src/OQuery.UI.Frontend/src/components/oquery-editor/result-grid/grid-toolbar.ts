@@ -1,7 +1,8 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
 import { button, el } from "./grid-dom";
+import { openFilterMenu } from "./grid-filter-menu";
 import type { GridPopover } from "./grid-popover";
-import { openSortMenu } from "./grid-sort-menu";
+import { openSortMenu, type GridField } from "./grid-sort-menu";
 import type { GridUiState } from "./grid-state";
 import type { InlineGridOptions, InlineQueryResult, InlineResultMode } from "./grid-types";
 
@@ -114,29 +115,34 @@ function buildTools(context: ToolbarContext): HTMLElement {
   if (options.onReload) {
     tools.append(button({ className: "query-oquery-inline-tool", label: "Reload data", title: "Reload data and reset filters, sorts, and selection", iconName: "refresh", iconSize: 13, disabled: locked, onClick: () => options.onReload?.() }));
   }
-  if (options.onFilterChange) {
+  const result = options.entry.result;
+  const fields: GridField[] = (result?.columns ?? []).map((name, index) => ({ name, type: result?.columnTypes?.[index] ?? "String" }));
+  const onFilterChange = options.onFilterChange;
+  if (onFilterChange) {
     const filters = button({
       className: "query-oquery-inline-tool",
-      label: "Show or hide column filters",
-      title: showFilters ? "Hide filter row" : "Show filter row",
+      label: "Filters",
+      title: filterCount ? `Filters (${filterCount} active)` : "Filters",
       iconName: "filter",
       iconSize: 13,
-      pressed: showFilters,
+      pressed: filterCount > 0,
       disabled: locked,
-      onClick: () => {
-        state.filtersVisible = !showFilters;
-        options.onModeChange("data");
-      },
+      onClick: () => openFilterMenu(popover, filters, {
+        fields,
+        applied: options.entry.sqlSource?.columnFilters ?? {},
+        showSearchBar: showFilters,
+        onToggleSearchBar: () => {
+          state.filtersVisible = !showFilters;
+          options.onModeChange("data");
+        },
+        onApply: onFilterChange,
+      }),
     });
     if (filterCount) filters.append(el("span", "query-oquery-inline-tool-badge", String(filterCount)));
     tools.append(filters);
-    if (filterCount) {
-      tools.append(button({ className: "query-oquery-inline-tool", label: "Clear all column filters", title: "Clear all filters", iconName: "reset", iconSize: 13, disabled: locked, onClick: () => options.onFilterChange?.({}) }));
-    }
   }
   const onSortChange = options.onSortChange;
   if (onSortChange) {
-    const columns = options.entry.result?.columns ?? [];
     const sortButton = button({
       className: "query-oquery-inline-tool",
       label: "Sort columns",
@@ -145,13 +151,14 @@ function buildTools(context: ToolbarContext): HTMLElement {
       iconSize: 13,
       pressed: sorts.length > 0,
       disabled: locked,
-      onClick: () => openSortMenu(popover, sortButton, columns, sorts, onSortChange),
+      onClick: () => openSortMenu(popover, sortButton, fields, sorts, onSortChange),
     });
     if (sorts.length) sortButton.append(el("span", "query-oquery-inline-tool-badge", String(sorts.length)));
     tools.append(sortButton);
   }
   return tools;
 }
+
 
 export function buildToolbar(context: ToolbarContext): HTMLElement {
   const { options, mode } = context;

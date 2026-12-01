@@ -1,6 +1,6 @@
 import * as dynamicQueryService from "../../../services/dynamic-query-service";
 import type { GridSort, QueryResult, QueryStatementJson } from "../../../services/dynamic-query-service";
-import { parseColumnFilter } from "./grid-format";
+import { parseColumnFilter, splitFilterValues } from "./grid-format";
 
 // Integer values of OQuery's BinaryOperator enum, as the server reads them from JSON.
 const BINARY_OPERATOR: Record<string, number> = {
@@ -61,14 +61,14 @@ export function conditionForColumnFilter(column: string, text: string): Conditio
       return statementCondition(column, BINARY_OPERATOR.LIKE, valueOperand(`%${operand}`));
     case "BETWEEN":
     case "NOT BETWEEN": {
-      const values = operand.split(",").map((value) => value.trim());
-      if (values.length !== 2 || values.some((value) => value === ""))
+      const values = splitFilterValues(operand);
+      if (values.length !== 2)
         throw new Error(`Filter [${column}] BETWEEN needs two values separated by a comma.`);
       return statementCondition(column, BINARY_OPERATOR[operator], listOperand(values));
     }
     case "IN":
     case "NOT IN": {
-      const values = operand.split(",").map((value) => value.trim()).filter((value) => value !== "");
+      const values = splitFilterValues(operand);
       if (values.length === 0) throw new Error(`Filter [${column}] ${operator} needs at least one value.`);
       return statementCondition(column, BINARY_OPERATOR[operator], listOperand(values));
     }
