@@ -357,12 +357,17 @@ export function buildGridBody(context: TableContext): HTMLElement {
     th.addEventListener("click", (event) => {
       if ((event.target as Element).closest(".query-oquery-inline-col-resize")) return;
       event.stopPropagation();
+      // While a lookup is open, only its own header responds: a click there closes the lookup.
+      if (locked) {
+        if (lookup?.activeColumn === column) lookup.onClose();
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && target && lookup) {
         event.preventDefault();
         lookup.onOpen(column, target);
         return;
       }
-      if (locked || !options.onSortChange) return;
+      if (!options.onSortChange) return;
       options.onSortChange(nextGridSorts(context.currentSorts(), column, event.shiftKey));
     });
     if (options.onSortChange && !locked) th.classList.add("is-sortable");

@@ -32,7 +32,7 @@ function render(source = entry, actions = callbacks(), extra: Partial<InlineGrid
     onDeleteRows: actions.delete,
     onFilterChange: actions.filter,
     onSortChange: actions.sort,
-    lookup: { targetFor: (column) => (column === "SchoolId" || column === "School.Name" ? school : null), onOpen: actions.lookup },
+    lookup: { targetFor: (column) => (column === "SchoolId" || column === "School.Name" ? school : null), onOpen: actions.lookup, onClose: vi.fn() },
     onColumnReorder: actions.reorder,
     onRemoveColumn: actions.remove,
     ...extra,
@@ -209,7 +209,7 @@ describe("result grid", () => {
   it("opens the key lookup when Ctrl-clicking an added related field, and marks the open lookup column", () => {
     const actions = callbacks();
     const related = { ...entry, result: { ...entry.result!, columns: ["SchoolId", "School.Name"], columnTypes: ["Number", "String"], rows: [["2", "Riverside"]] } };
-    const { node } = render(related, actions, { lookup: { targetFor: () => school, onOpen: actions.lookup, activeColumn: "SchoolId" } });
+    const { node } = render(related, actions, { lookup: { targetFor: () => school, onOpen: actions.lookup, activeColumn: "SchoolId", onClose: vi.fn() } });
     header(node, "School.Name").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
     expect(actions.lookup).toHaveBeenCalledWith("School.Name", school);
     expect(header(node, "School.Name").querySelector(".query-oquery-inline-lookup")).toBeNull();
@@ -221,7 +221,7 @@ describe("result grid", () => {
       status: "succeeded", sql: null, error: "",
       result: { name: "Employee", columns: ["ManagerId", "Manager.Department.Name"], rows: [["2", "Engineering"]], totalRecords: 1, keyColumns: ["Id"] },
     }, callbacks(), {
-      lookup: { targetFor: (column) => (column === "ManagerId" ? { relationName: "Manager", refEntity: "Employee", path: ["Manager"] } : null), onOpen: vi.fn() },
+      lookup: { targetFor: (column) => (column === "ManagerId" ? { relationName: "Manager", refEntity: "Employee", path: ["Manager"] } : null), onOpen: vi.fn(), onClose: vi.fn() },
     });
     expect(header(node, "ManagerId").style.getPropertyValue("--relation-color")).toBe("#fbbf24");
     expect(header(node, "Manager.Department.Name").style.getPropertyValue("--relation-color")).toBe("#fbbf24");

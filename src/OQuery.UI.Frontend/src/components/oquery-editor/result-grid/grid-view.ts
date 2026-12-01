@@ -8,21 +8,56 @@ import { buildToolbar } from "./grid-toolbar";
 import type { InlineGridOptions, InlineResultView } from "./grid-types";
 import "./result-grid.css";
 
+// Cancel appears only if a load outlasts this, so a fast reload never flashes it.
+const CANCEL_DELAY_MS = 1000;
+const pendingCancel = new WeakMap<HTMLButtonElement, number>();
+
+function setCancelVisible(cancel: HTMLButtonElement, loading: boolean): void {
+  const pending = pendingCancel.get(cancel);
+  if (!loading) {
+    if (pending !== undefined) window.clearTimeout(pending);
+    pendingCancel.delete(cancel);
+    cancel.classList.remove("is-visible");
+    return;
+  }
+  if (cancel.classList.contains("is-visible") || pending !== undefined) return;
+  pendingCancel.set(cancel, window.setTimeout(() => {
+    pendingCancel.delete(cancel);
+    cancel.classList.add("is-visible");
+  }, CANCEL_DELAY_MS));
+}
+
 // Only the grid's own controls change with loading; a lookup drawer inside it has its own loading state.
+// An open lookup locks the root grid until it closes, so a finished load does not re-enable it. The exception is the
+// lookup's own column header: it stays active, and clicking it closes the lookup.
 export function setInlineResultLoading(node: HTMLElement, loading: boolean): void {
   node.classList.toggle("is-loading", loading);
   node.setAttribute("aria-busy", String(loading));
   const head = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-head");
-  const cancel = head?.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel");
-  if (cancel) cancel.hidden = !loading;
-  // A lookup over this grid keeps its tools disabled as well, so a finished load does not re-enable them.
+  const cancel = node.querySelector<HTMLButtonElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-cancel");
+  if (cancel) setCancelVisible(cancel, loading);
   const locked = node.classList.contains("is-lookup-open");
   for (const control of Array.from(head?.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-tools button") ?? [])) control.disabled = loading || locked;
-  // The filter row sits in the table head, so only the rows become inert; a filter keeps focus while the grid reloads.
+  if (head) head.inert = locked;
+  const actions = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-actions");
+  if (actions) actions.inert = locked;
   const body = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-body");
   const rows = body?.querySelector<HTMLElement>("tbody") ?? null;
-  if (body) body.inert = loading && !rows;
-  if (rows) rows.inert = loading;
+  // The filter row sits in the table head, so only the rows become inert while loading; a filter keeps focus while the grid reloads.
+  // The body itself is never inert while locked, because that would also block the lookup's active header.
+  if (body) body.inert = !locked && loading && !rows;
+  if (rows) rows.inert = locked || loading;
+  if (body) {
+    for (const cell of Array.from(body.querySelectorAll<HTMLElement>("thead th"))) {
+      cell.inert = locked && !cell.classList.contains("is-lookup-active");
+    }
+    for (const grip of Array.from(body.querySelectorAll<HTMLElement>("thead .query-oquery-inline-col-resize"))) {
+      grip.inert = locked;
+    }
+    for (const filterRow of Array.from(body.querySelectorAll<HTMLElement>("thead .query-oquery-inline-filter-row"))) {
+      filterRow.inert = locked;
+    }
+  }
 }
 
 // Keeps grid input inside the grid: Monaco must not see keys, pointer captures, drags, or wheel input it would act on.
@@ -62,7 +97,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const hasActions = variant === "full" && mode === "data" && showTable
     && (state.changes.size > 0 || (state.selection.size > 0 && !!options.onDeleteRows));
   const drawer = showTable ? options.drawer : undefined;
-  // The lookup overlay covers the rows and filter row, so the root grid keeps only its header lookups and toolbar tools that stay usable.
+  // An open lookup locks the whole root grid; its inert state and dimming are applied by setInlineResultLoading and the CSS.
   const locked = !!drawer;
   const layout = computeGridLayout({
     variant,
@@ -93,7 +128,6 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   node.append(buildToolbar({
     options,
     mode,
-    loading,
     showTable,
     filterCount,
     showFilters,
@@ -124,17 +158,19 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
         main.append(body);
       } else {
         main.append(buildGridBody({ options, state, popover, currentSorts, appliedFilters, showFilters, height: layout.mainHeight, locked }));
+        if (options.onCancel) {
+          // Centered over the rows, so the reload is shown where the data changes and the toolbar keeps its layout.
+          const cancel = el("button", "query-oquery-inline-cancel", "Cancel");
+          cancel.type = "button";
+          cancel.addEventListener("click", options.onCancel);
+          main.append(cancel);
+        }
       }
     }
     if (drawer) {
       // The lookup starts under the column header and covers the filter row and rows; a collapsed grid has no header to keep.
       drawer.node.style.top = `${collapsed ? 0 : INLINE_COLUMN_HEAD_HEIGHT}px`;
       main.append(drawer.node);
-      if (locked && !collapsed) {
-        for (const part of main.querySelectorAll<HTMLElement>(":scope > .query-oquery-inline-body tbody, :scope > .query-oquery-inline-body .query-oquery-inline-filter-row")) {
-          part.inert = true;
-        }
-      }
     }
     node.append(main);
   }

@@ -50,10 +50,11 @@ describe("lookup overlay", () => {
     expect(height).toBe(records.height);
   });
 
-  it("locks the root grid's tools and sorting while the lookup is open, but a header Ctrl-click still opens a lookup", () => {
+  it("locks the root grid while the lookup is open: only the lookup's own header stays active, and clicking it closes the lookup", () => {
     const onSortChange = vi.fn();
     const onFilterChange = vi.fn();
     const onOpen = vi.fn();
+    const onClose = vi.fn();
     const drawer = buildLookupDrawer({ rootColumn: "SchoolId", grid: recordsGrid() });
     const root = buildInlineResultView({
       contextName: "User",
@@ -61,7 +62,7 @@ describe("lookup overlay", () => {
       onModeChange: vi.fn(),
       onSortChange,
       onFilterChange,
-      lookup: { targetFor: (column) => (column === "SchoolId" ? school : null), onOpen, activeColumn: "SchoolId" },
+      lookup: { targetFor: (column) => (column === "SchoolId" ? school : null), onOpen, activeColumn: "SchoolId", onClose },
       drawer,
       currentSorts: () => [],
     });
@@ -69,11 +70,65 @@ describe("lookup overlay", () => {
     expect(root.node.querySelector<HTMLButtonElement>('[aria-label="Sort columns"]')!.disabled).toBe(true);
     expect(root.node.querySelector<HTMLButtonElement>('[aria-label="Show or hide column filters"]')!.disabled).toBe(true);
 
-    const schoolLabel = root.node.querySelector<HTMLElement>('th[data-column="SchoolId"] .query-oquery-inline-column-label')!;
-    schoolLabel.click();
+    const body = root.node.querySelector<HTMLElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-body")!;
+    const activeHeader = root.node.querySelector<HTMLElement>('th[data-column="SchoolId"]')!;
+    const otherHeader = root.node.querySelector<HTMLElement>('th[data-column="Id"]')!;
+    expect(body.inert).toBe(false);
+    expect(root.node.querySelector<HTMLElement>("tbody")!.inert).toBe(true);
+    expect(activeHeader.inert).toBe(false);
+    expect(otherHeader.inert).toBe(true);
+    expect(root.node.querySelector<HTMLElement>(".query-oquery-lookup-drawer")!.inert).not.toBe(true);
+
+    otherHeader.querySelector<HTMLElement>(".query-oquery-inline-column-label")!.click();
     expect(onSortChange).not.toHaveBeenCalled();
-    schoolLabel.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
-    expect(onOpen).toHaveBeenCalledWith("SchoolId", school);
-    expect(root.node.querySelector(".query-oquery-lookup-drawer")).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    activeHeader.querySelector<HTMLElement>(".query-oquery-inline-column-label")!.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSortChange).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("keeps filter, sort, paging, right-click column menu, and close working in the lookup's records grid", () => {
+    const onSortChange = vi.fn();
+    const onFilterChange = vi.fn();
+    const onPageChange = vi.fn();
+    const onClose = vi.fn();
+    const paged: QueryResult = { ...schoolRows, totalRecords: 42, page: 2, pageSize: 10 };
+    const records = buildInlineResultView({
+      contextName: "lookup",
+      entry: { status: "succeeded", result: paged, sql: null, error: "" },
+      variant: "compact",
+      onModeChange: vi.fn(),
+      onSortChange,
+      onFilterChange,
+      onPageChange,
+      titleBar: { lead: buildLookupTitle({ rootColumn: "SchoolId", levels: [level(school, paged)], onBack: vi.fn() }), onClose },
+      currentSorts: () => [],
+    });
+    const drawer = buildLookupDrawer({ rootColumn: "SchoolId", grid: records });
+    const root = buildInlineResultView({
+      contextName: "User",
+      entry: { status: "succeeded", result: userRows, sql: null, error: "" },
+      onModeChange: vi.fn(),
+      lookup: { targetFor: () => null, onOpen: vi.fn(), activeColumn: "SchoolId", onClose: vi.fn() },
+      drawer,
+      currentSorts: () => [],
+    });
+    const lookup = root.node.querySelector<HTMLElement>(".query-oquery-lookup-drawer")!;
+
+    lookup.querySelector<HTMLElement>('th[data-column="Name"] .query-oquery-inline-column-label')!.click();
+    expect(onSortChange).toHaveBeenCalledWith([{ column: "Name", descending: false }]);
+
+    lookup.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!.click();
+    expect(onPageChange).toHaveBeenCalledWith(3);
+
+    lookup.querySelector<HTMLElement>('th[data-column="Name"]')!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    const menu = root.node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
+    expect(menu.textContent).toContain("Sort ascending");
+    expect(menu.textContent).toContain("Fit column width");
+
+    lookup.querySelector<HTMLButtonElement>('[aria-label="Close lookup"]')!.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

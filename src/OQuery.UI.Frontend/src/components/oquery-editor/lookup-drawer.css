@@ -10,7 +10,7 @@
   flex-direction: column;
   box-sizing: border-box;
   min-width: 0;
-  border-top: 2px solid var(--lookup-color);
+  border: 0;
   background: #161d2b;
   box-shadow: 0 10px 18px rgba(0, 0, 0, .28);
   color: #d8dfeb;
@@ -19,7 +19,7 @@
 }
 
 .query-oquery-lookup-drawer > .query-oquery-inline-head {
-  border-bottom: 1px solid #2a3448;
+  border: 0;
   background: color-mix(in srgb, var(--lookup-color) 7%, #1b2333);
 }
 

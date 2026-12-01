@@ -255,6 +255,7 @@ export class InlineResultZones {
         targetFor: (column) => this.lookupTargetFor(contextName, column),
         onOpen: (column, target) => this.openRootLookup(contextName, column, target),
         activeColumn: this.lookups.get(contextName)?.rootColumn,
+        onClose: () => this.closeLookup(contextName),
       },
       onColumnReorder: isSelectedText ? undefined : (columns) => props().onReorderInlineColumns?.(contextName, columns),
       onRemoveColumn: isSelectedText ? undefined : (column) => props().onRemoveInlineColumn?.(contextName, column),

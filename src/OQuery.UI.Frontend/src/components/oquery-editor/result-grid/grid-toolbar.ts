@@ -8,7 +8,6 @@ import type { InlineGridOptions, InlineQueryResult, InlineResultMode } from "./g
 export type ToolbarContext = {
   options: InlineGridOptions;
   mode: InlineResultMode;
-  loading: boolean;
   showTable: boolean;
   filterCount: number;
   showFilters: boolean;
@@ -152,7 +151,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
 }
 
 export function buildToolbar(context: ToolbarContext): HTMLElement {
-  const { options, mode, loading } = context;
+  const { options, mode } = context;
   const entry = options.entry;
   const compact = options.variant === "compact";
   const head = el("div", compact ? "query-oquery-inline-head is-compact" : "query-oquery-inline-head");
@@ -171,13 +170,6 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
   if (context.showTable && mode === "data" && (pages > 1 || page > 1)) {
     const onPageChange = context.locked ? undefined : options.onPageChange;
     head.append(buildPager(compact ? `${entry.result?.name ?? "Lookup"}` : options.contextName, page, pages, onPageChange));
-  }
-  if (options.onCancel) {
-    const cancel = el("button", "query-oquery-inline-cancel", "Cancel");
-    cancel.type = "button";
-    cancel.hidden = !loading;
-    cancel.addEventListener("click", options.onCancel);
-    head.append(cancel);
   }
   if (mode === "sql" && entry.sql) head.append(buildCopyButton(options.contextName, entry.sql));
   if (!compact) {

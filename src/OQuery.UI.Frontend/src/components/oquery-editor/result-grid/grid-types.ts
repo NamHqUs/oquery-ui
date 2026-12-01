@@ -32,8 +32,9 @@ export type InlineRowSelection = { rowIndex: number; keyValues: Record<string, s
 export type InlineLookupOptions = {
   targetFor: (column: string) => LookupTarget | null;
   onOpen: (column: string, target: LookupTarget) => void;
-  // The root column whose lookup drawer is open, highlighted in the header.
+  // The root column whose lookup drawer is open, highlighted in the header. Its header is the only root control that stays active; clicking it closes the lookup.
   activeColumn?: string;
+  onClose: () => void;
 };
 
 // The lookup overlays the root grid from under its column header. `height` is the Records grid's height.

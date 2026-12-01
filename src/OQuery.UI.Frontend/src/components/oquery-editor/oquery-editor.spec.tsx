@@ -530,6 +530,7 @@ describe("OQueryEditor (Monaco)", () => {
     const onSort = vi.fn();
     const props = { initialText: `${context}: *`, onSortInlineResult: onSort, onCancelInlineResult: vi.fn() };
     try {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       render({ ...props, inlineResults: { [context]: first } });
       const editor = currentEditor();
       const host = editor.viewZones[0].domNode;
@@ -548,7 +549,10 @@ describe("OQueryEditor (Monaco)", () => {
       expect(grid.getAttribute("aria-busy")).toBe("true");
       expect(grid.querySelector<HTMLElement>("tbody")!.inert).toBe(true);
       expect(body.inert).toBe(false);
-      expect(grid.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel")!.hidden).toBe(false);
+      const cancel = grid.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel")!;
+      expect(cancel.classList.contains("is-visible")).toBe(false);
+      vi.advanceTimersByTime(1000);
+      expect(cancel.classList.contains("is-visible")).toBe(true);
 
       const next: InlineQueryResult = {
         ...first, result: { ...first.result!, rows: [["3", "Eve"]], page: 2 },
@@ -563,10 +567,11 @@ describe("OQueryEditor (Monaco)", () => {
       expect(grid.querySelector<HTMLElement>(".query-oquery-inline-body")!.scrollLeft).toBe(230);
       expect(Array.from(grid.querySelectorAll("col")).map((col) => col.style.width)).toEqual(widths);
       expect(grid.querySelector<HTMLElement>('tbody tr[data-row="0"] td[data-column="Name"]')!.textContent).toBe("Eve");
-      expect(grid.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel")!.hidden).toBe(true);
+      expect(grid.querySelector<HTMLButtonElement>(".query-oquery-inline-cancel")!.classList.contains("is-visible")).toBe(false);
       grid.querySelector<HTMLButtonElement>('[aria-label="Sort Name"]')!.click();
       expect(onSort).toHaveBeenCalledWith(context, [{ column: "Name", descending: true }]);
     } finally {
+      vi.useRealTimers();
       forgetInlineScroll(context);
       vi.unstubAllGlobals();
     }

@@ -282,6 +282,11 @@
 }
 
 .query-oquery-inline-cancel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  transform: translate(-50%, -50%);
   flex: none;
   height: 24px;
   padding: 0 9px !important;
@@ -292,6 +297,17 @@
   cursor: pointer;
   font-size: 11px;
   font-weight: 600;
+  /* Fades in and out; visibility follows the fade so a hidden button takes no pointer input. */
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .18s ease, visibility .18s ease;
+}
+
+.query-oquery-inline-cancel.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .query-oquery-inline-cancel:hover {
@@ -328,9 +344,27 @@
   min-height: 0;
 }
 
-/* While a lookup is open, the header keeps only its lookup trigger; resizing waits until the lookup closes. */
-.query-oquery-inline-result.is-lookup-open .query-oquery-inline-col-resize {
+/* While a lookup is open, the root grid is darkened and takes no pointer input: its toolbar, rows, filter row, resize grips, actions,
+   and every column header except the lookup's own. That active header keeps its pointer, and a click on it closes the lookup. */
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-head,
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-actions,
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body tbody,
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th:not(.is-lookup-active),
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body .query-oquery-inline-filter-row,
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body .query-oquery-inline-col-resize {
   pointer-events: none;
+}
+
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-head,
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-actions,
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body tbody,
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th:not(.is-lookup-active) {
+  filter: brightness(.42) saturate(.6);
+}
+
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th.is-lookup-active,
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th.is-lookup-active .query-oquery-inline-column-label {
+  cursor: pointer;
 }
 
 .query-oquery-inline-body {
@@ -458,35 +492,19 @@
   color: #ffffff;
 }
 
-/* Up arrow at the header's top center, down arrow at its bottom center. Absolute, so the row height is unchanged. */
+/* The active sort arrow, in the header's top-right corner. Absolute, so the row height is unchanged. */
 .query-oquery-inline-sort {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
+  top: 4px;
+  right: 4px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 2px 0;
-  transform: translateX(-50%);
   pointer-events: none;
   color: var(--grid-accent);
 }
 
 .query-oquery-inline-sort[data-sort="none"] {
-  color: var(--grid-faint);
-  opacity: 0;
-  transition: opacity .12s;
-}
-
-.query-oquery-inline-body thead th:hover .query-oquery-inline-sort[data-sort="none"] {
-  opacity: 1;
-}
-
-.query-oquery-inline-sort[data-sort="asc"] .query-oquery-inline-sort-down,
-.query-oquery-inline-sort[data-sort="desc"] .query-oquery-inline-sort-up {
-  opacity: .6;
+  display: none;
 }
 
 .query-oquery-inline-sort svg {
@@ -495,9 +513,9 @@
 
 .query-oquery-inline-sort-rank {
   position: absolute;
-  top: 0;
-  left: 100%;
-  margin-left: 2px;
+  top: -2px;
+  right: 100%;
+  margin-right: 2px;
   font-size: 9px;
   font-weight: 800;
   line-height: 1;
