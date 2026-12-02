@@ -765,7 +765,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     for (const td of selectedCellsOf(selection)) td.classList.add("is-in-selection");
   };
 
-  // Alt+R: the Filters dropdown opens filled from the selected cells, or empty when no cell is selected.
+  // Alt+R: the selected cells become filters and are sent straight to the API. With nothing to filter by, the Filters dropdown opens instead.
   const openFiltersForSelection = (td: HTMLTableCellElement) => {
     if (!options.onFilterChange) return;
     const selection = state.cellSelection?.result === result ? state.cellSelection : undefined;
@@ -784,11 +784,14 @@ export function buildGridBody(context: TableContext): HTMLElement {
       const text = filterTextForCells(values);
       if (text) prefill[column] = text;
     }
+    // Same result as Apply in the dropdown: the prefilled columns replace their applied filters, the rest stay as they are.
+    if (Object.keys(prefill).length > 0) {
+      options.onFilterChange(Object.fromEntries(Object.entries({ ...appliedFilters, ...prefill }).filter(([, text]) => text !== "")));
+      return;
+    }
     openFilterMenu(popover, td, {
       fields: models.map((model) => ({ name: model.name, type: model.type })),
       applied: appliedFilters,
-      prefill,
-      focusFirstPrefill: true,
       showSearchBar: showFilters,
       onToggleSearchBar: () => {
         state.filtersVisible = !showFilters;

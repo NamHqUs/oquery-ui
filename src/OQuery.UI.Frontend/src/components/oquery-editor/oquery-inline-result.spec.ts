@@ -185,22 +185,16 @@ describe("result grid", () => {
     expect(node.querySelector(".query-oquery-inline-filters-menu")).not.toBeNull();
   });
 
-  it("fills the Filters dropdown from a dragged cell selection on Ctrl+F", () => {
-    const { node } = render();
+  it("sends the selected cells as filters straight to the API on Alt+R, without opening the Filters dropdown", () => {
+    const { node, actions } = render();
     const start = cell(node, 0, "Id");
     start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
     cell(node, 1, "Name").dispatchEvent(new MouseEvent("mouseover", { bubbles: true, buttons: 1 }));
     expect(node.querySelectorAll(".is-in-selection")).toHaveLength(6);
-    key(start, "f", { ctrlKey: true });
-    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-filters-menu")!;
-    const idRow = menu.querySelector<HTMLElement>('[data-column="Id"]')!;
-    expect(idRow.querySelector<HTMLSelectElement>("select")!.value).toBe("IN");
-    expect(idRow.querySelector<HTMLInputElement>("input")!.value).toBe("1,2");
-    expect(menu.querySelector<HTMLInputElement>('[aria-label="Filter value for Name"]')!.value).toBe("Alice,Bob");
-    const idValue = idRow.querySelector<HTMLInputElement>("input")!;
-    expect(document.activeElement).toBe(idValue);
-    expect([idValue.selectionStart, idValue.selectionEnd]).toEqual([0, "1,2".length]);
-    expect(menu.querySelector<HTMLElement>('[data-column="IsMale"]')!.classList.contains("is-filtered")).toBe(false);
+    key(start, "r", { altKey: true });
+    expect(actions.filter).toHaveBeenCalledTimes(1);
+    expect(actions.filter).toHaveBeenCalledWith({ Id: "IN 1,2", Name: "IN Alice,Bob", SchoolId: "IN 2,3" });
+    expect(node.querySelector(".query-oquery-inline-filters-menu")).toBeNull();
   });
 
   it("edits a draft from the ascending and descending icons and applies it only with Apply, with Clear all as the first action", () => {

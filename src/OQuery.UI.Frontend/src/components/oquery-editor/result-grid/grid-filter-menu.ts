@@ -7,13 +7,9 @@ export type FilterField = { name: string; type: string };
 export type FilterMenuRequest = {
   fields: FilterField[];
   applied: Record<string, string>;
-  // Text filled in for some fields (from Alt+R). It replaces their applied filter in the draft; nothing applies until Apply.
-  prefill?: Record<string, string>;
   showSearchBar: boolean;
   onToggleSearchBar: () => void;
   onApply: (filters: Record<string, string>) => void;
-  // Alt+R: the first filled row's value is focused with its text selected, so the user can type over it.
-  focusFirstPrefill?: boolean;
 };
 
 type FilterRow = {
@@ -32,7 +28,7 @@ const LIST_OPERATORS = new Set(["IN", "NOT IN", "BETWEEN", "NOT BETWEEN"]);
 // The Filters dropdown. It edits a draft: rows write the draft as the user types, and Apply (or Enter) commits it.
 // Fields with a filter sort to the top; the rest keep grid order. A row whose list value cannot be read blocks Apply.
 export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, request: FilterMenuRequest): void {
-  const draft: Record<string, string> = { ...request.applied, ...(request.prefill ?? {}) };
+  const draft: Record<string, string> = { ...request.applied };
   const invalid = new Set<string>();
 
   const form = el("form", "query-oquery-inline-sort-menu query-oquery-inline-filters-menu");
@@ -193,11 +189,5 @@ export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, reque
   list.append(empty);
   sync();
   popover.open(trigger, "Filters", [form], trigger, undefined, { header: false });
-  const prefilled = request.focusFirstPrefill ? rows.find((item) => request.prefill?.[item.name] !== undefined) : undefined;
-  if (prefilled && !prefilled.value.disabled) {
-    prefilled.value.focus({ preventScroll: true });
-    prefilled.value.select();
-  } else {
-    search.focus({ preventScroll: true });
-  }
+  search.focus({ preventScroll: true });
 }
