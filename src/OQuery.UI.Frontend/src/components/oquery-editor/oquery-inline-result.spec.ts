@@ -97,22 +97,26 @@ describe("result grid", () => {
     expect(empty.classList.contains("is-null")).toBe(true);
   });
 
-  it("keeps the filter row hidden when filters are already applied, until the user opens it", () => {
+  it("shows the filter row by default, including when filters are already applied", () => {
     const filtered = { ...entry, sqlSource: { text: "User: *", columnFilters: { Name: "LIKE Bob" } } };
     const { node } = render(filtered);
-    expect(node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
+    expect(node.querySelectorAll(".query-oquery-inline-filter-input").length).toBeGreaterThan(0);
     expect(button(node, "Filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
   });
 
-  it("opens the Filters dropdown, shows the search bar from it, and applies filters on Enter", () => {
+  it("opens the Filters dropdown, hides and shows the search bar from it, and applies filters on Enter", () => {
     const first = render();
-    expect(first.node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
+    expect(first.node.querySelectorAll(".query-oquery-inline-filter-input").length).toBeGreaterThan(0);
     button(first.node, "Filters").click();
     button(first.node, "Show search bar").click();
     expect(first.actions.mode).toHaveBeenCalledWith("data");
     expect(first.actions.filter).not.toHaveBeenCalled();
+    const hidden = render();
+    expect(hidden.node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
+    expect(first.height - hidden.height).toBe(26);
+    button(hidden.node, "Filters").click();
+    button(hidden.node, "Show search bar").click();
     const expanded = render();
-    expect(expanded.height - first.height).toBe(26);
     const input = expanded.node.querySelector<HTMLInputElement>('[aria-label="Filter Name"]')!;
     expect(input).not.toBeNull();
     button(expanded.node, "Filters").click();

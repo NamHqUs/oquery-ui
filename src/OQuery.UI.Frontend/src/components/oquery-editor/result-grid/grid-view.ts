@@ -108,7 +108,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     ? new Set([...state.changes.values()].map((change) => change.rowIndex)).size
     : rows.length;
   const hasActions = mode === "data" && showTable
-    && (state.changes.size > 0 || (state.selection.size > 0 && !!options.onDeleteRows) || (options.attachSelection?.count ?? 0) > 0);
+    && (state.changes.size > 0 || (state.selection.size > 0 && !!options.onDeleteRows) || !!options.attachSelection);
   const drawer = showTable ? options.drawer : undefined;
   // An open lookup locks the whole root grid; its inert state and dimming are applied by setInlineResultLoading and the CSS.
   const locked = !!drawer;

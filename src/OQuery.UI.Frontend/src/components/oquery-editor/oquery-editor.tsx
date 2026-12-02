@@ -59,14 +59,14 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onRequestInlineSql?: (contextName: string) => void;
   onFilterInlineResult?: (contextName: string, filters: Record<string, string>) => void;
   onSortInlineResult?: (contextName: string, sorts: GridSort[]) => void;
-  // Applies the lookup's checked choices to a context's projection in one edit: `attach` expressions are added after the fkColumn item, and `remove` columns are dropped.
-  // Returns false when the projection cannot take the change, so the lookup stays open.
+  // Applies the lookup's checked choices to the context's statement model (not the text): unchecked columns are removed, checked ones are added after fkColumn.
+  // Returns false when the statement cannot take the change, so the lookup stays open.
   onApplyInlineLookupColumns?: (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges) => boolean;
   // Loads one page of a lookup entity for the lookup overlay, with the grid's filters and sorts. The editor keeps no project or domain ids of its own.
   requestLookupRows?: (entity: string, query: LookupRowsQuery, signal: AbortSignal) => Promise<QueryResult>;
-  // Called when the user drags a result column to a new position. The columns are in their new order.
+  // Called when the user drags a result column to a new position. The columns are in their new order. The change is grid-only: the OQuery text is not written.
   onReorderInlineColumns?: (contextName: string, columns: string[]) => void;
-  // Called when the user removes an attached column (a dotted path such as School.Name) from a context result.
+  // Called when the user removes an attached column (a dotted path such as School.Name) from a context result. The change is grid-only: the OQuery text is not written.
   onRemoveInlineColumn?: (contextName: string, column: string) => void;
   onSaveInlineChanges?: (contextName: string, changes: InlineCellChange[]) => void | Promise<void>;
   // Saves the edited cells of a lookup's Records grid. `onDone` runs after a successful save, so the lookup and its root reload.

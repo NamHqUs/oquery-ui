@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyGridView, conditionForColumnFilter } from "./grid-statement";
+import { applyGridView, attachStatementProjections, conditionForColumnFilter, removeStatementProjection, reorderStatementProjections, withExplicitProjections } from "./grid-statement";
 
 const base = { entity: "User", projections: [{ field: { kind: "field", field: "Name" } }], filter: { logicalOperation: 0, filters: [{ left: { kind: "field", field: "Age" }, operation: 4 }] }, sorts: null };
+const field = (name: string) => ({ field: { kind: "field", field: name } });
 const view = (overrides: Partial<{ filters: Record<string, string>; sorts: { column: string; descending: boolean }[]; page: number; pageSize: number }> = {}) =>
   ({ filters: {}, sorts: [], page: 1, pageSize: 20, ...overrides });
 
@@ -92,6 +93,41 @@ describe("grid statement model", () => {
 
   it("keeps the base filter when there are no grid filters", () => {
     expect(applyGridView(base, view()).filter).toBe(base.filter);
+  });
+
+  it("reorders projections to the grid's column order and keeps the other statement parts", () => {
+    const statement = { ...base, projections: [field("Id"), field("Name"), field("SchoolId")], take: 20 };
+
+    expect(reorderStatementProjections(statement, ["SchoolId", "Id", "Name"])?.projections).toEqual([field("SchoolId"), field("Id"), field("Name")]);
+    expect(reorderStatementProjections(statement, ["Id", "Unknown"])).toBeNull();
+    expect(statement.projections).toEqual([field("Id"), field("Name"), field("SchoolId")]);
+  });
+
+  it("removes the projection that shows a column, and refuses to remove a column it does not show", () => {
+    const statement = { ...base, projections: [field("Id"), field("School.Name")] };
+
+    expect(removeStatementProjection(statement, "School.Name")?.projections).toEqual([field("Id")]);
+    expect(removeStatementProjection(statement, "Missing")).toBeNull();
+    expect(removeStatementProjection({ ...base, projections: [field("Id")] }, "Id")).toBeNull();
+  });
+
+  it("adds lookup expressions after the foreign-key item, or at the end when the key is a wildcard", () => {
+    const statement = { ...base, projections: [field("Id"), field("SchoolId"), field("Name")] };
+
+    expect(attachStatementProjections(statement, "SchoolId", ["School.Name", "School.District.Name"])?.projections)
+      .toEqual([field("Id"), field("SchoolId"), field("School.Name"), field("School.District.Name"), field("Name")]);
+    expect(attachStatementProjections({ ...base, projections: [{ field: { kind: "field", field: "*" } }] }, "SchoolId", ["School.Name"])?.projections)
+      .toEqual([{ field: { kind: "field", field: "*" } }, field("School.Name")]);
+    expect(attachStatementProjections({ ...base, projections: null }, "SchoolId", ["School.Name"])).toBeNull();
+  });
+
+  it("lists the grid's columns as projections when the statement has none, so a lookup can attach to User:", () => {
+    const serverShape = { entity: "User", projection: [] };
+
+    expect(attachStatementProjections(withExplicitProjections(serverShape, ["Id", "SchoolId", "Name"]), "SchoolId", ["School.Name"])?.projection)
+      .toEqual([field("Id"), field("SchoolId"), field("School.Name"), field("Name")]);
+    expect(withExplicitProjections(base, ["Id"])).toBe(base);
+    expect(attachStatementProjections({ entity: "User" }, "SchoolId", ["School.Name"])).toBeNull();
   });
 
   it("replaces base sorts when the user sorts, and sets Take and Skip from the page", () => {

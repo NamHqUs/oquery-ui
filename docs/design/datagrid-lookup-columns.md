@@ -10,7 +10,7 @@ In the inline result grid under an OQuery context, the lookup button on a foreig
 User: *            ->   User: Id, ManagerId, SchoolId, School.Name
 ```
 
-The text is then rerun, so the new column comes from the server like any other projection item.
+The statement model of the grid is edited, not the OQuery text. The model is posted to the API, so the new column comes from the server like any other projection item, and the editor text stays as the user wrote it.
 
 ## Decisions (from the design review)
 
@@ -33,7 +33,7 @@ The text is then rerun, so the new column comes from the server like any other p
 | Typed cell editors | `components/oquery-editor/result-grid/grid-table.ts`, `OQuery.UI/Services/DynamicQueryService.cs` | The query result carries `columnTypes` and keeps NULL as `null`. Cells are read-only until edited (double-click, Enter, F2, or typing). Boolean cells are a checkbox cycling NULL, true, false. Datetime cells use `datetime-local`. |
 | Lookup chain state | `components/oquery-editor/oquery-inline-zones.ts` | `InlineResultZones` keeps one `LookupChain` per context (`rootColumn`, `levels`, the active tab, and the field search). It opens, pushes, pages, goes back, and closes chains. Each level's rows load through `requestLookupRows`, and a superseded or closed request is aborted. A chain is dropped when its context leaves the results. |
 | Editor props | `components/oquery-editor/oquery-editor.tsx` | `requestLookupRows(entity, page, signal)` loads one page, and `onAttachInlineLookupColumn(context, fkColumn, expression)` writes a column. The editor holds no project or domain ids. |
-| Wiring | `components/playground/playground.tsx` | `requestLookupRows` calls `requestGridPage(\`${entity}: *\`, ..., page, 10)`. `applyInlineLookupColumns` applies the staged lookup changes to the text in one pass (`removeProjectionColumn`, then `attachProjectionItem`), calls `setText`, and reruns the context at its current page. |
+| Wiring | `components/playground/playground.tsx` | `requestLookupRows` calls `requestGridPage(\`${entity}: *\`, ..., page, 10)`. `applyInlineLookupColumns` removes the unchecked columns and adds the checked ones to the context's statement model (`removeStatementProjection`, `attachStatementProjections`), then reloads the context from that model. The OQuery text is not written. |
 
 ## Rules and edge cases
 
@@ -47,7 +47,7 @@ The text is then rerun, so the new column comes from the server like any other p
 
 ## Column reorder
 
-Dragging a result header onto another header moves that column. The grid does not reorder itself: `reorderProjectionColumns` rewrites the context's projection so its items follow the new column order, then the context reruns from that text.
+Dragging a result header onto another header moves that column. The grid does not rewrite the OQuery text: `reorderStatementProjections` reorders the context's statement model to the new column order, and the context reloads from that model at its current page.
 
 - Each item keeps its own separator and line break. Only the item text moves.
 - An aliased item is matched by its alias (`SchoolId SId` is column `SId`). A dotted item such as `School.Name` is matched by its text.
@@ -70,7 +70,7 @@ Dragging a result header onto another header moves that column. The grid does no
 
 - Opening a foreign-key column's lookup creates a chain rooted at that column. From the deepest level, any non-key column that is itself a foreign key opens one more level, up to `MAX_LOOKUP_DEPTH`.
 - Breadcrumbs show the chain, for example `Lookup · SchoolId › School › District`. Clicking a crumb keeps the levels up to it, so the user can go back toward the root grid. Closing the panel drops the whole chain.
-- Adding a column at any depth writes its full path, such as `School.District.Name`, into the root projection. Each Records grid header has a checkbox before its label. Ticking or unticking it only stages the choice: the root query does not change while the lookup is open. The action bar's **Attach selected (n)** button (the global `.button primary`) appears at the bottom of the lookup only while checks are staged, beside Save changes and Delete selected. It applies every staged change in one edit of the root text (adds the checked columns, removes the unchecked attached ones), reruns the root grid once, and closes the lookup. Closing the lookup discards staged choices. The column menu (Relation section) stages the same way, and Alt-click on a foreign-key header still opens a lookup.
+- Adding a column at any depth writes its full path, such as `School.District.Name`, into the root projection. Each Records grid header has a checkbox before its label. Ticking or unticking it only stages the choice: the root query does not change while the lookup is open. The action bar's **Attach (n)** button (the global `.button` with an icon) stays at the bottom of the lookup while it is open, beside Save and Delete; `n` is the staged change count and may be 0. It applies every staged change in one edit of the statement model (adds the checked columns, removes the unchecked attached ones), reloads the root grid once, and closes the lookup. The OQuery text is not changed. Closing the lookup discards staged choices. The column menu (Relation section) stages the same way, and Alt-click on a foreign-key header still opens a lookup.
 - Opening the same root column again closes its chain. Opening a different root column replaces it.
 - The lookup is an overlay of the result zone. It sits directly under the root grid's column header and covers the root filter row and rows, full width. The zone grows only when the overlay is taller than the remaining rows. Wheel input over the overlay stays in the overlay and does not scroll the editor. While the root grid is collapsed (the fold control), the overlay takes the full zone height.
 - While a lookup is open, the root grid is locked and darkened. Only the lookup's own column header stays active (pointer cursor); clicking it closes the lookup. Every other column header, the toolbar, rows, filter row, resize grips, and action bar take no pointer input and do not change the cursor. The lookup drawer stays fully interactive, with no border: its title bar, filter, sort, paging, column menus (right-click), and close work as in the root grid.

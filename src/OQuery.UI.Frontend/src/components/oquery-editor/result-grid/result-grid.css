@@ -863,8 +863,7 @@
 }
 
 .query-oquery-inline-actions-group + .query-oquery-inline-actions-group {
-  padding-left: 8px;
-  border-left: 1px solid var(--grid-border-strong);
+  padding-left: 0;
 }
 
 .query-oquery-inline-actions-dot {
@@ -890,13 +889,20 @@
 
 .query-oquery-inline-actions .button {
   flex: none;
-  min-height: 24px;
-  height: 24px;
-  padding: 4px 8px !important;
+  min-height: 28px;
+  height: 28px;
+  margin: 3px;
+  padding: 6px 6px !important;
+  border: 1px solid var(--line);
   border-radius: 4px;
+  background: #1b202b !important;
   font-size: 11px !important;
   font-weight: 600 !important;
   white-space: nowrap;
+}
+
+.query-oquery-inline-actions .button:hover:not(:disabled) {
+  background: #252c3b !important;
 }
 
 .query-oquery-inline-actions .button[aria-pressed="true"] {

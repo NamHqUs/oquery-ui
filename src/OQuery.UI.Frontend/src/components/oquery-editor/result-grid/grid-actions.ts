@@ -9,7 +9,7 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
   const hasEdits = changes.size > 0;
   const hasSelection = selection.size > 0 && !!options.onDeleteRows;
   const attach = options.attachSelection;
-  const hasAttach = !!attach && attach.count > 0;
+  const hasAttach = !!attach;
   if (!hasEdits && !hasSelection && !hasAttach) return null;
   const rebuild = () => options.onModeChange("data");
   const bar = el("div", "query-oquery-inline-actions");
@@ -34,6 +34,7 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
       className: "button secondary",
       label: `Save (${changes.size})`,
       text: `Save (${changes.size})`,
+      iconName: "save",
       title: options.onSaveChanges ? "Save changed cells" : "Saving is not available",
       disabled: !options.onSaveChanges,
     });
@@ -58,6 +59,7 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
       className: "button danger",
       label: `Delete (${selection.size})`,
       text: `Delete (${selection.size})`,
+      iconName: "trash",
       onClick: () => options.onDeleteRows?.([...selection.values()]),
     });
     group.append(remove);
@@ -68,8 +70,9 @@ export function buildActionBar(options: InlineGridOptions, state: GridUiState): 
     const group = el("div", "query-oquery-inline-actions-group is-attach");
     const apply = button({
       className: "button secondary",
-      label: `Attach selected (${attach.count})`,
-      text: `Attach selected (${attach.count})`,
+      label: `Attach (${attach.count})`,
+      text: `Attach (${attach.count})`,
+      iconName: "attach",
       title: "Attach the checked columns to the root query and close the lookup",
       onClick: attach.onApply,
     });

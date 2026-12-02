@@ -3,7 +3,7 @@ export const INLINE_ROW_HEIGHT = 26;
 export const INLINE_HEAD_HEIGHT = 34;
 export const INLINE_COMPACT_HEAD_HEIGHT = 30;
 export const INLINE_COLUMN_HEAD_HEIGHT = 30;
-export const INLINE_FOOT_HEIGHT = 30;
+export const INLINE_FOOT_HEIGHT = 36;
 export const INLINE_SCROLLBAR_SPACE = 12;
 
 export const LOOKUP_PAGE_SIZE = 10;

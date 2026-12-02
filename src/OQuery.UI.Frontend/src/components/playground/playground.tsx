@@ -6,13 +6,13 @@ import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-e
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
 import { useMessageBox } from "../shared/message-box/message-box";
 
-import { attachProjectionItem, removeProjectionColumn, reorderProjectionColumns, type InlineLookupColumnChanges } from "../oquery-editor/lookup-projection";
+import { type InlineLookupColumnChanges } from "../oquery-editor/lookup-projection";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
 import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
-import { type GridSort, type QueryResult } from "../../services/dynamic-query-service";
-import { columnTypesOf, requestGridPage, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
+import { attachStatementProjections, columnTypesOf, removeStatementProjection, reorderStatementProjections, requestGridPage, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
@@ -848,7 +848,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       if (lastPage !== null && view.page > lastPage) requeryInlineContext(contextName, { ...view, page: lastPage }, statement);
     });
   };
-  // Edits to the text (lookup columns, projection order, removed columns) run the text again, then reapply the view kept for the context.
+  // Runs the context's text again, then reapplies the view kept for the context. Used when there is no statement to requery.
   const runInlineContextFromText = async (contextName: string, view: GridView) => {
     if (!projectId || !domainId) return;
     if (hasInlineChanges(contextName) && !(await confirmDiscardGridChanges())) return;
@@ -868,61 +868,57 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), filters });
   const changeInlineResultSort = (contextName: string, sorts: GridSort[]) =>
     requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), sorts });
-  // Applies the lookup's checked choices in one edit of the context's text: removes first, then writes each new expression (such as School.District.Name)
-  // after its fkColumn item. Then reruns the context once. Returns false, and changes nothing, when an edit cannot be made.
-  const applyInlineLookupColumns = (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges): boolean => {
-    const original = editorRef.current?.getText() ?? activeTab.text;
-    let text = original;
-    for (const column of changes.remove) {
-      const next = removeProjectionColumn(text, contextName, column, metadata);
-      if (next === null) {
-        notify(`Could not remove ${column}: it is not an item of the ${contextName} projection.`, "error");
-        return false;
-      }
-      text = next;
-    }
-    for (const expression of changes.attach) {
-      const next = attachProjectionItem(text, contextName, fkColumn, expression, metadata);
-      if (next === null) {
-        notify(`Could not add ${expression}: the ${contextName} projection has no ${fkColumn} item or wildcard to attach to.`, "error");
-        return false;
-      }
-      text = next;
-    }
-    if (text !== original) editorRef.current?.setText(text);
-    const view = gridViewOf(contextName);
-    const removed = new Set(changes.remove);
-    const filters = Object.fromEntries(Object.entries(view.filters).filter(([name]) => !removed.has(name)));
-    const sorts = view.sorts.filter((sort) => !removed.has(sort.column));
+  // Column edits (lookup columns, removed columns, column order) change the context's statement model and post it to the API.
+  // The OQuery text is never written, so the editor keeps what the user typed.
+  const requeryInlineStatement = (contextName: string, statement: QueryStatementJson, view: GridView) => {
     inlineRequests.current.get(contextName)?.abort();
-    runInlineContextFromText(contextName, { ...view, filters, sorts });
+    requeryInlineContext(contextName, view, statement);
+  };
+  // Drops the filters and sorts that name a removed column, so the grid does not filter on a column it no longer shows.
+  const withoutColumns = (view: GridView, columns: string[]): GridView => {
+    const removed = new Set(columns);
+    return {
+      ...view,
+      filters: Object.fromEntries(Object.entries(view.filters).filter(([name]) => !removed.has(name))),
+      sorts: view.sorts.filter((sort) => !removed.has(sort.column)),
+    };
+  };
+  // The context's statement with its projections listed, so a column edit starts from the columns the grid shows.
+  const explicitStatementOf = (contextName: string): QueryStatementJson | null => {
+    const entry = inlineResults[contextName];
+    return entry?.statement ? withExplicitProjections(entry.statement, entry.result?.columns ?? []) : null;
+  };
+  // Removes the lookup's unchecked columns, then adds the checked ones after the fkColumn item. Returns false, and keeps the lookup open, when the statement cannot take the change.
+  const applyInlineLookupColumns = (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges): boolean => {
+    const statement = explicitStatementOf(contextName);
+    const removed = statement && changes.remove.reduce<QueryStatementJson | null>((next, column) => next && removeStatementProjection(next, column), statement);
+    const next = removed && attachStatementProjections(removed, fkColumn, changes.attach);
+    if (!next) {
+      notify(`Could not change the lookup columns of ${contextName}.`, "error");
+      return false;
+    }
+    requeryInlineStatement(contextName, next, withoutColumns(gridViewOf(contextName), changes.remove));
     return true;
   };
-  // Removes a column from the projection and from any filter or sort on it, then reruns the context.
+  // Removes a column from the statement model and from any filter or sort on it, then reloads the context.
   const removeInlineColumn = (contextName: string, column: string) => {
-    const text = editorRef.current?.getText() ?? activeTab.text;
-    const next = removeProjectionColumn(text, contextName, column, metadata);
-    if (next === null) {
-      notify(`Could not remove ${column}: it is not an item of the ${contextName} projection.`, "error");
+    const statement = explicitStatementOf(contextName);
+    const next = statement && removeStatementProjection(statement, column);
+    if (!next) {
+      notify(`Could not remove ${column} from the ${contextName} columns.`, "error");
       return;
     }
-    if (next !== text) editorRef.current?.setText(next);
-    const view = gridViewOf(contextName);
-    const filters = Object.fromEntries(Object.entries(view.filters).filter(([name]) => name !== column));
-    const sorts = view.sorts.filter((sort) => sort.column !== column);
-    inlineRequests.current.get(contextName)?.abort();
-    runInlineContextFromText(contextName, { ...view, filters, sorts });
+    requeryInlineStatement(contextName, next, withoutColumns(gridViewOf(contextName), [column]));
   };
-  // Rewrites the projection order to match the dragged grid columns, then reruns the context from the new text.
+  // Reorders the statement model's projections to match the dragged grid columns, then reloads the context.
   const reorderInlineColumns = (contextName: string, columns: string[]) => {
-    const text = editorRef.current?.getText() ?? activeTab.text;
-    const next = reorderProjectionColumns(text, contextName, columns, metadata);
-    if (next === null) {
-      notify(`Could not reorder the ${contextName} columns in its projection.`, "error");
+    const statement = explicitStatementOf(contextName);
+    const next = statement && reorderStatementProjections(statement, columns);
+    if (!next) {
+      notify(`Could not reorder the ${contextName} columns.`, "error");
       return;
     }
-    if (next !== text) editorRef.current?.setText(next);
-    runInlineContextFromText(contextName, gridViewOf(contextName));
+    requeryInlineStatement(contextName, next, gridViewOf(contextName));
   };
   // Writes the edited cells of one result, keyed by its primary key. Resolves true when the rows were saved.
   const saveResultChanges = async (result: QueryResult, changes: ResultGridCellChange[]): Promise<boolean> => {

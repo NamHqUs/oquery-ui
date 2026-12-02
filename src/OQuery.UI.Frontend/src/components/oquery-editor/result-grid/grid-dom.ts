@@ -36,6 +36,10 @@ const ICONS = {
   check: [["polyline", { points: "20 6 9 17 4 12" }]],
   refresh: [["path", { d: "M23 4v6h-6" }], ["path", { d: "M20.49 15a9 9 0 1 1-2.12-9.36L23 10" }]],
   close: [["line", { x1: "6", y1: "6", x2: "18", y2: "18" }], ["line", { x1: "18", y1: "6", x2: "6", y2: "18" }]],
+  save: [["path", { d: "M5 3h12l4 4v13a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" }], ["path", { d: "M7 3v6h10V3M7 21v-8h10v8" }]],
+  trash: [["path", { d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" }]],
+  // A paperclip: checked lookup columns are attached to the root query.
+  attach: [["path", { d: "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" }]],
   copy: [["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2" }], ["path", { d: "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" }]],
   prev: [["polyline", { points: "15 6 9 12 15 18" }]],
   next: [["polyline", { points: "9 6 15 12 9 18" }]],

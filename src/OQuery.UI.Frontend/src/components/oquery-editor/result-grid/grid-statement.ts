@@ -191,6 +191,70 @@ export function statementForSql(base: QueryStatementJson, view: Omit<GridView, "
   return { ...applyGridView(base, { ...view, page: 1, pageSize: 1 }), take: null, skip: null };
 }
 
+type ProjectionJson = { field?: { kind?: string; field?: string } | null; alias?: string | null; [key: string]: unknown };
+
+// The server reads "projection" before "projections", and the statement it returns carries "projection". The list is read and written under the key the statement has.
+function projectionKey(statement: QueryStatementJson): "projection" | "projections" {
+  return "projection" in statement ? "projection" : "projections";
+}
+
+function projectionsOf(statement: QueryStatementJson): unknown[] {
+  const list = statement[projectionKey(statement)];
+  return Array.isArray(list) ? list : [];
+}
+
+function withProjections(statement: QueryStatementJson, projections: unknown[]): QueryStatementJson {
+  return { ...statement, [projectionKey(statement)]: projections };
+}
+
+// The column a projection shows in the grid: its alias, or the path of a field projection.
+function projectionColumn(projection: unknown): string | undefined {
+  const item = projection as ProjectionJson;
+  if (item.alias) return item.alias;
+  return item.field?.kind === "field" ? item.field.field : undefined;
+}
+
+/** A copy of the statement whose projections list the given columns. A statement with no projection list shows every field, so it is listed before an edit. */
+export function withExplicitProjections(base: QueryStatementJson, columns: string[]): QueryStatementJson {
+  if (projectionsOf(base).length > 0) return base;
+  return withProjections(base, columns.map((column) => ({ field: { kind: "field", field: column } })));
+}
+
+/** A copy of the statement with its projections in the grid's column order. Null when a column has no projection. */
+export function reorderStatementProjections(base: QueryStatementJson, columns: string[]): QueryStatementJson | null {
+  const projections = projectionsOf(base);
+  const byColumn = new Map(projections.map((projection) => [projectionColumn(projection), projection]));
+  const ordered: unknown[] = [];
+  for (const column of columns) {
+    const projection = byColumn.get(column);
+    if (projection === undefined) return null;
+    ordered.push(projection);
+  }
+  const listed = new Set(columns);
+  const rest = projections.filter((projection) => !listed.has(projectionColumn(projection) ?? ""));
+  return withProjections(base, [...ordered, ...rest]);
+}
+
+/** A copy of the statement without the projection that shows the column. Null when no projection shows it, or it is the last one. */
+export function removeStatementProjection(base: QueryStatementJson, column: string): QueryStatementJson | null {
+  const projections = projectionsOf(base);
+  const kept = projections.filter((projection) => projectionColumn(projection) !== column);
+  return kept.length === projections.length || kept.length === 0 ? null : withProjections(base, kept);
+}
+
+/**
+ * A copy of the statement with each expression added as a field projection right after the fkColumn item, or at the end
+ * when that item is absent (a wildcard). Null when the statement has no explicit projections to extend.
+ */
+export function attachStatementProjections(base: QueryStatementJson, fkColumn: string, expressions: string[]): QueryStatementJson | null {
+  const projections = [...projectionsOf(base)];
+  if (projections.length === 0) return null;
+  const anchor = projections.findIndex((projection) => projectionColumn(projection) === fkColumn);
+  const added = expressions.map((expression) => ({ field: { kind: "field", field: expression } }));
+  projections.splice(anchor < 0 ? projections.length : anchor + 1, 0, ...added);
+  return withProjections(base, projections);
+}
+
 /**
  * Returns one page of rows for OQuery text (such as a lookup's `Entity: *`) with the grid view applied to its statement.
  * The text is parsed on the server, not executed, so the rows come from a single query.

@@ -363,7 +363,7 @@ export class InlineResultZones {
         }),
         onClose: () => this.closeLookup(contextName),
       },
-      // Pending column checks are applied from the action bar, which appears only while any are staged.
+      // Checks are applied from the action bar, which stays while the lookup is open; its count is the staged change, possibly 0.
       attachSelection: { count: changes.attach.length + changes.remove.length, onApply: () => this.applyLookupSelection(contextName) },
       // Any grid change that needs a rebuild (a filter row toggle, for example) redraws the whole zone.
       onModeChange: () => this.refresh(contextName),

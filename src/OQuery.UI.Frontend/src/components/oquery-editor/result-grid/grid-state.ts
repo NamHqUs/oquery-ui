@@ -11,8 +11,8 @@ export class GridUiState {
   readonly changes = new Map<string, InlineCellChange>();
   readonly selection = new Map<number, InlineRowSelection>();
   changedOnly = false;
-  // The filter row is hidden until the user opens it. Applied filters still apply while it is hidden.
-  filtersVisible = false;
+  // The filter row is shown by default; the user can hide it. Applied filters still apply while it is hidden.
+  filtersVisible = true;
   // Widths the user dragged, which outlive a cleared result.
   readonly resizedWidths = new Map<string, number>();
   // Widths measured from the first page shown, kept so paging does not make columns jump.
@@ -57,7 +57,7 @@ export function forgetInlineScroll(contextName: string): void {
   const state = states.get(contextName);
   if (!state) return;
   state.scroll = undefined;
-  state.filtersVisible = false;
+  state.filtersVisible = true;
   state.automaticWidths.clear();
   state.activeCell = undefined;
   state.focusActiveCell = false;

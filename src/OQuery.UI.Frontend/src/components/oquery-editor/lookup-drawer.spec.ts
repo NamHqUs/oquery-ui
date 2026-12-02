@@ -189,7 +189,7 @@ describe("lookup column checkboxes", () => {
     expect(onSortChange).not.toHaveBeenCalled();
   });
 
-  it("shows the Attach selected button in the action bar only while column checks are staged, and runs it on click", () => {
+  it("keeps the Attach button in the action bar while the lookup is open, showing the staged count even at 0, and runs it on click", () => {
     const onApply = vi.fn();
     const idle = buildInlineResultView({
       contextName: "lookup",
@@ -199,7 +199,8 @@ describe("lookup column checkboxes", () => {
       attachSelection: { count: 0, onApply },
       currentSorts: () => [],
     });
-    expect(idle.node.querySelector(".query-oquery-inline-actions")).toBeNull();
+    const idleButton = idle.node.querySelector<HTMLButtonElement>(".query-oquery-inline-actions .is-attach button")!;
+    expect(idleButton.getAttribute("aria-label")).toBe("Attach (0)");
 
     const pending = buildInlineResultView({
       contextName: "lookup",
@@ -209,8 +210,8 @@ describe("lookup column checkboxes", () => {
       attachSelection: { count: 2, onApply },
       currentSorts: () => [],
     });
-    const applyButton = pending.node.querySelector<HTMLButtonElement>(".query-oquery-inline-actions button.button.primary")!;
-    expect(applyButton.getAttribute("aria-label")).toBe("Attach selected (2)");
+    const applyButton = pending.node.querySelector<HTMLButtonElement>(".query-oquery-inline-actions .is-attach button")!;
+    expect(applyButton.getAttribute("aria-label")).toBe("Attach (2)");
     applyButton.click();
     expect(onApply).toHaveBeenCalledTimes(1);
   });
