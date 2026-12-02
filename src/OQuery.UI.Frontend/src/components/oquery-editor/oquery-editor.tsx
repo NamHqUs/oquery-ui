@@ -84,6 +84,8 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
 export type OQueryEditorHandle = {
   getText: () => string;
   setText: (text: string) => void;
+  // 1-based line of the caret.
+  getCursorLine: () => number;
 };
 
 const COMPACT_LINE_HEIGHT = 20.8;
@@ -279,6 +281,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
   useImperativeHandle(ref, () => ({
     getText: () => modelRef.current?.getValue() ?? "",
     setText: writeExternalText,
+    getCursorLine: () => editorRef.current?.getPosition()?.lineNumber ?? 1,
   }));
 
   useEffect(() => {

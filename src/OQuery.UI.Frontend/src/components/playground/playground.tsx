@@ -8,7 +8,7 @@ import { useMessageBox } from "../shared/message-box/message-box";
 
 import { attachProjectionItem, removeProjectionColumn, reorderProjectionColumns, type InlineLookupColumnChanges } from "../oquery-editor/lookup-projection";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
-import { getOqueryContextBlocks } from "../oquery-editor/oquery-monaco-adapters";
+import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import { type GridSort, type QueryResult } from "../../services/dynamic-query-service";
@@ -767,13 +767,14 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     dispatch(runQueryText({ text: pending.text, context: pending.contextName, projectId, domainId, confirmMultipleRows: true }))
       .then((action) => settleRun(action, pending.text, pending.contextName));
   };
-  const runEntry = (selectedText?: string, inlineContext?: string) => {
+  // `asSelection` marks the run as selected text, which disables reference lookups on its grid. It defaults to whether text was passed.
+  const runEntry = (selectedText?: string, inlineContext?: string, asSelection = selectedText !== undefined) => {
     if (!projectId || !domainId) {
       notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
     const text = selectedText ?? editorRef.current?.getText() ?? activeTab.text;
-    const request = dispatch(runQueryText({ text, projectId, domainId, inlineContext, selected: selectedText !== undefined }));
+    const request = dispatch(runQueryText({ text, projectId, domainId, inlineContext, selected: asSelection }));
     inlineRequests.current.set(inlineContext ?? "__entry__", request);
     request.then((action) => {
       if (settleRun(action, text, inlineContext)) return;
@@ -781,15 +782,15 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         notify(String(action.payload || action.error.message || "Unable to run query."), "error");
     });
   };
-  // Appends `Entity:` at the end of the editor and runs only that line, so earlier blocks never become contexts of it.
+  // Adds `Entity:` after the statement under the caret (or after the caret's line) and runs only that block,
+  // so earlier blocks never become contexts of it.
   const insertEntityAndRun = (entityName: string) => {
     const editor = editorRef.current;
     if (!editor) return;
-    const current = editor.getText();
-    const separator = current.length === 0 || current.endsWith("\n") ? "" : "\n";
     const entityBlock = `${entityName}:`;
-    editor.setText(`${current}${separator}${entityBlock}`);
-    runEntry(entityBlock);
+    editor.setText(insertLineAtCaretStatement(editor.getText(), editor.getCursorLine(), entityBlock));
+    // The block is a whole context, not a selection, so its grid keeps reference lookups and column colors.
+    runEntry(entityBlock, undefined, false);
   };
   const requestInlineSql = (contextName: string) => {
     const entry = inlineResults[contextName];

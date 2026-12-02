@@ -130,6 +130,10 @@ class FakeEditor {
     };
   }
 
+  getPosition(): Position {
+    return this.model.getPositionAt(this.selection.end);
+  }
+
   setPosition(position: Position) {
     const offset = this.model.getOffsetAt(position);
     this.selection = { start: offset, end: offset };

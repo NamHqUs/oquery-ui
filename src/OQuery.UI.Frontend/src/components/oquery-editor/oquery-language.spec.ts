@@ -15,6 +15,7 @@ import {
   getOqueryContextLenses,
   getOqueryErrorRange,
   getOqueryFoldingRanges,
+  insertLineAtCaretStatement,
   toMonacoCompletionInsert,
 } from "./oquery-monaco-adapters.ts";
 import { getOqueryMonarchLanguage } from "./oquery-monaco-language.ts";
@@ -632,6 +633,14 @@ describe("oquery folding", () => {
 });
 
 describe("oquery monaco adapters", () => {
+  test("inserts after the statement under the caret, or at the caret row outside statements", () => {
+    const text = "Orders:\n  Id\n\nProducts:\n  Name";
+    assert.equal(insertLineAtCaretStatement(text, 2, "Users:"), "Orders:\n  Id\nUsers:\n\nProducts:\n  Name");
+    assert.equal(insertLineAtCaretStatement(text, 3, "Users:"), "Orders:\n  Id\nUsers:\n\nProducts:\n  Name");
+    assert.equal(insertLineAtCaretStatement(text, 5, "Users:"), "Orders:\n  Id\n\nProducts:\n  Name\nUsers:");
+    assert.equal(insertLineAtCaretStatement("", 1, "Users:"), "Users:");
+  });
+
   test("completion inserts escape snippet syntax and place the caret stop where requested", () => {
     assert.deepEqual(toMonacoCompletionInsert({ label: "Name", kind: "field", insertText: "Name" }),
       { insertText: "Name", isSnippet: false });

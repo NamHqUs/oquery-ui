@@ -58,6 +58,16 @@ export function getOqueryContextBlocks(text: string): OqueryContextBlock[] {
   });
 }
 
+// Inserts a line after the statement under the caret. Outside every statement, it goes at the caret's own row.
+// Both lines are 1-based, matching Monaco.
+export function insertLineAtCaretStatement(text: string, caretLine: number, line: string): string {
+  if (text.length === 0) return line;
+  const block = getOqueryContextBlocks(text).find((candidate) => candidate.startLine <= caretLine && caretLine <= candidate.endLine);
+  const insertBefore = block ? block.endLine : caretLine - 1;
+  const lines = text.split("\n");
+  return [...lines.slice(0, insertBefore), line, ...lines.slice(insertBefore)].join("\n");
+}
+
 export function getOqueryErrorRange(position: OQueryErrorPosition) {
   return {
     startLineNumber: position.line,
