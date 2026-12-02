@@ -2,7 +2,7 @@ import { button, el } from "./grid-dom";
 import type { GridUiState } from "./grid-state";
 import type { InlineGridOptions } from "./grid-types";
 
-// One bar for everything pending on the page: unsaved edits on the left, the row selection on the right.
+// One bar for everything pending on the page: unsaved edits, the row selection, then attach, all aligned right.
 export function buildActionBar(options: InlineGridOptions, state: GridUiState): HTMLElement | null {
   const changes = state.changes;
   const selection = state.selection;

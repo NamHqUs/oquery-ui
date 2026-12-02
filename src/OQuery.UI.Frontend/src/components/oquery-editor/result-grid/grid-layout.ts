@@ -37,15 +37,17 @@ export function computeGridLayout(input: GridLayoutInput): GridLayout {
       ? INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE
       : input.mode === "sql" ? INLINE_SCROLLBAR_SPACE : 0);
   const drawer = input.drawerHeight ?? 0;
-  // A lookup overlays the rows from under the column header, so the zone grows only when the overlay reaches below the rows.
+  // A lookup overlays the rows from under the column header and covers the action bar below them. It never changes the main area or the bar's position.
   const overlayBottom = drawer > 0 ? (input.collapsed ? drawer : INLINE_COLUMN_HEAD_HEIGHT + drawer) : 0;
-  const fullMainHeight = input.collapsed ? drawer : Math.max(bodyHeight, overlayBottom);
-  // A cap never hides the lookup overlay, so the main area is at least the overlay's bottom.
+  const fullMainHeight = input.collapsed ? drawer : bodyHeight;
+  // A cap never hides the lookup overlay, because the zone grows to the overlay's bottom below.
   const mainHeight = input.collapsed || input.maxBodyHeight === undefined
     ? fullMainHeight
-    : Math.max(overlayBottom, Math.min(fullMainHeight, input.maxBodyHeight));
+    : Math.min(fullMainHeight, input.maxBodyHeight);
   const footHeight = !input.collapsed && input.hasActions ? INLINE_FOOT_HEIGHT : 0;
   // A full grid has a 1px border on each side; a compact grid sits borderless inside its drawer.
   const border = input.variant === "full" ? 2 : 0;
-  return { headHeight, bodyHeight, mainHeight, fullMainHeight, footHeight, height: headHeight + mainHeight + footHeight + border };
+  // The zone grows only when the overlay reaches below the rows and the action bar.
+  const contentHeight = Math.max(mainHeight + footHeight, overlayBottom);
+  return { headHeight, bodyHeight, mainHeight, fullMainHeight, footHeight, height: headHeight + contentHeight + border };
 }

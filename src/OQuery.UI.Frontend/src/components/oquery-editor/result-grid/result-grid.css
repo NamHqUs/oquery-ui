@@ -853,6 +853,11 @@
   scrollbar-width: thin;
 }
 
+/* The first group takes the free space, so every button sits at the right edge. Auto margin keeps overflow scrollable on the right. */
+.query-oquery-inline-actions > :first-child {
+  margin-left: auto;
+}
+
 .query-oquery-inline-actions-group {
   display: flex;
   flex: 0 0 auto;

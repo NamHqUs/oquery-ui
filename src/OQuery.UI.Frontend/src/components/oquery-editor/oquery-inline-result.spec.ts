@@ -522,7 +522,17 @@ describe("grid body height cap", () => {
 
   it("allows a header-only grid and never hides a lookup overlay", () => {
     expect(computeGridLayout({ ...base, maxBodyHeight: 0 }).mainHeight).toBe(0);
-    expect(computeGridLayout({ ...base, drawerHeight: 200, maxBodyHeight: 0 }).mainHeight).toBe(30 + 200);
+    const overlay = computeGridLayout({ ...base, drawerHeight: 200, maxBodyHeight: 0 });
+    expect(overlay.mainHeight).toBe(0);
+    expect(overlay.height).toBe(overlay.headHeight + 30 + 200 + 2);
+  });
+
+  it("keeps the action bar in place when a lookup overlays it", () => {
+    const plain = computeGridLayout({ ...base, hasActions: true });
+    const covered = computeGridLayout({ ...base, hasActions: true, drawerHeight: 100 });
+    expect(covered.mainHeight).toBe(plain.mainHeight);
+    expect(covered.footHeight).toBe(plain.footHeight);
+    expect(covered.height).toBe(plain.height);
   });
 });
 
