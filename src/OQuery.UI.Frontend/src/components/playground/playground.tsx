@@ -35,7 +35,7 @@ import {
 import { builtinFilterOperators } from "../oquery-editor/filter-operators";
 import CopilotThread from "./copilot-chat/copilot-thread";
 import type { HeaderAction } from "../shared/page-header/page-header-actions";
-import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange, type ResultGridDeletePreviewEntity } from "../../services/result-grid-service";
+import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange, type ResultGridDeleteNode, type ResultGridDeletePreviewEntity } from "../../services/result-grid-service";
 import type { InlineRowSelection } from "../oquery-editor/oquery-inline-result";
 
 const ENTITY_ROW_HEIGHT = 28;
@@ -174,10 +174,25 @@ function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: { 
   </div>;
 }
 
-function DeletePreviewDialog({ selectedCount, entities, totalRows, progress, onConfirm, onCancel }: {
+function DeleteTree({ nodes }: { nodes: ResultGridDeleteNode[] }) {
+  return <ul className="playground-delete-tree">
+    {nodes.map((node, index) => <li key={index}>
+      <div className="playground-delete-tree-row">
+        {node.relation && <span className="playground-delete-tree-relation">{node.relation} →</span>}
+        <strong>{node.entityName}</strong>
+        <span className="playground-delete-tree-values">{Object.entries(node.values).slice(0, 3).map(([column, value]) => `${column} ${value ?? "NULL"}`).join(" · ")}</span>
+        {node.status !== "new" && <em className={`playground-delete-tree-status ${node.status}`}>{node.status === "cycle" ? "cycle to its own ancestor" : "already in the tree"}</em>}
+      </div>
+      {node.children.length > 0 && <DeleteTree nodes={node.children} />}
+    </li>)}
+  </ul>;
+}
+
+function DeletePreviewDialog({ selectedCount, entities, totalRows, tree, progress, onConfirm, onCancel }: {
   selectedCount: number;
   entities: ResultGridDeletePreviewEntity[];
   totalRows: number;
+  tree: ResultGridDeleteNode[];
   progress: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -186,6 +201,11 @@ function DeletePreviewDialog({ selectedCount, entities, totalRows, progress, onC
     <div className="playground-name-dialog playground-delete-preview" role="dialog" aria-modal="true" aria-labelledby="delete-preview-title" onClick={(event) => event.stopPropagation()}>
       <h2 id="delete-preview-title">Review cascade delete</h2>
       <p>{progress || `This will delete ${totalRows} record${totalRows === 1 ? "" : "s"} across ${entities.length} entit${entities.length === 1 ? "y" : "ies"}, starting from ${selectedCount} selected row${selectedCount === 1 ? "" : "s"}.`}</p>
+      <h3 className="playground-delete-preview-heading-tree">Delete tree</h3>
+      <div className="playground-delete-tree-wrap">
+        <DeleteTree nodes={tree} />
+      </div>
+      <h3 className="playground-delete-preview-heading-tree">By table</h3>
       <div className="playground-delete-preview-list">
         {entities.map((entity) => <section key={entity.entityName} className="playground-delete-preview-item">
           <div className="playground-delete-preview-heading">
@@ -498,6 +518,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     selectedCount: number;
     entities: ResultGridDeletePreviewEntity[];
     totalRows: number;
+    tree: ResultGridDeleteNode[];
     // Runs once the rows are deleted; each grid (root or lookup) decides what to reload.
     onDeleted: () => void;
   } | null>(null);
@@ -980,7 +1001,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const rows = selected.map(({ keyValues }) => keyValues);
     try {
       const preview = await previewResultGridDelete(projectId, domainId, result.name, rows);
-      setDeletePreview({ entityName: result.name, rows, selectedCount: selected.length, entities: preview.entities, totalRows: preview.totalRows, onDeleted });
+      setDeletePreview({ entityName: result.name, rows, selectedCount: selected.length, entities: preview.entities, totalRows: preview.totalRows, tree: preview.tree, onDeleted });
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }
@@ -1020,7 +1041,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
       {reloadConfirmOpen && <ConfirmDialog title="Discard unsaved changes?" message="Reloading replaces the editor with the saved playground. Unsaved changes will be lost." confirmLabel="Discard and reload" onConfirm={() => { setReloadConfirmOpen(false); performReload(); }} onCancel={() => setReloadConfirmOpen(false)} />}
       {pendingUpdate && <ConfirmDialog title="Confirm update" message={`${pendingUpdate.reasons.join("\n")}\n\nContinue?`} confirmLabel="Update rows" onConfirm={() => { const pending = pendingUpdate; setPendingUpdate(null); confirmPendingUpdate(pending); }} onCancel={() => setPendingUpdate(null)} />}
-      {deletePreview && <DeletePreviewDialog selectedCount={deletePreview.selectedCount} entities={deletePreview.entities} totalRows={deletePreview.totalRows} progress={deleteProgress} onConfirm={confirmDeletePreview} onCancel={() => { setDeleteProgress(""); setDeletePreview(null); }} />}
+      {deletePreview && <DeletePreviewDialog selectedCount={deletePreview.selectedCount} entities={deletePreview.entities} totalRows={deletePreview.totalRows} tree={deletePreview.tree} progress={deleteProgress} onConfirm={confirmDeletePreview} onCancel={() => { setDeleteProgress(""); setDeletePreview(null); }} />}
       {notice && <div className={`playground-toast ${notice.kind}`} role="status" aria-live="polite">
         <Icon name={notice.kind === "error" ? "close" : "check"} size={14} />
         <span>{notice.text}</span>

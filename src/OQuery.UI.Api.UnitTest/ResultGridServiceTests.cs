@@ -146,6 +146,7 @@ internal sealed class ResultGridServiceTests
         Assert.That(cycle.EntityName, Is.EqualTo("Users"));
         Assert.That(cycle.Relation, Is.EqualTo("Users"));
         Assert.That(cycle.Status, Is.EqualTo("cycle"));
+        Assert.That(cycle.Id, Is.EqualTo(root.Id));
     }
 
     [Test]

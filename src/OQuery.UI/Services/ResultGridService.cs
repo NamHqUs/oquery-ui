@@ -62,7 +62,7 @@ public sealed class ResultGridService(
     }
 
     private static ResultGridDeleteNode ToTreeNode(CascadeNode node)
-        => new(node.Entity.Entity.Name, node.Relation, ToDisplay(node.Entity, node.Row), node.Status,
+        => new(RecordKey(node.Entity, node.Row), node.Entity.Entity.Name, node.Relation, ToDisplay(node.Entity, node.Row), node.Status,
             node.Children.Select(ToTreeNode).ToList());
 
     public async Task<ResultGridDeleteResponse> DeleteAsync(ResultGridDeleteRequest request, CancellationToken cancellationToken)
@@ -283,43 +283,109 @@ public sealed class ResultGridService(
             return cascade;
         }
 
-        // Depth-first with three states per record: unseen (not in nodes), on the current path (OnStack), and done.
-        // A record reached again while done is a repeat (same record, another path). Reached while on the path, it is a cycle.
-        var nodes = new Dictionary<string, CascadeNode>(StringComparer.Ordinal);
+        // Phase 1 reads the closure level by level: one SELECT per relation per level, with all parent values in one IN list.
+        // It records each parent-to-child link. Phase 2 walks those links depth-first in memory to build the tree.
+        var records = new Dictionary<string, CascadeRecord>(StringComparer.Ordinal);
+        var links = new Dictionary<string, List<(string Relation, string ChildKey)>>(StringComparer.Ordinal);
 
-        CascadeNode Enter(CascadeEntity entity, CascadeRow row, string? relation)
+        var root = Materialize(context.Entity.Name);
+        var rootKeys = new List<string>();
+        var frontier = new List<CascadeRecord>();
+        foreach (var row in SelectRows(connection, transaction, context.Dialect, root, command =>
+                     {
+                         AddRootParameters(command, keys, request.Rows);
+                         return BuildRootPredicate(context, keys, request.Rows);
+                     }))
         {
-            var key = entity.Entity.Name + "\u001e" + RecordIdentity(row.Key);
-            if (nodes.TryGetValue(key, out var seen))
-                return new CascadeNode(entity, row, relation, seen.OnStack ? CascadeNodeStatus.Cycle : CascadeNodeStatus.Repeated);
-
-            var node = new CascadeNode(entity, row, relation, CascadeNodeStatus.New);
-            nodes[key] = node;
-            entity.Rows.Add(row);
-            node.OnStack = true;
-            foreach (var edge in edges.Where(item => string.Equals(item.ParentEntity, entity.Entity.Name, StringComparison.OrdinalIgnoreCase)))
+            var record = new CascadeRecord(RecordKey(root, row), root, row);
+            rootKeys.Add(record.Key);
+            if (records.TryAdd(record.Key, record))
             {
-                var parentValues = edge.ParentColumns.Select(column => row.Values[column]).ToArray();
-                // A null foreign key matches no child row.
-                if (parentValues.Any(value => value is null))
-                    continue;
-                var child = Materialize(edge.ChildEntity);
-                foreach (var childRow in SelectRows(connection, transaction, context.Dialect, child,
-                             command => BuildTuplePredicate(command, context.Dialect, edge.ChildColumns, [parentValues])))
-                    node.Children.Add(Enter(child, childRow, edge.RelationName));
+                root.Rows.Add(row);
+                frontier.Add(record);
             }
-            node.OnStack = false;
+        }
+
+        while (frontier.Count > 0)
+        {
+            var next = new List<CascadeRecord>();
+            foreach (var level in frontier.GroupBy(record => record.Entity.Entity.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                foreach (var edge in edges.Where(item => string.Equals(item.ParentEntity, level.Key, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var child = Materialize(edge.ChildEntity);
+                    // Parents grouped by their key value. A null foreign key matches no child row.
+                    var parentsByValue = new Dictionary<string, List<CascadeRecord>>(StringComparer.Ordinal);
+                    var values = new List<object?[]>();
+                    foreach (var parent in level)
+                    {
+                        var tuple = edge.ParentColumns.Select(column => parent.Row.Values[column]).ToArray();
+                        if (tuple.Any(value => value is null))
+                            continue;
+                        var identity = MatchIdentity(tuple);
+                        if (!parentsByValue.TryGetValue(identity, out var group))
+                        {
+                            group = [];
+                            parentsByValue[identity] = group;
+                            values.Add(tuple);
+                        }
+                        group.Add(parent);
+                    }
+
+                    foreach (var chunk in values.Chunk(BatchSize(edge.ChildColumns.Count)))
+                    {
+                        foreach (var childRow in SelectRows(connection, transaction, context.Dialect, child,
+                                     command => BuildTuplePredicate(command, context.Dialect, edge.ChildColumns, chunk)))
+                        {
+                            var childRecord = new CascadeRecord(RecordKey(child, childRow), child, childRow);
+                            if (records.TryAdd(childRecord.Key, childRecord))
+                            {
+                                child.Rows.Add(childRow);
+                                next.Add(childRecord);
+                            }
+                            var childIdentity = MatchIdentity(edge.ChildColumns.Select(column => childRow.Values[column]).ToArray());
+                            if (!parentsByValue.TryGetValue(childIdentity, out var parents))
+                                continue;
+                            foreach (var parent in parents)
+                            {
+                                if (!links.TryGetValue(parent.Key, out var parentLinks))
+                                {
+                                    parentLinks = [];
+                                    links[parent.Key] = parentLinks;
+                                }
+                                parentLinks.Add((edge.RelationName, childRecord.Key));
+                            }
+                        }
+                    }
+                }
+            }
+            frontier = next;
+        }
+
+        // Three states per record: not yet expanded, on the current path, and finished. A record reached again while
+        // finished is a repeat (same record, another path). Reached while on the path, it is a cycle, and its links are not followed.
+        var onPath = new HashSet<string>(StringComparer.Ordinal);
+        var finished = new HashSet<string>(StringComparer.Ordinal);
+
+        CascadeNode Expand(string key, string? relation)
+        {
+            var record = records[key];
+            if (onPath.Contains(key))
+                return new CascadeNode(record.Entity, record.Row, relation, CascadeNodeStatus.Cycle);
+            if (finished.Contains(key))
+                return new CascadeNode(record.Entity, record.Row, relation, CascadeNodeStatus.Repeated);
+
+            var node = new CascadeNode(record.Entity, record.Row, relation, CascadeNodeStatus.New);
+            onPath.Add(key);
+            if (links.TryGetValue(key, out var childLinks))
+                foreach (var (childRelation, childKey) in childLinks)
+                    node.Children.Add(Expand(childKey, childRelation));
+            onPath.Remove(key);
+            finished.Add(key);
             return node;
         }
 
-        var root = Materialize(context.Entity.Name);
-        var roots = SelectRows(connection, transaction, context.Dialect, root, command =>
-            {
-                AddRootParameters(command, keys, request.Rows);
-                return BuildRootPredicate(context, keys, request.Rows);
-            })
-            .Select(row => Enter(root, row, null))
-            .ToList();
+        var roots = rootKeys.Select(key => Expand(key, null)).ToList();
 
         var order = new List<CascadeEntity>();
         var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -390,6 +456,15 @@ public sealed class ResultGridService(
     private static string RecordIdentity(IEnumerable<object?> values)
         => string.Join('\u001f', values.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)));
 
+    private static string RecordKey(CascadeEntity entity, CascadeRow row)
+        => entity.Entity.Name + "\u001e" + RecordIdentity(row.Key);
+
+    // Matches a child row to the parent value that selected it. Text is compared case-insensitively, as most collations do.
+    private static string MatchIdentity(IEnumerable<object?> values)
+        => string.Join('\u001f', values.Select(value => value is string text
+            ? text.ToUpperInvariant()
+            : Convert.ToString(value, CultureInfo.InvariantCulture)));
+
     private static int BatchSize(int parametersPerRow) => Math.Max(1, MaxParameters / parametersPerRow);
 
     private static string QuoteTable(ISqlDialect dialect, DatabaseTable table)
@@ -455,6 +530,8 @@ public sealed class ResultGridService(
     // RelationName is the collection on the parent that the tree shows.
     private sealed record CascadeEdge(string ChildEntity, IReadOnlyList<string> ChildColumns, string ParentEntity, IReadOnlyList<string> ParentColumns, string RelationName);
     private sealed record CascadeRow(IReadOnlyList<object?> Key, IReadOnlyDictionary<string, object?> Values);
+    // A row of one entity, identified by Key ("entity" + primary-key values).
+    private sealed record CascadeRecord(string Key, CascadeEntity Entity, CascadeRow Row);
     private sealed record CascadePlan(IReadOnlyList<CascadeEntity> Entities, IReadOnlyList<CascadeEntity> DeleteOrder, ISqlDialect Dialect,
         IReadOnlyList<CascadeNode> Roots);
 
@@ -466,7 +543,6 @@ public sealed class ResultGridService(
         public string? Relation { get; } = relation;
         public string Status { get; } = status;
         public List<CascadeNode> Children { get; } = [];
-        public bool OnStack { get; set; }
     }
 
     private static class CascadeNodeStatus

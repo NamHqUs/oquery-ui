@@ -40,12 +40,23 @@ export async function updateResultGrid(
   });
 }
 
+// One occurrence of a record in the delete tree. relation is the collection that reached it (null for a selected row).
+// status: "new" is deleted with its parent, "repeated" is already in the tree on another path, "cycle" is its own ancestor.
+export type ResultGridDeleteNode = {
+  id: string;
+  entityName: string;
+  relation: string | null;
+  values: Record<string, string | null>;
+  status: "new" | "repeated" | "cycle";
+  children: ResultGridDeleteNode[];
+};
+
 export function previewResultGridDelete(
   projectId: string,
   domainId: string,
   entityName: string,
   rows: ResultGridDeleteRow[],
-): Promise<{ entities: ResultGridDeletePreviewEntity[]; totalRows: number }> {
+): Promise<{ entities: ResultGridDeletePreviewEntity[]; totalRows: number; tree: ResultGridDeleteNode[] }> {
   return requestJson(`${apiUrls.resultGrid.deletePreview}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

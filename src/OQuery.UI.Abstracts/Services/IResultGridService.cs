@@ -39,9 +39,11 @@ public sealed record ResultGridDeleteEntity(
     IReadOnlyList<string> Columns,
     IReadOnlyList<IReadOnlyDictionary<string, string?>> Rows);
 
-// One occurrence of a record in the delete tree. Relation is the collection that reached it (null for a selected row).
+// One occurrence of a record in the delete tree. Id identifies the record (entity and primary key), so a repeated
+// occurrence has the same Id as the occurrence that is expanded. Relation is the collection that reached it (null for a selected row).
 // Status: "new" (deleted with its parent), "repeated" (already in the tree on another path), "cycle" (its own ancestor).
 public sealed record ResultGridDeleteNode(
+    string Id,
     string EntityName,
     string? Relation,
     IReadOnlyDictionary<string, string?> Values,

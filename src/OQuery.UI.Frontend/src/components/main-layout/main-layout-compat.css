@@ -957,6 +957,56 @@
   font-weight: 600;
 }
 
+.playground-delete-preview-heading-tree {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: #8993a5;
+}
+
+.playground-delete-tree-wrap {
+  max-height: 240px;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid #252b38;
+  border-radius: 4px;
+  background: #151923;
+}
+
+.playground-delete-tree {
+  margin: 0;
+  padding-left: 14px;
+  list-style: none;
+  border-left: 1px solid #252b38;
+  font-size: 12px;
+}
+
+.playground-delete-tree-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.playground-delete-tree-relation {
+  color: #8993a5;
+}
+
+.playground-delete-tree-values {
+  color: #b7c0d0;
+  font-size: 11px;
+}
+
+.playground-delete-tree-status {
+  font-size: 11px;
+  font-style: normal;
+  color: #e0a458;
+}
+
+.playground-delete-tree-status.cycle {
+  color: #e26d6d;
+}
+
 .playground-list {
   position: relative;
   flex: 1;
