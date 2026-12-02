@@ -449,7 +449,7 @@ function EntityExplorer({ entities, relations, error, onInsertEntity }: { entiti
           if (row.kind === "field") {
             const type = dataTypeIcon(row.field.dataType);
             return <div key={row.key} className="playground-row playground-row-field" style={{ top, height }}>
-              <Icon name="field" size={12} />
+              <span className="playground-row-icon"><Icon name="field" size={12} /></span>
               <span className="playground-name">{row.field.name}</span>
               <span className="playground-type" title={type.label} aria-label={type.label}><Icon name={type.icon} size={12} /></span>
             </div>;
@@ -457,7 +457,7 @@ function EntityExplorer({ entities, relations, error, onInsertEntity }: { entiti
           const collection = row.relation.side === "target";
           return <div key={row.key} className="playground-row playground-row-relation" style={{ top, height }}>
             <span className="playground-relation-name">
-              <Icon name={collection ? "relation-one-to-many" : "relation-many-to-one"} size={12} />
+              <span className={`playground-row-icon ${collection ? "is-one-to-many" : "is-many-to-one"}`}><Icon name={collection ? "relation-one-to-many" : "relation-many-to-one"} size={12} /></span>
               <span className="playground-name">{row.relation.name}</span>
             </span>
             <span className="playground-ref"><span className="playground-arrow">→</span> {row.relation.refEntity}</span>

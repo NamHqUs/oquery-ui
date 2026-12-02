@@ -1173,21 +1173,46 @@
 }
 
 .playground-row-field {
-  padding-left: 26px;
-  color: #c8ced9;
+  color: #7d8799;
   font-size: 10px;
 }
 
-.playground-row-field > svg:first-child {
+.playground-row-field > .playground-row-icon {
   color: #53d5a1;
+}
+
+.playground-row-icon {
+  display: inline-flex;
+  flex: 0 0 12px;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+
+/* Relation glyphs are drawn off-center in their 24px viewBox; shift them so all row icons share one center line. */
+.playground-row-icon.is-many-to-one svg {
+  transform: translateX(1px);
+}
+
+.playground-row-icon.is-one-to-many svg {
+  transform: translateX(-1px);
 }
 
 .playground-row-relation {
   align-items: center;
   gap: 6px;
-  padding-left: 26px;
   color: #c9bcff;
   font-size: 10px;
+}
+
+/* Fields and relations share one block under their entity; the tint spans the indent too. */
+.playground-row-field,
+.playground-row-relation {
+  left: 0;
+  padding-left: 12px;
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.28);
 }
 
 .playground-row-relation > svg:first-child {
