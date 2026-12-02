@@ -16,7 +16,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         {
             ResultGridConcurrencyException =>
                 (StatusCodes.Status409Conflict, "Concurrency conflict"),
-            ResultGridCycleException or ResultGridValidationException =>
+            ResultGridValidationException =>
                 (StatusCodes.Status400BadRequest, "Invalid result-grid operation"),
             DbException =>
                 (StatusCodes.Status503ServiceUnavailable, "Database operation failed"),

@@ -215,7 +215,7 @@ calls below.
 | `POST /dynamic-query/query/update?projectId={projectId}&domainId={domainId}&confirmMultipleRows={bool}` | Run a parsed Update (`executeUpdateStatement`) | Body is the `UpdateStatement`. Returns `{ kind: "update", affectedRows }`. Returns `409` with `{code: "confirmation_required", reasons, message}` when the update needs confirmation; the client retries with `confirmMultipleRows=true`. |
 | Context SQL preview (`oqueryContextToSql`) | Inline context run | Converts the context text to SQL for the inline result. |
 | `PATCH /result-grid/cells` | Save changed result cells | Turns each changed row into one OQuery Update: `Where` on the primary key and the foreign keys of any related entity the row edits, `Update` with root fields or `Relation.Field` assignments. All rows run in one transaction through the OQuery core batch API. Verifies each statement changed a row, and rolls back all rows otherwise. Each row sends `keyValues`, `values`, and `rowValues` (the full row, used for foreign keys). |
-| `POST /result-grid/delete/preview` | Delete confirmation | Builds a domain-relation cascade plan for the selected primary-key rows. |
+| `POST /result-grid/delete/preview` | Delete confirmation | Reads every related entity and record of the selected primary-key rows (cycle-safe, each record once). Returns entities with their rows and the total count. |
 | `DELETE /result-grid/rows` | Confirm delete | Executes the cascade plan in one transaction. |
 
 Saved queries are loaded by `fetchQueryRequests` (`saved-queries-slice.ts`),

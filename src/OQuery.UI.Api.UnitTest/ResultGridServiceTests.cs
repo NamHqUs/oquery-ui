@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using OQuery.QueryDefinitions.Parsers;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
@@ -61,14 +62,146 @@ internal sealed class ResultGridServiceTests
     }
 
     [Test]
-    public void PreviewDeleteRejectsRelationCycles()
+    public void PreviewDeleteTerminatesOnRelationCycleAndListsEachRecordOnce()
     {
-        var service = CreateService(CreateDomain(cyclic: true));
-        var request = new ResultGridDeleteRequest(
-            "p", "d", "Users",
+        using var keeper = OpenCycleDatabase(out var connectionString);
+        var service = CreateService(CreateDomain(cyclic: true), connectionString: connectionString);
+
+        var preview = service.PreviewDelete(CycleRootRequest());
+
+        Assert.That(preview.Entities.Select(entity => entity.EntityName), Is.EqualTo(new[] { "Users", "Child" }));
+        Assert.That(preview.Entities[0].Rows.Select(row => row["Id"]), Is.EqualTo(new[] { "1" }));
+        Assert.That(preview.Entities[1].Rows.Select(row => row["Id"]), Is.EquivalentTo(new[] { "1", "3" }));
+        Assert.That(preview.TotalRows, Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task DeleteRemovesExactlyTheRecordsOfTheCycleReadOnce()
+    {
+        using var keeper = OpenCycleDatabase(out var connectionString);
+        var service = CreateService(CreateDomain(cyclic: true), connectionString: connectionString);
+
+        var deleted = await service.DeleteAsync(CycleRootRequest(), CancellationToken.None);
+
+        Assert.That(deleted.DeletedRows, Is.EqualTo(3));
+        Assert.That(CountRows(keeper, "Users"), Is.EqualTo(1));
+        Assert.That(CountRows(keeper, "Child"), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void PreviewDeleteFollowsSelfRelationToReportsNotToManager()
+    {
+        // Ann (1) manages Bob (2) and Dee (4); Bob manages Cy (3). Deleting Bob must include Cy, never his manager Ann.
+        using var keeper = new SqliteConnection($"Data Source=self-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
+        keeper.Open();
+        Execute(keeper, """
+            CREATE TABLE Users (Id INTEGER PRIMARY KEY, Name TEXT, ManagerId INTEGER, Age INTEGER);
+            INSERT INTO Users VALUES (1, 'ann', NULL, 50), (2, 'bob', 1, 40), (3, 'cy', 2, 30), (4, 'dee', 1, 35);
+            """);
+        var service = CreateService(CreateRelatedDomain(), connectionString: keeper.ConnectionString);
+
+        var preview = service.PreviewDelete(new ResultGridDeleteRequest(
+            "p", "d", "User",
+            [new Dictionary<string, JsonElement?> { ["Id"] = Json("2") }]));
+
+        Assert.That(preview.Entities.Single().Rows.Select(row => row["Id"]), Is.EquivalentTo(new[] { "2", "3" }));
+    }
+
+    [Test]
+    public void PreviewDeleteDoesNotCascadeThroughLookup()
+    {
+        // Child 1 is a lookup to user 1 (Child holds UserId). Deleting the child must not delete the user or its other children.
+        using var keeper = new SqliteConnection($"Data Source=lookup-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
+        keeper.Open();
+        Execute(keeper, """
+            CREATE TABLE Users (Id INTEGER PRIMARY KEY, Name TEXT);
+            CREATE TABLE Child (Id INTEGER PRIMARY KEY, UserId INTEGER);
+            INSERT INTO Users VALUES (1, 'alice');
+            INSERT INTO Child VALUES (1, 1), (2, 1);
+            """);
+        var service = CreateService(CreateDomain(cyclic: false), connectionString: keeper.ConnectionString);
+
+        var preview = service.PreviewDelete(new ResultGridDeleteRequest(
+            "p", "d", "Child",
+            [new Dictionary<string, JsonElement?> { ["Id"] = Json("1") }]));
+
+        Assert.That(preview.Entities.Select(entity => entity.EntityName), Is.EqualTo(new[] { "Child" }));
+        Assert.That(preview.TotalRows, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void PreviewTreeShowsRelationPathAndMarksCycleBackToAncestor()
+    {
+        using var keeper = OpenCycleDatabase(out var connectionString);
+        var service = CreateService(CreateDomain(cyclic: true), connectionString: connectionString);
+
+        var root = service.PreviewDelete(CycleRootRequest()).Tree.Single();
+
+        Assert.That(root.EntityName, Is.EqualTo("Users"));
+        Assert.That(root.Relation, Is.Null);
+        Assert.That(root.Status, Is.EqualTo("new"));
+        Assert.That(root.Children.Select(child => child.Relation), Is.EqualTo(new[] { "Children", "Children" }));
+        var child = root.Children.Single(item => item.Values["Id"] == "1");
+        var cycle = child.Children.Single();
+        Assert.That(cycle.EntityName, Is.EqualTo("Users"));
+        Assert.That(cycle.Relation, Is.EqualTo("Users"));
+        Assert.That(cycle.Status, Is.EqualTo("cycle"));
+    }
+
+    [Test]
+    public void PreviewTreeNestsReportsUnderTheirManagerRelation()
+    {
+        using var keeper = new SqliteConnection($"Data Source=tree-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
+        keeper.Open();
+        Execute(keeper, """
+            CREATE TABLE Users (Id INTEGER PRIMARY KEY, Name TEXT, ManagerId INTEGER, Age INTEGER);
+            INSERT INTO Users VALUES (1, 'ann', NULL, 50), (2, 'bob', 1, 40), (3, 'cy', 2, 30);
+            """);
+        var service = CreateService(CreateRelatedDomain(), connectionString: keeper.ConnectionString);
+
+        var root = service.PreviewDelete(new ResultGridDeleteRequest(
+            "p", "d", "User",
+            [new Dictionary<string, JsonElement?> { ["Id"] = Json("2") }])).Tree.Single();
+
+        Assert.That(root.Values["Name"], Is.EqualTo("bob"));
+        var report = root.Children.Single();
+        Assert.That(report.Relation, Is.EqualTo("Members"));
+        Assert.That(report.Values["Name"], Is.EqualTo("cy"));
+        Assert.That(report.Status, Is.EqualTo("new"));
+    }
+
+    private static ResultGridDeleteRequest CycleRootRequest()
+        => new("p", "d", "Users",
             [new Dictionary<string, JsonElement?> { ["Id"] = JsonDocument.Parse("1").RootElement }]);
 
-        Assert.That(() => service.PreviewDelete(request), Throws.TypeOf<ResultGridCycleException>());
+    // Users 1 and 2; Child 1 and 3 belong to user 1, Child 2 to user 2. Users and Child reference each other, forming a cycle.
+    // The returned connection keeps the shared in-memory database alive for the test.
+    private static SqliteConnection OpenCycleDatabase(out string connectionString)
+    {
+        connectionString = $"Data Source=cascade-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        var keeper = new SqliteConnection(connectionString);
+        keeper.Open();
+        Execute(keeper, """
+            CREATE TABLE Users (Id INTEGER PRIMARY KEY, Name TEXT, ChildId INTEGER);
+            CREATE TABLE Child (Id INTEGER PRIMARY KEY, UserId INTEGER);
+            INSERT INTO Users VALUES (1, 'alice', 1), (2, 'bob', 2);
+            INSERT INTO Child VALUES (1, 1), (2, 2), (3, 1);
+            """);
+        return keeper;
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static long CountRows(SqliteConnection connection, string table)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM {table}";
+        return (long)command.ExecuteScalar()!;
     }
 
     [Test]
@@ -189,14 +322,14 @@ internal sealed class ResultGridServiceTests
         public int ExecuteUpdate(UpdateStatement update, string projectId, string domainId, bool confirmMultipleRows = false) => throw new NotSupportedException();
     }
 
-    private static ResultGridService CreateService(DomainDto domain, IDynamicQueryService? dynamicQuery = null)
-        => new(new FakeConnectionService(), new FakeProjectService(domain), new FakeDatabaseService(),
+    private static ResultGridService CreateService(DomainDto domain, IDynamicQueryService? dynamicQuery = null, string connectionString = "Data Source=:memory:")
+        => new(new FakeConnectionService(connectionString), new FakeProjectService(domain), new FakeDatabaseService(),
             dynamicQuery!, NullLogger<ResultGridService>.Instance);
 
     private static DomainDto CreateDomain(bool cyclic)
     {
         var users = new EntityDto("Users",
-            [new Field("Id", "Id", DataType.Number), new Field("Name", "Name")], "Users")
+            [new Field("Id", "Id", DataType.Number), new Field("Name", "Name"), new Field("ChildId", "ChildId", DataType.Number)], "Users")
         { DbTable = "Users", DbSchema = "main" };
         var child = new EntityDto("Child",
             [new Field("Id", "Id", DataType.Number), new Field("UserId", "UserId", DataType.Number)], "Child")
@@ -213,9 +346,10 @@ internal sealed class ResultGridServiceTests
         if (cyclic)
             relations.Add(new RelationDto
             {
+                // Users.ChildId -> Child.Id: the opposite foreign key, so Users and Child reference each other.
                 SourceEntity = "Users", SourceRelationName = "Child",
-                SourceFields = ["Id"], TargetEntity = "Child",
-                TargetRelationName = "User", TargetFields = ["UserId"],
+                SourceFields = ["ChildId"], TargetEntity = "Child",
+                TargetRelationName = "Users", TargetFields = ["Id"],
             });
         return new DomainDto { Id = "d", Entities = [users, child], Relations = relations };
     }
@@ -252,9 +386,9 @@ internal sealed class ResultGridServiceTests
         public DatabaseTableData GetTableData(string tableName, string? schema = null, int? limit = null) => throw new NotSupportedException();
     }
 
-    private sealed class FakeConnectionService : IDbConnectionService
+    private sealed class FakeConnectionService(string connectionString) : IDbConnectionService
     {
-        public IDbConnection CreateConnection() => throw new NotSupportedException();
+        public IDbConnection CreateConnection() => new SqliteConnection(connectionString);
         public DatabaseConnectionOptionsDto GetConnectionOptions() => new(["Sqlite"]);
         public string? GetCurrentProvider() => "Sqlite";
         public void UpdateDbConnection(string provider, string connectionString) => throw new NotSupportedException();

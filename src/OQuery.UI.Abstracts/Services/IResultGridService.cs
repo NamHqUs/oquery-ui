@@ -28,8 +28,24 @@ public sealed record ResultGridDeleteRequest(
     string EntityName,
     IReadOnlyList<IReadOnlyDictionary<string, JsonElement?>> Rows);
 
-public sealed record ResultGridDeletePreview(IReadOnlyList<ResultGridDeleteStep> Steps);
+// Every entity reached by the cascade, root first. Rows are the real records that the delete will remove.
+public sealed record ResultGridDeletePreview(
+    IReadOnlyList<ResultGridDeleteEntity> Entities,
+    int TotalRows,
+    IReadOnlyList<ResultGridDeleteNode> Tree);
 
-public sealed record ResultGridDeleteStep(string EntityName, string Sql);
+public sealed record ResultGridDeleteEntity(
+    string EntityName,
+    IReadOnlyList<string> Columns,
+    IReadOnlyList<IReadOnlyDictionary<string, string?>> Rows);
+
+// One occurrence of a record in the delete tree. Relation is the collection that reached it (null for a selected row).
+// Status: "new" (deleted with its parent), "repeated" (already in the tree on another path), "cycle" (its own ancestor).
+public sealed record ResultGridDeleteNode(
+    string EntityName,
+    string? Relation,
+    IReadOnlyDictionary<string, string?> Values,
+    string Status,
+    IReadOnlyList<ResultGridDeleteNode> Children);
 
 public sealed record ResultGridDeleteResponse(int DeletedRows);

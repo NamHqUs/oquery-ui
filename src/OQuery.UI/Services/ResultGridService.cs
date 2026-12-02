@@ -49,41 +49,41 @@ public sealed class ResultGridService(
 
     public ResultGridDeletePreview PreviewDelete(ResultGridDeleteRequest request)
     {
-        var context = Resolve(request.ProjectId, request.DomainId, request.EntityName);
-        if (request.Rows.Count == 0)
-            throw new ResultGridValidationException("At least one row is required.");
-        var keys = ValidateKeyColumns(context, request.Rows[0].Keys);
-        foreach (var row in request.Rows)
-            ValidateKeyColumns(context, row.Keys);
-        var steps = new List<ResultGridDeleteStep>();
-        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var rootPredicate = BuildRootPredicate(context, keys, request.Rows);
-        BuildDeleteSteps(context, context.Entity.Name, rootPredicate, visiting,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase), steps);
-        return new ResultGridDeletePreview(steps);
+        using var connection = connectionService.CreateConnection();
+        connection.Open();
+        var plan = BuildCascadePlan(request, connection, null);
+        return new ResultGridDeletePreview(
+            plan.Entities.Select(entity => new ResultGridDeleteEntity(
+                entity.Entity.Name,
+                entity.Fields.Select(field => field.Name).ToList(),
+                entity.Rows.Select(row => ToDisplay(entity, row)).ToList())).ToList(),
+            plan.Entities.Sum(entity => entity.Rows.Count),
+            plan.Roots.Select(ToTreeNode).ToList());
     }
+
+    private static ResultGridDeleteNode ToTreeNode(CascadeNode node)
+        => new(node.Entity.Entity.Name, node.Relation, ToDisplay(node.Entity, node.Row), node.Status,
+            node.Children.Select(ToTreeNode).ToList());
 
     public async Task<ResultGridDeleteResponse> DeleteAsync(ResultGridDeleteRequest request, CancellationToken cancellationToken)
     {
-        var context = Resolve(request.ProjectId, request.DomainId, request.EntityName);
-        if (request.Rows.Count == 0)
-            throw new ResultGridValidationException("At least one row is required.");
-        var keys = ValidateKeyColumns(context, request.Rows[0].Keys);
-        var preview = PreviewDelete(request);
         using var connection = connectionService.CreateConnection();
         connection.Open();
         using var transaction = connection.BeginTransaction();
         try
         {
+            // The cascade is read inside the transaction, so the rows deleted are the rows read at that moment.
+            var plan = BuildCascadePlan(request, connection, transaction);
             var deleted = 0;
-            foreach (var step in preview.Steps)
-            {
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = step.Sql;
-                AddRootParameters(command, keys, request.Rows);
-                deleted += await ExecuteNonQueryAsync(command, cancellationToken);
-            }
+            foreach (var entity in plan.DeleteOrder)
+                foreach (var batch in entity.Rows.Chunk(BatchSize(entity.KeyColumns.Count)))
+                {
+                    using var command = connection.CreateCommand();
+                    command.Transaction = transaction;
+                    command.CommandText = $"DELETE FROM {QuoteTable(plan.Dialect, entity.Table)} WHERE " +
+                        BuildTuplePredicate(command, plan.Dialect, entity.KeyColumns, batch.Select(row => row.Key.ToArray()));
+                    deleted += await ExecuteNonQueryAsync(command, cancellationToken);
+                }
             transaction.Commit();
             logger.LogInformation("Deleted {DeletedRows} result-grid records for entity {EntityName}.", deleted, request.EntityName);
             return new ResultGridDeleteResponse(deleted);
@@ -102,10 +102,7 @@ public sealed class ResultGridService(
             ?? throw new ResultGridValidationException($"Entity '{entityName}' is not in the selected domain.");
         if (entity.IsRawSql || string.IsNullOrWhiteSpace(entity.DbTable))
             throw new ResultGridValidationException($"Entity '{entityName}' is not updateable because it has no physical table.");
-        var table = databaseService.GetDatabaseSchema().Tables.FirstOrDefault(item =>
-            string.Equals(item.Name, entity.DbTable, StringComparison.OrdinalIgnoreCase) &&
-            (string.IsNullOrWhiteSpace(entity.DbSchema) || string.Equals(item.Schema, entity.DbSchema, StringComparison.OrdinalIgnoreCase)))
-            ?? throw new ResultGridValidationException($"Table for entity '{entityName}' was not found in database metadata.");
+        var table = FindTable(databaseService.GetDatabaseSchema(), entity);
         foreach (var relation in domain.Relations)
         {
             var source = domain.Entities.FirstOrDefault(item => string.Equals(item.Name, relation.SourceEntity, StringComparison.OrdinalIgnoreCase));
@@ -117,7 +114,8 @@ public sealed class ResultGridService(
                 throw new ResultGridValidationException($"Relation '{relation.SourceRelationName}' is not valid for cascade traversal.");
         }
         return new Context(domain, entity, table, SqlDialectFactory.ForProvider(connectionService.GetCurrentProvider()
-            ?? throw new ResultGridValidationException("A database provider is not configured.")));
+            ?? throw new ResultGridValidationException("A database provider is not configured.")),
+            projectService.ResolveMetadata(projectId, domainId));
     }
 
     private static IReadOnlyList<ValidatedColumn> ValidateColumns(Context context, IEnumerable<string> names, string label)
@@ -201,33 +199,16 @@ public sealed class ResultGridService(
         return ($"{relationName}.{field.Name}", $"{relationName}.{field.Name}", new ValidatedColumn(field.Name, field.DbColumn ?? field.Name, field.DataType, true), relation);
     }
 
-    // A lookup is a relation whose foreign key sits on the context entity. The relation can be stored on either side,
-    // so both sides are checked. A key that is the entity's primary key means a collection, not a lookup.
+    // The lookup is the foreign-key holder's relation of type Lookup, as classified by ProjectMetadataResolver.
     private static LookupRelation? FindLookupRelation(Context context, string relationName)
     {
-        foreach (var relation in context.Domain.Relations)
-        {
-            if (string.Equals(relation.SourceEntity, context.Entity.Name, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(relation.SourceRelationName, relationName, StringComparison.OrdinalIgnoreCase) &&
-                IsLookupKey(context, relation.SourceFields))
-                return new LookupRelation(relation.SourceRelationName, relation.TargetEntity, relation.SourceFields, relation.TargetFields);
-
-            if (string.Equals(relation.TargetEntity, context.Entity.Name, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(relation.TargetRelationName, relationName, StringComparison.OrdinalIgnoreCase) &&
-                IsLookupKey(context, relation.TargetFields))
-                return new LookupRelation(relation.TargetRelationName, relation.SourceEntity, relation.TargetFields, relation.SourceFields);
-        }
-        return null;
-    }
-
-    private static bool IsLookupKey(Context context, IReadOnlyList<string> foreignKeys)
-    {
-        if (foreignKeys.Count == 0 || foreignKeys.Any(column => !context.Entity.Fields.Any(field =>
-                string.Equals(field.DbColumn ?? field.Name, column, StringComparison.OrdinalIgnoreCase))))
-            return false;
-        var primaryKeys = context.Table.Columns.Where(column => column.IsPrimaryKey).Select(column => column.Name).ToArray();
-        return !(primaryKeys.Length == foreignKeys.Count &&
-            foreignKeys.All(column => primaryKeys.Contains(column, StringComparer.OrdinalIgnoreCase)));
+        var relation = context.Metadata.First(entity => string.Equals(entity.Name, context.Entity.Name, StringComparison.OrdinalIgnoreCase))
+            .Relations!.FirstOrDefault(item => item.Type == RelationType.Lookup &&
+                string.Equals(item.Name, relationName, StringComparison.OrdinalIgnoreCase));
+        return relation is null
+            ? null
+            : new LookupRelation(relation.Name, relation.RefEntity,
+                relation.RefKeys.Select(key => key.DbColumn).ToList(), relation.RefKeys.Select(key => key.RefDbColumn).ToList());
     }
 
     // OQuery literal: numbers and booleans bare, text in angle brackets, null bare. Text containing '>' or a line break would break the statement text.
@@ -258,38 +239,163 @@ public sealed class ResultGridService(
         => value is null || value.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ||
            (value.Value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.Value.GetString()));
 
-    private void BuildDeleteSteps(Context context, string entityName, string predicate,
-        HashSet<string> visiting, HashSet<string> completed, List<ResultGridDeleteStep> steps)
+    // Reads the cascade from real rows. Each record is visited once, keyed by its primary key, so a relation cycle
+    // terminates when no new record is found. Entities are returned root first; DeleteOrder lists children before parents.
+    private CascadePlan BuildCascadePlan(ResultGridDeleteRequest request, IDbConnection connection, IDbTransaction? transaction)
     {
-        if (!visiting.Add(entityName))
-            throw new ResultGridCycleException($"Cascade delete relation cycle detected at entity '{entityName}'.");
-        if (completed.Contains(entityName))
-            return;
-        var entity = context.Domain.Entities.First(item => string.Equals(item.Name, entityName, StringComparison.OrdinalIgnoreCase));
-        foreach (var relation in context.Domain.Relations.Where(item => string.Equals(item.TargetEntity, entityName, StringComparison.OrdinalIgnoreCase)))
+        var context = Resolve(request.ProjectId, request.DomainId, request.EntityName);
+        if (request.Rows.Count == 0)
+            throw new ResultGridValidationException("At least one row is required.");
+        var keys = ValidateKeyColumns(context, request.Rows[0].Keys);
+        foreach (var row in request.Rows)
+            ValidateKeyColumns(context, row.Keys);
+        var schema = databaseService.GetDatabaseSchema();
+        // Only collection relations cascade: their rows reference this entity. Lookups point to a parent and are never deleted.
+        var edges = context.Metadata
+            .SelectMany(entity => entity.Relations!
+                .Where(relation => relation.Type == RelationType.Collection)
+                .Select(relation => new CascadeEdge(relation.RefEntity,
+                    relation.RefKeys.Select(key => key.RefDbColumn).ToList(),
+                    entity.Name,
+                    relation.RefKeys.Select(key => key.DbColumn).ToList(),
+                    relation.Name)))
+            .ToList();
+        var byName = new Dictionary<string, CascadeEntity>(StringComparer.OrdinalIgnoreCase);
+        var discovered = new List<CascadeEntity>();
+
+        CascadeEntity Materialize(string entityName)
         {
-            var child = context.Domain.Entities.FirstOrDefault(item => string.Equals(item.Name, relation.SourceEntity, StringComparison.OrdinalIgnoreCase));
-            if (child is null)
-                throw new ResultGridValidationException($"Relation '{relation.SourceRelationName}' references an unknown entity.");
-            if (relation.SourceFields.Count != relation.TargetFields.Count || relation.SourceFields.Count == 0)
-                throw new ResultGridValidationException($"Relation '{relation.SourceRelationName}' must map at least one pair of columns.");
-            var parentTable = QuoteEntity(context, entity);
-            var childTable = QuoteEntity(context, child);
-            var childPredicate = string.Join(" AND ", relation.SourceFields.Zip(relation.TargetFields,
-                (childColumn, parentColumn) =>
-                    $"{context.Dialect.QuoteIdentifier(childColumn)} IN (SELECT {context.Dialect.QuoteIdentifier(parentColumn)} FROM {parentTable} WHERE {predicate})"));
-            BuildDeleteSteps(context, child.Name, childPredicate, visiting, completed, steps);
+            if (byName.TryGetValue(entityName, out var existing))
+                return existing;
+            var entity = context.Domain.Entities.FirstOrDefault(item => string.Equals(item.Name, entityName, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ResultGridValidationException($"Relation references unknown entity '{entityName}'.");
+            if (entity.IsRawSql || string.IsNullOrWhiteSpace(entity.DbTable))
+                throw new ResultGridValidationException($"Related entity '{entityName}' has no physical table, so its rows cannot be read.");
+            var table = FindTable(schema, entity);
+            var keyColumns = table.Columns.Where(column => column.IsPrimaryKey).Select(column => column.Name).ToList();
+            if (keyColumns.Count == 0)
+                throw new ResultGridValidationException($"Table '{table.Name}' has no primary-key metadata, so its related rows cannot be identified.");
+            var fields = entity.Fields.Select(field => new CascadeField(field.Name, field.DbColumn ?? field.Name)).ToList();
+            var selectColumns = keyColumns.Concat(fields.Select(field => field.DbColumn)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var cascade = new CascadeEntity(entity, table, fields, keyColumns, selectColumns);
+            byName[entity.Name] = cascade;
+            discovered.Add(cascade);
+            return cascade;
         }
-        visiting.Remove(entityName);
-        completed.Add(entityName);
-        steps.Add(new ResultGridDeleteStep(entityName,
-            $"DELETE FROM {QuoteEntity(context, entity)} WHERE {predicate}"));
+
+        // Depth-first with three states per record: unseen (not in nodes), on the current path (OnStack), and done.
+        // A record reached again while done is a repeat (same record, another path). Reached while on the path, it is a cycle.
+        var nodes = new Dictionary<string, CascadeNode>(StringComparer.Ordinal);
+
+        CascadeNode Enter(CascadeEntity entity, CascadeRow row, string? relation)
+        {
+            var key = entity.Entity.Name + "\u001e" + RecordIdentity(row.Key);
+            if (nodes.TryGetValue(key, out var seen))
+                return new CascadeNode(entity, row, relation, seen.OnStack ? CascadeNodeStatus.Cycle : CascadeNodeStatus.Repeated);
+
+            var node = new CascadeNode(entity, row, relation, CascadeNodeStatus.New);
+            nodes[key] = node;
+            entity.Rows.Add(row);
+            node.OnStack = true;
+            foreach (var edge in edges.Where(item => string.Equals(item.ParentEntity, entity.Entity.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                var parentValues = edge.ParentColumns.Select(column => row.Values[column]).ToArray();
+                // A null foreign key matches no child row.
+                if (parentValues.Any(value => value is null))
+                    continue;
+                var child = Materialize(edge.ChildEntity);
+                foreach (var childRow in SelectRows(connection, transaction, context.Dialect, child,
+                             command => BuildTuplePredicate(command, context.Dialect, edge.ChildColumns, [parentValues])))
+                    node.Children.Add(Enter(child, childRow, edge.RelationName));
+            }
+            node.OnStack = false;
+            return node;
+        }
+
+        var root = Materialize(context.Entity.Name);
+        var roots = SelectRows(connection, transaction, context.Dialect, root, command =>
+            {
+                AddRootParameters(command, keys, request.Rows);
+                return BuildRootPredicate(context, keys, request.Rows);
+            })
+            .Select(row => Enter(root, row, null))
+            .ToList();
+
+        var order = new List<CascadeEntity>();
+        var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // A back edge closes a relation cycle. It is skipped here, so the cycle cannot recurse forever.
+        void Visit(CascadeEntity entity)
+        {
+            var name = entity.Entity.Name;
+            if (done.Contains(name) || !visiting.Add(name))
+                return;
+            foreach (var edge in edges.Where(item => string.Equals(item.ParentEntity, name, StringComparison.OrdinalIgnoreCase)))
+                if (byName.TryGetValue(edge.ChildEntity, out var child))
+                    Visit(child);
+            visiting.Remove(name);
+            done.Add(name);
+            order.Add(entity);
+        }
+        foreach (var entity in discovered)
+            Visit(entity);
+
+        return new CascadePlan(discovered, order, context.Dialect, roots);
     }
 
-    private static string QuoteEntity(Context context, EntityDto entity)
-        => string.IsNullOrWhiteSpace(entity.DbSchema)
-            ? context.Dialect.QuoteIdentifier(entity.DbTable!)
-            : $"{context.Dialect.QuoteIdentifier(entity.DbSchema)}.{context.Dialect.QuoteIdentifier(entity.DbTable!)}";
+    private static DatabaseTable FindTable(DatabaseSchema schema, EntityDto entity)
+        => schema.Tables.FirstOrDefault(item =>
+            string.Equals(item.Name, entity.DbTable, StringComparison.OrdinalIgnoreCase) &&
+            (string.IsNullOrWhiteSpace(entity.DbSchema) || string.Equals(item.Schema, entity.DbSchema, StringComparison.OrdinalIgnoreCase)))
+            ?? throw new ResultGridValidationException($"Table for entity '{entity.Name}' was not found in database metadata.");
+
+    private static List<CascadeRow> SelectRows(IDbConnection connection, IDbTransaction? transaction, ISqlDialect dialect,
+        CascadeEntity entity, Func<IDbCommand, string> buildPredicate)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        var predicate = buildPredicate(command);
+        command.CommandText = $"SELECT {string.Join(", ", entity.SelectColumns.Select(column => dialect.QuoteIdentifier(column)))} " +
+            $"FROM {QuoteTable(dialect, entity.Table)} WHERE {predicate}";
+        using var reader = command.ExecuteReader();
+        var rows = new List<CascadeRow>();
+        while (reader.Read())
+        {
+            var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            for (var index = 0; index < entity.SelectColumns.Count; index++)
+                values[entity.SelectColumns[index]] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+            rows.Add(new CascadeRow(entity.KeyColumns.Select(key => values[key]).ToList(), values));
+        }
+        return rows;
+    }
+
+    private static string BuildTuplePredicate(IDbCommand command, ISqlDialect dialect, IReadOnlyList<string> columns, IEnumerable<object?[]> tuples)
+        => string.Join(" OR ", tuples.Select(tuple => "(" + string.Join(" AND ", columns.Select((column, index) =>
+            $"{dialect.QuoteIdentifier(column)} = {AddParameter(command, tuple[index])}")) + ")"));
+
+    private static string AddParameter(IDbCommand command, object? value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = $"@p{command.Parameters.Count}";
+        parameter.Value = value ?? DBNull.Value;
+        command.Parameters.Add(parameter);
+        return parameter.ParameterName;
+    }
+
+    private static IReadOnlyDictionary<string, string?> ToDisplay(CascadeEntity entity, CascadeRow row)
+        => entity.Fields.ToDictionary(field => field.Name,
+            field => row.Values[field.DbColumn] is { } value ? Convert.ToString(value, CultureInfo.InvariantCulture) : null,
+            StringComparer.OrdinalIgnoreCase);
+
+    private static string RecordIdentity(IEnumerable<object?> values)
+        => string.Join('\u001f', values.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)));
+
+    private static int BatchSize(int parametersPerRow) => Math.Max(1, MaxParameters / parametersPerRow);
+
+    private static string QuoteTable(ISqlDialect dialect, DatabaseTable table)
+        => string.IsNullOrWhiteSpace(table.Schema)
+            ? dialect.QuoteIdentifier(table.Name)
+            : $"{dialect.QuoteIdentifier(table.Schema)}.{dialect.QuoteIdentifier(table.Name)}";
 
 
 
@@ -341,7 +447,45 @@ public sealed class ResultGridService(
         return command.ExecuteNonQuery();
     }
 
-    private sealed record Context(DomainDto Domain, EntityDto Entity, DatabaseTable Table, ISqlDialect Dialect);
+    private const int MaxParameters = 500;
+
+    private sealed record Context(DomainDto Domain, EntityDto Entity, DatabaseTable Table, ISqlDialect Dialect, IReadOnlyList<OQuery.Entity> Metadata);
+    private sealed record CascadeField(string Name, string DbColumn);
+    // Child rows reference parent rows: ChildColumns of ChildEntity hold the ParentColumns values of ParentEntity.
+    // RelationName is the collection on the parent that the tree shows.
+    private sealed record CascadeEdge(string ChildEntity, IReadOnlyList<string> ChildColumns, string ParentEntity, IReadOnlyList<string> ParentColumns, string RelationName);
+    private sealed record CascadeRow(IReadOnlyList<object?> Key, IReadOnlyDictionary<string, object?> Values);
+    private sealed record CascadePlan(IReadOnlyList<CascadeEntity> Entities, IReadOnlyList<CascadeEntity> DeleteOrder, ISqlDialect Dialect,
+        IReadOnlyList<CascadeNode> Roots);
+
+    // One occurrence of a record in the delete tree. A "repeated" or "cycle" node points at a record that has its own node elsewhere.
+    private sealed class CascadeNode(CascadeEntity entity, CascadeRow row, string? relation, string status)
+    {
+        public CascadeEntity Entity { get; } = entity;
+        public CascadeRow Row { get; } = row;
+        public string? Relation { get; } = relation;
+        public string Status { get; } = status;
+        public List<CascadeNode> Children { get; } = [];
+        public bool OnStack { get; set; }
+    }
+
+    private static class CascadeNodeStatus
+    {
+        public const string New = "new";
+        public const string Repeated = "repeated";
+        public const string Cycle = "cycle";
+    }
+
+    private sealed class CascadeEntity(EntityDto entity, DatabaseTable table, IReadOnlyList<CascadeField> fields,
+        IReadOnlyList<string> keyColumns, IReadOnlyList<string> selectColumns)
+    {
+        public EntityDto Entity { get; } = entity;
+        public DatabaseTable Table { get; } = table;
+        public IReadOnlyList<CascadeField> Fields { get; } = fields;
+        public IReadOnlyList<string> KeyColumns { get; } = keyColumns;
+        public IReadOnlyList<string> SelectColumns { get; } = selectColumns;
+        public List<CascadeRow> Rows { get; } = [];
+    }
     private sealed record ValidatedColumn(string Name, string DatabaseName, DataType DataType = DataType.String, bool Nullable = true);
     // A many-to-one relation of the context entity: ForeignKeys are on the context entity, ReferencedKeys on ReferencedEntity.
     private sealed record LookupRelation(string RelationName, string ReferencedEntity, IReadOnlyList<string> ForeignKeys, IReadOnlyList<string> ReferencedKeys);
@@ -349,4 +493,3 @@ public sealed class ResultGridService(
 
 public sealed class ResultGridValidationException(string message) : Exception(message);
 public sealed class ResultGridConcurrencyException(string message) : Exception(message);
-public sealed class ResultGridCycleException(string message) : Exception(message);

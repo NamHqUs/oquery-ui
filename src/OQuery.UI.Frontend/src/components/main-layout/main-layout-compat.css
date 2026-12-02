@@ -901,21 +901,19 @@
 }
 
 .playground-delete-preview {
-  width: min(520px, calc(100vw - 32px));
+  width: min(720px, calc(100vw - 32px));
 }
 
 .playground-delete-preview-list {
   display: grid;
-  gap: 6px;
-  max-height: 260px;
+  gap: 8px;
+  max-height: 420px;
   overflow: auto;
 }
 
 .playground-delete-preview-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  display: grid;
+  gap: 6px;
   padding: 9px 10px;
   border: 1px solid #252b38;
   border-radius: 4px;
@@ -923,9 +921,40 @@
   font-size: 12px;
 }
 
-.playground-delete-preview-item span {
+.playground-delete-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.playground-delete-preview-heading span {
   color: #8993a5;
   font-size: 11px;
+}
+
+.playground-delete-preview-table-wrap {
+  max-height: 200px;
+  overflow: auto;
+}
+
+.playground-delete-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.playground-delete-preview-table th,
+.playground-delete-preview-table td {
+  padding: 3px 6px;
+  border-bottom: 1px solid #252b38;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.playground-delete-preview-table th {
+  color: #8993a5;
+  font-weight: 600;
 }
 
 .playground-list {

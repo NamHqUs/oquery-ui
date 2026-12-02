@@ -14,6 +14,13 @@ export type ResultGridDeleteRow = {
   [column: string]: string;
 };
 
+// One entity reached by the cascade. Rows are the records the confirmed delete will remove; NULL is null.
+export type ResultGridDeletePreviewEntity = {
+  entityName: string;
+  columns: string[];
+  rows: Record<string, string | null>[];
+};
+
 type ResultGridUpdateRow = {
   keyValues: Record<string, string>;
   values: Record<string, string | null>;
@@ -38,7 +45,7 @@ export function previewResultGridDelete(
   domainId: string,
   entityName: string,
   rows: ResultGridDeleteRow[],
-): Promise<{ steps: { entityName: string; sql: string }[] }> {
+): Promise<{ entities: ResultGridDeletePreviewEntity[]; totalRows: number }> {
   return requestJson(`${apiUrls.resultGrid.deletePreview}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
