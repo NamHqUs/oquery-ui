@@ -45,8 +45,9 @@ describe("lookupTargetForColumn", () => {
     expect(lookupExpression({ relationName: "District", refEntity: "District", path: ["School", "District"] }, "Name")).toBe("School.District.Name");
   });
 
-  it("stops recursion at the depth cap", () => {
-    expect(lookupTargetForColumn("School", "DistrictId", relations, ["A", "B", "C", "D"])).toBeNull();
+  it("keeps offering a lookup beyond four levels, so a self-relation chain has no fixed depth", () => {
+    expect(lookupTargetForColumn("Employee", "ManagerId", relations, ["Manager", "Manager", "Manager", "Manager"]))
+      .toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager", "Manager", "Manager", "Manager"], refKey: "Id" });
   });
 
   it("continues a self-relation chain with the full dotted path", () => {

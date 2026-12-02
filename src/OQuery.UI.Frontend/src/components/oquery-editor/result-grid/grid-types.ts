@@ -18,7 +18,8 @@ export type InlineQueryResult = {
 };
 
 export type InlineResultMode = "data" | "sql";
-export type InlineResultView = { node: HTMLElement; height: number; mainHeight: number; fullMainHeight: number };
+// openRelations reopens the Relations popup on this view, when the grid has one. The editor calls it after a rebuild that kept the popup open.
+export type InlineResultView = { node: HTMLElement; height: number; mainHeight: number; fullMainHeight: number; openRelations?: () => void };
 
 // A null value is a database NULL; it is what a Boolean editor's NULL state and a cleared datetime produce.
 export type InlineCellChange = {
@@ -42,6 +43,35 @@ export type InlineLookupOptions = {
 
 // The lookup overlays the root grid from under its column header. `height` is the Records grid's height.
 export type InlineLookupDrawer = { node: HTMLElement; height: number; rootColumn: string };
+
+// One row of the relation picker: a field of an entity, or a relation that leads to another entity.
+// `expression` is the full dotted path from the grid's context, such as Manager.Department.Name.
+export type InlineRelationNode = {
+  expression: string;
+  label: string;
+  kind: "field" | "relation";
+  side?: "source" | "target";
+  refEntity?: string;
+  mapping?: string;
+  // A foreign-key field's lookup relation, such as Manager.Department for Manager.DepartmentId.
+  lookupExpression?: string;
+};
+
+// The picker's place, kept by the editor so a rebuilt grid reopens the same path with the same relations expanded.
+export type RelationPickerState = { context: string | null; expanded: Set<string> };
+
+export type InlineRelationPicker = {
+  entityName: string;
+  state: RelationPickerState;
+  // Rows under a relation path; null lists the root entity's fields and collection relations. Called again when a row is expanded.
+  children: (expression: string | null) => InlineRelationNode[];
+  // The grid's visible columns, in order. A field row is shown in this order when its column is visible.
+  columns: () => string[];
+  isAttached: (expression: string) => boolean;
+  onApply: (changes: { attach: string[]; remove: string[] }) => boolean | void;
+  // Writes the grid's column order, given every visible column in its new order.
+  onReorder: (columns: string[]) => void;
+};
 
 // Column-menu actions of a lookup Records grid: a column of the lookup entity can be added to or removed from the root query.
 export type InlineAttachOptions = {
@@ -67,6 +97,7 @@ export type InlineGridOptions = {
   onReload?: () => void;
   onCancel?: () => void;
   onPageChange?: (page: number) => void;
+  onDownloadCsv?: () => void | Promise<void>;
   onSaveChanges?: (changes: InlineCellChange[]) => void | Promise<void>;
   onDiscardChanges?: () => void;
   onDeleteRows?: (rows: InlineRowSelection[]) => void;
@@ -79,6 +110,7 @@ export type InlineGridOptions = {
   // A lookup's staged column choices. While any are pending, the action bar offers the button that attaches them to the root query.
   attachSelection?: { count: number; onApply: () => void };
   lookup?: InlineLookupOptions;
+  relationPicker?: InlineRelationPicker;
   drawer?: InlineLookupDrawer;
   attach?: InlineAttachOptions;
   // The sorts the user has asked for, read when a header is clicked. A reload may not have replaced entry yet.

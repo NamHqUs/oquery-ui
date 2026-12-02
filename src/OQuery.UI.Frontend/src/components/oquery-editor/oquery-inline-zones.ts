@@ -15,10 +15,14 @@ import {
   type InlineResultView,
   type InlineRowSelection,
 } from "./oquery-inline-result";
+import type { RelationPickerState } from "./result-grid/grid-types";
 import { lookupExpression, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
 import { filterTextForCells } from "./result-grid/grid-format";
 import type { GridSort } from "../../services/dynamic-query-service";
+import { navigableRelationsForEntity, type EntityRelationView } from "../domains/domain-model";
+import { relationPickerChildren } from "./relation-picker-model";
+import type { InlineRelationPicker } from "./oquery-inline-result";
 
 type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement; dirty: boolean };
 // The lookup chain opened from one root foreign-key column: School, then District, and so on.
@@ -77,6 +81,8 @@ export class InlineResultZones {
   private readonly modes = new Map<string, InlineResultMode>();
   private readonly collapsed = new Set<string>();
   private readonly lookups = new Map<string, LookupChain>();
+  private readonly relationStates = new Map<string, RelationPickerState>();
+  private readonly awaitingRelations = new Set<string>();
   private folded = new Set<string>();
   private readonly anchorIds = new Map<string, string>();
   // Body height caps set by the splitter, kept while the context has a result.
@@ -152,6 +158,7 @@ export class InlineResultZones {
         setInlineResultLoading(cached.view.node, true);
       } else if (!cached || cached.dirty || cached.entry !== entry || cached.mode !== mode || cached.collapsed !== collapsed) {
         const focus = captureInputFocus(cached?.view.node);
+        const reopenRelations = this.relationsOpen(cached?.view.node) || this.awaitingRelations.has(contextName);
         const view = this.buildView(contextName, entry, mode, collapsed);
         view.node.style.marginRight = `${marginRight}px`;
         view.node.style.width = `${nodeWidth}px`;
@@ -174,6 +181,7 @@ export class InlineResultZones {
         cached = { entry, mode, collapsed, view, host, dirty: false };
         this.views.set(contextName, cached);
         restoreInputFocus(cached.view.node, focus);
+        if (reopenRelations) this.reopenRelations(contextName);
       }
       cached.view.node.style.marginRight = `${marginRight}px`;
       cached.view.node.style.width = `${nodeWidth}px`;
@@ -193,6 +201,7 @@ export class InlineResultZones {
     for (const name of [...this.views.keys()]) {
       if (!results[name]) {
         this.views.delete(name);
+        this.relationStates.delete(name);
         this.collapsed.delete(name);
         this.bodyHeights.delete(name);
         this.dropLookup(name);
@@ -307,6 +316,7 @@ export class InlineResultZones {
         ? this.closeLookup(contextName)
         : props().onCancelInlineResult?.(contextName),
       onPageChange: (page) => props().onPageChangeInlineResult?.(contextName, page),
+      onDownloadCsv: () => props().onDownloadInlineCsv?.(contextName),
       onSaveChanges: (changes) => props().onSaveInlineChanges?.(contextName, changes),
       onDiscardChanges: () => props().onDiscardInlineChanges?.(contextName),
       onDeleteRows: (rows) => props().onDeleteInlineRows?.(contextName, rows),
@@ -318,10 +328,77 @@ export class InlineResultZones {
         activeColumn: this.lookups.get(contextName)?.rootColumn,
         onClose: () => this.closeLookup(contextName),
       },
+      relationPicker: this.relationPickerFor(contextName),
       onColumnReorder: isSelectedText ? undefined : (columns) => props().onReorderInlineColumns?.(contextName, columns),
       onRemoveColumn: isSelectedText ? undefined : (column) => props().onRemoveInlineColumn?.(contextName, column),
       drawer: this.lookupDrawerFor(contextName),
       currentSorts: () => props().inlineResults?.[contextName]?.sqlSource?.sorts ?? [],
+    });
+  }
+
+  private contextEntity(contextName: string): string | undefined {
+    return getOqueryContextBlocks(this.host.getModel()?.getValue() ?? "")
+      .find((candidate) => candidate.contextName === contextName)?.entityName;
+  }
+
+  // The root relation a path starts with (Manager in Manager.Name), matched by name in either direction.
+  private rootRelation(contextName: string, name: string): EntityRelationView | undefined {
+    const entity = this.contextEntity(contextName);
+    if (!entity) return undefined;
+    return navigableRelationsForEntity(entity, this.host.getProps().domain.relations)
+      .find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
+  }
+
+  // The relation picker offers the root entity's relations and, recursively, the fields and relations of each entity they reach.
+  // A text-selection run has no picker: its result is not the context's own text.
+  private relationPickerFor(contextName: string): InlineRelationPicker | undefined {
+    const latest = this.host.getProps();
+    if (latest.inlineResults?.[contextName]?.selectedQueryText !== undefined) return undefined;
+    const rootEntity = this.contextEntity(contextName);
+    if (!rootEntity || !navigableRelationsForEntity(rootEntity, latest.domain.relations).length) return undefined;
+    return {
+      entityName: rootEntity,
+      state: this.relationStateFor(contextName),
+      children: (expression) => {
+        const props = this.host.getProps();
+        return relationPickerChildren({ rootEntity, expression, relations: props.domain.relations, entities: props.domain.entities });
+      },
+      columns: () => this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [],
+      isAttached: (expression) => (this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [])
+        .some((column) => column.toLowerCase() === expression.toLowerCase()),
+      onApply: (changes) => {
+        const first = changes.attach[0] ?? changes.remove[0];
+        const relation = first ? this.rootRelation(contextName, first.split(".")[0]!) : undefined;
+        return this.host.getProps().onApplyInlineLookupColumns?.(contextName, relation?.fromFields[0] ?? "", changes) ?? false;
+      },
+      onReorder: (columns) =>
+        this.host.getProps().onReorderInlineColumns?.(contextName, columns),
+    };
+  }
+
+  // The picker's place survives the grid rebuilds a requery causes, so a checked field keeps the path the user is on.
+  private relationStateFor(contextName: string): RelationPickerState {
+    let state = this.relationStates.get(contextName);
+    if (!state) {
+      state = { context: null, expanded: new Set() };
+      this.relationStates.set(contextName, state);
+    }
+    return state;
+  }
+
+  // True when the grid being replaced has its Relations popup open, so the rebuilt grid must reopen it.
+  private relationsOpen(node: HTMLElement | undefined): boolean {
+    const popover = node?.querySelector<HTMLElement>('.query-oquery-inline-popover[data-picker="relations"]');
+    return !!popover && popover.matches(":popover-open");
+  }
+
+  // Reopens the popup on the latest grid of the context. The grid joins the editor's view zone after the rebuild, so this
+  // waits a frame. A rebuild before that frame keeps the request, so a loading grid does not drop the popup.
+  private reopenRelations(contextName: string): void {
+    this.awaitingRelations.add(contextName);
+    requestAnimationFrame(() => {
+      this.awaitingRelations.delete(contextName);
+      this.views.get(contextName)?.view.openRelations?.();
     });
   }
 

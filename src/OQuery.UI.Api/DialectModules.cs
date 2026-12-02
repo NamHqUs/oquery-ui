@@ -4,8 +4,8 @@ using OQuery.UnitTest.Setup.DbInstances;
 namespace OQuery.UI.Application;
 
 /// <summary>
-/// Registers the OQuery dialects the sample API ships with. Each dialect is registered explicitly from its
-/// OQuery.&lt;Db&gt; project's dialect module, so adding a dialect means adding a project reference and one line here.
+/// Registers the OQuery dialects the sample API ships with. Each dialect's OQuery.Dialects.&lt;Db&gt; project provides its
+/// dialect module (SQL dialect factory and provider aliases) and its schema loader, so adding a dialect means adding a project reference and one line here.
 /// The host owns provisioning: each factory first runs the database's DbInstance (version table and seed scripts), then returns the schema loader.
 /// </summary>
 public static class DialectModules

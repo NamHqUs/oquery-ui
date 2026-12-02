@@ -164,17 +164,18 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (body.isConnected) state.scroll = { left: body.scrollLeft, top: body.scrollTop };
   }, { passive: true });
 
-  // Columns from one relation share a color, so a relation's columns and its ref key read as one group. Root-entity columns get no color.
+  // Each entity on the relation path gets its own color: a column belongs to the path before its last dot (Manager.Department.Name -> Manager.Department),
+  // and a ref key belongs to the path of the lookup it browses. Root-entity columns get no color.
   const relationColors = new Map<string, string>();
   const models: ColumnModel[] = columns.map((name, index) => {
     const isKey = keyColumns.includes(name);
     const target = lookup && !isKey ? lookup.targetFor(name) : null;
-    const dot = name.indexOf(".");
-    const relationName = dot > 0 ? name.slice(0, dot) : target?.relationName ?? null;
+    const dot = name.lastIndexOf(".");
+    const relationPath = dot > 0 ? name.slice(0, dot) : target?.path.join(".") ?? null;
     let relation: ColumnModel["relation"] = null;
-    if (relationName) {
-      if (!relationColors.has(relationName)) relationColors.set(relationName, RELATION_COLORS[relationColors.size % RELATION_COLORS.length]!);
-      relation = { name: relationName, color: relationColors.get(relationName)! };
+    if (relationPath) {
+      if (!relationColors.has(relationPath)) relationColors.set(relationPath, RELATION_COLORS[relationColors.size % RELATION_COLORS.length]!);
+      relation = { name: relationPath, color: relationColors.get(relationPath)! };
     }
     return { name, index, type: normalizedType(result.columnTypes?.[index]), isKey, target, relation };
   });
@@ -406,6 +407,21 @@ export function buildGridBody(context: TableContext): HTMLElement {
       : "Click to sort · Shift-click to add to sort";
     label.setAttribute("aria-label", target ? `Sort ${column}; Alt-click to browse ${target.refEntity}` : `Sort ${column}`);
     content.append(label);
+    // A foreign-key header shows a visible link that opens its related records; the same lookup opens on Alt-click.
+    if (target && lookup) {
+      const link = button({
+        className: "query-oquery-inline-column-link",
+        label: `Browse ${target.refEntity} from ${column}`,
+        title: `Browse ${target.refEntity} records`,
+        iconName: "lookup",
+        iconSize: 12,
+        onClick: (event) => {
+          event.stopPropagation();
+          lookup.onOpen(column, target);
+        },
+      });
+      content.append(link);
+    }
     if (appliedFilters[column]) {
       const dot = el("span", "query-oquery-inline-filter-dot");
       dot.title = `Filtered: ${describeColumnFilter(appliedFilters[column]!)}`;
@@ -740,6 +756,31 @@ export function buildGridBody(context: TableContext): HTMLElement {
     window.setTimeout(() => td.classList.remove("is-copied"), 600);
   };
 
+  const copySelection = (td: HTMLTableCellElement) => {
+    const selection = state.cellSelection?.result === result ? state.cellSelection : undefined;
+    const cells = selection ? selectedCellsOf(selection) : [td];
+    if (cells.length <= 1) {
+      copyCell(td);
+      return;
+    }
+    const byRow = new Map<number, Map<number, string>>();
+    for (const cell of cells) {
+      const model = modelOf(cell);
+      const rowIndex = rowOf(cell);
+      const values = byRow.get(rowIndex) ?? new Map<number, string>();
+      const value = currentEditValue(rowIndex, model);
+      values.set(model.index, value === null ? "" : displayValue(model.type, value));
+      byRow.set(rowIndex, values);
+    }
+    const text = [...byRow.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([, values]) => [...values.entries()].sort(([left], [right]) => left - right).map(([, value]) => value).join("\t"))
+      .join("\n");
+    void navigator.clipboard?.writeText(text).catch(() => undefined);
+    for (const cell of cells) cell.classList.add("is-copied");
+    window.setTimeout(() => cells.forEach((cell) => cell.classList.remove("is-copied")), 600);
+  };
+
   // The cells between two cells, as the rendered rows and columns show them. Hidden (changed-only) rows are skipped.
   const rectangleOf = (anchor: ActiveCell, focus: ActiveCell): HTMLTableCellElement[] => {
     const bodyRows = Array.from(tbody.rows).filter((candidate) => candidate.dataset.row !== undefined);
@@ -919,7 +960,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       return;
     } else if (ctrl && event.key.toLowerCase() === "c") {
       event.preventDefault();
-      copyCell(td);
+      copySelection(td);
       return;
     } else if (editable && event.key.length === 1 && !ctrl && !event.altKey && modelOf(td).type !== "Boolean") {
       event.preventDefault();

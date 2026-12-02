@@ -103,6 +103,11 @@ export function definitionToSql(definition: object, projectId: string, domainId:
   return requestText(withScope(apiUrls.dynamicQuery.toString, projectId, domainId), jsonBody(definition));
 }
 
+export function queryToCsv(statement: QueryStatementJson, projectId: string, domainId: string): Promise<string> {
+  const query = new URLSearchParams({ projectId, domainId });
+  return requestText(`${apiUrls.dynamicQuery.csv}?${query.toString()}`, { ...jsonBody({ ...statement, take: null, skip: null }) });
+}
+
 export function oqueryTextToSql(text: string, projectId: string, domainId: string, columnFilters?: Record<string, string>, sorts?: GridSort[]): Promise<string> {
   return requestText(withScope(apiUrls.dynamicQuery.toStringText, projectId, domainId, undefined, undefined, columnFilters, sorts), textBody(text));
 }

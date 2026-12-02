@@ -1,6 +1,7 @@
 import { el } from "./grid-dom";
 import { computeGridLayout, INLINE_COLUMN_HEAD_HEIGHT, INLINE_FOOT_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
 import { GridPopover } from "./grid-popover";
+import { openRelationPicker } from "./grid-relation-picker";
 import { gridState } from "./grid-state";
 import { buildActionBar } from "./grid-actions";
 import { buildGridBody } from "./grid-table";
@@ -138,7 +139,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   if (variant === "full") isolateFromEditor(node, mode);
 
   const popover = new GridPopover();
-  node.append(buildToolbar({
+  const toolbar = buildToolbar({
     options,
     mode,
     showTable,
@@ -148,7 +149,13 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     state,
     popover,
     locked,
-  }));
+  });
+  node.append(toolbar);
+  const relationButton = toolbar.querySelector<HTMLElement>(".query-oquery-inline-relations-button");
+  const relationPicker = options.relationPicker;
+  const openRelations = relationButton && relationPicker
+    ? () => openRelationPicker(popover, relationPicker, relationButton)
+    : undefined;
 
   if (layout.mainHeight > 0 || drawer) {
     const main = el("div", "query-oquery-inline-main");
@@ -196,5 +203,5 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   }
   node.append(popover.node);
   setInlineResultLoading(node, loading);
-  return { node, height: layout.height, mainHeight: layout.mainHeight, fullMainHeight: layout.fullMainHeight };
+  return { node, height: layout.height, mainHeight: layout.mainHeight, fullMainHeight: layout.fullMainHeight, openRelations };
 }

@@ -37,6 +37,7 @@ const ICONS = {
   refresh: [["path", { d: "M23 4v6h-6" }], ["path", { d: "M20.49 15a9 9 0 1 1-2.12-9.36L23 10" }]],
   close: [["line", { x1: "6", y1: "6", x2: "18", y2: "18" }], ["line", { x1: "18", y1: "6", x2: "6", y2: "18" }]],
   save: [["path", { d: "M5 3h12l4 4v13a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" }], ["path", { d: "M7 3v6h10V3M7 21v-8h10v8" }]],
+  download: [["path", { d: "M12 4v12m0 0-5-5m5 5 5-5M5 20h14" }]],
   trash: [["path", { d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" }]],
   // A paperclip: checked lookup columns are attached to the root query.
   attach: [["path", { d: "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" }]],
@@ -46,6 +47,8 @@ const ICONS = {
   more: [["circle", { cx: "5", cy: "12", r: "1.6" }], ["circle", { cx: "12", cy: "12", r: "1.6" }], ["circle", { cx: "19", cy: "12", r: "1.6" }]],
   // A link: the column refers to a row of another entity.
   lookup: [["path", { d: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" }], ["path", { d: "M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" }]],
+  relation: [["circle", { cx: "6", cy: "12", r: "2.5" }], ["circle", { cx: "18", cy: "6", r: "2.5" }], ["circle", { cx: "18", cy: "18", r: "2.5" }], ["path", { d: "M8.2 11 15.8 7M8.2 13 15.8 17" }]],
+  "chevron-down": [["polyline", { points: "6 9 12 15 18 9" }]],
   sort: [["path", { d: "M7 4v16M3 16l4 4 4-4" }], ["path", { d: "M17 20V4M13 8l4-4 4 4" }]],
   "sort-asc": [["line", { x1: "12", y1: "19", x2: "12", y2: "5" }], ["polyline", { points: "5 12 12 5 19 12" }]],
   "sort-desc": [["line", { x1: "12", y1: "5", x2: "12", y2: "19" }], ["polyline", { points: "19 12 12 19 5 12" }]],

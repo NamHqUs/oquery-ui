@@ -5,6 +5,7 @@ export type {
   InlineGridOptions,
   InlineLookupDrawer,
   InlineLookupOptions,
+  InlineRelationPicker,
   InlineQueryResult,
   InlineResultMode,
   InlineResultView,

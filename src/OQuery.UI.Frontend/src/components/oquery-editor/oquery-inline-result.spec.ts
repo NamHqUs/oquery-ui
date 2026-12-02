@@ -300,15 +300,16 @@ describe("result grid", () => {
     expect(header(node, "SchoolId").classList.contains("is-lookup-active")).toBe(true);
   });
 
-  it("uses the root relation color for recursive lookup columns", () => {
+  it("colors a lookup key with its lookup columns and gives each nested entity its own color", () => {
     const { node } = render({
       status: "succeeded", sql: null, error: "",
-      result: { name: "Employee", columns: ["ManagerId", "Manager.Department.Name"], rows: [["2", "Engineering"]], totalRecords: 1, keyColumns: ["Id"] },
+      result: { name: "Employee", columns: ["ManagerId", "Manager.Name", "Manager.Department.Name"], rows: [["2", "Ann", "Engineering"]], totalRecords: 1, keyColumns: ["Id"] },
     }, callbacks(), {
       lookup: { targetFor: (column) => (column === "ManagerId" ? { relationName: "Manager", refEntity: "Employee", path: ["Manager"] } : null), onOpen: vi.fn(), onClose: vi.fn() },
     });
     expect(header(node, "ManagerId").style.getPropertyValue("--relation-color")).toBe("#fbbf24");
-    expect(header(node, "Manager.Department.Name").style.getPropertyValue("--relation-color")).toBe("#fbbf24");
+    expect(header(node, "Manager.Name").style.getPropertyValue("--relation-color")).toBe("#fbbf24");
+    expect(header(node, "Manager.Department.Name").style.getPropertyValue("--relation-color")).toBe("#34d399");
   });
 
   it("hints Alt + Click on the relation lookup menu item", () => {

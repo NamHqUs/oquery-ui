@@ -29,6 +29,7 @@ export class GridPopover {
   // `headerAction` replaces the header's close icon, so a column menu can put its Remove action at the top right.
   open(trigger: HTMLElement, title: string, content: HTMLElement[], anchor: HTMLElement = trigger, subtitle?: string, options: { header?: boolean; headerAction?: HTMLElement } = {}): void {
     this.detach();
+    delete this.node.dataset.picker;
     const showHeader = options.header !== false;
     const children: HTMLElement[] = [];
     if (showHeader) {

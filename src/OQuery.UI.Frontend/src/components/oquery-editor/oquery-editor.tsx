@@ -55,6 +55,7 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onExecuteContext?: (contextName: string) => void;
   onCancelInlineResult?: (contextName: string) => void;
   onPageChangeInlineResult?: (contextName: string, page: number) => void;
+  onDownloadInlineCsv?: (contextName: string) => void | Promise<void>;
   // Called when a result's SQL view is opened, so SQL is generated only on request.
   onRequestInlineSql?: (contextName: string) => void;
   onFilterInlineResult?: (contextName: string, filters: Record<string, string>) => void;

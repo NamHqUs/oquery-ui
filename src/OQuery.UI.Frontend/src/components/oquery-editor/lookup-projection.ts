@@ -5,9 +5,6 @@ import { getOqueryContextBlocks } from "./oquery-monaco-adapters";
 // `refKey` is the referenced key on the lookup entity (Id for User.SchoolId -> School.Id), used to filter the lookup to a cell's value.
 export type LookupTarget = { relationName: string; refEntity: string; path: string[]; refKey?: string };
 
-// Deepest lookup chain the grid offers. It bounds self-relation chains, such as Employee.Manager.Manager.
-export const MAX_LOOKUP_DEPTH = 4;
-
 const CLAUSE_LINE = /\n[ \t]*(where|order|skip|take|group|having|update|join|left|inner|right|full|cross)\b/i;
 const SELECT_LINE = /(?:^|\n)[ \t]*select\b/i;
 
@@ -18,7 +15,7 @@ function sameName(left: string, right: string): boolean {
 // A lookup is a foreign key held by this entity (the source side after orientRelation), such as User.SchoolId -> School.
 // The collection side of the same relation is never a lookup, and the Id key is never a foreign key.
 // Nested lookups pass the path of the entity they browse, so the relation chain stays rooted at the context.
-// A relation may repeat in the chain (Employee.Manager.Manager); MAX_LOOKUP_DEPTH is what ends the recursion.
+// A relation may repeat in the chain (Employee.Manager.Manager). Each level is opened by the user, so the chain has no fixed depth.
 export function lookupTargetForColumn(entityName: string, column: string, relations: DomainRelation[] | undefined, parentPath: string[] = []): LookupTarget | null {
   if (sameName(column, "Id")) return null;
   const relationColumn = column.split(".")[0] ?? column;
@@ -33,7 +30,6 @@ export function lookupTargetForColumn(entityName: string, column: string, relati
       && sameName(candidate.fromFields[0]!, relatedColumn ?? column));
   if (!view) return null;
   const path = [...parentPath, view.name];
-  if (path.length > MAX_LOOKUP_DEPTH) return null;
   return { relationName: view.name, refEntity: view.refEntity, path, refKey: view.toFields.length === 1 ? view.toFields[0] : undefined };
 }
 

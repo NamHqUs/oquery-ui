@@ -13,4 +13,8 @@
 		<NoWarn>$(NoWarn);IDE0305</NoWarn>
 	</PropertyGroup>
 
+	<ItemGroup Condition="'$(MSBuildProjectName)' != 'OQuery.Dialects.Common'">
+		<Compile Include="$(MSBuildThisFileDirectory)Shared\StatementAliases.cs" Link="Shared\StatementAliases.cs" />
+	</ItemGroup>
+
 </Project>

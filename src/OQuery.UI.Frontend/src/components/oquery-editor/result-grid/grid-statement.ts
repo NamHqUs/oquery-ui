@@ -214,10 +214,40 @@ function projectionColumn(projection: unknown): string | undefined {
   return item.field?.kind === "field" ? item.field.field : undefined;
 }
 
-/** A copy of the statement whose projections list the given columns. A statement with no projection list shows every field, so it is listed before an edit. */
+function fieldProjection(column: string): { field: { kind: string; field: string } } {
+  return { field: { kind: "field", field: column } };
+}
+
+// The prefix of the columns a wildcard projection stands for: "" for "*" (the root fields) or "Path." for "Path.*". Undefined for any other projection.
+function wildcardPrefix(projection: unknown): string | undefined {
+  const field = (projection as ProjectionJson).field;
+  if (field?.kind !== "field" || typeof field.field !== "string") return undefined;
+  if (field.field === "*") return "";
+  return field.field.endsWith(".*") ? field.field.slice(0, -1) : undefined;
+}
+
+/**
+ * A copy of the statement whose projections list the given columns. A statement with no projection list shows every field,
+ * so it is listed before an edit. A wildcard projection is replaced in place by the grid columns it shows (direct fields of
+ * its entity that no other projection lists), so a column such as JobTitle from `Sellers: *, Orders.Id` can be removed.
+ */
 export function withExplicitProjections(base: QueryStatementJson, columns: string[]): QueryStatementJson {
-  if (projectionsOf(base).length > 0) return base;
-  return withProjections(base, columns.map((column) => ({ field: { kind: "field", field: column } })));
+  const projections = projectionsOf(base);
+  if (projections.length === 0) return withProjections(base, columns.map(fieldProjection));
+  if (!projections.some((projection) => wildcardPrefix(projection) !== undefined)) return base;
+
+  const listed = new Set(projections.map(projectionColumn));
+  const claimed = new Set<string>();
+  const fieldsOf = (prefix: string) => columns.filter((column) => {
+    if (listed.has(column) || claimed.has(column) || !column.startsWith(prefix) || column.slice(prefix.length).includes(".")) return false;
+    claimed.add(column);
+    return true;
+  });
+  const expanded = projections.flatMap((projection) => {
+    const prefix = wildcardPrefix(projection);
+    return prefix === undefined ? [projection] : fieldsOf(prefix).map(fieldProjection);
+  });
+  return withProjections(base, expanded);
 }
 
 /** A copy of the statement with its projections in the grid's column order. Null when a column has no projection. */

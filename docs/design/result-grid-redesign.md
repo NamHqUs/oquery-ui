@@ -55,10 +55,18 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 
 ### Toolbar (34px)
 
-`[Data | SQL]  Sellers  91 records            [Filters 2] [Reset] [Sort 2]  ‹ Page [1] of 10 ›  [Cancel] [Copy] [×]`
+`[Data | SQL]  Sellers  91 records            [Relations] [Filters 2] [Reset] [Sort 2]  ‹ Page [1] of 10 ›  [Cancel] [Copy] [×]`
 
 - The record count sits next to the title, and the pager has previous and next buttons around the page input.
 - The Filters button opens the Filters dropdown (see below). Its badge shows the number of active filters.
+- The Relations button opens the relation picker for the context entity. It lists the entity's fields, then its **collection relations** (for example `Orders` as `Id ← Orders.SalesRepId`, shown with the key mapping). Lookups are not listed on their own: a foreign-key field (such as `DepartmentId`) carries a link beside it that opens its lookup.
+- The Relations popup has a context, shown as a breadcrumb (`Sellers › Manager › Department`). It starts at the root entity and lists that entity's fields and collection relations; each collection relation expands in place (chevron), and every field at any depth has a checkbox. The link beside a foreign-key field moves the context to its lookup relation (`Manager.Department`), which then lists that entity's own fields and relations, so the user can keep choosing recursively. Each crumb returns to its level. Collection fields are offered here because a header link can only browse a single key. Rows come lazily from the domain metadata (`relation-picker-model.ts`), with no depth limit. The field list scrolls within the popup.
+- Browsing is separate: the header link on a foreign-key column opens that lookup's rows for viewing and filtering (see `datagrid-lookup-columns.md`). The popup does not browse.
+- A field checkbox is bound to its grid column. Checking it adds the field to the query and unchecking it removes the column, each as soon as the box changes; the popup stays open and keeps its path across the reload that follows.
+- The Fields section follows the grid: visible columns of the context come first, in grid order, and the other fields follow in entity order. A visible field can be reordered by dragging its row (grip) onto another visible row, or with Alt+Up / Alt+Down. Each move rewrites the grid's column order (`moveColumn` in `relation-picker-model.ts`; other columns keep their places) and the popup keeps its path.
+- The search box filters the loaded rows; a relation stays visible when one of its loaded rows matches. Relations that are still collapsed are not searched.
+
+- The row's **Browse** button opens the related-records drawer for a root lookup. Nested and collection rows have no Browse action.
 
 ### Column header
 
@@ -142,7 +150,7 @@ The action bar keeps each action group at its natural compact width and scrolls 
 
 - Editor props (`onAttachInlineLookupColumn`, `requestLookupRows`, `onSaveInlineChanges`, ...) and the playground wiring.
 - `InlineCellChange` and `InlineRowSelection` payloads, the Boolean NULL cycle, datetime-local values, Changed-only, and delete preview.
-- Selection-text runs have no lookup, reorder, or remove. Key columns are never lookups, and the lookup depth limit is `MAX_LOOKUP_DEPTH`.
+- Selection-text runs have no lookup, reorder, or remove. Key columns are never lookups; the lookup chain has no depth limit.
 - Server-side filter, sort, and paging requests.
 
 ## 5. Validation

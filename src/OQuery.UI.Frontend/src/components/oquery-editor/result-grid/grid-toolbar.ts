@@ -3,8 +3,9 @@ import { button, el } from "./grid-dom";
 import { openFilterMenu } from "./grid-filter-menu";
 import type { GridPopover } from "./grid-popover";
 import { openSortMenu, type GridField } from "./grid-sort-menu";
+import { openRelationPicker } from "./grid-relation-picker";
 import type { GridUiState } from "./grid-state";
-import type { InlineGridOptions, InlineQueryResult, InlineResultMode } from "./grid-types";
+import type { InlineGridOptions, InlineQueryResult, InlineRelationPicker, InlineResultMode } from "./grid-types";
 
 export type ToolbarContext = {
   options: InlineGridOptions;
@@ -108,6 +109,38 @@ function buildCopyButton(contextName: string, sql: string): HTMLButtonElement {
   return copy;
 }
 
+function buildCsvButton(options: InlineGridOptions, locked: boolean): HTMLButtonElement {
+  const download = button({
+    className: "query-oquery-inline-tool",
+    label: "Download CSV",
+    title: "Download the entire table as CSV",
+    iconName: "download",
+    iconSize: 13,
+    disabled: locked || !options.onDownloadCsv,
+  });
+  download.addEventListener("click", async () => {
+    if (!options.onDownloadCsv) return;
+    download.disabled = true;
+    download.title = "Preparing CSV…";
+    try {
+      await options.onDownloadCsv();
+      download.title = "CSV downloaded";
+    } catch {
+      download.title = "CSV download failed";
+    } finally {
+      download.disabled = false;
+    }
+  });
+  return download;
+}
+
+function copyTable(entry: InlineQueryResult): Promise<void> {
+  const result = entry.result;
+  if (!result) return Promise.resolve();
+  const csv = [result.columns, ...result.rows].map((row) => row.map((value) => value ?? "").join("\t")).join("\n");
+  return navigator.clipboard?.writeText(csv) ?? Promise.reject(new Error("Clipboard is unavailable."));
+}
+
 function buildTools(context: ToolbarContext): HTMLElement {
   const { options, state, popover, sorts, filterCount, showFilters, locked } = context;
   const tools = el("div", "query-oquery-inline-tools");
@@ -132,6 +165,41 @@ function buildTools(context: ToolbarContext): HTMLElement {
     tools.append(button({ className: "query-oquery-inline-tool", label: "Reload data", title: "Reload data and reset filters, sorts, and selection", iconName: "refresh", iconSize: 13, disabled: locked, onClick: () => options.onReload?.() }));
   }
   const result = options.entry.result;
+  if (!result) return tools;
+  const copy = button({
+    className: "query-oquery-inline-tool",
+    label: "Copy table",
+    title: "Copy current page, including headers",
+    iconName: "copy",
+    iconSize: 13,
+    disabled: locked,
+  });
+  copy.addEventListener("click", async () => {
+    try {
+      await copyTable(options.entry);
+      copy.classList.add("copied");
+      copy.title = "Table copied";
+      window.setTimeout(() => {
+        copy.classList.remove("copied");
+        copy.title = "Copy current page, including headers";
+      }, 1500);
+    } catch {
+      copy.title = "Copy failed";
+    }
+  });
+  if (options.variant !== "compact") tools.append(copy, buildCsvButton(options, locked));
+  if (options.relationPicker) {
+    const relationButton = button({
+      className: "query-oquery-inline-tool query-oquery-inline-relations-button",
+      label: "Relations",
+      title: "Choose a relation to browse",
+      iconName: "relation",
+      iconSize: 13,
+      disabled: locked,
+      onClick: () => openRelationPicker(popover, options.relationPicker!, relationButton),
+    });
+    tools.append(relationButton);
+  }
   const fields: GridField[] = (result?.columns ?? []).map((name, index) => ({ name, type: result?.columnTypes?.[index] ?? "String" }));
   const onFilterChange = options.onFilterChange;
   if (onFilterChange) {

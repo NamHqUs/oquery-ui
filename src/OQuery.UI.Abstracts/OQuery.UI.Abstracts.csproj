@@ -5,7 +5,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\oquery\src\OQuery.Abstracts\OQuery.Abstracts.csproj" />
-    <ProjectReference Include="..\..\oquery\src\OQuery.Core\OQuery.Core.csproj" />
+    <ProjectReference Include="..\OQuery.Dialects.Common\OQuery.Dialects.Common.csproj" />
   </ItemGroup>
 </Project>

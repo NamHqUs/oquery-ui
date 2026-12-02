@@ -2,7 +2,10 @@ using OQuery.UI.Abstracts.Services;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.Database;
 using OQuery;
+using OQuery.Operations.Modify;
 using OQuery.QueryDefinitions.Parsers;
+using OQuery.UI.Parsing;
+using System.Data;
 
 namespace OQuery.UI.Services;
 
@@ -14,12 +17,12 @@ public sealed class DynamicQueryService(
     ILogger<DynamicQueryService> logger) : IDynamicQueryService
 {
     public string GetQueryRequestString(QueryStatement query)
-        => QueryDefinitionOQueryParser.Write(query);
+        => OQueryTextParser.Write(query);
 
     public QueryStatement ParseQueryRequestString(string text)
     {
         logger.LogInformation($"\n---\n{text}\n---");
-        return QueryDefinitionOQueryParser.Parse(text);
+        return OQueryTextParser.Parse(text);
     }
 
     public string GetSqlQueryString(QueryStatement query, string projectId, string domainId)
@@ -109,7 +112,7 @@ public sealed class DynamicQueryService(
         int? pageSize = null,
         CancellationToken cancellationToken = default)
     {
-        var parsed = QueryDefinitionOQueryParser.ParseText(text, contextName);
+        var parsed = OQueryTextParser.ParseText(text, contextName);
         if (parsed.Update is { } update)
             return OQueryRunResultDto.ForUpdate(update);
 
@@ -119,27 +122,16 @@ public sealed class DynamicQueryService(
     }
 
     public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null)
-        => GetSqlQueryString(ColumnSort.Apply(ColumnFilter.Apply(QueryDefinitionOQueryParser.Parse(text, contextName), columnFilters), sorts), projectId, domainId);
+        => GetSqlQueryString(ColumnSort.Apply(ColumnFilter.Apply(OQueryTextParser.Parse(text, contextName), columnFilters), sorts), projectId, domainId);
 
     public int ExecuteUpdate(UpdateStatement update, string projectId, string domainId, bool confirmMultipleRows = false)
     {
         using var connection = dbConnectionService.CreateConnection();
-        var provider = dbConnectionService.GetCurrentProvider();
-        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
-        var dialect = SqlDialectFactory.ForProvider(provider);
-        var metadataProvider = CreateMetadataProvider(projectId, domainId, provider);
-        var selection = update.ToSelection();
-        ValidateQueryEntities(selection, metadataProvider, domainId);
-        using var context = new OQueryEngine(
-            connection,
-            metadataProvider,
-            CreateFunctionProvider(dialect),
-            dialect);
+        var (dialect, metadataProvider, engine) = CreateEngine(connection, projectId, domainId);
 
         // An update selects its rows by Where only, so projection, sorting, and paging are never applied.
-        var writeQuery = PrepareQuery(selection, metadataProvider);
-        var affected = context.Query(writeQuery)
-            .Update(update.Update, confirmMultipleRows);
+        var plans = UpdatePlanner.Compile(engine, metadataProvider, dialect, PrepareUpdateSelection(update, metadataProvider, domainId), update.Update, PrimaryKeyLookup(metadataProvider));
+        var affected = UpdateExecutor.Execute(connection, dialect, plans, confirmMultipleRows).Sum();
 
         logger.LogInformation("Dynamic update affected {AffectedRows} rows.", affected);
         return affected;
@@ -153,26 +145,57 @@ public sealed class DynamicQueryService(
         Action<IReadOnlyList<int>>? verify = null)
     {
         using var connection = dbConnectionService.CreateConnection();
+        var (dialect, metadataProvider, engine) = CreateEngine(connection, projectId, domainId);
+
+        var primaryKeys = PrimaryKeyLookup(metadataProvider);
+        var plans = updates
+            .SelectMany(update => UpdatePlanner.Compile(engine, metadataProvider, dialect, PrepareUpdateSelection(update, metadataProvider, domainId), update.Update, primaryKeys))
+            .ToList();
+        var counts = UpdateExecutor.Execute(connection, dialect, plans, confirmMultipleRows: false, verify);
+
+        logger.LogInformation("Dynamic update batch affected {AffectedRows} rows in {Statements} statements.", counts.Sum(), counts.Count);
+        return counts;
+    }
+
+    // Primary keys are read from the loaded database schema; the engine's metadata does not carry them.
+    private Func<IEntity, IReadOnlyList<string>?> PrimaryKeyLookup(MetadataProvider metadataProvider)
+    {
+        var schema = databaseService.GetDatabaseSchema();
+        return entity =>
+        {
+            var table = schema.Tables.FirstOrDefault(table => string.Equals(table.Name, entity.DbTable, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(entity.DbSchema)
+                    || string.Equals(table.Schema, entity.DbSchema, StringComparison.OrdinalIgnoreCase)));
+            var keyColumns = table?.Columns.Where(column => column.IsPrimaryKey).Select(column => column.Name).ToArray() ?? [];
+            if (keyColumns.Length == 0)
+                return null;
+
+            var fields = metadataProvider.GetFields(entity);
+            var keyFields = keyColumns
+                .Select(column => fields.FirstOrDefault(field => string.Equals(field.DbColumn ?? field.Name, column, StringComparison.OrdinalIgnoreCase))?.Name)
+                .ToArray();
+            return keyFields.Any(name => name is null) ? null : keyFields!;
+        };
+    }
+
+    private (ISqlDialect Dialect, MetadataProvider Metadata, OQueryEngine Engine) CreateEngine(
+        IDbConnection connection,
+        string projectId,
+        string domainId)
+    {
         var provider = dbConnectionService.GetCurrentProvider();
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         var dialect = SqlDialectFactory.ForProvider(provider);
         var metadataProvider = CreateMetadataProvider(projectId, domainId, provider);
-        using var context = new OQueryEngine(
-            connection,
-            metadataProvider,
-            CreateFunctionProvider(dialect),
-            dialect);
+        var engine = new OQueryEngine(connection, metadataProvider, CreateFunctionProvider(dialect), dialect);
+        return (dialect, metadataProvider, engine);
+    }
 
-        var items = updates.Select(update =>
-        {
-            var selection = update.ToSelection();
-            ValidateQueryEntities(selection, metadataProvider, domainId);
-            return ((IOQuery)context.Query(PrepareQuery(selection, metadataProvider)), (IReadOnlyDictionary<string, object?>)update.Update);
-        }).ToList();
-
-        var counts = FluentQueryExtensions.UpdateBatch(items, confirmMultipleRows: false, verify);
-        logger.LogInformation("Dynamic update batch affected {AffectedRows} rows in {Statements} statements.", counts.Sum(), counts.Count);
-        return counts;
+    private QueryStatement PrepareUpdateSelection(UpdateStatement update, MetadataProvider metadataProvider, string domainId)
+    {
+        var selection = update.ToSelection();
+        ValidateQueryEntities(selection, metadataProvider, domainId);
+        return PrepareQuery(selection, metadataProvider);
     }
 
     private IFunctionProvider CreateFunctionProvider(ISqlDialect dialect)

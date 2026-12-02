@@ -61,6 +61,20 @@ public sealed class DynamicQueryController(
         CancellationToken cancellationToken)
         => Ok(await dynamicQueryService.ExecuteQueryAsync(QueryPaging.Apply(query, page, pageSize), projectId, domainId, cancellationToken));
 
+    [HttpPost("csv")]
+    public async Task<IActionResult> ExportCsv(
+        [FromBody] QueryStatement query,
+        [FromQuery] string projectId,
+        [FromQuery] string domainId,
+        CancellationToken cancellationToken)
+    {
+        var result = await dynamicQueryService.ExecuteQueryAsync(query with { Take = null, Skip = null }, projectId, domainId, cancellationToken);
+        static string Cell(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
+        var lines = new List<string> { string.Join(",", result.Columns.Select(Cell)) };
+        lines.AddRange(result.Rows.Select(row => string.Join(",", row.Select(Cell))));
+        return File(Encoding.UTF8.GetBytes(string.Join("\r\n", lines) + "\r\n"), "text/csv", $"{result.Name}.csv");
+    }
+
     [HttpPost("to-string-from-text")]
     public async Task<IActionResult> GetSqlQueryStringFromText(
         [FromQuery] string projectId,

@@ -103,6 +103,16 @@ describe("grid statement model", () => {
     expect(statement.projections).toEqual([field("Id"), field("Name"), field("SchoolId")]);
   });
 
+  it("expands a wildcard beside explicit items in place, so a wildcard field can be removed", () => {
+    const statement = { entity: "Sellers", projection: [{ field: { kind: "field", field: "*" } }, field("Orders.Id"), field("Orders.Status")] };
+    const columns = ["Id", "Name", "JobTitle", "Orders.Id", "Orders.Status"];
+
+    const explicit = withExplicitProjections(statement, columns);
+    expect(explicit.projection).toEqual([field("Id"), field("Name"), field("JobTitle"), field("Orders.Id"), field("Orders.Status")]);
+    expect(removeStatementProjection(explicit, "JobTitle")?.projection)
+      .toEqual([field("Id"), field("Name"), field("Orders.Id"), field("Orders.Status")]);
+  });
+
   it("removes the projection that shows a column, and refuses to remove a column it does not show", () => {
     const statement = { ...base, projections: [field("Id"), field("School.Name")] };
 

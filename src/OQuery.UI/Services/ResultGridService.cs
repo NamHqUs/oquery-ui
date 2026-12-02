@@ -8,6 +8,7 @@ using OQuery.Operations.Modify;
 using OQuery.QueryDefinitions.Parsers;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
+using OQuery.UI.Parsing;
 
 namespace OQuery.UI.Services;
 
@@ -27,7 +28,7 @@ public sealed class ResultGridService(
             throw new ResultGridValidationException("At least one projected cell is required.");
         // One OQuery Update per changed row. Each statement selects its row by key and relation keys; all statements share one transaction.
         var statements = request.Rows
-            .Select(row => QueryDefinitionOQueryParser.ParseUpdate(BuildUpdateText(context, row)))
+            .Select(row => OQueryTextParser.ParseUpdate(BuildUpdateText(context, row)))
             .ToList();
 
         try

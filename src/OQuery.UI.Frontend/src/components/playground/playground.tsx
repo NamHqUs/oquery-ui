@@ -11,8 +11,8 @@ import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data
 import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
-import { type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
-import { attachStatementProjections, columnTypesOf, removeStatementProjection, reorderStatementProjections, requestGridPage, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { queryToCsv, type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
+import { attachStatementProjections, columnTypesOf, removeStatementProjection, reorderStatementProjections, requestGridPage, statementForSql, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
@@ -35,6 +35,7 @@ import {
 import { builtinFilterOperators } from "../oquery-editor/filter-operators";
 import CopilotThread from "./copilot-chat/copilot-thread";
 import type { HeaderAction } from "../shared/page-header/page-header-actions";
+import DeleteDiagram from "./delete-diagram";
 import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange, type ResultGridDeleteNode, type ResultGridDeletePreviewEntity } from "../../services/result-grid-service";
 import type { InlineRowSelection } from "../oquery-editor/oquery-inline-result";
 
@@ -197,13 +198,20 @@ function DeletePreviewDialog({ selectedCount, entities, totalRows, tree, progres
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const [planView, setPlanView] = useState<"tree" | "diagram">("tree");
   return <div className="playground-name-backdrop" onClick={progress ? undefined : onCancel}>
     <div className="playground-name-dialog playground-delete-preview" role="dialog" aria-modal="true" aria-labelledby="delete-preview-title" onClick={(event) => event.stopPropagation()}>
       <h2 id="delete-preview-title">Review cascade delete</h2>
       <p>{progress || `This will delete ${totalRows} record${totalRows === 1 ? "" : "s"} across ${entities.length} entit${entities.length === 1 ? "y" : "ies"}, starting from ${selectedCount} selected row${selectedCount === 1 ? "" : "s"}.`}</p>
-      <h3 className="playground-delete-preview-heading-tree">Delete tree</h3>
+      <div className="playground-delete-plan-header">
+        <h3 className="playground-delete-preview-heading-tree">Delete plan</h3>
+        <div className="playground-delete-plan-toggle" role="tablist" aria-label="Plan view">
+          <button type="button" role="tab" aria-selected={planView === "tree"} className={planView === "tree" ? "active" : ""} onClick={() => setPlanView("tree")}>Tree</button>
+          <button type="button" role="tab" aria-selected={planView === "diagram"} className={planView === "diagram" ? "active" : ""} onClick={() => setPlanView("diagram")}>Diagram</button>
+        </div>
+      </div>
       <div className="playground-delete-tree-wrap">
-        <DeleteTree nodes={tree} />
+        {planView === "tree" ? <DeleteTree nodes={tree} /> : <DeleteDiagram tree={tree} />}
       </div>
       <h3 className="playground-delete-preview-heading-tree">By table</h3>
       <div className="playground-delete-preview-list">
@@ -901,6 +909,17 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), filters });
   const changeInlineResultSort = (contextName: string, sorts: GridSort[]) =>
     requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), sorts });
+  const downloadInlineCsv = async (contextName: string) => {
+    const entry = inlineResults[contextName];
+    if (!entry?.statement || !projectId || !domainId) return;
+    const csv = await queryToCsv(statementForSql(entry.statement, gridViewOf(contextName)), projectId, domainId);
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${contextName}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
   // Column edits (lookup columns, removed columns, column order) change the context's statement model and post it to the API.
   // The OQuery text is never written, so the editor keeps what the user typed.
   const requeryInlineStatement = (contextName: string, statement: QueryStatementJson, view: GridView) => {
@@ -1104,6 +1123,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onRequestInlineSql={requestInlineSql}
           onFilterInlineResult={changeInlineResultFilter}
           onSortInlineResult={changeInlineResultSort}
+          onDownloadInlineCsv={downloadInlineCsv}
           onApplyInlineLookupColumns={applyInlineLookupColumns}
           requestLookupRows={(entity, query, signal) => {
             if (!projectId || !domainId) return Promise.reject(new Error("Select a project and domain to browse lookups."));

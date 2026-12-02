@@ -24,8 +24,7 @@ The statement model of the grid is edited, not the OQuery text. The model is pos
 
 | Piece | Location | Responsibility |
 | --- | --- | --- |
-| `lookupTargetForColumn` | `components/oquery-editor/lookup-projection.ts` | Pure. Maps `(entity, column, relations, parentPath)` to `{ relationName, refEntity, path }` using `navigableRelationsForEntity`. `path` is the relation chain from the context root. Only single-field relations match. A relation may repeat in the chain, so a self-relation continues as `Manager.Manager`; returns null past `MAX_LOOKUP_DEPTH` (4), which ends the recursion. |
-| `lookupExpression` | `components/oquery-editor/lookup-projection.ts` | Pure. Joins a target's path and a column into a projection expression, such as `School.District.Name`. |
+| `lookupTargetForColumn` | `components/oquery-editor/lookup-projection.ts` | Pure. Maps `(entity, column, relations, parentPath)` to `{ relationName, refEntity, path }` using `navigableRelationsForEntity`. `path` is the relation chain from the context root. Only single-field relations match. A relation may repeat in the chain, so a self-relation continues as `Manager.Manager` with no depth limit. || `lookupExpression` | `components/oquery-editor/lookup-projection.ts` | Pure. Joins a target's path and a column into a projection expression, such as `School.District.Name`. |
 | `attachProjectionItem` | `components/oquery-editor/lookup-projection.ts` | Pure. Inserts `, <expression>` into the context block's projection. A one-hop expression goes right after the FK item. A multi-hop expression goes after the last item of its parent group (`School.District.*`, then `School.*`), or after the FK item when the group is absent. Works on the header projection and on a `Select` line. Returns the text unchanged when the expression already exists. |
 | `buildLookupDrawer` | `components/oquery-editor/lookup-drawer.ts` | Wraps the lookup's Records grid in the overlay section. `buildLookupTitle` builds the breadcrumb (root column › Relation › Relation) that the grid's title bar shows. The Records grid carries the record count, filter, sort, paging, and close in that same title bar. |
 | Header actions | `components/oquery-editor/result-grid/grid-table.ts` | Sortable labels with a top-left sort indicator (direction arrow, with a priority number for multi-sort), relation-colored headers (Alt-click opens a foreign-key lookup), and a column menu (right-click) with icon-only sort buttons, a one-line filter (operator, value, Apply), lookup, fit, move, and remove. |
@@ -68,7 +67,7 @@ Dragging a result header onto another header moves that column. The grid does no
 - The global button system sets important padding. Only fixed-size header labels and close controls override that padding locally. Other controls retain the canonical button typography.
 ## Recursive lookups and the panel
 
-- Opening a foreign-key column's lookup creates a chain rooted at that column. From the deepest level, any non-key column that is itself a foreign key opens one more level, up to `MAX_LOOKUP_DEPTH`.
+- Opening a foreign-key column's lookup creates a chain rooted at that column. From the deepest level, any non-key column that is itself a foreign key opens one more level, with no depth limit; the breadcrumb (`ManagerId › Manager › Manager`) shows the chain.
 - Breadcrumbs show the chain, for example `Lookup · SchoolId › School › District`. Clicking a crumb keeps the levels up to it, so the user can go back toward the root grid. Closing the panel drops the whole chain.
 - Adding a column at any depth writes its full path, such as `School.District.Name`, into the root projection. Each Records grid header has a checkbox before its label. Ticking or unticking it only stages the choice: the root query does not change while the lookup is open. The action bar's **Attach (n)** button (the global `.button` with an icon) stays at the bottom of the lookup while it is open, beside Save and Delete; `n` is the staged change count and may be 0. It applies every staged change in one edit of the statement model (adds the checked columns, removes the unchecked attached ones), reloads the root grid once, and closes the lookup. The OQuery text is not changed. Closing the lookup discards staged choices. The column menu (Relation section) stages the same way, and Alt-click on a foreign-key header still opens a lookup.
 - Opening the same root column again closes its chain. Opening a different root column replaces it.
@@ -90,12 +89,13 @@ No query engine, API contract, persistence, primary-key checks, selection-run re
 
 ## Relation column colors
 
-Columns that come from a relation share one color per relation, so the user can see which entity each column belongs to.
+Columns from one entity share one color, so the user can see which entity each column belongs to. Lookup (N-1) and collection (1-N) entities follow the same rule: each entity on the relation path gets its own color.
 
-- A dotted column (`School.Name`) belongs to the relation before its last dot (`School`).
-- A ref key (`SchoolId`) with a lookup belongs to the relation it browses (`School`), so it shares the color of the columns attached through it.
+- A dotted column belongs to the path before its last dot. `School.Name` belongs to `School`, and `Manager.Department.Name` belongs to `Manager.Department`, which differs from `Manager`.
+- A ref key (`SchoolId`) with a lookup belongs to the path it browses (`School`), so it shares the color of the columns attached through it.
 - Root-entity columns have no color. Key columns are never treated as ref keys.
-- Colors come from a fixed palette in order of first appearance. Each header's tooltip also names its relation, for example "SchoolId · from School".
+- Colors come from a fixed palette in order of first appearance. Each header's tooltip also names its relation path, for example "SchoolId · from School".
+- Known limitation: a dotted ref key (`School.DistrictId`) belongs to its own path (`School`), not to the lookup it browses (`School.District`).
 - The color is a header bottom bar and cell text color. It is set through the `--relation-color` custom property.
 
 ## Validation
