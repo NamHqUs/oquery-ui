@@ -371,8 +371,6 @@ export class InlineResultZones {
         const relation = first ? this.rootRelation(contextName, first.split(".")[0]!) : undefined;
         return this.host.getProps().onApplyInlineLookupColumns?.(contextName, relation?.fromFields[0] ?? "", changes) ?? false;
       },
-      onReorder: (columns) =>
-        this.host.getProps().onReorderInlineColumns?.(contextName, columns),
     };
   }
 

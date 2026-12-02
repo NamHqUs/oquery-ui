@@ -181,7 +181,11 @@ function buildTools(context: ToolbarContext): HTMLElement {
       iconName: "eye",
       iconSize: 13,
       disabled: locked,
-      onClick: () => openRelationPicker(popover, options.relationPicker!, relationButton),
+      // Opening from the toolbar always starts at the root entity. A grid rebuild reopens the popup through its own path, which keeps the path.
+      onClick: () => {
+        options.relationPicker!.state.context = null;
+        openRelationPicker(popover, options.relationPicker!, relationButton);
+      },
     });
     tools.append(relationButton);
   }

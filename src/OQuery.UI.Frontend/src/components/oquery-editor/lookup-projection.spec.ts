@@ -172,3 +172,48 @@ describe("reorderProjectionColumns", () => {
     expect(reorderProjectionColumns("User: Id, Name", "User", ["Id", "Unknown"])).toBeNull();
   });
 });
+
+describe("wildcard paths", () => {
+  const orderRelations: DomainRelation[] = [{
+    sourceEntity: "Order",
+    sourceRelationName: "Customer",
+    sourceFields: ["CustomerId"],
+    targetEntity: "Customer",
+    targetRelationName: "Orders",
+    targetFields: ["Id"],
+  }, {
+    sourceEntity: "Item",
+    sourceRelationName: "Order",
+    sourceFields: ["OrderId"],
+    targetEntity: "Order",
+    targetRelationName: "Items",
+    targetFields: ["Id"],
+  }];
+  const orderEntities = [
+    { name: "Customer", fields: [{ name: "Id" }, { name: "Name" }] },
+    { name: "Order", fields: [{ name: "Id" }, { name: "CustomerId" }, { name: "Status" }] },
+    { name: "Item", fields: [{ name: "Id" }, { name: "OrderId" }, { name: "Price" }] },
+  ];
+
+  it("expands Path.* to the related entity's fields with the full path", () => {
+    expect(removeProjectionColumn("Customer: Orders.*", "Customer", "Orders.Status", orderEntities, orderRelations))
+      .toBe("Customer: Orders.Id, Orders.CustomerId");
+  });
+
+  it("expands a multi-hop Path.* such as Orders.Items.*", () => {
+    expect(removeProjectionColumn("Customer: Orders.Items.*", "Customer", "Orders.Items.Price", orderEntities, orderRelations))
+      .toBe("Customer: Orders.Items.Id, Orders.Items.OrderId");
+  });
+
+  it("expands every wildcard in one projection and keeps explicit items once", () => {
+    const text = "Customer: *, Orders.*, Orders.Items.*";
+    expect(removeProjectionColumn(text, "Customer", "Name", orderEntities, orderRelations))
+      .toBe("Customer: Id, Orders.Id, Orders.CustomerId, Orders.Status, Orders.Items.Id, Orders.Items.OrderId, Orders.Items.Price");
+    expect(removeProjectionColumn("Customer: Orders.Id, Orders.*", "Customer", "Orders.Status", orderEntities, orderRelations))
+      .toBe("Customer: Orders.Id, Orders.CustomerId");
+  });
+
+  it("returns null when a path is not a relation", () => {
+    expect(removeProjectionColumn("Customer: Unknown.*", "Customer", "Unknown.Id", orderEntities, orderRelations)).toBeNull();
+  });
+});

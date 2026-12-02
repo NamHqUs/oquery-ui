@@ -68,9 +68,8 @@ export type InlineRelationPicker = {
   // The grid's visible columns, in order. The Displayed fields section lists them, and a dropped column takes its position.
   columns: () => string[];
   isAttached: (expression: string) => boolean;
+  // Writes the staged checks and the displayed order (every checked column, in its new order).
   onApply: (changes: { attach: string[]; remove: string[]; order: string[] }) => boolean | void;
-  // Writes the grid's column order, given every visible column in its new order.
-  onReorder: (columns: string[]) => void;
 };
 
 // Column-menu actions of a lookup Records grid: a column of the lookup entity can be added to or removed from the root query.

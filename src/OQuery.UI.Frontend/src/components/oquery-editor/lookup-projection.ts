@@ -116,26 +116,58 @@ function outputName(value: string): string {
   return /^[\s\S]*\S\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)$/i.exec(value)?.[1] ?? value;
 }
 
-// Replaces a wildcard item with the entity's fields that the projection does not already list.
-// An empty projection (`User:`) takes all of the entity's fields. Returns the text unchanged when there is
-// neither, and null when the fields cannot be determined.
-function expandWildcard(text: string, contextName: string, entities: MetadataEntity[]): string | null {
+// The entity a relation path reaches from the root, such as Order for Orders or Item for Orders.Items.
+// Null when a step is not a navigable relation of the entity before it.
+function entityAtPath(rootEntity: string, path: string[], relations: DomainRelation[] | undefined): string | null {
+  let entityName = rootEntity;
+  for (const segment of path) {
+    const view = navigableRelationsForEntity(entityName, relations).find((candidate) => sameName(candidate.name, segment));
+    if (!view) return null;
+    entityName = view.refEntity;
+  }
+  return entityName;
+}
+
+// Replaces each wildcard item with the fields it stands for that the projection does not already list: `*` is the
+// context's entity, and `Path.*` is the entity that the path reaches (Orders.Items.* -> Orders.Items.Id, ...).
+// An empty projection (`User:`) takes all of the entity's fields. Returns the text unchanged when there is no wildcard,
+// and null when the fields cannot be determined.
+function expandWildcard(text: string, contextName: string, entities: MetadataEntity[], relations: DomainRelation[] | undefined): string | null {
   const located = locateProjection(text, contextName);
   if (!located) return null;
   const { block, projection } = located;
-  const star = projection.items.find((span) => itemText(projection, span) === "*");
+  const isWildcard = (span: Span) => {
+    const value = itemText(projection, span);
+    return value === "*" || value.endsWith(".*");
+  };
+  const wildcards = projection.items.filter(isWildcard);
   const empty = projection.items.length === 0;
-  if (!star && !empty) return text;
+  if (wildcards.length === 0 && !empty) return text;
 
-  const entity = entities.find((candidate) => sameName(candidate.name, block.entityName));
   const explicit = new Set(projection.items
-    .filter((span) => span !== star)
+    .filter((span) => !isWildcard(span))
     .map((span) => outputName(itemText(projection, span)).toLowerCase()));
-  const fields = (entity?.fields ?? []).map((field) => field.name).filter((name) => !explicit.has(name.toLowerCase()));
-  if (fields.length === 0) return null;
-  if (empty) return replaceProjection(text, projection, ` ${fields.join(", ")}`);
-  const starAt = projection.start + star!.start;
-  return text.slice(0, starAt) + fields.join(", ") + text.slice(starAt + 1);
+  const fieldsOf = (entityName: string | null, prefix: string) => (entities.find((candidate) => entityName !== null && sameName(candidate.name, entityName))?.fields ?? [])
+    .map((field) => `${prefix}${field.name}`)
+    .filter((name) => !explicit.has(name.toLowerCase()));
+
+  if (empty) {
+    const fields = fieldsOf(block.entityName, "");
+    return fields.length === 0 ? null : replaceProjection(text, projection, ` ${fields.join(", ")}`);
+  }
+
+  // Replace from the last wildcard so the offsets of the earlier wildcards stay valid.
+  let next = text;
+  for (const span of [...wildcards].reverse()) {
+    const value = itemText(projection, span);
+    const path = value === "*" ? "" : value.slice(0, -2);
+    const entityName = path === "" ? block.entityName : entityAtPath(block.entityName, path.split("."), relations);
+    const fields = fieldsOf(entityName, path === "" ? "" : `${path}.`);
+    if (fields.length === 0) return null;
+    const from = projection.start + span.start;
+    next = next.slice(0, from) + fields.join(", ") + next.slice(projection.start + span.end);
+  }
+  return next;
 }
 
 // `order` is the visible columns in the order the field visibility popup lists them; the grid takes that order after the change.
@@ -144,8 +176,8 @@ export type InlineLookupColumnChanges = { attach: string[]; remove: string[]; or
 // Removes the projection item whose output column is `column` (for example `School.Name`), with one adjoining separator.
 // A wildcard or empty projection is first expanded to the entity's explicit fields, so any column can be removed.
 // Returns null when no item produces that column.
-export function removeProjectionColumn(text: string, contextName: string, column: string, entities: MetadataEntity[] = []): string | null {
-  const expanded = expandWildcard(text, contextName, entities);
+export function removeProjectionColumn(text: string, contextName: string, column: string, entities: MetadataEntity[] = [], relations?: DomainRelation[]): string | null {
+  const expanded = expandWildcard(text, contextName, entities, relations);
   if (expanded === null) return null;
   const located = locateProjection(expanded, contextName);
   if (!located) return null;
@@ -164,8 +196,8 @@ export function removeProjectionColumn(text: string, contextName: string, column
 // A multi-hop expression (School.District.Name) goes after the last item of its parent group (School.District.*, then School.*), so related columns stay together.
 // A wildcard projection is first expanded to the entity's explicit fields (from the `entities` argument).
 // Returns the text unchanged when the expression is already projected, and null when no insertion point exists.
-export function attachProjectionItem(text: string, contextName: string, fkColumn: string, expression: string, entities: MetadataEntity[] = []): string | null {
-  const expanded = expandWildcard(text, contextName, entities);
+export function attachProjectionItem(text: string, contextName: string, fkColumn: string, expression: string, entities: MetadataEntity[] = [], relations?: DomainRelation[]): string | null {
+  const expanded = expandWildcard(text, contextName, entities, relations);
   if (expanded === null) return null;
   const located = locateProjection(expanded, contextName);
   if (!located) return null;
@@ -193,8 +225,8 @@ export function attachProjectionItem(text: string, contextName: string, fkColumn
 
 // Rewrites the projection order so its output columns follow `columnOrder`. Each item keeps its own separator and line break.
 // Returns null when a column cannot be matched to exactly one item.
-export function reorderProjectionColumns(text: string, contextName: string, columnOrder: string[], entities: MetadataEntity[] = []): string | null {
-  const expanded = expandWildcard(text, contextName, entities);
+export function reorderProjectionColumns(text: string, contextName: string, columnOrder: string[], entities: MetadataEntity[] = [], relations?: DomainRelation[]): string | null {
+  const expanded = expandWildcard(text, contextName, entities, relations);
   if (expanded === null) return null;
   const located = locateProjection(expanded, contextName);
   if (!located) return null;

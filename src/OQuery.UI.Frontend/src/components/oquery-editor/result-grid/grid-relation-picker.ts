@@ -10,8 +10,8 @@ type Entry = { label: string; element: HTMLElement };
 const openPickers = new WeakMap<GridPopover, { list: HTMLElement; refresh: () => void }>();
 
 // The popup has three sections: the displayed fields (every visible column, on any path), the fields of the picker's context
-// (the root entity, or a relation path the user moved into), and the context's collection relations. Checkboxes only stage
-// changes; Apply writes them in one query change. Reordering a displayed field is written as soon as it is dropped.
+// (the root entity, or a relation path the user moved into), and the context's collection relations. Checkboxes and reorders
+// only stage changes; Apply writes them in one query change.
 export function openRelationPicker(popover: GridPopover, picker: InlineRelationPicker, trigger: HTMLElement): void {
   // The same picker is already open on this popover, e.g. after the grid was rebuilt: its rows are re-rendered in place.
   const open = openPickers.get(popover);
@@ -30,6 +30,8 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   // The grid's visible columns, as rendered in the Displayed fields section.
   let displayedEntries: Entry[] = [];
   let dragged: string | null = null;
+  // The displayed fields in the order the user staged by reordering, or null while the grid's order is unchanged.
+  let stagedOrder: string[] | null = null;
 
   const crumbs = el("nav", "query-oquery-inline-relation-crumbs");
   crumbs.setAttribute("aria-label", "Relation path");
@@ -67,20 +69,39 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const columnIndex = (column: string) => picker.columns().findIndex((name) => sameColumn(name, column));
 
   // The displayed fields: the grid's columns that are checked, then checked fields the grid does not show yet, in check order.
+  // A staged order sorts them first; checked fields it does not name keep their place after the named ones.
   const displayedColumns = (): string[] => {
     const columns = picker.columns();
     const added = [...pending]
       .filter(([expression, checked]) => checked && !columns.some((column) => sameColumn(column, expression)))
       .map(([expression]) => expression);
-    return [...columns.filter((column) => isChecked(column)), ...added];
+    const current = [...columns.filter((column) => isChecked(column)), ...added];
+    if (!stagedOrder) return current;
+    const staged = stagedOrder;
+    const rank = (column: string) => {
+      const index = staged.findIndex((name) => sameColumn(name, column));
+      return index < 0 ? staged.length : index;
+    };
+    return current.sort((left, right) => rank(left) - rank(right));
   };
 
-  // Moves a grid column to the position of `target` in the grid's column order. The grid reloads with the new order.
+  // True when the staged order differs from the grid's order of its checked columns.
+  const orderChanged = (): boolean => {
+    if (!stagedOrder) return false;
+    const shown = displayedColumns().filter((column) => columnIndex(column) >= 0);
+    const current = picker.columns().filter((column) => isChecked(column));
+    return shown.some((column, index) => !sameColumn(column, current[index] ?? ""));
+  };
+
+  // Moves a displayed field to the position of `target`. The order is staged; Apply writes it to the grid.
   const reorderColumn = (column: string, target: string) => {
-    const from = columnIndex(column);
-    const to = columnIndex(target);
+    const list = displayedColumns();
+    const from = list.findIndex((name) => sameColumn(name, column));
+    const to = list.findIndex((name) => sameColumn(name, target));
     if (from < 0 || to < 0 || from === to) return;
-    picker.onReorder(moveColumn(picker.columns(), column, to));
+    stagedOrder = moveColumn(list, column, to);
+    render();
+    focusCheckbox(column);
   };
 
   // A row with a checkbox that stages its expression. A change re-renders both sections, so the field moves to its new section.
@@ -238,10 +259,15 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     // A query needs at least one column, so Apply stays off when the staged removals would leave none.
     const remaining = picker.columns().filter((column) => !changes.remove.some((removed) => removed.toLowerCase() === column.toLowerCase())).length
       + changes.attach.length;
-    const hasChanges = changes.attach.length + changes.remove.length > 0;
+    const hasChanges = hasStagedChanges();
     applyButton.disabled = !hasChanges || remaining === 0;
     applyButton.title = remaining === 0 ? "A query needs at least one column" : "Apply relation changes";
     clearAll.disabled = displayedColumns().length === 0;
+  }
+
+  function hasStagedChanges(): boolean {
+    const changes = stagedChanges();
+    return changes.attach.length + changes.remove.length > 0 || orderChanged();
   }
 
   // Unchecks every displayed field, on any path. The staged changes are written only by Apply.
@@ -250,10 +276,10 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     render();
   }
 
+  // Apply writes the staged checks and the displayed order in one change.
   function applyChanges(): void {
-    const changes = stagedChanges();
-    if (changes.attach.length + changes.remove.length === 0) return;
-    if (picker.onApply({ ...changes, order: displayedColumns() }) === false) return;
+    if (!hasStagedChanges()) return;
+    if (picker.onApply({ ...stagedChanges(), order: displayedColumns() }) === false) return;
     popover.close();
   }
 
