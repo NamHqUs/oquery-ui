@@ -449,10 +449,12 @@ describe("result grid", () => {
     boolean.click();
     const edited = render();
     expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).not.toContain("1 edit");
-    expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("Save (1)");
-    button(edited.node, "Changed").click();
+    expect(edited.node.querySelector(".query-oquery-inline-tools")?.textContent).toContain("Save (1)");
+    expect(edited.node.querySelector('[aria-label="Filters"]')).toBeNull();
+    expect(edited.node.querySelector('[aria-label="Clear Grid result"]')).toBeNull();
+    button(edited.node, "Show changes only").click();
     const changedOnly = render();
-    expect(button(changedOnly.node, "Changed").getAttribute("aria-pressed")).toBe("true");
+    expect(button(changedOnly.node, "Show changes only").getAttribute("aria-pressed")).toBe("true");
     expect(changedOnly.node.querySelectorAll("tbody tr")).toHaveLength(1);
     button(changedOnly.node, "Save (1)").click();
     expect(changedOnly.actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "IsMale", value: "true", originalValue: null, keyValues: { Id: "1" } })]);
@@ -463,7 +465,7 @@ describe("result grid", () => {
     expect(selection.node.querySelectorAll(".query-oquery-inline-actions")).toHaveLength(1);
     button(selection.node, "Delete (1)").click();
     expect(selection.actions.delete).toHaveBeenCalledWith([{ rowIndex: 0, keyValues: { Id: "1" } }]);
-    button(selection.node, "Discard changes").click();
+    button(selection.node, "Discard").click();
     const discarded = render();
     expect(discarded.node.querySelector(".is-changed")).toBeNull();
     expect(discarded.node.querySelectorAll("tbody tr")).toHaveLength(2);

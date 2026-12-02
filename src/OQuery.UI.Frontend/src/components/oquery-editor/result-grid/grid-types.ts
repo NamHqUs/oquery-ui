@@ -68,7 +68,7 @@ export type InlineRelationPicker = {
   // The grid's visible columns, in order. The Displayed fields section lists them, and a dropped column takes its position.
   columns: () => string[];
   isAttached: (expression: string) => boolean;
-  onApply: (changes: { attach: string[]; remove: string[] }) => boolean | void;
+  onApply: (changes: { attach: string[]; remove: string[]; order: string[] }) => boolean | void;
   // Writes the grid's column order, given every visible column in its new order.
   onReorder: (columns: string[]) => void;
 };

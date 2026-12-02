@@ -133,6 +133,17 @@ internal sealed class DynamicQueryServiceTests
     }
 
     [Test]
+    public void DistinctProjectionSurvivesWhereFilterPreparation()
+    {
+        var service = CreateService();
+        var query = QueryDefinitionOQueryParser.Parse("Clients: distinct Id, Name\n  Where Name = <Alice>");
+
+        var sql = service.GetSqlQueryString(query, "PROJECT", "TEST_DOMAIN");
+
+        Assert.That(sql, Does.Contain("SELECT DISTINCT"));
+    }
+
+    [Test]
     public void BuiltinCollectionPredicatesKeepTheirPolarityAfterDtoRoundTrip()
     {
         var notAny = new FunctionProvider(new SqliteDialect()).GetFunction("NotAny");

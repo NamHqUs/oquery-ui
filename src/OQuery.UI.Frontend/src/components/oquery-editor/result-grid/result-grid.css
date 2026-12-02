@@ -871,12 +871,9 @@
   padding-left: 0;
 }
 
-.query-oquery-inline-actions-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--grid-changed-edge);
+.query-oquery-inline-tool.is-save {
+  border-color: var(--grid-changed-edge);
+  color: #ffe2a3;
 }
 
 .query-oquery-inline-actions-summary {
@@ -1040,39 +1037,67 @@
   font-size: 11px;
 }
 
-.query-oquery-inline-relation-search {
-  box-sizing: border-box;
-  width: calc(100% - 8px);
-  height: 28px;
-  margin: 4px 4px 6px;
-  padding: 0 8px;
-  border: 1px solid var(--grid-border);
-  border-radius: 4px;
-  background: var(--grid-input);
-  color: var(--grid-text);
-  font-size: 11px;
-}
-
-/* The picker does not scroll as a whole: only the Fields list does, so its search and header stay in view. */
+/* The picker is a card: its own header (title and entity) and three sections. Only the Fields list scrolls. */
 .query-oquery-inline-popover[data-picker="relations"] {
+  width: 344px;
+  max-width: min(344px, calc(100vw - 16px));
   max-height: none !important;
   overflow: visible;
+  padding: 0;
+  border: 1px solid #2c3850;
+  border-radius: 6px;
+  background: #151b28;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .55);
+}
+
+.query-oquery-inline-popover[data-picker="relations"] .query-oquery-inline-popover-head {
+  padding: 10px 10px 10px 14px;
+  border-bottom-color: #26314a;
+}
+
+.query-oquery-inline-popover[data-picker="relations"] .query-oquery-inline-popover-titles strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e6ecf7;
+}
+
+.query-oquery-inline-popover[data-picker="relations"] .query-oquery-inline-popover-subtitle {
+  font-family: var(--grid-data-font);
+  font-size: 10.5px;
+  color: #7f8ba5;
 }
 
 .query-oquery-inline-relation-section {
-  min-width: 320px;
-  padding: 0 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid #222b3e;
+}
+
+.query-oquery-inline-relation-section:last-child {
+  border-bottom: 0;
 }
 
 .query-oquery-inline-relation-section-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-right: 4px;
+  min-height: 24px;
+  margin-bottom: 4px;
 }
 
 .query-oquery-inline-relation-section-head > .query-oquery-inline-relation-group {
   flex: 1 1 auto;
+  padding: 0;
+}
+
+.query-oquery-inline-relation-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #222d44;
+  color: #a9b8d4;
+  font: 600 10px/16px var(--grid-ui-font);
+  text-align: center;
 }
 
 /* styles.css gives every button !important padding and line-height. The picker's controls reset them, so their content centres. Buttons styled as .button keep theirs. */
@@ -1089,71 +1114,125 @@
 
 .query-oquery-inline-relation-section-head .button {
   height: 24px;
-  padding: 0 8px !important;
+  padding: 0 9px !important;
+  border-radius: 4px;
   font-size: 11px !important;
+  font-weight: 600 !important;
+}
+
+.query-oquery-inline-relation-section-head .button.primary {
+  box-shadow: none;
+}
+
+.query-oquery-inline-relation-empty {
+  padding: 4px 4px 6px;
+  color: #6f7d98;
+  font-size: 11px;
+}
+
+.query-oquery-inline-relation-empty[hidden] {
+  display: none;
 }
 
 .query-oquery-inline-relation-fields {
-  max-height: min(240px, 35vh);
+  max-height: min(220px, 34vh);
+  margin: 0 -4px;
+  padding: 0 4px;
   overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .query-oquery-inline-relation-group {
-  padding: 8px 8px 3px;
   color: #7f8ba5;
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .04em;
+  font-weight: 600;
+  letter-spacing: .06em;
   text-transform: uppercase;
 }
 
 .query-oquery-inline-relation-group[hidden],
-.query-oquery-inline-relation-row[hidden] {
+.query-oquery-inline-relation-row[hidden],
+.query-oquery-inline-relation-section[hidden] {
   display: none;
 }
 
 .query-oquery-inline-relation-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 26px;
-  padding-right: 6px;
-  border-radius: 3px;
-  color: var(--grid-text);
-  font-size: 11px;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 6px 0 4px;
+  border-radius: 4px;
+  color: #d3dbe9;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .query-oquery-inline-relation-row:hover {
-  background: var(--grid-hover);
+  background: #1c2538;
 }
 
-.query-oquery-inline-relation-row.is-field {
+.query-oquery-inline-relation-row input[type="checkbox"] {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--grid-accent);
   cursor: pointer;
 }
 
 .query-oquery-inline-relation-row .query-oquery-inline-relation-name {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.query-oquery-inline-relation-row.is-field .query-oquery-inline-relation-name {
-  flex: 1 1 auto;
+.query-oquery-inline-relation-path {
+  color: #6f7d98;
 }
 
 .query-oquery-inline-relation-grip {
   flex: none;
   width: 10px;
-  color: #5d6a86;
-  font-size: 12px;
+  color: #4f5c75;
+  font-size: 13px;
   line-height: 1;
   cursor: grab;
+  opacity: 0;
   user-select: none;
+}
+
+.query-oquery-inline-relation-row.is-shown:hover .query-oquery-inline-relation-grip,
+.query-oquery-inline-relation-row.is-shown:focus-within .query-oquery-inline-relation-grip {
+  opacity: 1;
 }
 
 .query-oquery-inline-relation-row.is-shown.is-drop-target {
   box-shadow: inset 0 2px 0 var(--grid-accent);
+}
+
+.query-oquery-inline-relation-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  margin: 0 0 6px;
+  padding: 0 8px 0 28px;
+  border: 1px solid #2a3448;
+  border-radius: 4px;
+  background: #0f1522 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237f8ba5' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E") no-repeat 9px center;
+  color: #d8dfeb;
+  font-size: 12px;
+}
+
+.query-oquery-inline-relation-search::placeholder {
+  color: #5f6c86;
+}
+
+.query-oquery-inline-relation-search:focus {
+  border-color: var(--grid-accent);
+  outline: none;
 }
 
 .query-oquery-inline-relation-crumbs {
@@ -1161,8 +1240,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  margin: 8px 10px 6px;
-  font-size: 11px;
+  margin: 0 -4px 6px;
+  font-size: 12px;
   line-height: 22px;
 }
 
@@ -1179,40 +1258,40 @@
   border: 0;
   border-radius: 3px;
   background: transparent;
-  color: var(--grid-accent);
+  color: #8fb4ff;
   font: inherit;
   cursor: pointer;
 }
 
 .query-oquery-inline-relation-crumb:hover {
-  background: var(--grid-hover);
+  background: #1c2538;
 }
 
 .query-oquery-inline-relation-crumb.is-current {
   padding: 0 4px;
-  color: var(--grid-text);
+  color: #e6ecf7;
   font-weight: 600;
 }
 
 .query-oquery-inline-relation-separator {
-  color: #5d6a86;
+  color: #4f5c75;
 }
 
 .query-oquery-inline-relation-key-link {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   margin-left: auto;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
-  color: var(--grid-accent);
+  color: #8fb4ff;
   cursor: pointer;
 }
 
 .query-oquery-inline-relation-key-link:hover {
-  border-color: currentColor;
-  background: var(--grid-hover);
+  border-color: #33415e;
+  background: #1c2538;
 }
 
 .query-oquery-inline-relation-row .query-oquery-inline-relation-item {
@@ -1220,7 +1299,7 @@
   justify-content: flex-start;
   width: 100%;
   min-width: 0;
-  height: 26px;
+  height: 30px;
   padding: 0 6px !important;
   border: 0;
   background: transparent;
@@ -1231,20 +1310,21 @@
 }
 
 .query-oquery-inline-relation-row .query-oquery-inline-relation-item:hover {
-  background: var(--grid-hover);
+  background: #1c2538;
 }
 
 .query-oquery-inline-relation-item > svg {
   flex: none;
-  color: #8c99b2;
+  color: #6f7d98;
 }
 
 .query-oquery-inline-relation-mapping {
-  max-width: 45%;
+  max-width: 50%;
   margin-left: auto;
   overflow: hidden;
-  color: #8c99b2;
-  font-size: 10px;
+  color: #7f8ba5;
+  font-family: var(--grid-data-font);
+  font-size: 10.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

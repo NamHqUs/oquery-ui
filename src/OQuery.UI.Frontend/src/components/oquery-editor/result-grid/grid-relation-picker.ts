@@ -43,7 +43,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const relationsList = el("div", "query-oquery-inline-relation-relations");
   const relationsSection = el("div", "query-oquery-inline-relation-section");
   const clearAll = button({
-    className: "button query-oquery-inline-relation-clear",
+    className: "button ghost query-oquery-inline-relation-clear",
     label: "Clear all fields",
     text: "Clear all",
     iconName: "close",
@@ -95,8 +95,17 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       render();
       focusCheckbox(expression);
     });
-    row.append(box, el("span", "query-oquery-inline-relation-name", label));
+    row.append(box, nameOf(label));
     return row;
+  };
+
+  // A name with its path shown muted before the last segment, so Orders.Status reads as Status under Orders.
+  const nameOf = (label: string): HTMLElement => {
+    const name = el("span", "query-oquery-inline-relation-name");
+    const cut = label.lastIndexOf(".");
+    if (cut > 0) name.append(el("span", "query-oquery-inline-relation-path", label.slice(0, cut + 1)));
+    name.append(label.slice(cut + 1));
+    return name;
   };
 
   // A re-render replaces the checkbox that was changed; focus moves to its replacement so keyboard users keep their place.
@@ -207,7 +216,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       entry.element.hidden = !visible;
       return any || visible;
     }, false);
-    displayedSection.hidden = !visit(displayedEntries);
+    visit(displayedEntries);
     visit(fieldEntries);
     relationsSection.hidden = !visit(relationEntries);
   };
@@ -232,19 +241,19 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     const hasChanges = changes.attach.length + changes.remove.length > 0;
     applyButton.disabled = !hasChanges || remaining === 0;
     applyButton.title = remaining === 0 ? "A query needs at least one column" : "Apply relation changes";
-    clearAll.disabled = !contextFieldNodes.some((node) => isChecked(node.expression));
+    clearAll.disabled = displayedColumns().length === 0;
   }
 
-  // Unchecks every field of the context. The staged changes are written only by Apply.
+  // Unchecks every displayed field, on any path. The staged changes are written only by Apply.
   function clearAllFields(): void {
-    for (const node of contextFieldNodes) pending.set(node.expression, false);
+    for (const expression of displayedColumns()) pending.set(expression, false);
     render();
   }
 
   function applyChanges(): void {
     const changes = stagedChanges();
     if (changes.attach.length + changes.remove.length === 0) return;
-    if (picker.onApply(changes) === false) return;
+    if (picker.onApply({ ...changes, order: displayedColumns() }) === false) return;
     popover.close();
   }
 
@@ -275,6 +284,8 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     const displayedScroll = displayedList.scrollTop;
     crumbs.replaceChildren(...crumbsFor());
     displayedEntries = displayedColumns().map((column) => ({ label: column, element: displayedRow(column) }));
+    displayedCount.textContent = String(displayedEntries.length);
+    displayedEmpty.hidden = displayedEntries.length > 0;
     displayedList.replaceChildren(...displayedEntries.map((entry) => entry.element));
     buildSections(picker.children(state.context));
     fieldsList.replaceChildren(...fieldEntries.map((entry) => entry.element));
@@ -293,21 +304,21 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   }
 
   const fieldsSection = el("div", "query-oquery-inline-relation-section");
-  fieldsSection.append(fieldsList);
+  fieldsSection.append(crumbs, search, fieldsList);
+  const displayedCount = el("span", "query-oquery-inline-relation-count");
+  const displayedEmpty = el("div", "query-oquery-inline-relation-empty", "No displayed fields. Check a field below to show it.");
   const displayedHead = el("div", "query-oquery-inline-relation-section-head");
-  displayedHead.append(el("span", "query-oquery-inline-relation-group", "Displayed fields"), clearAll, applyButton);
-  displayedSection.append(displayedHead, displayedList);
+  displayedHead.append(el("span", "query-oquery-inline-relation-group", "Displayed fields"), displayedCount, clearAll, applyButton);
+  displayedSection.append(displayedHead, displayedEmpty, displayedList);
   relationsSection.append(el("div", "query-oquery-inline-relation-group", "Collection relations"), relationsList);
 
   search.addEventListener("input", filterList);
   render();
   popover.open(trigger, "Fields visibility", [
     displayedSection,
-    crumbs,
-    search,
     fieldsSection,
     relationsSection,
-  ], trigger, undefined, { header: false });
+  ], trigger, picker.entityName);
   popover.node.dataset.picker = "relations";
   openPickers.set(popover, { list: fieldsList, refresh: render });
 }

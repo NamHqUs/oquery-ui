@@ -10,7 +10,6 @@ internal static class UpdatePlanner
 {
     private const string KeyAliasPrefix = "k";
     private const string KeySubqueryAlias = "__keys";
-    private const string ParameterMarker = "\n-- Parameters: ";
 
     public static IReadOnlyList<ModifyPlan> Compile(
         OQueryEngine engine,
@@ -53,6 +52,7 @@ internal static class UpdatePlanner
             Contexts = selection.Contexts
         };
         var keyQuery = engine.Query(keySelect).ToSql();
+        var keySql = BareSql(dialect, keyQuery.CommandText, keyQuery.Parameters);
 
         var table = dialect.RenderTable((Entity)target.Entity);
         var keyAlias = dialect.QuoteIdentifier(KeySubqueryAlias);
@@ -70,7 +70,7 @@ internal static class UpdatePlanner
         }
 
         var statement = $"UPDATE {table} SET {string.Join(", ", assignments)} " +
-            $"WHERE EXISTS (SELECT 1 FROM ({StripParameterComment(keyQuery.CommandText)}) {keyAlias} " +
+            $"WHERE EXISTS (SELECT 1 FROM ({keySql}) {keyAlias} " +
             $"WHERE {string.Join(" AND ", keyMatch)})";
 
         return new ModifyPlan(
@@ -92,11 +92,19 @@ internal static class UpdatePlanner
         return reasons;
     }
 
-    // The engine appends a parameter listing as a SQL comment; it would swallow the closing parenthesis of the subquery.
-    private static string StripParameterComment(string commandText)
+    // The engine renders parameters into its SQL text: SQL Server prepends a DECLARE block, other dialects append a
+    // parameter comment that would swallow the closing parenthesis. A subquery needs only the SELECT, with the
+    // parameters bound once, so the dialect's rendering is removed. A marker rendered with the same parameters
+    // reveals the exact prefix and suffix to strip.
+    private static string BareSql(ISqlDialect dialect, string renderedText, IReadOnlyList<SqlParameter> parameters)
     {
-        var index = commandText.IndexOf(ParameterMarker, StringComparison.Ordinal);
-        return index < 0 ? commandText : commandText[..index];
+        const string marker = "\u0001";
+        var values = parameters.Select(parameter => (parameter.Name, parameter.Value)).ToArray();
+        var wrapped = dialect.RenderQueryWithParameters(marker, values);
+        var markerIndex = wrapped.IndexOf(marker, StringComparison.Ordinal);
+        var prefix = wrapped[..markerIndex];
+        var suffix = wrapped[(markerIndex + marker.Length)..];
+        return renderedText[prefix.Length..^suffix.Length];
     }
 
     private static string KeyAlias(int index) => $"{KeyAliasPrefix}{index}";

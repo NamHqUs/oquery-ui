@@ -940,11 +940,12 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const entry = inlineResults[contextName];
     return entry?.statement ? withExplicitProjections(entry.statement, entry.result?.columns ?? []) : null;
   };
-  // Removes the lookup's unchecked columns, then adds the checked ones after the fkColumn item. Returns false, and keeps the lookup open, when the statement cannot take the change.
+  // Removes the lookup's unchecked columns, adds the checked ones after the fkColumn item, then takes the popup's column order. Returns false, and keeps the lookup open, when the statement cannot take the change.
   const applyInlineLookupColumns = (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges): boolean => {
     const statement = explicitStatementOf(contextName);
     const removed = statement && changes.remove.reduce<QueryStatementJson | null>((next, column) => next && removeStatementProjection(next, column), statement);
-    const next = removed && attachStatementProjections(removed, fkColumn, changes.attach);
+    const attached = removed && attachStatementProjections(removed, fkColumn, changes.attach);
+    const next = attached && (changes.order ? reorderStatementProjections(attached, changes.order) ?? attached : attached);
     if (!next) {
       notify(`Could not change the lookup columns of ${contextName}.`, "error");
       return false;

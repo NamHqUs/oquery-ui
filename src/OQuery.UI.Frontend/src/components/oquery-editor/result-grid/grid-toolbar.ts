@@ -1,4 +1,5 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
+import { buildEditButtons } from "./grid-actions";
 import { button, el } from "./grid-dom";
 import { openFilterMenu } from "./grid-filter-menu";
 import type { GridPopover } from "./grid-popover";
@@ -145,22 +146,6 @@ function buildTools(context: ToolbarContext): HTMLElement {
   const { options, state, popover, sorts, filterCount, showFilters, locked } = context;
   const tools = el("div", "query-oquery-inline-tools");
   if (!context.showTable || context.mode !== "data") return tools;
-  if (state.changes.size > 0) {
-    tools.append(button({
-      className: "query-oquery-inline-tool",
-      label: "Discard changes",
-      title: "Discard unsaved changes",
-      iconName: "refresh",
-      iconSize: 13,
-      disabled: locked,
-      onClick: () => {
-        state.changes.clear();
-        state.changedOnly = false;
-        options.onDiscardChanges?.();
-        options.onModeChange("data");
-      },
-    }));
-  }
   if (options.onReload) {
     tools.append(button({ className: "query-oquery-inline-tool", label: "Reload data", title: "Reload data and reset filters, sorts, and selection", iconName: "refresh", iconSize: 13, disabled: locked, onClick: () => options.onReload?.() }));
   }
@@ -245,12 +230,14 @@ function buildTools(context: ToolbarContext): HTMLElement {
 
 
 export function buildToolbar(context: ToolbarContext): HTMLElement {
-  const { options, mode } = context;
+  const { options, mode, state } = context;
   const entry = options.entry;
   const compact = options.variant === "compact";
+  // Pending cell edits take over the toolbar: only the save/edit controls remain until the edits are saved or discarded.
+  const editing = context.showTable && mode === "data" && state.changes.size > 0;
   const head = el("div", compact ? "query-oquery-inline-head is-compact" : "query-oquery-inline-head");
   if (!compact) {
-    head.append(buildModeToggle(options.contextName, mode, options.onModeChange));
+    if (!editing) head.append(buildModeToggle(options.contextName, mode, options.onModeChange));
     head.append(el("span", "query-oquery-inline-title", options.contextName));
   } else if (options.titleBar) {
     head.append(options.titleBar.lead);
@@ -258,15 +245,21 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
   const meta = el("span", entry.status === "failed" ? "query-oquery-inline-meta is-error" : "query-oquery-inline-meta", recordCount(entry));
   meta.setAttribute("aria-live", "polite");
   head.append(meta, el("span", "query-oquery-inline-spacer"));
-  head.append(buildTools(context));
-  const pages = pageCountOf(entry);
-  const page = entry.result?.page ?? 1;
-  if (context.showTable && mode === "data" && (pages > 1 || page > 1)) {
-    const onPageChange = context.locked ? undefined : options.onPageChange;
-    head.append(buildPager(compact ? `${entry.result?.name ?? "Lookup"}` : options.contextName, page, pages, onPageChange));
+  if (editing) {
+    const tools = el("div", "query-oquery-inline-tools");
+    tools.append(...buildEditButtons(options, state, context.locked));
+    head.append(tools);
+  } else {
+    head.append(buildTools(context));
+    const pages = pageCountOf(entry);
+    const page = entry.result?.page ?? 1;
+    if (context.showTable && mode === "data" && (pages > 1 || page > 1)) {
+      const onPageChange = context.locked ? undefined : options.onPageChange;
+      head.append(buildPager(compact ? `${entry.result?.name ?? "Lookup"}` : options.contextName, page, pages, onPageChange));
+    }
+    if (mode === "sql" && entry.sql) head.append(buildCopyButton(options.contextName, entry.sql));
   }
-  if (mode === "sql" && entry.sql) head.append(buildCopyButton(options.contextName, entry.sql));
-  if (!compact) {
+  if (!compact && !editing) {
     const clear = button({ className: "query-oquery-inline-clear", label: `Clear ${options.contextName} result`, title: "Clear result", iconName: "close", iconSize: 16, onClick: () => options.onClear?.() });
     head.append(clear);
   } else if (options.titleBar) {
@@ -274,3 +267,4 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
   }
   return head;
 }
+

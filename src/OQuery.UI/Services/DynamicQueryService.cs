@@ -319,6 +319,7 @@ public sealed class DynamicQueryService(
         return new QueryStatement(query.Entity)
         {
             Projections = query.Projections,
+            IsDistinct = query.IsDistinct,
             Filter = query.Filter is null ? null : PrepareGroup(query.Filter),
             Sorts = query.Sorts,
             Skip = query.Skip,
