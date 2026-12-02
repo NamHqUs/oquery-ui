@@ -34,6 +34,11 @@ describe("lookupTargetForColumn", () => {
     expect(lookupTargetForColumn("User", "School.Name", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"], refKey: "Id" });
   });
 
+  it("maps a dotted column through a collection to that collection, unfiltered", () => {
+    expect(lookupTargetForColumn("School", "Users.Name", relations)).toEqual({ relationName: "Users", refEntity: "User", path: ["Users"] });
+    expect(lookupExpression({ relationName: "Users", refEntity: "User", path: ["Users"] }, "Email")).toBe("Users.Email");
+  });
+
   it("returns null for a column that is not a relation key", () => {
     expect(lookupTargetForColumn("User", "Id", relations)).toBeNull();
     expect(lookupTargetForColumn("School", "Name", relations)).toBeNull();

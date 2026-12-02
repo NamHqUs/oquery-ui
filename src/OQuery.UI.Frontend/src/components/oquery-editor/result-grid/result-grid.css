@@ -1075,9 +1075,9 @@
   flex: 1 1 auto;
 }
 
-/* styles.css gives every button !important padding and line-height. The picker's controls reset them, so their content centres. */
+/* styles.css gives every button !important padding and line-height. The picker's controls reset them, so their content centres. Buttons styled as .button keep theirs. */
 .query-oquery-inline-relation-crumbs button,
-.query-oquery-inline-relation-section button {
+.query-oquery-inline-relation-section button:not(.button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1087,30 +1087,10 @@
   line-height: 1 !important;
 }
 
-.query-oquery-inline-relation-section-head .query-oquery-inline-relation-clear,
-.query-oquery-inline-relation-section-head .query-oquery-inline-relation-apply {
-  height: 22px;
+.query-oquery-inline-relation-section-head .button {
+  height: 24px;
   padding: 0 8px !important;
   font-size: 11px !important;
-}
-
-.query-oquery-inline-relation-clear {
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--grid-accent);
-  font: inherit;
-  cursor: pointer;
-}
-
-.query-oquery-inline-relation-clear:hover:not(:disabled) {
-  border-color: currentColor;
-  background: var(--grid-hover);
-}
-
-.query-oquery-inline-relation-clear:disabled {
-  color: #5d6a86;
-  cursor: default;
 }
 
 .query-oquery-inline-relation-fields {

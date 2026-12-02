@@ -47,7 +47,7 @@ const ICONS = {
   more: [["circle", { cx: "5", cy: "12", r: "1.6" }], ["circle", { cx: "12", cy: "12", r: "1.6" }], ["circle", { cx: "19", cy: "12", r: "1.6" }]],
   // A link: the column refers to a row of another entity.
   lookup: [["path", { d: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" }], ["path", { d: "M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" }]],
-  relation: [["circle", { cx: "6", cy: "12", r: "2.5" }], ["circle", { cx: "18", cy: "6", r: "2.5" }], ["circle", { cx: "18", cy: "18", r: "2.5" }], ["path", { d: "M8.2 11 15.8 7M8.2 13 15.8 17" }]],
+  eye: [["path", { d: "M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" }], ["circle", { cx: "12", cy: "12", r: "3" }]],
   "chevron-down": [["polyline", { points: "6 9 12 15 18 9" }]],
   sort: [["path", { d: "M7 4v16M3 16l4 4 4-4" }], ["path", { d: "M17 20V4M13 8l4-4 4 4" }]],
   "sort-asc": [["line", { x1: "12", y1: "19", x2: "12", y2: "5" }], ["polyline", { points: "5 12 12 5 19 12" }]],

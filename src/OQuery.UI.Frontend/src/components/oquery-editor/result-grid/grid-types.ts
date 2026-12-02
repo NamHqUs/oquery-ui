@@ -65,7 +65,7 @@ export type InlineRelationPicker = {
   state: RelationPickerState;
   // Rows under a relation path; null lists the root entity's fields and collection relations. Called again when the context changes.
   children: (expression: string | null) => InlineRelationNode[];
-  // The grid's visible columns, in order. A field row is shown in this order when its column is visible.
+  // The grid's visible columns, in order. The Displayed fields section lists them, and a dropped column takes its position.
   columns: () => string[];
   isAttached: (expression: string) => boolean;
   onApply: (changes: { attach: string[]; remove: string[] }) => boolean | void;

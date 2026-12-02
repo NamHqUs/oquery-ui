@@ -1,17 +1,17 @@
 import { button, el, icon } from "./grid-dom";
-import { moveColumn, pathColumns } from "../relation-picker-model";
+import { moveColumn } from "../relation-picker-model";
 import type { GridPopover } from "./grid-popover";
 import type { InlineRelationNode, InlineRelationPicker } from "./grid-types";
 
-// A rendered row and its node, kept so filtering can hide it.
-type Entry = { node: InlineRelationNode; element: HTMLElement };
+// A rendered row and its label, kept so filtering can hide it.
+type Entry = { label: string; element: HTMLElement };
 
 // The Relations popup that is open on each grid popover, with its list and a refresh that re-renders it in place.
 const openPickers = new WeakMap<GridPopover, { list: HTMLElement; refresh: () => void }>();
 
-// The picker has a context: the root entity, or a relation path the user moved into with a key link or a collection relation.
-// The context's fields and collection relations are listed. Checkboxes only stage changes; Apply writes them in one query
-// change. Reordering a visible column is written as soon as it is dropped.
+// The popup has three sections: the displayed fields (every visible column, on any path), the fields of the picker's context
+// (the root entity, or a relation path the user moved into), and the context's collection relations. Checkboxes only stage
+// changes; Apply writes them in one query change. Reordering a displayed field is written as soon as it is dropped.
 export function openRelationPicker(popover: GridPopover, picker: InlineRelationPicker, trigger: HTMLElement): void {
   // The same picker is already open on this popover, e.g. after the grid was rebuilt: its rows are re-rendered in place.
   const open = openPickers.get(popover);
@@ -23,11 +23,12 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   // Staged checkbox values, keyed by expression. They are diffed against the grid's columns when Apply is pressed.
   const pending = new Map<string, boolean>();
   // The context's fields and collection relations, as rendered. Fields are the Fields section's rows; relations the other's.
+  let contextFieldNodes: InlineRelationNode[] = [];
   let fieldNodes: InlineRelationNode[] = [];
   let fieldEntries: Entry[] = [];
   let relationEntries: Entry[] = [];
-  // The grid's visible columns of the context, in grid order. Their field rows lead the Fields section and can be reordered.
-  let shownColumns: string[] = [];
+  // The grid's visible columns, as rendered in the Displayed fields section.
+  let displayedEntries: Entry[] = [];
   let dragged: string | null = null;
 
   const crumbs = el("nav", "query-oquery-inline-relation-crumbs");
@@ -36,55 +37,77 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   search.type = "search";
   search.placeholder = "Search loaded fields and relations";
   search.setAttribute("aria-label", "Search relation fields");
+  const displayedList = el("div", "query-oquery-inline-relation-fields");
+  const displayedSection = el("div", "query-oquery-inline-relation-section");
   const fieldsList = el("div", "query-oquery-inline-relation-fields");
   const relationsList = el("div", "query-oquery-inline-relation-relations");
   const relationsSection = el("div", "query-oquery-inline-relation-section");
   const clearAll = button({
-    className: "query-oquery-inline-relation-clear",
+    className: "button query-oquery-inline-relation-clear",
     label: "Clear all fields",
     text: "Clear all",
+    iconName: "close",
+    iconSize: 12,
     onClick: () => clearAllFields(),
   });
   const applyButton = button({
     className: "button primary query-oquery-inline-relation-apply",
     label: "Apply relation changes",
     text: "Apply",
+    iconName: "check",
+    iconSize: 12,
     onClick: () => applyChanges(),
   });
 
   const isChecked = (expression: string) => pending.get(expression) ?? picker.isAttached(expression);
 
-  const columnIndex = (column: string) => shownColumns.findIndex((name) => name.toLowerCase() === column.toLowerCase());
+  const sameColumn = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
-  // Visible fields lead the section in grid order; the other fields keep the entity's order after them.
-  const orderFields = (nodes: InlineRelationNode[]): InlineRelationNode[] => {
-    const position = (node: InlineRelationNode) => (node.kind === "field"
-      ? (columnIndex(node.expression) < 0 ? shownColumns.length : columnIndex(node.expression))
-      : 0);
-    return nodes
-      .map((node, index) => ({ node, index }))
-      .sort((left, right) => position(left.node) - position(right.node) || left.index - right.index)
-      .map(({ node }) => node);
+  // The index of a visible column in the grid's column order, or -1 when it is not visible.
+  const columnIndex = (column: string) => picker.columns().findIndex((name) => sameColumn(name, column));
+
+  // The displayed fields: the grid's columns that are checked, then checked fields the grid does not show yet, in check order.
+  const displayedColumns = (): string[] => {
+    const columns = picker.columns();
+    const added = [...pending]
+      .filter(([expression, checked]) => checked && !columns.some((column) => sameColumn(column, expression)))
+      .map(([expression]) => expression);
+    return [...columns.filter((column) => isChecked(column)), ...added];
   };
 
-  // Moves a visible column to `position` among the context's columns. The grid reloads with the new order.
-  const reorderField = (column: string, position: number) => {
+  // Moves a grid column to the position of `target` in the grid's column order. The grid reloads with the new order.
+  const reorderColumn = (column: string, target: string) => {
     const from = columnIndex(column);
-    if (from < 0 || position < 0 || position >= shownColumns.length || position === from) return;
-    picker.onReorder(moveColumn(picker.columns(), state.context, column, position));
+    const to = columnIndex(target);
+    if (from < 0 || to < 0 || from === to) return;
+    picker.onReorder(moveColumn(picker.columns(), column, to));
+  };
+
+  // A row with a checkbox that stages its expression. A change re-renders both sections, so the field moves to its new section.
+  const checkRow = (expression: string, label: string, className: string): HTMLElement => {
+    const row = el("label", className);
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = isChecked(expression);
+    box.dataset.expression = expression;
+    box.addEventListener("change", () => {
+      pending.set(expression, box.checked);
+      render();
+      focusCheckbox(expression);
+    });
+    row.append(box, el("span", "query-oquery-inline-relation-name", label));
+    return row;
+  };
+
+  // A re-render replaces the checkbox that was changed; focus moves to its replacement so keyboard users keep their place.
+  const focusCheckbox = (expression: string) => {
+    const box = [...popover.node.querySelectorAll<HTMLInputElement>("input[data-expression]")]
+      .find((input) => input.dataset.expression === expression);
+    box?.focus();
   };
 
   const fieldRow = (node: InlineRelationNode): HTMLElement => {
-    const row = el("label", "query-oquery-inline-relation-row is-field");
-    const box = el("input");
-    box.type = "checkbox";
-    box.checked = isChecked(node.expression);
-    box.dataset.expression = node.expression;
-    box.addEventListener("change", () => {
-      pending.set(node.expression, box.checked);
-      updateControls();
-    });
-    row.append(box, el("span", "query-oquery-inline-relation-name", node.label));
+    const row = checkRow(node.expression, node.label, "query-oquery-inline-relation-row is-field");
     if (node.lookupExpression) {
       const target = node.lookupExpression;
       row.append(button({
@@ -101,41 +124,46 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
         },
       }));
     }
-    if (columnIndex(node.expression) >= 0) {
-      row.classList.add("is-shown");
-      row.draggable = true;
-      const grip = el("span", "query-oquery-inline-relation-grip", "⠿");
-      grip.setAttribute("aria-hidden", "true");
-      row.prepend(grip);
-      row.addEventListener("dragstart", (event) => {
-        dragged = node.expression;
-        event.dataTransfer?.setData("text/plain", node.expression);
-        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-      });
-      row.addEventListener("dragend", () => {
-        dragged = null;
-        fieldsList.querySelectorAll(".is-drop-target").forEach((item) => item.classList.remove("is-drop-target"));
-      });
-      row.addEventListener("dragover", (event) => {
-        if (!dragged || dragged === node.expression) return;
-        event.preventDefault();
-        row.classList.add("is-drop-target");
-      });
-      row.addEventListener("dragleave", () => row.classList.remove("is-drop-target"));
-      row.addEventListener("drop", (event) => {
-        event.preventDefault();
-        row.classList.remove("is-drop-target");
-        const source = dragged;
-        dragged = null;
-        if (source) reorderField(source, columnIndex(node.expression));
-      });
-      // Alt+Up and Alt+Down move the field one column earlier or later, for keyboard users.
-      row.addEventListener("keydown", (event) => {
-        if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-        event.preventDefault();
-        reorderField(node.expression, columnIndex(node.expression) + (event.key === "ArrowUp" ? -1 : 1));
-      });
-    }
+    return row;
+  };
+
+  // A displayed field is a checked row that stages its removal when unchecked. Its grip reorders it, by drag or with Alt + Up/Down.
+  const displayedRow = (column: string): HTMLElement => {
+    const row = checkRow(column, column, "query-oquery-inline-relation-row is-field is-shown");
+    row.draggable = true;
+    const grip = el("span", "query-oquery-inline-relation-grip", "⠿");
+    grip.setAttribute("aria-hidden", "true");
+    row.prepend(grip);
+    row.addEventListener("dragstart", (event) => {
+      dragged = column;
+      event.dataTransfer?.setData("text/plain", column);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    });
+    row.addEventListener("dragend", () => {
+      dragged = null;
+      displayedList.querySelectorAll(".is-drop-target").forEach((item) => item.classList.remove("is-drop-target"));
+    });
+    row.addEventListener("dragover", (event) => {
+      if (!dragged || dragged === column) return;
+      event.preventDefault();
+      row.classList.add("is-drop-target");
+    });
+    row.addEventListener("dragleave", () => row.classList.remove("is-drop-target"));
+    row.addEventListener("drop", (event) => {
+      event.preventDefault();
+      row.classList.remove("is-drop-target");
+      const source = dragged;
+      dragged = null;
+      if (source) reorderColumn(source, column);
+    });
+    // Alt+Up and Alt+Down move the column past its neighbour in the displayed list, for keyboard users.
+    row.addEventListener("keydown", (event) => {
+      if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      const list = displayedColumns();
+      const neighbour = list[list.findIndex((name) => sameColumn(name, column)) + (event.key === "ArrowUp" ? -1 : 1)];
+      if (neighbour !== undefined) reorderColumn(column, neighbour);
+    });
     return row;
   };
 
@@ -158,13 +186,15 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   };
 
   const buildEntries = (nodes: InlineRelationNode[]): Entry[] => nodes.map((node) => ({
-    node,
+    label: node.label,
     element: node.kind === "field" ? fieldRow(node) : relationRow(node),
   }));
 
+  // Checked fields of the context are in the Displayed fields section, so the Fields section lists only the unchecked ones.
   // Fields and collection relations are separate sections. Lookups are reached through their key's link on the field row.
   const buildSections = (nodes: InlineRelationNode[]): void => {
-    fieldNodes = nodes.filter((node) => node.kind === "field");
+    contextFieldNodes = nodes.filter((node) => node.kind === "field");
+    fieldNodes = contextFieldNodes.filter((node) => !isChecked(node.expression));
     fieldEntries = buildEntries(fieldNodes);
     relationEntries = buildEntries(nodes.filter((node) => node.kind === "relation"));
   };
@@ -173,10 +203,11 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const filterList = () => {
     const query = search.value.trim().toLowerCase();
     const visit = (entries: Entry[]): boolean => entries.reduce((any, entry) => {
-      const visible = !query || entry.node.label.toLowerCase().includes(query);
+      const visible = !query || entry.label.toLowerCase().includes(query);
       entry.element.hidden = !visible;
       return any || visible;
     }, false);
+    displayedSection.hidden = !visit(displayedEntries);
     visit(fieldEntries);
     relationsSection.hidden = !visit(relationEntries);
   };
@@ -201,12 +232,12 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     const hasChanges = changes.attach.length + changes.remove.length > 0;
     applyButton.disabled = !hasChanges || remaining === 0;
     applyButton.title = remaining === 0 ? "A query needs at least one column" : "Apply relation changes";
-    clearAll.disabled = !fieldNodes.some((node) => isChecked(node.expression));
+    clearAll.disabled = !contextFieldNodes.some((node) => isChecked(node.expression));
   }
 
   // Unchecks every field of the context. The staged changes are written only by Apply.
   function clearAllFields(): void {
-    for (const node of fieldNodes) pending.set(node.expression, false);
+    for (const node of contextFieldNodes) pending.set(node.expression, false);
     render();
   }
 
@@ -241,12 +272,15 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
 
   function render(): void {
     const scroll = fieldsList.scrollTop;
+    const displayedScroll = displayedList.scrollTop;
     crumbs.replaceChildren(...crumbsFor());
-    shownColumns = pathColumns(picker.columns(), state.context);
-    buildSections(orderFields(picker.children(state.context)));
+    displayedEntries = displayedColumns().map((column) => ({ label: column, element: displayedRow(column) }));
+    displayedList.replaceChildren(...displayedEntries.map((entry) => entry.element));
+    buildSections(picker.children(state.context));
     fieldsList.replaceChildren(...fieldEntries.map((entry) => entry.element));
     relationsList.replaceChildren(...relationEntries.map((entry) => entry.element));
     fieldsList.scrollTop = scroll;
+    displayedList.scrollTop = displayedScroll;
     filterList();
     updateControls();
   }
@@ -259,15 +293,18 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   }
 
   const fieldsSection = el("div", "query-oquery-inline-relation-section");
-  const fieldsHead = el("div", "query-oquery-inline-relation-section-head");
-  fieldsHead.append(el("span", "query-oquery-inline-relation-group", "Fields"), clearAll, applyButton);
-  fieldsSection.append(fieldsHead, search, fieldsList);
+  fieldsSection.append(fieldsList);
+  const displayedHead = el("div", "query-oquery-inline-relation-section-head");
+  displayedHead.append(el("span", "query-oquery-inline-relation-group", "Displayed fields"), clearAll, applyButton);
+  displayedSection.append(displayedHead, displayedList);
   relationsSection.append(el("div", "query-oquery-inline-relation-group", "Collection relations"), relationsList);
 
   search.addEventListener("input", filterList);
   render();
-  popover.open(trigger, `Relations from ${picker.entityName}`, [
+  popover.open(trigger, "Fields visibility", [
+    displayedSection,
     crumbs,
+    search,
     fieldsSection,
     relationsSection,
   ], trigger, undefined, { header: false });

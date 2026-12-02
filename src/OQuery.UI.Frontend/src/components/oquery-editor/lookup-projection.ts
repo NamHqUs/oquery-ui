@@ -18,13 +18,17 @@ function sameName(left: string, right: string): boolean {
 // A relation may repeat in the chain (Employee.Manager.Manager). Each level is opened by the user, so the chain has no fixed depth.
 export function lookupTargetForColumn(entityName: string, column: string, relations: DomainRelation[] | undefined, parentPath: string[] = []): LookupTarget | null {
   if (sameName(column, "Id")) return null;
+  const views = navigableRelationsForEntity(entityName, relations);
   const relationColumn = column.split(".")[0] ?? column;
+  // A dotted column through a collection (Orders.Id on Seller) browses that collection. The row holds no foreign key for it, so the lookup is unfiltered.
+  if (column.includes(".")) {
+    const collection = views.find((candidate) => candidate.side === "target" && sameName(candidate.name, relationColumn));
+    if (collection) return { relationName: collection.name, refEntity: collection.refEntity, path: [...parentPath, collection.name] };
+  }
   const relatedColumn = column.includes(".")
-    ? navigableRelationsForEntity(entityName, relations)
-      .find((candidate) => candidate.side === "source" && sameName(candidate.name, relationColumn))
-      ?.fromFields[0]
+    ? views.find((candidate) => candidate.side === "source" && sameName(candidate.name, relationColumn))?.fromFields[0]
     : undefined;
-  const view = navigableRelationsForEntity(entityName, relations)
+  const view = views
     .find((candidate) => candidate.side === "source"
       && candidate.fromFields.length === 1
       && sameName(candidate.fromFields[0]!, relatedColumn ?? column));

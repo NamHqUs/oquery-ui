@@ -131,6 +131,15 @@ describe("grid statement model", () => {
     expect(attachStatementProjections({ ...base, projections: null }, "SchoolId", ["School.Name"])).toBeNull();
   });
 
+  it("adds a collection's fields after the last projection of that collection", () => {
+    const statement = { entity: "Sellers", projection: [{ field: { kind: "field", field: "*" } }, field("Orders.Id"), field("Orders.Status"), field("Name")] };
+
+    expect(attachStatementProjections(statement, "Orders.Id", ["Orders.Total"])?.projection)
+      .toEqual([{ field: { kind: "field", field: "*" } }, field("Orders.Id"), field("Orders.Status"), field("Orders.Total"), field("Name")]);
+    expect(attachStatementProjections({ entity: "Sellers", projection: [field("Id")] }, "Orders.Id", ["Orders.Total"])?.projection)
+      .toEqual([field("Id"), field("Orders.Total")]);
+  });
+
   it("lists the grid's columns as projections when the statement has none, so a lookup can attach to User:", () => {
     const serverShape = { entity: "User", projection: [] };
 

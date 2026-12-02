@@ -273,16 +273,30 @@ export function removeStatementProjection(base: QueryStatementJson, column: stri
 }
 
 /**
- * A copy of the statement with each expression added as a field projection right after the fkColumn item, or at the end
- * when that item is absent (a wildcard). Null when the statement has no explicit projections to extend.
+ * A copy of the statement with each expression added as a field projection right after the anchor column, or at the end
+ * when that column is absent (a wildcard). A dotted anchor (Orders.Id, School.Name) keeps its path together, so the fields go
+ * after the last projection of that path. Null when the statement has no explicit projections to extend.
  */
 export function attachStatementProjections(base: QueryStatementJson, fkColumn: string, expressions: string[]): QueryStatementJson | null {
   const projections = [...projectionsOf(base)];
   if (projections.length === 0) return null;
-  const anchor = projections.findIndex((projection) => projectionColumn(projection) === fkColumn);
   const added = expressions.map((expression) => ({ field: { kind: "field", field: expression } }));
-  projections.splice(anchor < 0 ? projections.length : anchor + 1, 0, ...added);
+  projections.splice(attachIndex(projections, fkColumn), 0, ...added);
   return withProjections(base, projections);
+}
+
+function attachIndex(projections: unknown[], anchorColumn: string): number {
+  const anchor = projections.findIndex((projection) => projectionColumn(projection) === anchorColumn);
+  const dot = anchorColumn.lastIndexOf(".");
+  if (dot > 0) {
+    const prefix = anchorColumn.slice(0, dot + 1).toLowerCase();
+    let last = -1;
+    projections.forEach((projection, index) => {
+      if (projectionColumn(projection)?.toLowerCase().startsWith(prefix)) last = index;
+    });
+    if (last >= 0) return last + 1;
+  }
+  return anchor < 0 ? projections.length : anchor + 1;
 }
 
 /**

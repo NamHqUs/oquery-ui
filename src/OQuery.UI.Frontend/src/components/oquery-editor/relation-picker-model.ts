@@ -65,28 +65,13 @@ export function relationPickerChildren(input: RelationPickerInput): InlineRelati
   return [...fields, ...collections];
 }
 
-// The grid columns that are fields of a relation path (the root's fields when the path is null), in grid order.
-export function pathColumns(columns: string[], expression: string | null): string[] {
-  const prefix = expression ? `${expression.toLowerCase()}.` : "";
-  return columns.filter((column) => {
-    const lower = column.toLowerCase();
-    return lower.startsWith(prefix) && !lower.slice(prefix.length).includes(".");
-  });
-}
-
-// The grid columns with one of the path's fields moved to `position` among those fields. Other columns keep their places.
-export function moveColumn(columns: string[], expression: string | null, column: string, position: number): string[] {
-  const slots = columns.flatMap((name, index) => (pathColumns([name], expression).length ? [index] : []));
-  const order = slots.map((index) => columns[index]!);
-  const from = order.findIndex((name) => sameName(name, column));
+// The grid columns with `column` moved to `position` in the full column order. Other columns keep their relative order.
+export function moveColumn(columns: string[], column: string, position: number): string[] {
+  const from = columns.findIndex((name) => sameName(name, column));
   if (from < 0) return columns;
-  const next = [...order];
+  const next = [...columns];
   const [moved] = next.splice(from, 1);
   next.splice(Math.max(0, Math.min(position, next.length)), 0, moved!);
-  const result = [...columns];
-  slots.forEach((slot, index) => {
-    result[slot] = next[index]!;
-  });
-  return result;
+  return next;
 }
 

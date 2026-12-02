@@ -191,9 +191,9 @@ function buildTools(context: ToolbarContext): HTMLElement {
   if (options.relationPicker) {
     const relationButton = button({
       className: "query-oquery-inline-tool query-oquery-inline-relations-button",
-      label: "Relations",
-      title: "Choose a relation to browse",
-      iconName: "relation",
+      label: "Fields visibility",
+      title: "Fields visibility",
+      iconName: "eye",
       iconSize: 13,
       disabled: locked,
       onClick: () => openRelationPicker(popover, options.relationPicker!, relationButton),

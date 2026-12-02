@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DomainRelation, MetadataEntity } from "../domains/domain-model";
-import { moveColumn, pathColumns, relationPickerChildren } from "./relation-picker-model";
+import { moveColumn, relationPickerChildren } from "./relation-picker-model";
 
 const entities: MetadataEntity[] = [
   { name: "User", fields: [{ name: "Id" }, { name: "Name" }, { name: "SchoolId" }, { name: "ManagerId" }] },
@@ -57,17 +57,16 @@ describe("relationPickerChildren", () => {
   });
 });
 
-describe("pathColumns and moveColumn", () => {
+describe("moveColumn", () => {
   const columns = ["Id", "Manager.Name", "Name", "Manager.Department.Name", "Manager.Id"];
 
-  it("selects the direct fields of a path in grid order", () => {
-    expect(pathColumns(columns, null)).toEqual(["Id", "Name"]);
-    expect(pathColumns(columns, "Manager")).toEqual(["Manager.Name", "Manager.Id"]);
+  it("moves a column to a position in the full column order", () => {
+    expect(moveColumn(columns, "Manager.Id", 1)).toEqual(["Id", "Manager.Id", "Manager.Name", "Name", "Manager.Department.Name"]);
+    expect(moveColumn(columns, "Id", 4)).toEqual(["Manager.Name", "Name", "Manager.Department.Name", "Manager.Id", "Id"]);
+    expect(moveColumn(["Id", "Name", "Age"], "Age", 0)).toEqual(["Age", "Id", "Name"]);
   });
 
-  it("moves a path field among the path's columns and leaves other columns in place", () => {
-    expect(moveColumn(columns, "Manager", "Manager.Id", 0)).toEqual(["Id", "Manager.Id", "Name", "Manager.Department.Name", "Manager.Name"]);
-    expect(moveColumn(columns, null, "Name", 0)).toEqual(["Name", "Manager.Name", "Id", "Manager.Department.Name", "Manager.Id"]);
-    expect(moveColumn(["Id", "Name", "Age"], null, "Age", 0)).toEqual(["Age", "Id", "Name"]);
+  it("returns the columns unchanged when the column is not visible", () => {
+    expect(moveColumn(columns, "Missing", 0)).toBe(columns);
   });
 });
