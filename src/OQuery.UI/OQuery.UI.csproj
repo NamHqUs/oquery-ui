@@ -32,7 +32,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\OQuery.UI.Abstracts\OQuery.UI.Abstracts.csproj" />
 		<ProjectReference Include="..\OQuery.UI.Storage.Files\OQuery.UI.Storage.Files.csproj" />
-		<ProjectReference Include="..\OQuery.Dialects.Common\OQuery.Dialects.Common.csproj" />
+		<ProjectReference Include="..\..\oquery\src\OQuery.Core\OQuery.Core.csproj" />
 	</ItemGroup>
 
 	<!-- Build the frontend and embed its output under the "ui" manifest prefix. -->

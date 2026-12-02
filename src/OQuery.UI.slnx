@@ -10,19 +10,19 @@
     <Project Path="OQuery.UI/OQuery.UI.csproj" />
   </Folder>
   <Folder Name="/Dialects/">
-    <Project Path="OQuery.Dialects.Common/OQuery.Dialects.Common.csproj" />
-    <Project Path="OQuery.Dialects.CockroachDb/OQuery.Dialects.CockroachDb.csproj" />
-    <Project Path="OQuery.Dialects.Db2/OQuery.Dialects.Db2.csproj" />
-    <Project Path="OQuery.Dialects.Firebird/OQuery.Dialects.Firebird.csproj" />
-    <Project Path="OQuery.Dialects.MySql/OQuery.Dialects.MySql.csproj" />
-    <Project Path="OQuery.Dialects.Oracle/OQuery.Dialects.Oracle.csproj" />
-    <Project Path="OQuery.Dialects.Postgres/OQuery.Dialects.Postgres.csproj" />
-    <Project Path="OQuery.Dialects.SapHana/OQuery.Dialects.SapHana.csproj" />
-    <Project Path="OQuery.Dialects.Sqlite/OQuery.Dialects.Sqlite.csproj" />
-    <Project Path="OQuery.Dialects.SqlServer/OQuery.Dialects.SqlServer.csproj" />
+    <Project Path="../oquery/src/OQuery.CockroachDb/OQuery.CockroachDb.csproj" />
+    <Project Path="../oquery/src/OQuery.Db2/OQuery.Db2.csproj" />
+    <Project Path="../oquery/src/OQuery.Firebird/OQuery.Firebird.csproj" />
+    <Project Path="../oquery/src/OQuery.MySql/OQuery.MySql.csproj" />
+    <Project Path="../oquery/src/OQuery.Oracle/OQuery.Oracle.csproj" />
+    <Project Path="../oquery/src/OQuery.Postgres/OQuery.Postgres.csproj" />
+    <Project Path="../oquery/src/OQuery.SapHana/OQuery.SapHana.csproj" />
+    <Project Path="../oquery/src/OQuery.Sqlite/OQuery.Sqlite.csproj" />
+    <Project Path="../oquery/src/OQuery.SqlServer/OQuery.SqlServer.csproj" />
   </Folder>
   <Folder Name="/Core/">
-    <Project Path="../oquery/src/OQuery/OQuery.csproj" />
+    <Project Path="../oquery/src/OQuery.Abstracts/OQuery.Abstracts.csproj" />
+    <Project Path="../oquery/src/OQuery.Core/OQuery.Core.csproj" />
     <Project Path="../oquery/src/OQuery.UnitTest/OQuery.UnitTest.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">

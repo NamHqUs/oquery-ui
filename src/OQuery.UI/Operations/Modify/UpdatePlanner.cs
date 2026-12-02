@@ -16,7 +16,7 @@ internal static class UpdatePlanner
         OQueryEngine engine,
         IMetadataProvider metaProvider,
         ISqlDialect dialect,
-        QueryDefinition selection,
+        QueryStatement selection,
         IReadOnlyDictionary<string, object?> values,
         Func<IEntity, IReadOnlyList<string>?> primaryKeys)
     {
@@ -39,11 +39,11 @@ internal static class UpdatePlanner
         OQueryEngine engine,
         IMetadataProvider metaProvider,
         ISqlDialect dialect,
-        QueryDefinition selection,
+        QueryStatement selection,
         OperationTarget target,
         IReadOnlyDictionary<string, object?> values)
     {
-        var keySelect = new QueryDefinition(selection.Entity)
+        var keySelect = new QueryStatement(selection.Entity)
         {
             Projections = target.KeyPaths
                 .Select((path, index) => new ProjectionDefinition(path, KeyAlias(index)))
@@ -82,7 +82,7 @@ internal static class UpdatePlanner
 
     // Confirmation is structural, not based on a row count: a write without a Where can change every row of its
     // target, and a collection relation changes rows under each matched parent.
-    private static IReadOnlyList<string> ConfirmationReasons(QueryDefinition selection, OperationTarget target)
+    private static IReadOnlyList<string> ConfirmationReasons(QueryStatement selection, OperationTarget target)
     {
         var reasons = new List<string>();
         if (selection.Filter is null)

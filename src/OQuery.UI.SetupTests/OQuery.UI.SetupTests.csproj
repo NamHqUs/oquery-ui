@@ -9,15 +9,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OQuery.UI.Abstracts\OQuery.UI.Abstracts.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.Sqlite\OQuery.Dialects.Sqlite.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.SqlServer\OQuery.Dialects.SqlServer.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.Postgres\OQuery.Dialects.Postgres.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.CockroachDb\OQuery.Dialects.CockroachDb.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.MySql\OQuery.Dialects.MySql.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.Oracle\OQuery.Dialects.Oracle.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.Db2\OQuery.Dialects.Db2.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.Firebird\OQuery.Dialects.Firebird.csproj" />
-    <ProjectReference Include="..\OQuery.Dialects.SapHana\OQuery.Dialects.SapHana.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.Sqlite\OQuery.Sqlite.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.SqlServer\OQuery.SqlServer.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.Postgres\OQuery.Postgres.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.CockroachDb\OQuery.CockroachDb.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.MySql\OQuery.MySql.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.Oracle\OQuery.Oracle.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.Db2\OQuery.Db2.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.Firebird\OQuery.Firebird.csproj" />
+    <ProjectReference Include="..\..\oquery\src\OQuery.SapHana\OQuery.SapHana.csproj" />
   </ItemGroup>
 
   <ItemGroup>
