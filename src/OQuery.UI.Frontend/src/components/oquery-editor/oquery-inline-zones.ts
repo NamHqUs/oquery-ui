@@ -380,7 +380,7 @@ export class InlineResultZones {
   private relationStateFor(contextName: string): RelationPickerState {
     let state = this.relationStates.get(contextName);
     if (!state) {
-      state = { context: null, expanded: new Set() };
+      state = { context: null };
       this.relationStates.set(contextName, state);
     }
     return state;

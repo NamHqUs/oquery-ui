@@ -57,13 +57,13 @@ export type InlineRelationNode = {
   lookupExpression?: string;
 };
 
-// The picker's place, kept by the editor so a rebuilt grid reopens the same path with the same relations expanded.
-export type RelationPickerState = { context: string | null; expanded: Set<string> };
+// The picker's place, kept by the editor so a rebuilt grid reopens the same path.
+export type RelationPickerState = { context: string | null };
 
 export type InlineRelationPicker = {
   entityName: string;
   state: RelationPickerState;
-  // Rows under a relation path; null lists the root entity's fields and collection relations. Called again when a row is expanded.
+  // Rows under a relation path; null lists the root entity's fields and collection relations. Called again when the context changes.
   children: (expression: string | null) => InlineRelationNode[];
   // The grid's visible columns, in order. A field row is shown in this order when its column is visible.
   columns: () => string[];

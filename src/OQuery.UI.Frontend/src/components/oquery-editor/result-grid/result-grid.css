@@ -501,23 +501,6 @@
   justify-content: flex-end;
 }
 
-.query-oquery-inline-column-link {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--relation-color, var(--grid-accent));
-  cursor: pointer;
-}
-
-.query-oquery-inline-column-link:hover:not(:disabled) {
-  border-color: currentColor;
-  background: var(--grid-hover);
-}
-
 .query-oquery-inline-column-label {
   display: inline-flex;
   align-items: center;
@@ -1059,9 +1042,9 @@
 
 .query-oquery-inline-relation-search {
   box-sizing: border-box;
-  width: calc(100% - 20px);
+  width: calc(100% - 8px);
   height: 28px;
-  margin: 4px 10px 6px;
+  margin: 4px 4px 6px;
   padding: 0 8px;
   border: 1px solid var(--grid-border);
   border-radius: 4px;
@@ -1070,11 +1053,69 @@
   font-size: 11px;
 }
 
-.query-oquery-inline-relation-list {
+/* The picker does not scroll as a whole: only the Fields list does, so its search and header stay in view. */
+.query-oquery-inline-popover[data-picker="relations"] {
+  max-height: none !important;
+  overflow: visible;
+}
+
+.query-oquery-inline-relation-section {
   min-width: 320px;
-  max-height: min(360px, 50vh);
+  padding: 0 4px;
+}
+
+.query-oquery-inline-relation-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 4px;
+}
+
+.query-oquery-inline-relation-section-head > .query-oquery-inline-relation-group {
+  flex: 1 1 auto;
+}
+
+/* styles.css gives every button !important padding and line-height. The picker's controls reset them, so their content centres. */
+.query-oquery-inline-relation-crumbs button,
+.query-oquery-inline-relation-section button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 0 !important;
+  line-height: 1 !important;
+}
+
+.query-oquery-inline-relation-section-head .query-oquery-inline-relation-clear,
+.query-oquery-inline-relation-section-head .query-oquery-inline-relation-apply {
+  height: 22px;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+}
+
+.query-oquery-inline-relation-clear {
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--grid-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.query-oquery-inline-relation-clear:hover:not(:disabled) {
+  border-color: currentColor;
+  background: var(--grid-hover);
+}
+
+.query-oquery-inline-relation-clear:disabled {
+  color: #5d6a86;
+  cursor: default;
+}
+
+.query-oquery-inline-relation-fields {
+  max-height: min(240px, 35vh);
   overflow-y: auto;
-  padding: 0 4px 4px;
 }
 
 .query-oquery-inline-relation-group {
@@ -1142,10 +1183,18 @@
   gap: 2px;
   margin: 8px 10px 6px;
   font-size: 11px;
+  line-height: 22px;
+}
+
+/* Every crumb, separator, and current name share one 22px line box, so their text sits on the same baseline. */
+.query-oquery-inline-relation-crumbs > * {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  line-height: 22px;
 }
 
 .query-oquery-inline-relation-crumb {
-  height: 22px;
   padding: 0 4px;
   border: 0;
   border-radius: 3px;
@@ -1174,7 +1223,6 @@
   width: 20px;
   height: 20px;
   margin-left: auto;
-  padding: 0;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
@@ -1187,14 +1235,13 @@
   background: var(--grid-hover);
 }
 
-.query-oquery-inline-relation-toggle {
-  display: flex;
+.query-oquery-inline-relation-row .query-oquery-inline-relation-item {
   flex: 1 1 auto;
-  align-items: center;
-  gap: 6px;
+  justify-content: flex-start;
+  width: 100%;
   min-width: 0;
   height: 26px;
-  padding: 0 4px;
+  padding: 0 6px !important;
   border: 0;
   background: transparent;
   color: inherit;
@@ -1203,8 +1250,11 @@
   cursor: pointer;
 }
 
-.query-oquery-inline-relation-toggle > svg,
-.query-oquery-inline-relation-row > svg {
+.query-oquery-inline-relation-row .query-oquery-inline-relation-item:hover {
+  background: var(--grid-hover);
+}
+
+.query-oquery-inline-relation-item > svg {
   flex: none;
   color: #8c99b2;
 }

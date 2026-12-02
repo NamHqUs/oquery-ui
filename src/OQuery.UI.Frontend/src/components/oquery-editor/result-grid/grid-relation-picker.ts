@@ -3,29 +3,15 @@ import { moveColumn, pathColumns } from "../relation-picker-model";
 import type { GridPopover } from "./grid-popover";
 import type { InlineRelationNode, InlineRelationPicker } from "./grid-types";
 
-// A rendered row and the rows under it, when its relation is expanded. The tree drives filtering; the DOM gets the flattened list.
-type Entry = { node: InlineRelationNode; element: HTMLElement; children: Entry[] };
-type Group = { title: HTMLElement; entries: Entry[] };
-
-const INDENT_PX = 14;
-const BASE_PADDING_PX = 10;
-
-// Lookups are reached through their key's link on the field row, so only fields and collection relations are grouped.
-const GROUPS: { title: string; pick: (node: InlineRelationNode) => boolean }[] = [
-  { title: "Fields", pick: (node) => node.kind === "field" },
-  { title: "Collection relations", pick: (node) => node.kind === "relation" },
-];
+// A rendered row and its node, kept so filtering can hide it.
+type Entry = { node: InlineRelationNode; element: HTMLElement };
 
 // The Relations popup that is open on each grid popover, with its list and a refresh that re-renders it in place.
 const openPickers = new WeakMap<GridPopover, { list: HTMLElement; refresh: () => void }>();
 
-function flatten(entries: Entry[]): HTMLElement[] {
-  return entries.flatMap((entry) => [entry.element, ...flatten(entry.children)]);
-}
-
-// The picker has a context: the root entity, or a relation path the user moved into with a key link. The context's fields and
-// collection relations are listed, and each relation expands in place. A field checkbox mirrors its grid column and writes
-// the query as soon as it changes.
+// The picker has a context: the root entity, or a relation path the user moved into with a key link or a collection relation.
+// The context's fields and collection relations are listed. Checkboxes only stage changes; Apply writes them in one query
+// change. Reordering a visible column is written as soon as it is dropped.
 export function openRelationPicker(popover: GridPopover, picker: InlineRelationPicker, trigger: HTMLElement): void {
   // The same picker is already open on this popover, e.g. after the grid was rebuilt: its rows are re-rendered in place.
   const open = openPickers.get(popover);
@@ -34,9 +20,12 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     return;
   }
   const { state } = picker;
-  // Checkbox values awaiting the query reload that follows a change. The reload shows the column, so the entry is kept.
+  // Staged checkbox values, keyed by expression. They are diffed against the grid's columns when Apply is pressed.
   const pending = new Map<string, boolean>();
-  let groups: Group[] = [];
+  // The context's fields and collection relations, as rendered. Fields are the Fields section's rows; relations the other's.
+  let fieldNodes: InlineRelationNode[] = [];
+  let fieldEntries: Entry[] = [];
+  let relationEntries: Entry[] = [];
   // The grid's visible columns of the context, in grid order. Their field rows lead the Fields section and can be reordered.
   let shownColumns: string[] = [];
   let dragged: string | null = null;
@@ -47,7 +36,21 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   search.type = "search";
   search.placeholder = "Search loaded fields and relations";
   search.setAttribute("aria-label", "Search relation fields");
-  const list = el("div", "query-oquery-inline-relation-list");
+  const fieldsList = el("div", "query-oquery-inline-relation-fields");
+  const relationsList = el("div", "query-oquery-inline-relation-relations");
+  const relationsSection = el("div", "query-oquery-inline-relation-section");
+  const clearAll = button({
+    className: "query-oquery-inline-relation-clear",
+    label: "Clear all fields",
+    text: "Clear all",
+    onClick: () => clearAllFields(),
+  });
+  const applyButton = button({
+    className: "button primary query-oquery-inline-relation-apply",
+    label: "Apply relation changes",
+    text: "Apply",
+    onClick: () => applyChanges(),
+  });
 
   const isChecked = (expression: string) => pending.get(expression) ?? picker.isAttached(expression);
 
@@ -71,21 +74,15 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     picker.onReorder(moveColumn(picker.columns(), state.context, column, position));
   };
 
-  const fieldRow = (node: InlineRelationNode, depth: number): HTMLElement => {
+  const fieldRow = (node: InlineRelationNode): HTMLElement => {
     const row = el("label", "query-oquery-inline-relation-row is-field");
-    row.style.paddingLeft = `${BASE_PADDING_PX + depth * INDENT_PX}px`;
     const box = el("input");
     box.type = "checkbox";
     box.checked = isChecked(node.expression);
     box.dataset.expression = node.expression;
     box.addEventListener("change", () => {
-      const checked = box.checked;
-      const changes = checked ? { attach: [node.expression], remove: [] } : { attach: [], remove: [node.expression] };
-      if (picker.onApply(changes) === false) {
-        box.checked = !checked;
-        return;
-      }
-      pending.set(node.expression, checked);
+      pending.set(node.expression, box.checked);
+      updateControls();
     });
     row.append(box, el("span", "query-oquery-inline-relation-name", node.label));
     if (node.lookupExpression) {
@@ -117,7 +114,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       });
       row.addEventListener("dragend", () => {
         dragged = null;
-        list.querySelectorAll(".is-drop-target").forEach((item) => item.classList.remove("is-drop-target"));
+        fieldsList.querySelectorAll(".is-drop-target").forEach((item) => item.classList.remove("is-drop-target"));
       });
       row.addEventListener("dragover", (event) => {
         if (!dragged || dragged === node.expression) return;
@@ -142,55 +139,83 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     return row;
   };
 
-  const relationRow = (node: InlineRelationNode, depth: number, isOpen: boolean): HTMLElement => {
+  // A collection relation is a row that moves the context into it, like a key link, so the breadcrumb shows the path.
+  const relationRow = (node: InlineRelationNode): HTMLElement => {
     const row = el("div", "query-oquery-inline-relation-row is-relation");
-    row.style.paddingLeft = `${BASE_PADDING_PX + depth * INDENT_PX}px`;
-    const toggle = el("button", "query-oquery-inline-relation-toggle");
-    toggle.type = "button";
-    toggle.setAttribute("aria-expanded", String(isOpen));
-    toggle.setAttribute("aria-label", `${isOpen ? "Collapse" : "Expand"} ${node.label}`);
-    toggle.title = node.mapping ?? node.label;
-    toggle.append(
-      icon(isOpen ? "chevron-down" : "next", 12),
+    const link = button({
+      className: "query-oquery-inline-relation-item",
+      label: `Open ${node.label} relations`,
+      title: node.mapping ?? node.label,
+      onClick: () => navigate(node.expression),
+    });
+    link.append(
       el("span", "query-oquery-inline-relation-name", node.label),
       el("span", "query-oquery-inline-relation-mapping", node.mapping ?? ""),
+      icon("next", 12),
     );
-    toggle.addEventListener("click", () => {
-      if (isOpen) state.expanded.delete(node.expression);
-      else state.expanded.add(node.expression);
-      render();
-    });
-    row.append(toggle);
+    row.append(link);
     return row;
   };
 
-  const buildEntries = (nodes: InlineRelationNode[], depth: number): Entry[] => nodes.map((node) => {
-    const isOpen = node.kind === "relation" && state.expanded.has(node.expression);
-    const element = node.kind === "field" ? fieldRow(node, depth) : relationRow(node, depth, isOpen);
-    const children = isOpen ? buildEntries(picker.children(node.expression), depth + 1) : [];
-    return { node, element, children };
-  });
+  const buildEntries = (nodes: InlineRelationNode[]): Entry[] => nodes.map((node) => ({
+    node,
+    element: node.kind === "field" ? fieldRow(node) : relationRow(node),
+  }));
 
-  // Each section lists the context's fields and collection relations, when it has any.
-  const buildGroups = (nodes: InlineRelationNode[]): Group[] => GROUPS
-    .map(({ title, pick }) => ({ title, nodes: nodes.filter(pick) }))
-    .filter(({ nodes: items }) => items.length > 0)
-    .map(({ title, nodes: items }) => ({
-      title: el("div", "query-oquery-inline-relation-group", title),
-      entries: buildEntries(items, 0),
-    }));
+  // Fields and collection relations are separate sections. Lookups are reached through their key's link on the field row.
+  const buildSections = (nodes: InlineRelationNode[]): void => {
+    fieldNodes = nodes.filter((node) => node.kind === "field");
+    fieldEntries = buildEntries(fieldNodes);
+    relationEntries = buildEntries(nodes.filter((node) => node.kind === "relation"));
+  };
 
-  // Hides rows whose label does not match, keeping a relation when one of its loaded rows matches.
+  // Hides rows whose label does not match. A section with no visible row is hidden with its title.
   const filterList = () => {
     const query = search.value.trim().toLowerCase();
     const visit = (entries: Entry[]): boolean => entries.reduce((any, entry) => {
-      const childVisible = visit(entry.children);
-      const visible = !query || entry.node.label.toLowerCase().includes(query) || childVisible;
+      const visible = !query || entry.node.label.toLowerCase().includes(query);
       entry.element.hidden = !visible;
       return any || visible;
     }, false);
-    for (const group of groups) group.title.hidden = !visit(group.entries);
+    visit(fieldEntries);
+    relationsSection.hidden = !visit(relationEntries);
   };
+
+  // The changes staged so far, diffed against the grid's columns: a checked field not in the grid is attached, an unchecked one is removed.
+  const stagedChanges = (): { attach: string[]; remove: string[] } => {
+    const attach: string[] = [];
+    const remove: string[] = [];
+    for (const [expression, checked] of pending) {
+      const attached = picker.isAttached(expression);
+      if (checked && !attached) attach.push(expression);
+      else if (!checked && attached) remove.push(expression);
+    }
+    return { attach, remove };
+  };
+
+  function updateControls(): void {
+    const changes = stagedChanges();
+    // A query needs at least one column, so Apply stays off when the staged removals would leave none.
+    const remaining = picker.columns().filter((column) => !changes.remove.some((removed) => removed.toLowerCase() === column.toLowerCase())).length
+      + changes.attach.length;
+    const hasChanges = changes.attach.length + changes.remove.length > 0;
+    applyButton.disabled = !hasChanges || remaining === 0;
+    applyButton.title = remaining === 0 ? "A query needs at least one column" : "Apply relation changes";
+    clearAll.disabled = !fieldNodes.some((node) => isChecked(node.expression));
+  }
+
+  // Unchecks every field of the context. The staged changes are written only by Apply.
+  function clearAllFields(): void {
+    for (const node of fieldNodes) pending.set(node.expression, false);
+    render();
+  }
+
+  function applyChanges(): void {
+    const changes = stagedChanges();
+    if (changes.attach.length + changes.remove.length === 0) return;
+    if (picker.onApply(changes) === false) return;
+    popover.close();
+  }
 
   // The path crumbs: the root entity, then each relation of the context. A crumb moves the context back to its level.
   const crumbsFor = (): HTMLElement[] => {
@@ -215,29 +240,37 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   };
 
   function render(): void {
-    const scroll = list.scrollTop;
+    const scroll = fieldsList.scrollTop;
     crumbs.replaceChildren(...crumbsFor());
     shownColumns = pathColumns(picker.columns(), state.context);
-    groups = buildGroups(orderFields(picker.children(state.context)));
-    list.replaceChildren(...groups.flatMap((group) => [group.title, ...flatten(group.entries)]));
-    list.scrollTop = scroll;
+    buildSections(orderFields(picker.children(state.context)));
+    fieldsList.replaceChildren(...fieldEntries.map((entry) => entry.element));
+    relationsList.replaceChildren(...relationEntries.map((entry) => entry.element));
+    fieldsList.scrollTop = scroll;
     filterList();
+    updateControls();
   }
 
   function navigate(expression: string | null): void {
     state.context = expression;
     search.value = "";
-    list.scrollTop = 0;
+    fieldsList.scrollTop = 0;
     render();
   }
+
+  const fieldsSection = el("div", "query-oquery-inline-relation-section");
+  const fieldsHead = el("div", "query-oquery-inline-relation-section-head");
+  fieldsHead.append(el("span", "query-oquery-inline-relation-group", "Fields"), clearAll, applyButton);
+  fieldsSection.append(fieldsHead, search, fieldsList);
+  relationsSection.append(el("div", "query-oquery-inline-relation-group", "Collection relations"), relationsList);
 
   search.addEventListener("input", filterList);
   render();
   popover.open(trigger, `Relations from ${picker.entityName}`, [
     crumbs,
-    search,
-    list,
+    fieldsSection,
+    relationsSection,
   ], trigger, undefined, { header: false });
   popover.node.dataset.picker = "relations";
-  openPickers.set(popover, { list, refresh: render });
+  openPickers.set(popover, { list: fieldsList, refresh: render });
 }

@@ -4,7 +4,7 @@ Status: lookup columns implemented. The grid and lookup UI were redesigned; see 
 
 ## Goal
 
-In the inline result grid under an OQuery context, the lookup button on a foreign-key column such as `SchoolId` in `User: *` (or Alt-click on its header) opens a lookup drawer for the related entity (`School`). The user checks a field of that entity (for example `Name`), and the query text is changed so the grid shows it next to the key:
+In the inline result grid under an OQuery context, Alt-click on a foreign-key column header such as `SchoolId` in `User: *` (or the lookup item in its column menu) opens a lookup drawer for the related entity (`School`). The user checks a field of that entity (for example `Name`), and the query text is changed so the grid shows it next to the key:
 
 ```text
 User: *            ->   User: Id, ManagerId, SchoolId, School.Name

@@ -407,21 +407,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
       : "Click to sort · Shift-click to add to sort";
     label.setAttribute("aria-label", target ? `Sort ${column}; Alt-click to browse ${target.refEntity}` : `Sort ${column}`);
     content.append(label);
-    // A foreign-key header shows a visible link that opens its related records; the same lookup opens on Alt-click.
-    if (target && lookup) {
-      const link = button({
-        className: "query-oquery-inline-column-link",
-        label: `Browse ${target.refEntity} from ${column}`,
-        title: `Browse ${target.refEntity} records`,
-        iconName: "lookup",
-        iconSize: 12,
-        onClick: (event) => {
-          event.stopPropagation();
-          lookup.onOpen(column, target);
-        },
-      });
-      content.append(link);
-    }
     if (appliedFilters[column]) {
       const dot = el("span", "query-oquery-inline-filter-dot");
       dot.title = `Filtered: ${describeColumnFilter(appliedFilters[column]!)}`;
