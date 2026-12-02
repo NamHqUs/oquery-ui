@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\oquery\src\OQuery\OQuery.csproj" />
+    <ProjectReference Include="..\OQuery.Dialects.Common\OQuery.Dialects.Common.csproj" />
+    <PackageReference Include="Net.IBM.Data.Db2" />
+  </ItemGroup>
+
+</Project>
