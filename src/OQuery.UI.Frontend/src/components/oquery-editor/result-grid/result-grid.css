@@ -1,5 +1,36 @@
 /* Result grid inside a Monaco view zone. Heights come from grid-layout.ts through custom properties. */
 
+/* The zone host holds the grid and its splitter; the splitter sits on the bottom edge and draws the rule that separates the grid from the next statement. */
+.query-oquery-inline-host {
+  position: relative;
+}
+
+.query-oquery-inline-splitter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  cursor: row-resize;
+  touch-action: none;
+  z-index: 2;
+}
+
+.query-oquery-inline-splitter::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: #364259;
+  transition: background .12s ease;
+}
+
+.query-oquery-inline-splitter:hover::after {
+  background: #7aa2ff;
+}
+
 /* Monaco's text layer paints above view zones; raising the zone container lets the result receive clicks and wheel input. */
 .query-oquery-monaco-host .view-zones {
   z-index: 1;

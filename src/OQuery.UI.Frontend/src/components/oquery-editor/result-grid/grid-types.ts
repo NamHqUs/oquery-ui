@@ -18,7 +18,7 @@ export type InlineQueryResult = {
 };
 
 export type InlineResultMode = "data" | "sql";
-export type InlineResultView = { node: HTMLElement; height: number };
+export type InlineResultView = { node: HTMLElement; height: number; mainHeight: number; fullMainHeight: number };
 
 // A null value is a database NULL; it is what a Boolean editor's NULL state and a cleared datetime produce.
 export type InlineCellChange = {
@@ -60,6 +60,8 @@ export type InlineGridOptions = {
   variant?: "full" | "compact";
   // Called for any change that needs the grid rebuilt (toggles, edits, selection). The mode is the one to render next.
   onModeChange: (mode: InlineResultMode) => void;
+  // Caps the body height set by the editor's splitter. Undefined fits all rows.
+  maxBodyHeight?: number;
   onClear?: () => void;
   // Runs the result's context again and resets its filters, sorts, paging, selection, and pending edits.
   onReload?: () => void;

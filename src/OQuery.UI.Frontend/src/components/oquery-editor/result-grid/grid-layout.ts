@@ -18,9 +18,11 @@ export type GridLayoutInput = {
   showFilters: boolean;
   hasActions: boolean;
   drawerHeight?: number;
+  // The user's cap on the body height. Rows beyond it scroll inside the body. Undefined fits all rows.
+  maxBodyHeight?: number;
 };
 
-export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; footHeight: number; height: number };
+export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; fullMainHeight: number; footHeight: number; height: number };
 
 // The zone is as tall as its content so Data and SQL results do not create an internal vertical scroll.
 export function computeGridLayout(input: GridLayoutInput): GridLayout {
@@ -37,9 +39,13 @@ export function computeGridLayout(input: GridLayoutInput): GridLayout {
   const drawer = input.drawerHeight ?? 0;
   // A lookup overlays the rows from under the column header, so the zone grows only when the overlay reaches below the rows.
   const overlayBottom = drawer > 0 ? (input.collapsed ? drawer : INLINE_COLUMN_HEAD_HEIGHT + drawer) : 0;
-  const mainHeight = input.collapsed ? drawer : Math.max(bodyHeight, overlayBottom);
+  const fullMainHeight = input.collapsed ? drawer : Math.max(bodyHeight, overlayBottom);
+  // A cap never hides the lookup overlay, so the main area is at least the overlay's bottom.
+  const mainHeight = input.collapsed || input.maxBodyHeight === undefined
+    ? fullMainHeight
+    : Math.max(overlayBottom, Math.min(fullMainHeight, input.maxBodyHeight));
   const footHeight = !input.collapsed && input.hasActions ? INLINE_FOOT_HEIGHT : 0;
   // A full grid has a 1px border on each side; a compact grid sits borderless inside its drawer.
   const border = input.variant === "full" ? 2 : 0;
-  return { headHeight, bodyHeight, mainHeight, footHeight, height: headHeight + mainHeight + footHeight + border };
+  return { headHeight, bodyHeight, mainHeight, fullMainHeight, footHeight, height: headHeight + mainHeight + footHeight + border };
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, nextGridSorts, type InlineGridOptions, type InlineQueryResult } from "./oquery-inline-result";
 import { filterTextForCells, formatColumnFilter, formatFilterValue, parseColumnFilter, displayValue, splitFilterValues, withDefaultOperator } from "./result-grid/grid-format";
 import { setGridSort } from "./result-grid/grid-sort";
-import { INLINE_ROW_HEIGHT, INLINE_SCROLLBAR_SPACE } from "./result-grid/grid-layout";
+import { computeGridLayout, INLINE_ROW_HEIGHT, INLINE_SCROLLBAR_SPACE } from "./result-grid/grid-layout";
 
 const school = { relationName: "School", refEntity: "School", path: ["School"] };
 
@@ -502,6 +502,23 @@ describe("result grid", () => {
   it("reserves room for a horizontal scrollbar so a one-line SQL does not scroll vertically", () => {
     const view = buildInlineResultView({ contextName: "Sql", entry: { status: "succeeded", result: null, sql: "SELECT 1", error: "" }, mode: "sql", onModeChange: () => undefined });
     expect((view.node.querySelector(".query-oquery-inline-body") as HTMLElement).style.height).toBe(`${INLINE_ROW_HEIGHT + INLINE_SCROLLBAR_SPACE}px`);
+  });
+});
+
+describe("grid body height cap", () => {
+  const base = { variant: "full" as const, mode: "data" as const, collapsed: false, showTable: true, sqlLines: 0, rowCount: 20, showFilters: false, hasActions: false };
+
+  it("caps the body below the fitted height and keeps the full height for the splitter", () => {
+    const fitted = computeGridLayout(base);
+    const capped = computeGridLayout({ ...base, maxBodyHeight: 100 });
+    expect(capped.mainHeight).toBe(100);
+    expect(capped.fullMainHeight).toBe(fitted.mainHeight);
+    expect(capped.height).toBe(fitted.height - fitted.mainHeight + 100);
+  });
+
+  it("allows a header-only grid and never hides a lookup overlay", () => {
+    expect(computeGridLayout({ ...base, maxBodyHeight: 0 }).mainHeight).toBe(0);
+    expect(computeGridLayout({ ...base, drawerHeight: 200, maxBodyHeight: 0 }).mainHeight).toBe(30 + 200);
   });
 });
 

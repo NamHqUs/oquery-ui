@@ -123,6 +123,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     showFilters,
     hasActions,
     drawerHeight: drawer?.height,
+    maxBodyHeight: options.maxBodyHeight,
   });
 
   const node = el("div", "query-oquery-inline-result");
@@ -195,5 +196,5 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   }
   node.append(popover.node);
   setInlineResultLoading(node, loading);
-  return { node, height: layout.height };
+  return { node, height: layout.height, mainHeight: layout.mainHeight, fullMainHeight: layout.fullMainHeight };
 }

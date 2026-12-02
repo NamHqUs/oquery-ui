@@ -79,6 +79,8 @@ export class InlineResultZones {
   private readonly lookups = new Map<string, LookupChain>();
   private folded = new Set<string>();
   private readonly anchorIds = new Map<string, string>();
+  // Body height caps set by the splitter, kept while the context has a result.
+  private readonly bodyHeights = new Map<string, number>();
   private zoneLayout = new Map<string, InlineZoneLayout>();
   private zoneContexts = new Map<string, string>();
 
@@ -157,6 +159,7 @@ export class InlineResultZones {
         // placed inside a host element that Monaco owns and sized explicitly. The host is reused
         // across rebuilds so the zone keeps its identity and is not detached when the grid re-renders.
         const host = cached?.host ?? document.createElement("div");
+        host.classList.add("query-oquery-inline-host");
         if (cached && cached.mode === mode) {
           const node = cached.view.node;
           node.className = view.node.className;
@@ -164,7 +167,7 @@ export class InlineResultZones {
           node.setAttribute("aria-busy", String(entry.status === "loading"));
           node.replaceChildren(...Array.from(view.node.childNodes));
           view.node = node;
-        } else host.replaceChildren(view.node);
+        } else host.replaceChildren(view.node, this.splitterFor(host, contextName));
         restoreInlineScroll(contextName, view.node);
         const lookupGrid = this.lookups.get(contextName)?.gridNode;
         if (lookupGrid) restoreInlineScroll(lookupGridKey(contextName), lookupGrid);
@@ -191,6 +194,7 @@ export class InlineResultZones {
       if (!results[name]) {
         this.views.delete(name);
         this.collapsed.delete(name);
+        this.bodyHeights.delete(name);
         this.dropLookup(name);
       }
     }
@@ -198,6 +202,7 @@ export class InlineResultZones {
     if (Object.keys(results).length === 0) {
       this.modes.clear();
       this.collapsed.clear();
+      this.bodyHeights.clear();
     }
     // Monaco supports resizing/repositioning the original zone through layoutZone; do not detach its host.
     const kept = new Map<string, InlineZoneLayout>();
@@ -229,6 +234,48 @@ export class InlineResultZones {
     this.zoneContexts = new Map([...kept].map(([name, layout]) => [layout.id, name]));
   }
 
+  // The splitter is the host's last child. It is created once and kept while the host is rebuilt.
+  private splitterFor(host: HTMLElement, contextName: string): HTMLElement {
+    const existing = host.querySelector<HTMLElement>(":scope > .query-oquery-inline-splitter");
+    if (existing) return existing;
+    const splitter = document.createElement("div");
+    splitter.className = "query-oquery-inline-splitter";
+    splitter.setAttribute("role", "separator");
+    splitter.setAttribute("aria-orientation", "horizontal");
+    splitter.setAttribute("aria-label", `Resize ${contextName} result`);
+    splitter.addEventListener("pointerdown", (event) => this.startSplitterDrag(event, contextName));
+    return splitter;
+  }
+
+  // Dragging moves the body's bottom edge. Dragging to the full height removes the cap, so the grid fits all rows again.
+  private startSplitterDrag(event: PointerEvent, contextName: string): void {
+    const started = this.views.get(contextName);
+    if (event.button !== 0 || !started || started.collapsed || this.lookups.has(contextName)) return;
+    event.preventDefault();
+    const splitter = event.currentTarget as HTMLElement;
+    splitter.setPointerCapture(event.pointerId);
+    const startY = event.clientY;
+    const startMain = started.view.mainHeight;
+    const fullMain = started.view.fullMainHeight;
+    const onMove = (move: PointerEvent) => {
+      const next = Math.min(fullMain, Math.max(0, startMain + move.clientY - startY));
+      if (next >= fullMain) this.bodyHeights.delete(contextName);
+      else this.bodyHeights.set(contextName, Math.round(next));
+      // A rebuild replaces the view object, so the current one is marked, not the one captured at pointer-down.
+      const current = this.views.get(contextName);
+      if (current) current.dirty = true;
+      this.sync();
+    };
+    const onUp = () => {
+      splitter.removeEventListener("pointermove", onMove);
+      splitter.removeEventListener("pointerup", onUp);
+      splitter.removeEventListener("pointercancel", onUp);
+    };
+    splitter.addEventListener("pointermove", onMove);
+    splitter.addEventListener("pointerup", onUp);
+    splitter.addEventListener("pointercancel", onUp);
+  }
+
   dispose(): void {
     for (const name of [...this.lookups.keys()]) this.dropLookup(name);
     this.views.clear();
@@ -246,6 +293,7 @@ export class InlineResultZones {
       mode,
       collapsed,
       onClear: () => props().onClearInlineResult?.(contextName),
+      maxBodyHeight: this.bodyHeights.get(contextName),
       onReload: props().onExecuteContext || props().onExecuteSelectedText ? () => this.reloadResult(contextName) : undefined,
       onModeChange: (nextMode) => {
         this.modes.set(contextName, nextMode);
