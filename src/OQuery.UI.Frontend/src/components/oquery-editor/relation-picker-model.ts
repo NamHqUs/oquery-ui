@@ -40,16 +40,19 @@ export function relationPickerChildren(input: RelationPickerInput): InlineRelati
   if (!entity) return [];
   const pathOf = (name: string) => (expression ? `${expression}.${name}` : name);
   const views = navigableRelationsForEntity(entity, relations);
-  const relationFor = new Map(views
+  const lookupFor = new Map(views
     .filter((view) => view.side === "source" && view.fromFields.length === 1)
-    .map((view) => [view.fromFields[0]!.toLowerCase(), view.name]));
+    .map((view) => [view.fromFields[0]!.toLowerCase(), view]));
   const fields = (entities.find((candidate) => sameName(candidate.name, entity))?.fields ?? []).map((field): InlineRelationNode => {
-    const relationName = relationFor.get(field.name.toLowerCase());
+    const lookup = lookupFor.get(field.name.toLowerCase());
     return {
       expression: pathOf(field.name),
       label: field.name,
       kind: "field",
-      lookupExpression: relationName ? pathOf(relationName) : undefined,
+      dataType: field.dataType,
+      lookupExpression: lookup ? pathOf(lookup.name) : undefined,
+      lookupName: lookup?.name,
+      lookupRefEntity: lookup?.refEntity,
     };
   });
   const collections = views

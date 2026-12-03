@@ -1207,6 +1207,26 @@
 }
 
 /* Fields and relations share one block under their entity; the tint spans the indent too. */
+.playground-row-section {
+  color: #687385;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  left: 0;
+  padding-left: 12px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.playground-lookup-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  color: #c9bcff;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .playground-row-field,
 .playground-row-relation {
   left: 0;

@@ -7,6 +7,8 @@ import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-in
 import { useMessageBox } from "../shared/message-box/message-box";
 
 import { type InlineLookupColumnChanges } from "../oquery-editor/lookup-projection";
+import { relationPickerChildren } from "../oquery-editor/relation-picker-model";
+import type { InlineRelationNode } from "../oquery-editor/result-grid/grid-types";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
 import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
@@ -26,11 +28,8 @@ import {
   savePlayground,
 } from "./playground-slice";
 import {
-  navigableRelationsForEntity,
   type DomainRelation,
-  type EntityRelationView,
   type MetadataEntity,
-  type MetadataField,
 } from "../domains/domain-model";
 import { builtinFilterOperators } from "../oquery-editor/filter-operators";
 import CopilotThread from "./copilot-chat/copilot-thread";
@@ -40,6 +39,7 @@ import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type R
 import type { InlineRowSelection } from "../oquery-editor/oquery-inline-result";
 
 const ENTITY_ROW_HEIGHT = 28;
+const SECTION_ROW_HEIGHT = 20;
 const FIELD_ROW_HEIGHT = 24;
 const RELATION_ROW_HEIGHT = 24;
 const ROW_OVERSCAN = 6;
@@ -59,8 +59,9 @@ type PlaygroundAction = { kind: "new" } | { kind: "open"; item: SavedPlayground 
 const snapshotOf = (items: EditorTab[], name: string) => JSON.stringify({ name, tabs: items.map(({ title, text }) => ({ title, text })) });
 type ExplorerRow =
   | { kind: "entity"; key: string; entity: MetadataEntity; open: boolean }
-  | { kind: "field"; key: string; field: MetadataField }
-  | { kind: "relation"; key: string; relation: EntityRelationView };
+  | { kind: "section"; key: string; title: string }
+  | { kind: "field"; key: string; node: InlineRelationNode }
+  | { kind: "relation"; key: string; node: InlineRelationNode };
 
 // Long saved names are cut to a fixed length so the heading always stays on one line and keeps its height.
 const HEADER_TITLE_MAX = 32;
@@ -87,26 +88,34 @@ function dataTypeIcon(dataType = ""): { icon: IconName; label: string } {
   return { icon: "type", label: dataType || "unknown" };
 }
 
-// Collapsed entities show only their name. Fields and relations appear when an entity is opened,
-// or when a search term matches one of its fields.
-function buildExplorerRows(entities: MetadataEntity[], relations: DomainRelation[], term: string, expanded: Set<string>): ExplorerRow[] {
+// Collapsed entities show only their name. An opened entity lists the same rows as the grid's Fields visibility popup:
+// a Fields section (primitive and lookup fields) and a Collection relations section. Fields and relations appear when an
+// entity is opened, or when a search term matches one of its fields.
+function buildExplorerRows(entities: MetadataEntity[], children: Map<string, InlineRelationNode[]>, term: string, expanded: Set<string>): ExplorerRow[] {
   const rows: ExplorerRow[] = [];
   for (const entity of entities) {
     const entityMatches = !term || entity.name.toLowerCase().includes(term);
-    const fields = entityMatches ? entity.fields : entity.fields.filter((field) => field.name.toLowerCase().includes(term));
+    const nodes = children.get(entity.name) ?? [];
+    const fields = nodes.filter((node) => node.kind === "field" && (entityMatches || node.label.toLowerCase().includes(term)));
+    const collections = nodes.filter((node) => node.kind === "relation");
     if (!entityMatches && fields.length === 0) continue;
     const open = expanded.has(entity.name) || (Boolean(term) && !entityMatches);
     rows.push({ kind: "entity", key: `entity:${entity.name}`, entity, open });
     if (!open) continue;
-    for (const field of fields) rows.push({ kind: "field", key: `field:${entity.name}.${field.name}`, field });
-    for (const relation of navigableRelationsForEntity(entity.name, relations)) {
-      rows.push({ kind: "relation", key: `relation:${entity.name}.${relation.name}`, relation });
+    if (fields.length) {
+      rows.push({ kind: "section", key: `fields:${entity.name}`, title: "Fields" });
+      for (const node of fields) rows.push({ kind: "field", key: `field:${entity.name}.${node.label}`, node });
+    }
+    if (collections.length) {
+      rows.push({ kind: "section", key: `collections:${entity.name}`, title: "Collection relations" });
+      for (const node of collections) rows.push({ kind: "relation", key: `relation:${entity.name}.${node.label}`, node });
     }
   }
   return rows;
 }
 
 function rowHeight(row: ExplorerRow) {
+  if (row.kind === "section") return SECTION_ROW_HEIGHT;
   if (row.kind === "relation") return RELATION_ROW_HEIGHT;
   return row.kind === "field" ? FIELD_ROW_HEIGHT : ENTITY_ROW_HEIGHT;
 }
@@ -371,7 +380,9 @@ function EntityExplorer({ entities, relations, error, onInsertEntity }: { entiti
   const [viewportHeight, setViewportHeight] = useState(480);
   const listRef = useRef<HTMLDivElement>(null);
   const term = search.trim().toLowerCase();
-  const rows = useMemo(() => buildExplorerRows(entities, relations, term, expanded), [entities, relations, term, expanded]);
+  // Each entity's rows come from the same model as the grid's Fields visibility popup. It depends only on the metadata, not the search.
+  const children = useMemo(() => new Map(entities.map((entity) => [entity.name, relationPickerChildren({ rootEntity: entity.name, expression: null, relations, entities })])), [entities, relations]);
+  const rows = useMemo(() => buildExplorerRows(entities, children, term, expanded), [entities, children, term, expanded]);
   const offsets = useMemo(() => rowOffsets(rows), [rows]);
   const entityNames = useMemo(() => rows.flatMap((row) => (row.kind === "entity" ? [row.entity.name] : [])), [rows]);
   // While searching, the first matching entity is active until the arrow keys move it, so Enter inserts it.
@@ -446,21 +457,31 @@ function EntityExplorer({ entities, relations, error, onInsertEntity }: { entiti
               </button>
             </div>;
           }
-          if (row.kind === "field") {
-            const type = dataTypeIcon(row.field.dataType);
+          if (row.kind === "section") {
+            return <div key={row.key} className="playground-row playground-row-section" style={{ top, height }}>{row.title}</div>;
+          }
+          if (row.kind === "field" && row.node.lookupName) {
             return <div key={row.key} className="playground-row playground-row-field" style={{ top, height }}>
               <span className="playground-row-icon"><Icon name="field" size={12} /></span>
-              <span className="playground-name">{row.field.name}</span>
+              <span className="playground-name">{row.node.label}</span>
+              <span className="playground-lookup-name" title={`Lookup: ${row.node.lookupName}`}>{row.node.lookupName}</span>
+              <span className="playground-ref"><span className="playground-arrow">→</span> {row.node.lookupRefEntity}</span>
+            </div>;
+          }
+          if (row.kind === "field") {
+            const type = dataTypeIcon(row.node.dataType);
+            return <div key={row.key} className="playground-row playground-row-field" style={{ top, height }}>
+              <span className="playground-row-icon"><Icon name="field" size={12} /></span>
+              <span className="playground-name">{row.node.label}</span>
               <span className="playground-type" title={type.label} aria-label={type.label}><Icon name={type.icon} size={12} /></span>
             </div>;
           }
-          const collection = row.relation.side === "target";
           return <div key={row.key} className="playground-row playground-row-relation" style={{ top, height }}>
             <span className="playground-relation-name">
-              <span className={`playground-row-icon ${collection ? "is-one-to-many" : "is-many-to-one"}`}><Icon name={collection ? "relation-one-to-many" : "relation-many-to-one"} size={12} /></span>
-              <span className="playground-name">{row.relation.name}</span>
+              <span className="playground-row-icon is-one-to-many"><Icon name="relation-one-to-many" size={12} /></span>
+              <span className="playground-name">{row.node.label}</span>
             </span>
-            <span className="playground-ref"><span className="playground-arrow">→</span> {row.relation.refEntity}</span>
+            <span className="playground-ref"><span className="playground-arrow">←</span> {row.node.refEntity}</span>
           </div>;
         })}
       </div>

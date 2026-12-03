@@ -36,7 +36,11 @@ describe("relationPickerChildren", () => {
   it("marks a foreign-key field with the lookup relation it leads to", () => {
     const nodes = children("School");
 
-    expect(nodes.find((node) => node.expression === "School.DistrictId")?.lookupExpression).toBe("School.District");
+    expect(nodes.find((node) => node.expression === "School.DistrictId")).toMatchObject({
+      lookupExpression: "School.District",
+      lookupName: "District",
+      lookupRefEntity: "District",
+    });
     expect(nodes.find((node) => node.expression === "School.Name")?.lookupExpression).toBeUndefined();
   });
 

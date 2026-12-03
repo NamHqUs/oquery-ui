@@ -140,19 +140,23 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     const row = checkRow(node.expression, node.label, "query-oquery-inline-relation-row is-field");
     if (node.lookupExpression) {
       const target = node.lookupExpression;
-      row.append(button({
-        className: "query-oquery-inline-relation-key-link",
-        label: `Open ${target} relations`,
-        title: `Open ${target} (${node.label} lookup)`,
-        iconName: "lookup",
-        iconSize: 12,
-        onClick: (event) => {
-          // The link moves the context into the key's relation; it does not toggle the checkbox.
-          event.preventDefault();
-          event.stopPropagation();
-          navigate(target);
-        },
-      }));
+      row.append(
+        el("span", "query-oquery-inline-relation-lookup", node.lookupName ?? ""),
+        el("span", "query-oquery-inline-relation-mapping", `→ ${node.lookupRefEntity ?? ""}`),
+        button({
+          className: "query-oquery-inline-relation-key-link",
+          label: `Open ${target} relations`,
+          title: `Open ${target} (${node.label} lookup)`,
+          iconName: "lookup",
+          iconSize: 12,
+          onClick: (event) => {
+            // The link moves the context into the key's relation; it does not toggle the checkbox.
+            event.preventDefault();
+            event.stopPropagation();
+            navigate(target);
+          },
+        }),
+      );
     }
     return row;
   };
@@ -198,6 +202,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   };
 
   // A collection relation is a row that moves the context into it, like a key link, so the breadcrumb shows the path.
+  // It reads `Name ← RefEntity`; the key mapping is kept as the tooltip.
   const relationRow = (node: InlineRelationNode): HTMLElement => {
     const row = el("div", "query-oquery-inline-relation-row is-relation");
     const link = button({
@@ -208,7 +213,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     });
     link.append(
       el("span", "query-oquery-inline-relation-name", node.label),
-      el("span", "query-oquery-inline-relation-mapping", node.mapping ?? ""),
+      el("span", "query-oquery-inline-relation-mapping", `← ${node.refEntity ?? ""}`),
       icon("next", 12),
     );
     row.append(link);

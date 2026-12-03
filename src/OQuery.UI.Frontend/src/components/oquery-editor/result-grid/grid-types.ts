@@ -53,8 +53,12 @@ export type InlineRelationNode = {
   side?: "source" | "target";
   refEntity?: string;
   mapping?: string;
+  dataType?: string;
   // A foreign-key field's lookup relation, such as Manager.Department for Manager.DepartmentId.
+  // lookupName and lookupRefEntity are its relation name (Department) and the entity it leads to.
   lookupExpression?: string;
+  lookupName?: string;
+  lookupRefEntity?: string;
 };
 
 // The picker's place, kept by the editor so a rebuilt grid reopens the same path.
