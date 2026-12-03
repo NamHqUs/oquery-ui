@@ -175,3 +175,81 @@ The action bar keeps each action group at its natural compact width and scrolls 
 - The Fields list comes from the first page of the lookup entity's result columns, so it is available only after that page loads. A metadata-based list would show it immediately.
 - The key badge appears only when the server returns `keyColumns` for the lookup entity.
 - Cell copy (Ctrl+C) copies one cell; range selection is not supported.
+
+## 7. Grouped collection builder (proposal)
+
+Status: implemented (v1). The master row is in `grid-master.ts`; the custom columns editor is in `grid-custom-columns.ts`, shown inside the Fields visibility popup (`grid-relation-picker.ts`); the compiler is in `grouped-builder.ts`; state is in `GridUiState` (`grid-state.ts`); the apply path is `changeGroupedBuilder` in `playground.tsx`. Decisions: the grid produces a statement JSON (not OQuery text); a display column of a collection in a grouped query is wrapped in a local aggregate (Max for numbers, Count otherwise); a filter on an aggregate column is sent to the engine, which decides how to apply it. Revised after UI review: collections are flat (no nesting), each collection has one master header, and there is no separate local filter control. Revised again: the master header only labels its columns (no buttons); custom columns are added from Fields visibility, so the display-column checkboxes stay in one place.
+
+### v1 behavior and limits
+
+- Root group keys are the output columns of the base statement when grouping starts. Each key is copied from the base projection that produces it, so aliases are kept. Later edits keep the keys, so aggregate aliases are never treated as keys.
+- Each aggregate can have its own condition (`Count() where IsAbnormal = <True>`), which goes inside that aggregate only (`CountIf`). Root computed columns are OQuery expressions over the aggregates (for example `(<100.0> * CompletedOrders) / NullIf(TotalOrders, <0>)`); the server validates them.
+- While a grouping is applied, removing a column, reordering columns, and attaching lookup columns are refused with a message. Clear the grouping first. This keeps the aggregates consistent with the grid.
+- Applying a grouping resets filters and sorts, because they may name columns that grouping removed.
+- A new run of the context drops the grouping (detected by comparing the statement JSON with the one grouping posted).
+- Counts with a condition return `NULL` when no row matches, because the aggregate is joined through a left join. Unconditioned counts return `0`.
+- Verified in the browser on the Examples domain: `Sellers` with `Orders` aggregates (`CompletedOrders` with a condition, `TotalOrders`) and a root computed column `CompletedPercent`. The posted statement contains `Orders.CountIf(Status = <Completed>)` and the expression; the grid renders the aggregates and the computed column.
+- Verified against the API on the Healthcare domain: the `DiagnosisBurden` base query with `Where Status = <Completed>` runs (944 rows). The compiled grouping JSON for its `LabResults` aggregates (`LabResults.CountIf(IsAbnormal = <True>)`, `LabResults.Count()`) returns grouped rows with aliased keys (`DiagnosisName`, `DiagnosisCategory`, `ClinicCity`). Typing the full `DiagnosisBurden` text into the editor did not render its grid in this automation session, so the UI run of that exact text is not verified.
+- Verified in the browser: the column-edit refusal (unchecking a display column while grouped shows "Clear the grouping on Sellers before you change its displayed fields." and leaves the grid unchanged), a root aggregate added next to a collection aggregate, and the master header spanning `Root` (2 columns) and `Orders` (1 column).
+- Not built yet: expression helpers for `AbnormalLabPercent`-style computed columns (the expression is typed by the user, and only the server validates it).
+- Known limitation: a collection's display details (`details`) are not set from the UI any more; displayed fields of a grouped collection are represented by aggregates.
+
+### Goal
+
+Let the user shape one context from several collection relations. Each collection relation is a flat master header in the grid. The root context has global group keys, global filters, and sorts. The grid builds the statement, and the engine produces the SQL.
+
+### UI
+
+- Each collection relation is one flat master header (`Visits`, `LabResults`), not nested. Nested paths such as `Orders.Items` are a separate master. The master header spans the collection's columns and has no buttons.
+- Display columns are the Fields visibility popup's **Displayed fields** (checked = involved in the query), so the master header does not repeat them.
+- The popup's **Custom columns** section edits the scope the popup is on: the root (opened from the toolbar, or after navigating back to the root) or the collection it navigated into. It lists the scope's aggregates (`Count`, `Sum`, `Avg`, `Min`, `Max`, distinct, where, name) and, at the root, computed columns (an OQuery expression over the aggregates). Clear removes this scope's custom columns; Apply sends the whole builder once.
+- A filter on a collection's column is applied inside that collection's aggregates. No separate local filter control is needed.
+- The root context keeps group keys (fixed when grouping starts) and global filters in the toolbar.
+
+### Model
+
+```
+GroupedBuilder = {
+  groupKeys: string[]                    // non-aggregate root projections (global grain)
+  rootAggregates: [{ fn, field?, distinct?, alias }]
+  collections: [{
+    path: string                         // flat: Visits, LabResults
+    condition?: string                   // from a filter on this collection's columns; goes inside its aggregates
+    aggregates: [{ fn, field?, distinct?, alias }]
+    details: [{ field, numeric }]        // display columns; involved only when listed
+  }]
+}
+```
+
+Compilation (`grouped-builder.ts`, `compileGroupedBuilder`) to `QueryStatementJson`:
+
+1. Root projections: `groupKeys` as field projections, then `rootAggregates` as string expressions such as `Count(distinct Id)`.
+2. Each collection aggregate becomes `path.<Fn>If(field?, condition)`, or `path.<Fn>(field?)` when there is no condition. The server parses these as collection predicate functions. The engine renders each one as a parent-keyed grouped source, the aggregation barrier in OQUERY-SYNTAX section 8.
+3. A grouped query wraps each display column in a local aggregate (`Max` for numeric, `Count` otherwise), with the collection's condition. The parent grain does not change.
+4. An ungrouped query lists display columns as plain `path.field` projections.
+5. Global `filter` goes to WHERE on root fields only. A column filter on a collection field is never placed in WHERE, because it would drop parent rows. It becomes that collection's `condition`.
+6. A filter on an aggregate output column is sent as a plain condition. The engine decides between HAVING and any other placement.
+7. A collection condition with nothing to apply to (no aggregate or grouped display column) is rejected with an error.
+
+### Lookup-safe rules
+
+- **Raw collection detail field in a grouped statement** (for example `Orders.Status` with group keys): auto-wrap it in `Min`/`Max`/`Count`, and label the wrapped column (`Orders.Status (max)`). A numeric field can use `Sum`/`Avg`.
+- **Detail fields in an ungrouped statement** keep the current behavior: one row per detail, with no aggregate.
+- **Parent-scoped aggregates:** a detail projection must not change a collection aggregate. The engine's barrier already gives this; the builder must not add detail fields to the group keys to get it.
+- **Attach** (`attachStatementProjections`) must respect the grouping. In a grouped statement it adds the collection's aggregate, not a raw field.
+- A column filter that the grid cannot map to a collection or root field is rejected with a message, not silently dropped.
+
+### Display-only columns
+
+Display-only columns (see section 1 and the grid requirements) stay out of `groupKeys`, `filter`, and `sorts`. They are not compiled into the statement at all unless they are group keys or aggregates.
+
+### Validation plan
+
+- Unit tests for the compiler: a local collection filter goes into the aggregate condition and never into WHERE; a raw collection field in a grouped statement is wrapped in an aggregate; a root filter goes to WHERE.
+- Engine check: the compiled statement for the `DiagnosisBurden` example in OQUERY-SYNTAX (section 8) returns the same rows as the hand-written OQuery.
+- Browser check on the Examples domain: add a collection with a local filter, group by one root field, and confirm the SQL view matches the expected aggregate.
+
+### Open questions
+
+- Multi-level group bands (Sellers > Orders > Orders.Items) versus row grouping: not decided; this section covers only the statement builder.
+- Server-side paging with grouped statements: the page is applied after grouping, so the total row count needs a separate count query.

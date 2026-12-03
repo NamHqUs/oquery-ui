@@ -31,6 +31,19 @@ function entityAt(rootEntity: string, expression: string | null, relations: Doma
   return entity;
 }
 
+/** True when a relation path such as Members.Members ends in a collection relation, the same rule the picker lists collections by. */
+export function isCollectionPath(rootEntity: string, path: string, relations: DomainRelation[] | undefined): boolean {
+  let entity = rootEntity;
+  let side: EntityRelationView["side"] | null = null;
+  for (const segment of path.split(".")) {
+    const view = navigableRelationsForEntity(entity, relations).find((candidate) => sameName(candidate.name, segment));
+    if (!view) return false;
+    entity = view.refEntity;
+    side = view.side;
+  }
+  return side === "target";
+}
+
 // One level of the relation tree: the entity's fields, then its collection relations. A foreign-key field carries the
 // lookup it leads to, so lookups are reached through their key rather than listed on their own. There is no depth limit:
 // a self-relation can be chained as far as the user expands it, and each expansion is a separate user action.

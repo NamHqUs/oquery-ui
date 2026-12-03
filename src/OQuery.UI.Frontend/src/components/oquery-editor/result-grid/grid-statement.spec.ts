@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyGridView, attachStatementProjections, conditionForColumnFilter, removeStatementProjection, reorderStatementProjections, withExplicitProjections } from "./grid-statement";
+import { applyGridView, attachStatementProjections, conditionForColumnFilter, readableStatement, removeStatementProjection, reorderStatementProjections, withExplicitProjections } from "./grid-statement";
 
 const base = { entity: "User", projections: [{ field: { kind: "field", field: "Name" } }], filter: { logicalOperation: 0, filters: [{ left: { kind: "field", field: "Age" }, operation: 4 }] }, sorts: null };
 const field = (name: string) => ({ field: { kind: "field", field: name } });
@@ -89,6 +89,39 @@ describe("grid statement model", () => {
       filters: [base.filter, { logicalOperation: 0, filters: [expect.objectContaining({ operation: 2 })] }],
     });
     expect(base.filter).toEqual({ logicalOperation: 0, filters: [{ left: { kind: "field", field: "Age" }, operation: 4 }] });
+  });
+
+  it("filters a collection count column by its expression form, Members.Members.Count()", () => {
+    const applied = applyGridView(base, view({ filters: { "Count(Members.Members)": "> 0" } }));
+
+    expect(applied.filter).toEqual({
+      logicalOperation: 0,
+      filters: [base.filter, { logicalOperation: 0, filters: [expect.objectContaining({ left: { kind: "field", field: "Members.Members.Count()" }, operation: 4 })] }],
+    });
+  });
+
+  it("writes a nested collection count as the dotted call and leaves top-level counts as they are", () => {
+    const statement = {
+      ...base,
+      projections: [
+        { field: { kind: "function", function: "Count", arguments: [{ kind: "field", field: "Members" }] }, alias: null },
+        {
+          field: {
+            kind: "function",
+            function: "Members.Sum",
+            arguments: [{ kind: "function", function: "Count", arguments: [{ kind: "field", field: "Members" }] }],
+          },
+          alias: null,
+        },
+      ],
+    };
+
+    const readable = readableStatement(statement, (path) => path === "Members");
+
+    expect(readable.projections).toEqual([
+      statement.projections[0],
+      { field: { kind: "function", function: "Members.Sum", arguments: [{ kind: "function", function: "Members.Count", arguments: [] }] }, alias: null },
+    ]);
   });
 
   it("keeps the base filter when there are no grid filters", () => {

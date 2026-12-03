@@ -15,10 +15,12 @@ import {
   type InlineResultView,
   type InlineRowSelection,
 } from "./oquery-inline-result";
-import type { RelationPickerState } from "./result-grid/grid-types";
+import type { InlineCollectionMasters, RelationPickerState } from "./result-grid/grid-types";
+import { rootColumnsOf } from "./result-grid/grouped-builder";
 import { lookupExpression, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
-import { filterTextForCells } from "./result-grid/grid-format";
+import { filterTextForCells, normalizedType } from "./result-grid/grid-format";
+import { gridState, syncGroupedState } from "./result-grid/grid-state";
 import type { GridSort } from "../../services/dynamic-query-service";
 import { navigableRelationsForEntity, type EntityRelationView } from "../domains/domain-model";
 import { relationPickerChildren } from "./relation-picker-model";
@@ -296,6 +298,8 @@ export class InlineResultZones {
   private buildView(contextName: string, entry: InlineQueryResult, mode: InlineResultMode, collapsed: boolean): InlineResultView {
     const props = () => this.host.getProps();
     const isSelectedText = props().inlineResults?.[contextName]?.selectedQueryText !== undefined;
+    const masters = this.collectionMastersFor(contextName, isSelectedText);
+    const picker = this.relationPickerFor(contextName);
     return buildInlineResultView({
       contextName,
       entry,
@@ -328,7 +332,8 @@ export class InlineResultZones {
         activeColumn: this.lookups.get(contextName)?.rootColumn,
         onClose: () => this.closeLookup(contextName),
       },
-      relationPicker: this.relationPickerFor(contextName),
+      relationPicker: picker && { ...picker, masters },
+      collections: masters,
       onColumnReorder: isSelectedText ? undefined : (columns) => props().onReorderInlineColumns?.(contextName, columns),
       onRemoveColumn: isSelectedText ? undefined : (column) => props().onRemoveInlineColumn?.(contextName, column),
       drawer: this.lookupDrawerFor(contextName),
@@ -347,6 +352,36 @@ export class InlineResultZones {
     if (!entity) return undefined;
     return navigableRelationsForEntity(entity, this.host.getProps().domain.relations)
       .find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
+  }
+
+  // The grouped builder's master headers: the root fields and each flat collection relation with its fields. Undefined when the
+  // context cannot be grouped (selected-text run, no relations, or no statement to group).
+  private collectionMastersFor(contextName: string, isSelectedText: boolean): InlineCollectionMasters | undefined {
+    const picker = this.relationPickerFor(contextName);
+    const entry = this.host.getProps().inlineResults?.[contextName];
+    if (isSelectedText || !picker || !entry?.statement) return undefined;
+    syncGroupedState(contextName, entry.statement);
+    const fieldsOf = (expression: string | null) => picker.children(expression)
+      .filter((node) => node.kind === "field")
+      .map((node) => ({
+        name: expression ? node.expression.slice(expression.length + 1) : node.expression,
+        numeric: normalizedType(node.dataType) === "Number",
+      }));
+    const collections = picker.children(null)
+      .filter((node) => node.kind === "relation" && node.side === "target")
+      .map((node) => ({ path: node.expression, fields: fieldsOf(node.expression) }));
+    const paths = collections.map((collection) => collection.path);
+    return {
+      root: fieldsOf(null),
+      collections,
+      builder: gridState(contextName).groupedBuilder,
+      onBuilderChange: (builder) => {
+        // The root keys are fixed when grouping starts; a later edit keeps them, so aggregate aliases are never taken for keys.
+        const columns = this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
+        const groupKeys = gridState(contextName).groupedBuilder?.groupKeys ?? rootColumnsOf(columns, paths, null);
+        this.host.getProps().onGroupedBuilderChange?.(contextName, builder && { ...builder, groupKeys });
+      },
+    };
   }
 
   // The relation picker offers the root entity's relations and, recursively, the fields and relations of each entity they reach.

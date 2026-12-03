@@ -4,7 +4,9 @@ import type { GridSort, QueryResult, QueryStatementJson } from "../../services/d
 import * as playgroundService from "../../services/playground-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import type { InlineQueryResult, InlineSqlSource } from "../oquery-editor/oquery-inline-result";
-import { applyGridView, statementForSql, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { applyGridView, readableStatement, statementForSql, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { isCollectionPath } from "../oquery-editor/relation-picker-model";
+import type { RootState } from "../../store/store";
 
 export const fetchSavedPlaygrounds = createAsyncThunk(
   "playground/fetchSaved",
@@ -83,14 +85,16 @@ type RunArgs = {
 // Runs the tab text or one context. A query returns its statement and data for the grid. An Update is posted as its parsed statement.
 export const runQueryText = createAsyncThunk(
   "playground/runQueryText",
-  async ({ text, projectId, domainId, context, page = 1, pageSize = INLINE_PAGE_SIZE, confirmMultipleRows = false }: RunArgs, { rejectWithValue, signal }) => {
+  async ({ text, projectId, domainId, context, page = 1, pageSize = INLINE_PAGE_SIZE, confirmMultipleRows = false }: RunArgs, { rejectWithValue, signal, getState }) => {
     try {
       const response = await dynamicQueryService.runOQueryText(text, projectId, domainId, { context, page, pageSize, signal });
       if (response.kind === "update") {
         const affectedRows = await dynamicQueryService.executeUpdateStatement(response.update, projectId, domainId, confirmMultipleRows);
         return { kind: "update" as const, affectedRows };
       }
-      return { kind: "query" as const, statement: response.statement, result: toQueryResult(response.data) };
+      const relations = (getState() as RootState).metadata.relations;
+      const statement = readableStatement(response.statement, (path) => isCollectionPath(response.statement.entity, path, relations));
+      return { kind: "query" as const, statement, result: toQueryResult(response.data) };
     } catch (error) {
       if (error instanceof dynamicQueryService.ConfirmationRequiredError)
         return rejectWithValue({ code: "confirmation_required", reasons: error.reasons, message: error.message });

@@ -12,6 +12,7 @@ import { normalizeOqueryEditorText } from "./oquery-editor-text";
 import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange, getOqueryFoldingRanges } from "./oquery-monaco-adapters";
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
 import type { InlineCellChange, InlineRowSelection } from "./oquery-inline-result";
+import type { GroupedBuilder } from "./result-grid/grouped-builder";
 import type { LookupRowsQuery } from "./lookup-drawer";
 import type { InlineLookupColumnChanges } from "./lookup-projection";
 import { InlineResultZones } from "./oquery-inline-zones";
@@ -67,6 +68,8 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   requestLookupRows?: (entity: string, query: LookupRowsQuery, signal: AbortSignal) => Promise<QueryResult>;
   // Called when the user drags a result column to a new position. The columns are in their new order. The change is grid-only: the OQuery text is not written.
   onReorderInlineColumns?: (contextName: string, columns: string[]) => void;
+  // Receives the grouped builder from a master header, or null when nothing is grouped. The grid compiles and posts it; the text is not changed.
+  onGroupedBuilderChange?: (contextName: string, builder: GroupedBuilder | null) => void;
   // Called when the user removes an attached column (a dotted path such as School.Name) from a context result. The change is grid-only: the OQuery text is not written.
   onRemoveInlineColumn?: (contextName: string, column: string) => void;
   onSaveInlineChanges?: (contextName: string, changes: InlineCellChange[]) => void | Promise<void>;

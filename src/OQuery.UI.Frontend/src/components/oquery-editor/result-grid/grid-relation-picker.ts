@@ -1,5 +1,6 @@
 import { button, el, icon } from "./grid-dom";
 import { moveColumn } from "../relation-picker-model";
+import { createCustomColumnsEditor, type CustomScope } from "./grid-custom-columns";
 import type { GridPopover } from "./grid-popover";
 import type { InlineRelationNode, InlineRelationPicker } from "./grid-types";
 
@@ -44,6 +45,25 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const fieldsList = el("div", "query-oquery-inline-relation-fields");
   const relationsList = el("div", "query-oquery-inline-relation-relations");
   const relationsSection = el("div", "query-oquery-inline-relation-section");
+  // Custom columns are edited on the popup's current scope: the root, or the collection relation it is opened into.
+  const customEditor = picker.masters
+    ? createCustomColumnsEditor({
+      masters: picker.masters,
+      onApply: (builder) => {
+        popover.close();
+        picker.masters?.onBuilderChange(builder);
+      },
+    })
+    : null;
+  const customSection = el("div", "query-oquery-inline-relation-section");
+  if (customEditor) customSection.append(el("div", "query-oquery-inline-relation-group", "Custom columns"), customEditor.element);
+  const scopeOf = (context: string | null): CustomScope | null => {
+    const masters = picker.masters;
+    if (!masters) return null;
+    if (context === null) return { path: null, title: "Root", fields: masters.root };
+    const collection = masters.collections.find((candidate) => candidate.path === context);
+    return collection ? { path: collection.path, title: collection.path, fields: collection.fields } : null;
+  };
   const clearAll = button({
     className: "button ghost query-oquery-inline-relation-clear",
     label: "Clear all fields",
@@ -323,6 +343,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     relationsList.replaceChildren(...relationEntries.map((entry) => entry.element));
     fieldsList.scrollTop = scroll;
     displayedList.scrollTop = displayedScroll;
+    customEditor?.setScope(scopeOf(state.context));
     filterList();
     updateControls();
   }
@@ -347,6 +368,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   render();
   popover.open(trigger, "Fields visibility", [
     displayedSection,
+    ...(customEditor ? [customSection] : []),
     fieldsSection,
     relationsSection,
   ], trigger, picker.entityName);

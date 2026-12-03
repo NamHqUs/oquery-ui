@@ -1,5 +1,6 @@
 import type { GridSort, QueryResult, QueryStatementJson } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
+import type { GroupedBuilder } from "./grouped-builder";
 
 // The OQuery text a run executed. Its SQL is generated only when the user opens the SQL view.
 export type InlineSqlSource = { text: string; context?: string; columnFilters?: Record<string, string>; sorts?: GridSort[] };
@@ -74,6 +75,8 @@ export type InlineRelationPicker = {
   isAttached: (expression: string) => boolean;
   // Writes the staged checks and the displayed order (every checked column, in its new order).
   onApply: (changes: { attach: string[]; remove: string[]; order: string[] }) => boolean | void;
+  // The grouped builder's masters. When set, the popup's Custom columns section edits aggregates and computed columns.
+  masters?: InlineCollectionMasters;
 };
 
 // Column-menu actions of a lookup Records grid: a column of the lookup entity can be added to or removed from the root query.
@@ -83,9 +86,22 @@ export type InlineAttachOptions = {
   onToggle: (expression: string, attached: boolean) => void;
 };
 
+// One master header of the grouped builder: the root entity or a flat collection relation, with the fields its display columns
+// and aggregates can use. `numeric` marks the fields Sum, Avg, Min, and Max accept.
+export type GroupableField = { name: string; numeric: boolean };
+export type InlineCollectionMasters = {
+  root: GroupableField[];
+  collections: { path: string; fields: GroupableField[] }[];
+  builder: GroupedBuilder | null;
+  // Receives the whole builder, or null when nothing is grouped. The editor text is not changed.
+  onBuilderChange: (builder: GroupedBuilder | null) => void;
+};
+
 export type InlineGridOptions = {
   contextName: string;
   entry: InlineQueryResult;
+  // Master headers of the grouped builder. Undefined when the context cannot be grouped (a selected-text run, a lookup, a statement-less result).
+  collections?: InlineCollectionMasters;
   mode?: InlineResultMode;
   collapsed?: boolean;
   // "full" is an editor result: Data/SQL, clear, editing and selection. "compact" is a lookup's Records grid: editing and selection

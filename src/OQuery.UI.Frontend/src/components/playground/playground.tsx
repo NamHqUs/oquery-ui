@@ -15,6 +15,8 @@ import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import { queryToCsv, type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
 import { attachStatementProjections, columnTypesOf, removeStatementProjection, reorderStatementProjections, requestGridPage, statementForSql, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
+import { compileGroupedBuilder, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
@@ -961,8 +963,15 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const entry = inlineResults[contextName];
     return entry?.statement ? withExplicitProjections(entry.statement, entry.result?.columns ?? []) : null;
   };
+  // While a grouping is applied, the grid's column edits would change its aggregates, so they are refused until the grouping is cleared.
+  const groupingBlocks = (contextName: string, action: string): boolean => {
+    if (!gridState(contextName).groupedBuilder) return false;
+    notify(`Clear the grouping on ${contextName} before you ${action}.`, "error");
+    return true;
+  };
   // Removes the lookup's unchecked columns, adds the checked ones after the fkColumn item, then takes the popup's column order. Returns false, and keeps the lookup open, when the statement cannot take the change.
   const applyInlineLookupColumns = (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges): boolean => {
+    if (groupingBlocks(contextName, "change its displayed fields")) return false;
     const statement = explicitStatementOf(contextName);
     const removed = statement && changes.remove.reduce<QueryStatementJson | null>((next, column) => next && removeStatementProjection(next, column), statement);
     const attached = removed && attachStatementProjections(removed, fkColumn, changes.attach);
@@ -976,6 +985,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
   // Removes a column from the statement model and from any filter or sort on it, then reloads the context.
   const removeInlineColumn = (contextName: string, column: string) => {
+    if (groupingBlocks(contextName, "remove a column")) return;
     const statement = explicitStatementOf(contextName);
     const next = statement && removeStatementProjection(statement, column);
     if (!next) {
@@ -986,6 +996,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
   // Reorders the statement model's projections to match the dragged grid columns, then reloads the context.
   const reorderInlineColumns = (contextName: string, columns: string[]) => {
+    if (groupingBlocks(contextName, "reorder columns")) return;
     const statement = explicitStatementOf(contextName);
     const next = statement && reorderStatementProjections(statement, columns);
     if (!next) {
@@ -993,6 +1004,39 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     requeryInlineStatement(contextName, next, gridViewOf(contextName));
+  };
+  // Compiles the grouped builder onto the statement the grouping started from, so editing the builder again does not stack aggregates.
+  // Posts the result through the same requery path as column edits; the OQuery text is not changed. A null builder restores the base.
+  const changeGroupedBuilder = (contextName: string, builder: GroupedBuilder | null) => {
+    const entry = inlineResults[contextName];
+    if (!entry?.statement || !projectId || !domainId) return;
+    const state = gridState(contextName);
+    syncGroupedState(contextName, entry.statement);
+    const base = state.groupedBase ?? explicitStatementOf(contextName);
+    if (!base) {
+      notify(`Could not group the ${contextName} columns.`, "error");
+      return;
+    }
+    // Filters and sorts may name columns that grouping removed, so the view starts again.
+    const view = { ...gridViewOf(contextName, 1), filters: {}, sorts: [] };
+    if (!builder) {
+      state.groupedBuilder = null;
+      state.groupedBase = null;
+      state.groupedOutput = null;
+      requeryInlineStatement(contextName, base, view);
+      return;
+    }
+    let compiled: QueryStatementJson;
+    try {
+      compiled = compileGroupedBuilder(base, builder);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : `Could not group the ${contextName} columns.`, "error");
+      return;
+    }
+    state.groupedBuilder = builder;
+    state.groupedBase = base;
+    state.groupedOutput = JSON.stringify(compiled);
+    requeryInlineStatement(contextName, compiled, view);
   };
   // Writes the edited cells of one result, keyed by its primary key. Resolves true when the rows were saved.
   const saveResultChanges = async (result: QueryResult, changes: ResultGridCellChange[]): Promise<boolean> => {
@@ -1152,6 +1196,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
             return requestGridPage(`${entity}: *`, projectId, domainId, { filters: query.columnFilters, sorts: query.sorts, page: query.page, pageSize: query.pageSize }, signal);
           }}
           onReorderInlineColumns={reorderInlineColumns}
+          onGroupedBuilderChange={changeGroupedBuilder}
           onRemoveInlineColumn={removeInlineColumn}
           onSaveInlineChanges={saveInlineChanges}
           confirmDiscardInlineChanges={confirmDiscardGridChanges}

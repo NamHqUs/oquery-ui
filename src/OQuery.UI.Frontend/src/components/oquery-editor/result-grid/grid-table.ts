@@ -1,5 +1,6 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
+import { buildMasterRow } from "./grid-master";
 import { button, el, icon, sortIndicator } from "./grid-dom";
 import {
   alignOf,
@@ -357,6 +358,10 @@ export function buildGridBody(context: TableContext): HTMLElement {
   };
 
   const thead = el("thead");
+  if (options.collections) {
+    const masters = options.collections;
+    thead.append(buildMasterRow({ columns, masters, selectable }));
+  }
   const headRow = el("tr", "query-oquery-inline-head-row");
   if (selectable) {
     const selectHeader = el("th", "is-select");

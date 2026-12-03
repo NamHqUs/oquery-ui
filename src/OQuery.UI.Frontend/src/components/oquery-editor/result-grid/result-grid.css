@@ -1891,3 +1891,65 @@
   opacity: .4;
   cursor: default;
 }
+
+/* Master row of the grouped builder: one table cell per collection (or the root) spanning its columns. */
+.query-oquery-inline-master {
+  padding: 3px 6px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--grid-border, rgba(255, 255, 255, .08));
+  background: var(--grid-header-bg, transparent);
+}
+
+.query-oquery-inline-master.is-collection {
+  color: var(--grid-accent);
+}
+
+.query-oquery-inline-master-title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.query-oquery-inline-group-menu {
+  display: grid;
+  gap: 10px;
+  min-width: 320px;
+  padding: 8px 0;
+}
+
+.query-oquery-inline-group-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 10px 4px 0;
+}
+
+.query-oquery-inline-group-row,
+.query-oquery-inline-group-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.query-oquery-inline-group-alias {
+  width: 120px;
+}
+
+.query-oquery-inline-group-problem {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--grid-danger, #e5484d);
+}
+
+.query-oquery-inline-group-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--grid-border, rgba(255, 255, 255, .08));
+}

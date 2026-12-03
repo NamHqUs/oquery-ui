@@ -159,13 +159,21 @@ export function conditionForColumnFilter(column: string, text: string, type = "S
   }
 }
 
+const COLLECTION_COUNT_COLUMN = /^Count\(([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\)$/;
+
+// The grid names a collection count by its projection text, Count(Members.Members). A filter must use the expression form the statement itself uses, Members.Members.Count().
+function filterFieldOf(column: string): string {
+  const match = COLLECTION_COUNT_COLUMN.exec(column);
+  return match ? `${match[1]}.Count()` : column;
+}
+
 /**
  * Returns a copy of the base statement with the grid view applied: column filters are AND-ed with the statement's
  * own Filter, sort keys replace its Sorts when the user has sorted, and Take/Skip select the page. The base is not changed.
  */
 export function applyGridView(base: QueryStatementJson, view: GridView): QueryStatementJson {
   const conditions = Object.entries(view.filters)
-    .map(([column, text]) => conditionForColumnFilter(column, text, view.columnTypes?.[column]))
+    .map(([column, text]) => conditionForColumnFilter(filterFieldOf(column), text, view.columnTypes?.[column]))
     .filter((condition): condition is ConditionJson => condition !== null);
 
   const gridFilter = conditions.length > 0 ? { logicalOperation: LOGICAL_AND, filters: conditions } : null;
@@ -198,7 +206,7 @@ function projectionKey(statement: QueryStatementJson): "projection" | "projectio
   return "projection" in statement ? "projection" : "projections";
 }
 
-function projectionsOf(statement: QueryStatementJson): unknown[] {
+export function projectionsOf(statement: QueryStatementJson): unknown[] {
   const list = statement[projectionKey(statement)];
   return Array.isArray(list) ? list : [];
 }
@@ -208,7 +216,7 @@ function withProjections(statement: QueryStatementJson, projections: unknown[]):
 }
 
 // The column a projection shows in the grid: its alias, or the path of a field projection.
-function projectionColumn(projection: unknown): string | undefined {
+export function projectionColumn(projection: unknown): string | undefined {
   const item = projection as ProjectionJson;
   if (item.alias) return item.alias;
   return item.field?.kind === "field" ? item.field.field : undefined;
@@ -297,6 +305,36 @@ function attachIndex(projections: unknown[], anchorColumn: string): number {
     if (last >= 0) return last + 1;
   }
   return anchor < 0 ? projections.length : anchor + 1;
+}
+
+type FunctionNode = { kind: "function"; function: string; arguments: unknown[] };
+
+function isFunctionNode(node: unknown): node is FunctionNode {
+  return typeof node === "object" && node !== null && (node as { kind?: unknown }).kind === "function" && Array.isArray((node as { arguments?: unknown }).arguments);
+}
+
+/**
+ * The statement with each collection count nested inside a function projection written as the dotted call the server
+ * reads back. The server's parse writes Members.Count() as Count(Members), which a collection function such as
+ * Members.Sum(...) cannot resolve in its argument, so the statement fails when it is posted again. Top-level projections are
+ * left as they are, because the server reads those back.
+ */
+export function readableStatement(statement: QueryStatementJson, isCollection: (path: string) => boolean): QueryStatementJson {
+  const dottedCount = (node: unknown): FunctionNode | undefined => {
+    if (!isFunctionNode(node) || node.function !== "Count" || node.arguments.length !== 1) return undefined;
+    const [argument] = node.arguments as [{ kind?: string; field?: string }];
+    if (argument.kind !== "field" || typeof argument.field !== "string" || !isCollection(argument.field)) return undefined;
+    return { kind: "function", function: `${argument.field}.Count`, arguments: [] };
+  };
+  const nested = (node: FunctionNode): FunctionNode => ({
+    ...node,
+    arguments: node.arguments.map((argument) => dottedCount(argument) ?? (isFunctionNode(argument) ? nested(argument) : argument)),
+  });
+  const projections = projectionsOf(statement).map((projection) => {
+    const item = projection as ProjectionJson;
+    return isFunctionNode(item.field) ? { ...item, field: nested(item.field as unknown as FunctionNode) } : projection;
+  });
+  return withProjections(statement, projections);
 }
 
 /**

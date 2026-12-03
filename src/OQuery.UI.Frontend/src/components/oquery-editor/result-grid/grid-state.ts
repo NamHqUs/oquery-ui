@@ -1,4 +1,6 @@
 import type { InlineCellChange, InlineRowSelection } from "./grid-types";
+import type { GroupedBuilder } from "./grouped-builder";
+import type { QueryStatementJson } from "../../../services/dynamic-query-service";
 
 export type ActiveCell = { row: number; column: string };
 
@@ -23,6 +25,20 @@ export class GridUiState {
   cellSelection: CellSelection | undefined;
   // Set when an edit commit moved the active cell, so the rebuilt grid focuses it.
   focusActiveCell = false;
+  // Grouping applied from the master headers. groupedBase is the statement grouping starts from; groupedOutput is the JSON of the
+  // statement it posted, which is how a fresh run of the context (a different statement) is detected.
+  groupedBuilder: GroupedBuilder | null = null;
+  groupedBase: QueryStatementJson | null = null;
+  groupedOutput: string | null = null;
+}
+
+// Grouping belongs to the statement it was applied to. When the context's statement is not the one grouping posted, the context ran again and grouping is dropped.
+export function syncGroupedState(contextName: string, current: QueryStatementJson | null | undefined): void {
+  const state = states.get(contextName);
+  if (!state?.groupedOutput || !current || JSON.stringify(current) === state.groupedOutput) return;
+  state.groupedBuilder = null;
+  state.groupedBase = null;
+  state.groupedOutput = null;
 }
 
 const states = new Map<string, GridUiState>();
