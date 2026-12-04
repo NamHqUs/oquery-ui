@@ -1665,16 +1665,16 @@
 }
 
 .query-oquery-inline-relation-cardinality {
+  display: inline-flex;
   flex: none;
-  min-width: 34px;
-  padding: 0 4px;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 16px;
   border: 1px solid #3a4c70;
   border-radius: 2px;
   background: #1d2a42;
   color: #9fb8e6;
-  font: 700 9px/14px var(--grid-ui-font);
-  letter-spacing: .05em;
-  text-align: center;
 }
 
 .query-oquery-inline-custom-section {
@@ -1722,6 +1722,8 @@
 
 .query-oquery-inline-relation-crumbs .query-oquery-inline-relation-crumb-item {
   display: flex;
+  box-sizing: border-box;
+  width: 100%;
   align-items: center;
   gap: 6px;
   min-height: 24px;
@@ -1748,6 +1750,49 @@
   margin-left: auto;
   color: #7a8aa8;
   font-size: 10px;
+}
+
+/* Every row reserves the chevron's slot, so the entity names and the chevrons line up in one column. Only rows with a submenu draw it. */
+.query-oquery-inline-relation-crumbs .query-oquery-inline-relation-crumb-item::after {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 4px;
+  margin-left: 6px;
+  border-right: 1.5px solid transparent;
+  border-bottom: 1.5px solid transparent;
+  opacity: .6;
+  transform: rotate(-45deg);
+}
+
+.query-oquery-inline-relation-crumbs .query-oquery-inline-relation-crumb-item.has-submenu::after {
+  border-color: currentColor;
+}
+
+.query-oquery-inline-relation-crumb-row {
+  position: relative;
+}
+
+.query-oquery-inline-relation-crumbs .query-oquery-inline-relation-submenu {
+  display: none;
+  position: fixed;
+  z-index: 20;
+  flex-direction: column;
+  gap: 1px;
+  width: max-content;
+  min-width: 160px;
+  max-width: 320px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid #354565;
+  border-radius: 2px;
+  background: #131b2a;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .45);
+}
+
+.query-oquery-inline-relation-crumb-row.is-open > .query-oquery-inline-relation-submenu {
+  display: flex;
 }
 
 .query-oquery-inline-relation-crumb-empty {

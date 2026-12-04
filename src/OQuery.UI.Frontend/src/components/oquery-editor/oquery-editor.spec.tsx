@@ -169,6 +169,77 @@ describe("inline grid column resize", () => {
     view.node.remove();
   });
 
+  it("opens a relation's submenu on hover so a deeper path is picked in one step", () => {
+    const relationPicker = {
+      entityName: "Orders",
+      state: { context: null as string | null },
+      children: (expression: string | null) => {
+        if (expression === null) return [{ expression: "Items", label: "Items", kind: "relation", side: "target", refEntity: "OrderItem" }];
+        if (expression === "Items") return [{ expression: "Items.Product", label: "Product", kind: "relation", side: "source", refEntity: "Product" }];
+        return [];
+      },
+      columns: () => ["Id"],
+      isAttached: () => true,
+      onApply: vi.fn(),
+    };
+    const entry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const view = grid("PopupSubmenu", entry, { relationPicker });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLButtonElement>('[aria-label="Fields visibility"]')!.click();
+    const menu = document.querySelector<HTMLDetailsElement>(".query-oquery-inline-relation-crumb-menu")!;
+    menu.open = true;
+    menu.dispatchEvent(new Event("toggle"));
+
+    const row = document.querySelector<HTMLElement>('[aria-label="Open Items"]')!.parentElement!;
+    row.dispatchEvent(new Event("pointerenter"));
+    expect(row.classList.contains("is-open")).toBe(true);
+    document.querySelector<HTMLButtonElement>('[aria-label="Open Product"]')!.click();
+    expect(relationPicker.state.context).toBe("Items.Product");
+    view.node.remove();
+  });
+
+  it("flips a submenu to the left of its row when the right has no room, and keeps it inside the viewport", () => {
+    const relationPicker = {
+      entityName: "Orders",
+      state: { context: null as string | null },
+      children: (expression: string | null) => (expression === null
+        ? [{ expression: "Items", label: "Items", kind: "relation", side: "target", refEntity: "OrderItem" }]
+        : expression === "Items"
+          ? [{ expression: "Items.Product", label: "Product", kind: "relation", side: "source", refEntity: "Product" }]
+          : []),
+      columns: () => ["Id"],
+      isAttached: () => true,
+      onApply: vi.fn(),
+    };
+    const entry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200);
+    const view = grid("PopupFlip", entry, { relationPicker });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLButtonElement>('[aria-label="Fields visibility"]')!.click();
+    const menu = document.querySelector<HTMLDetailsElement>(".query-oquery-inline-relation-crumb-menu")!;
+    menu.open = true;
+    menu.dispatchEvent(new Event("toggle"));
+
+    const item = document.querySelector<HTMLElement>('[aria-label="Open Items"]')!;
+    item.getBoundingClientRect = () => ({ left: 700, right: 900, top: 50, bottom: 70, width: 200, height: 20, x: 700, y: 50, toJSON: () => ({}) }) as DOMRect;
+    item.parentElement!.dispatchEvent(new Event("pointerenter"));
+    const submenu = item.parentElement!.querySelector<HTMLElement>(".query-oquery-inline-relation-submenu")!;
+    expect(submenu.classList.contains("is-left")).toBe(true);
+    expect(submenu.style.left).toBe("500px");
+    width.mockRestore();
+    view.node.remove();
+  });
+
   it("splits the Fields visibility popup into tabs, puts Clear all and Apply under Visible fields, and lists relations in breadcrumb dropdowns", () => {
 
     const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [{ name: "Qty", numeric: true }] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };

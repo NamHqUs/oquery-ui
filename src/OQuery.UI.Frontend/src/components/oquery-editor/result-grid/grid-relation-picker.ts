@@ -379,8 +379,15 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     });
   };
 
-  // A relation's cardinality: ONE for a lookup (one parent row to one related row), MANY for a collection.
-  const cardinalityBadge = (text: "ONE" | "MANY"): HTMLElement => el("span", "query-oquery-inline-relation-cardinality", text);
+  // A relation's cardinality: a lookup (one parent row to one related row) or a collection (one row to many). Icons with a tooltip replace the ONE and MANY text.
+  const cardinalityBadge = (cardinality: "ONE" | "MANY"): HTMLElement => {
+    const isOne = cardinality === "ONE";
+    const badge = el("span", "query-oquery-inline-relation-cardinality");
+    badge.append(icon(isOne ? "lookup" : "collection", 12));
+    badge.title = isOne ? "One related row (lookup)" : "Many related rows (collection)";
+    badge.setAttribute("aria-label", badge.title);
+    return badge;
+  };
 
   const closeCrumbMenus = (except?: Element): void => {
     crumbs.querySelectorAll("details[open]").forEach((menu) => {
@@ -388,22 +395,68 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     });
   };
 
-  const crumbItems = (level: string | null): HTMLElement[] => {
-    const relations = relationNodesOf(picker.children(level)).map((node) => {
-      const item = button({
-        className: "query-oquery-inline-relation-crumb-item",
-        label: `Open ${node.label}`,
-        title: node.mapping ?? node.label,
-        onClick: () => navigate(node.expression),
-      });
-      item.append(
-        cardinalityBadge(node.side === "source" ? "ONE" : "MANY"),
-        el("span", "query-oquery-inline-relation-name", node.label),
-        el("span", "query-oquery-inline-relation-mapping", node.refEntity ?? ""),
-      );
-      return item;
-    });
+  // The relation rows under a context. A relation with relations under it opens a submenu beside its row, so a deeper path is one hover away.
+  const relationRowsOf = (level: string | null): HTMLElement[] => {
+    const relations = relationNodesOf(picker.children(level)).map(relationRow);
     return relations.length > 0 ? relations : [el("div", "query-oquery-inline-relation-crumb-empty", "No relations")];
+  };
+
+  const relationRow = (node: InlineRelationNode): HTMLElement => {
+    const row = el("div", "query-oquery-inline-relation-crumb-row");
+    const item = button({
+      className: "query-oquery-inline-relation-crumb-item",
+      label: `Open ${node.label}`,
+      title: node.mapping ?? node.label,
+      onClick: () => navigate(node.expression),
+    });
+    item.append(
+      cardinalityBadge(node.side === "source" ? "ONE" : "MANY"),
+      el("span", "query-oquery-inline-relation-name", node.label),
+      el("span", "query-oquery-inline-relation-mapping", node.refEntity ?? ""),
+    );
+    row.append(item);
+    if (relationNodesOf(picker.children(node.expression)).length === 0) return row;
+
+    item.classList.add("has-submenu");
+    item.setAttribute("aria-haspopup", "menu");
+    const submenu = el("div", "query-oquery-inline-relation-submenu");
+    submenu.setAttribute("role", "menu");
+    // The submenu's rows are built on first open, so a deep tree costs only the levels the user reaches.
+    let filled = false;
+    const open = (): void => {
+      if (!filled) {
+        filled = true;
+        submenu.replaceChildren(...relationRowsOf(node.expression));
+      }
+      row.classList.add("is-open");
+      placeSubmenu(item, submenu);
+    };
+    row.append(submenu);
+    row.addEventListener("pointerenter", open);
+    row.addEventListener("pointerleave", () => row.classList.remove("is-open"));
+    row.addEventListener("focusin", open);
+    row.addEventListener("focusout", (event) => {
+      if (!row.contains(event.relatedTarget as Node | null)) row.classList.remove("is-open");
+    });
+    return row;
+  };
+
+  // The submenu is fixed to the viewport, so the list's scroll does not clip it. It opens to the right of its row, or to the left when the right is
+  // off screen. It stays inside the viewport on both edges, and its height is capped to the room below its top so it scrolls instead of overflowing.
+  const placeSubmenu = (anchor: HTMLElement, submenu: HTMLElement): void => {
+    const margin = 8;
+    const rect = anchor.getBoundingClientRect();
+    submenu.style.maxHeight = "";
+    const width = submenu.offsetWidth;
+    const height = submenu.offsetHeight;
+    const flipped = rect.right + width > window.innerWidth - margin;
+    const left = Math.max(margin, Math.min(flipped ? rect.left - width : rect.right, window.innerWidth - width - margin));
+    const cap = parseFloat(getComputedStyle(submenu).maxHeight);
+    const top = Math.max(margin, Math.min(rect.top, window.innerHeight - margin - Math.min(height, cap)));
+    submenu.classList.toggle("is-left", flipped);
+    submenu.style.left = `${left}px`;
+    submenu.style.top = `${top}px`;
+    submenu.style.maxHeight = `${Math.min(cap, window.innerHeight - margin - top)}px`;
   };
 
   // The items are built when the menu opens, so they follow the grid's current context.
@@ -417,7 +470,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     menu.addEventListener("toggle", () => {
       if (!menu.open) return;
       closeCrumbMenus(menu);
-      list.replaceChildren(...crumbItems(level));
+      list.replaceChildren(...relationRowsOf(level));
     });
     return menu;
   };
