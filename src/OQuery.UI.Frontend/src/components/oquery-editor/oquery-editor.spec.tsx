@@ -143,6 +143,39 @@ describe("inline grid column resize", () => {
     view.node.remove();
   });
 
+  it("opens a master's Fields visibility with only that master's group expanded, and toggles a group from its heading", () => {
+    const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [{ name: "Qty", numeric: true }] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
+    const relationPicker = {
+      entityName: "Orders",
+      state: { context: null as string | null },
+      masters: collections,
+      children: () => [],
+      columns: () => ["Id", "Items.Qty"],
+      isAttached: () => true,
+      onApply: vi.fn(),
+    };
+    const entry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id", "Items.Qty"], rows: [["1", "2"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const view = grid("GroupCollapse", entry, { collections, relationPicker });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLButtonElement>('[aria-label="Column visibility for Items"]')!.click();
+
+    const rootHeading = [...document.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-relation-group-heading")].find((heading) => heading.textContent === "Orders")!;
+    const rowOf = (expression: string) => document.querySelector<HTMLInputElement>(`input[data-expression="${expression}"]`)!.closest<HTMLElement>(".query-oquery-inline-relation-row")!;
+    expect(rootHeading.getAttribute("aria-expanded")).toBe("false");
+    expect(rowOf("Id").hidden).toBe(true);
+    expect(rowOf("Items.Qty").hidden).toBe(false);
+
+    rootHeading.click();
+    expect(rootHeading.getAttribute("aria-expanded")).toBe("true");
+    expect(rowOf("Id").hidden).toBe(false);
+    view.node.remove();
+  });
+
   it("paints the Fields popup's current crumb with the header color of its master", () => {
     const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [{ name: "Qty", numeric: true }] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
     const relationPicker = {

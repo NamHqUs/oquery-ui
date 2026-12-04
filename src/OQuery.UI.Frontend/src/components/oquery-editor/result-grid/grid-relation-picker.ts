@@ -9,7 +9,7 @@ import type { InlineRelationNode, InlineRelationPicker } from "./grid-types";
 type Entry = { label: string; element: HTMLElement };
 
 // The Relations popup that is open on each grid popover, with its list and a refresh that re-renders it in place.
-const openPickers = new WeakMap<GridPopover, { list: HTMLElement; refresh: () => void }>();
+const openPickers = new WeakMap<GridPopover, { list: HTMLElement; refresh: (expandOnly?: string) => void }>();
 
 // The Visible fields panel's width in px. It is kept across popup opens; the left panel has a fixed width, so the splitter only changes this.
 const RIGHT_PANEL_MIN = 200;
@@ -19,17 +19,20 @@ let rightPanelWidth = RIGHT_PANEL_DEFAULT;
 
 // The popup has two tabs. Fields holds the context's fields (under a relation path breadcrumb whose crumbs are dropdowns) and its
 // collection relations. Custom fields holds the aggregates and computed columns, with their own Apply. The Visible fields section
-// lists the grid's columns, with Clear all and Apply at its foot. Checkboxes and reorders only stage changes; Apply writes them in one query change.
-export function openRelationPicker(popover: GridPopover, picker: InlineRelationPicker, trigger: HTMLElement): void {
+// lists the grid's columns, grouped by master, with Clear all and Apply at its foot. Checkboxes and reorders only stage changes; Apply writes them in one query change.
+// `expandOnly` is the group (a master's path, "" for the root) a master's visibility button opens: every other group is collapsed.
+export function openRelationPicker(popover: GridPopover, picker: InlineRelationPicker, trigger: HTMLElement, options: { expandOnly?: string } = {}): void {
   // The same picker is already open on this popover, e.g. after the grid was rebuilt: its rows are re-rendered in place.
   const open = openPickers.get(popover);
   if (open && open.list.isConnected && popover.isOpen) {
-    open.refresh();
+    open.refresh(options.expandOnly);
     return;
   }
   const { state } = picker;
   // Staged checkbox values, keyed by expression. They are diffed against the grid's columns when Apply is pressed.
   const pending = new Map<string, boolean>();
+  // The Visible fields groups the user collapsed, keyed by group. Groups are expanded unless listed here.
+  const collapsedGroups = new Set<string>();
   // The context's fields and collection relations, as rendered. Fields are the Fields section's rows; relations the other's.
   let contextFieldNodes: InlineRelationNode[] = [];
   let fieldNodes: InlineRelationNode[] = [];
@@ -82,6 +85,13 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     iconName: "close",
     iconSize: 12,
     onClick: () => clearAllFields(),
+  });
+  // Cancel closes the popup and drops the staged changes; nothing is written to the grid.
+  const cancelButton = button({
+    className: "button ghost query-oquery-inline-relation-cancel",
+    label: "Cancel fields changes",
+    text: "Cancel",
+    onClick: () => popover.close(),
   });
   const applyButton = button({
     className: "button primary query-oquery-inline-relation-apply",
@@ -475,30 +485,50 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     return menu;
   };
 
-  // A group heading names the root entity or the relation path its fields come from. Its rows follow it.
-  const groupHeading = (group: string): HTMLElement => {
-    const heading = el("div", "query-oquery-inline-relation-group-heading");
+  // A group heading names the root entity or the relation path its fields come from. It is a button that collapses its rows.
+  const groupHeading = (group: string): HTMLButtonElement => {
+    const heading = el("button", "query-oquery-inline-relation-group-heading");
+    heading.type = "button";
+    const chevron = icon("chevron-down", 12);
+    chevron.classList.add("query-oquery-inline-relation-group-chevron");
     const name = el("span", "query-oquery-inline-relation-group-name");
     if (group !== "") {
       const isCollection = picker.masters?.collections.some((collection) => collection.path.toLowerCase() === group.toLowerCase()) ?? false;
       name.append(cardinalityBadge(isCollection ? "MANY" : "ONE"));
     }
     name.append(el("span", undefined, group === "" ? picker.entityName : group));
-    heading.append(name);
+    heading.append(chevron, name);
     return heading;
   };
+  // Shows or hides a group's rows and its heading's state from the collapsed set.
+  const applyGroupState = (heading: HTMLButtonElement, entries: Entry[], group: string): void => {
+    const collapsed = collapsedGroups.has(group);
+    heading.classList.toggle("is-collapsed", collapsed);
+    heading.setAttribute("aria-expanded", String(!collapsed));
+    for (const entry of entries) entry.element.hidden = collapsed;
+  };
+  // Collapses every group but `group`, so the popup shows only the master it was opened from.
+  const expandOnly = (group: string): void => {
+    collapsedGroups.clear();
+    for (const column of displayedColumns()) collapsedGroups.add(groupOf(column));
+    collapsedGroups.delete(group);
+  };
   const groupNodes = (): HTMLElement[] => {
-    const nodes: HTMLElement[] = [];
-    let current: string | null = null;
+    const groups = new Map<string, Entry[]>();
     for (const entry of displayedEntries) {
       const group = groupOf(entry.label);
-      if (group !== current) {
-        current = group;
-        nodes.push(groupHeading(group));
-      }
-      nodes.push(entry.element);
+      groups.set(group, [...(groups.get(group) ?? []), entry]);
     }
-    return nodes;
+    return [...groups].flatMap(([group, entries]) => {
+      const heading = groupHeading(group);
+      heading.addEventListener("click", () => {
+        if (collapsedGroups.has(group)) collapsedGroups.delete(group);
+        else collapsedGroups.add(group);
+        applyGroupState(heading, entries, group);
+      });
+      applyGroupState(heading, entries, group);
+      return [heading, ...entries.map((entry) => entry.element)];
+    });
   };
 
   function render(): void {
@@ -575,7 +605,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const displayedHead = el("div", "query-oquery-inline-relation-section-head");
   displayedHead.append(displayedTitle, displayedCount);
   const displayedFoot = el("div", "query-oquery-inline-relation-section-foot");
-  displayedFoot.append(clearAll, applyButton);
+  displayedFoot.append(clearAll, cancelButton, applyButton);
   displayedSection.append(displayedHead, displayedEmpty, displayedList, displayedFoot);
   const rightPanel = el("div", "query-oquery-inline-relation-panel is-visible-panel");
   rightPanel.append(displayedSection);
@@ -625,7 +655,14 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   });
 
   search.addEventListener("input", filterList);
+  if (options.expandOnly !== undefined) expandOnly(options.expandOnly);
   render();
   popover.open(trigger, "Fields visibility", [splitPanel], trigger, picker.entityName, { alignRight: true, header: false, picker: "relations" });
-  openPickers.set(popover, { list: fieldsList, refresh: render });
+  openPickers.set(popover, {
+    list: fieldsList,
+    refresh: (group?: string) => {
+      if (group !== undefined) expandOnly(group);
+      render();
+    },
+  });
 }

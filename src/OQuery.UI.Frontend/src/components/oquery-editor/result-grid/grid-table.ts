@@ -441,7 +441,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const onVisibility = picker && !locked
       ? (owner: string | undefined, trigger: HTMLElement) => {
         picker.state.context = owner ?? null;
-        openRelationPicker(popover, picker, trigger);
+        openRelationPicker(popover, picker, trigger, { expandOnly: owner ?? "" });
       }
       : undefined;
     thead.append(buildMasterRow({
