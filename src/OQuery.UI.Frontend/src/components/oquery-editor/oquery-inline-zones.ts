@@ -456,7 +456,15 @@ export class InlineResultZones {
       onApply: (changes) => {
         const first = changes.attach[0] ?? changes.remove[0];
         const relation = first ? this.rootRelation(contextName, first.split(".")[0]!) : undefined;
-        return this.host.getProps().onApplyInlineLookupColumns?.(contextName, relation?.fromFields[0] ?? "", changes) ?? false;
+        // A grouped change needs to know which attached fields are numbers, so their detail takes Max rather than Count.
+        const props = this.host.getProps();
+        const numeric = Object.fromEntries(changes.attach.map((expression) => {
+          const dot = expression.lastIndexOf(".");
+          const field = relationPickerChildren({ rootEntity, expression: dot > 0 ? expression.slice(0, dot) : null, relations: props.domain.relations, entities: props.domain.entities })
+            .find((node) => node.kind === "field" && node.expression.toLowerCase() === expression.toLowerCase());
+          return [expression, field ? normalizedType(field.dataType) === "Number" : false];
+        }));
+        return this.host.getProps().onApplyInlineLookupColumns?.(contextName, relation?.fromFields[0] ?? "", { ...changes, numeric }) ?? false;
       },
     };
   }

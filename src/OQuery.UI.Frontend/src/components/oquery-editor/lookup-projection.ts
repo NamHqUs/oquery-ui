@@ -171,7 +171,7 @@ function expandWildcard(text: string, contextName: string, entities: MetadataEnt
 }
 
 // `order` is the visible columns in the order the field visibility popup lists them; the grid takes that order after the change.
-export type InlineLookupColumnChanges = { attach: string[]; remove: string[]; order?: string[] };
+export type InlineLookupColumnChanges = { attach: string[]; remove: string[]; order?: string[]; numeric?: Record<string, boolean> };
 
 // Removes the projection item whose output column is `column` (for example `School.Name`), with one adjoining separator.
 // A wildcard or empty projection is first expanded to the entity's explicit fields, so any column can be removed.

@@ -59,6 +59,10 @@ export function buildMasterRow(options: {
   onVisibility?: (owner: string | undefined, trigger: HTMLElement) => void;
   // The color of a master's columns, so its header reads the same. Undefined keeps the default text color.
   colorOf?: (owner: string | undefined) => string | undefined;
+  // Starts a resize of every column in one master from its right edge. Undefined hides the grip.
+  onResize?: (owner: string | undefined, event: MouseEvent, grip: HTMLElement) => void;
+  // Fits every column in one master to its content.
+  onFit?: (owner: string | undefined) => void;
 }): HTMLElement {
   const { columns, ownerOf, masters } = options;
   const row = el("tr", "query-oquery-inline-master-row");
@@ -85,6 +89,22 @@ export function buildMasterRow(options: {
     const content = el("div", "query-oquery-inline-master-content");
     content.append(title);
     cell.append(content);
+    if (options.onResize) {
+      const onResize = options.onResize;
+      const onFit = options.onFit;
+      const grip = el("span", "query-oquery-inline-col-resize");
+      grip.title = "Drag to resize all columns · double-click to fit all columns";
+      grip.setAttribute("role", "separator");
+      grip.setAttribute("aria-orientation", "vertical");
+      grip.setAttribute("aria-label", `Resize all columns of ${isRoot ? masters.entityName : owner}`);
+      grip.addEventListener("mousedown", (event) => onResize(owner, event, grip));
+      grip.addEventListener("dblclick", (event) => {
+        event.stopPropagation();
+        onFit?.(owner);
+      });
+      grip.addEventListener("click", (event) => event.stopPropagation());
+      cell.append(grip);
+    }
     if (options.onVisibility) {
       const onVisibility = options.onVisibility;
       const visibility = button({

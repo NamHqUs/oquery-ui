@@ -3,6 +3,7 @@ export const INLINE_ROW_HEIGHT = 26;
 export const INLINE_HEAD_HEIGHT = 34;
 export const INLINE_COMPACT_HEAD_HEIGHT = 30;
 export const INLINE_COLUMN_HEAD_HEIGHT = 30;
+export const INLINE_MASTER_HEIGHT = 28;
 export const INLINE_FOOT_HEIGHT = 36;
 export const INLINE_SCROLLBAR_SPACE = 12;
 
@@ -17,6 +18,8 @@ export type GridLayoutInput = {
   rowCount: number;
   showFilters: boolean;
   hasActions: boolean;
+  // Height of the master header row above the column header. Zero when the grid has no masters.
+  masterHeight?: number;
   drawerHeight?: number;
   // The user's cap on the body height. Rows beyond it scroll inside the body. Undefined fits all rows.
   maxBodyHeight?: number;
@@ -34,7 +37,7 @@ export function computeGridLayout(input: GridLayoutInput): GridLayout {
   // The SQL and grid bodies can scroll horizontally; the reserved space keeps that scrollbar from creating a vertical one.
   const bodyHeight = bodyRows * INLINE_ROW_HEIGHT
     + (input.showTable && input.mode === "data"
-      ? INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE
+      ? (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE
       : input.mode === "sql" ? INLINE_SCROLLBAR_SPACE : 0);
   const drawer = input.drawerHeight ?? 0;
   // A lookup overlays the rows from under the column header and covers the action bar below them. It never changes the main area or the bar's position.

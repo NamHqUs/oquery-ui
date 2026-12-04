@@ -1,5 +1,5 @@
 import { el } from "./grid-dom";
-import { computeGridLayout, INLINE_COLUMN_HEAD_HEIGHT, INLINE_FOOT_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
+import { computeGridLayout, INLINE_COLUMN_HEAD_HEIGHT, INLINE_FOOT_HEIGHT, INLINE_MASTER_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
 import { GridPopover } from "./grid-popover";
 import { openRelationPicker } from "./grid-relation-picker";
 import { gridState } from "./grid-state";
@@ -123,6 +123,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     rowCount: visibleRows,
     showFilters,
     hasActions,
+    masterHeight: options.collections && showTable && mode === "data" ? INLINE_MASTER_HEIGHT : 0,
     drawerHeight: drawer?.height,
     maxBodyHeight: options.maxBodyHeight,
   });
@@ -134,6 +135,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   node.style.setProperty("--inline-row-height", `${INLINE_ROW_HEIGHT}px`);
   node.style.setProperty("--inline-head-height", `${layout.headHeight}px`);
   node.style.setProperty("--inline-column-head-height", `${INLINE_COLUMN_HEAD_HEIGHT}px`);
+  node.style.setProperty("--inline-master-height", `${options.collections && showTable ? INLINE_MASTER_HEIGHT : 0}px`);
   node.style.setProperty("--inline-foot-height", `${INLINE_FOOT_HEIGHT}px`);
   node.style.height = `${layout.height}px`;
   if (variant === "full") isolateFromEditor(node, mode);

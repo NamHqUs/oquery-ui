@@ -123,6 +123,41 @@ function rebaseReferences(value: unknown, rebase: (path: string) => string, alia
   }));
 }
 
+/**
+ * The builder after a master's visibility change: removed columns leave their collection's details (or the root group keys), and
+ * attached columns join them. A new expression's owner is the path before its last dot, so `Orders.Channel` joins Orders.
+ * `numeric` says whether an attached field is a number, which decides its Max or Count aggregate.
+ */
+export function applyColumnChanges(builder: GroupedBuilder, changes: { attach: string[]; remove: string[]; numeric?: Record<string, boolean> }): GroupedBuilder {
+  const paths = builder.collections.map((node) => node.path);
+  let groupKeys = builder.groupKeys;
+  let collections = builder.collections;
+  for (const column of changes.remove) {
+    const owner = collectionOwnerOf(column, paths, builder);
+    if (owner === undefined) {
+      groupKeys = groupKeys.filter((key) => key.toLowerCase() !== column.toLowerCase());
+      continue;
+    }
+    // A grid name of a detail carries its aggregate, as in Orders.Status (max).
+    const name = column.slice(owner.length + 1).replace(/ \((max|count)\)$/i, "").toLowerCase();
+    collections = collections.map((node) => node.path === owner ? { ...node, details: node.details.filter((detail) => detail.field.toLowerCase() !== name) } : node);
+  }
+  for (const expression of changes.attach) {
+    const dot = expression.lastIndexOf(".");
+    if (dot < 0) {
+      if (!groupKeys.some((key) => key.toLowerCase() === expression.toLowerCase())) groupKeys = [...groupKeys, expression];
+      continue;
+    }
+    const owner = expression.slice(0, dot);
+    const detail: DetailColumn = { field: expression.slice(dot + 1), numeric: changes.numeric?.[expression] ?? false };
+    if (collections.some((node) => node.path === owner))
+      collections = collections.map((node) => node.path === owner ? { ...node, details: [...node.details, detail] } : node);
+    else
+      collections = [...collections, { path: owner, aggregates: [], details: [detail] }];
+  }
+  return { ...builder, groupKeys, collections };
+}
+
 /** The result columns that are root group keys: not a collection column and not a root aggregate. */
 export function rootColumnsOf(columns: string[], collectionPaths: string[], builder: GroupedBuilder | null): string[] {
   const rootAliases = new Set(builder?.rootAggregates.map((aggregate) => aggregate.alias) ?? []);

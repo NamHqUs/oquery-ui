@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectionOwnerOf, compileGroupedBuilder, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
+import { applyColumnChanges, collectionOwnerOf, compileGroupedBuilder, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
 const base = {
   entity: "Visits",
   projections: [
@@ -173,6 +173,33 @@ describe("compileGroupedBuilder", () => {
       rootAggregates: [{ fn: "Count", distinct: true, alias: "Bad" }],
       collections: [],
     })).toThrow(/needs a field/);
+  });
+});
+
+describe("applyColumnChanges", () => {
+  const grouped: GroupedBuilder = {
+    groupKeys: ["Id", "FirstName"],
+    rootAggregates: [],
+    collections: [{ path: "Orders", aggregates: [], details: [{ field: "Status", numeric: false }] }],
+  };
+
+  it("removes a master column from its details, reading the aggregate-suffixed grid name", () => {
+    const next = applyColumnChanges(grouped, { attach: [], remove: ["Orders.Status (count)"] });
+    expect(next.collections[0]?.details).toEqual([]);
+  });
+
+  it("attaches a master field as a detail, with Max for a number and Count otherwise", () => {
+    const next = applyColumnChanges(grouped, { attach: ["Orders.Total", "Orders.Channel"], remove: [], numeric: { "Orders.Total": true } });
+    expect(next.collections[0]?.details).toEqual([
+      { field: "Status", numeric: false },
+      { field: "Total", numeric: true },
+      { field: "Channel", numeric: false },
+    ]);
+  });
+
+  it("changes the root group keys for a root column", () => {
+    const next = applyColumnChanges(grouped, { attach: ["LastName"], remove: ["FirstName"] });
+    expect(next.groupKeys).toEqual(["Id", "LastName"]);
   });
 });
 

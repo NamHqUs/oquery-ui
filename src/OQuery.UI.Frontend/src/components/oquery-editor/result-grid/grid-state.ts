@@ -18,7 +18,7 @@ export class GridUiState {
   // Widths the user dragged, which outlive a cleared result.
   readonly resizedWidths = new Map<string, number>();
   // Widths measured from the first page shown, kept so paging does not make columns jump.
-  readonly automaticWidths = new Map<string, { header: string; value: string }>();
+  readonly automaticWidths = new Map<string, { value: string }>();
   scroll: { left: number; top: number } | undefined;
   activeCell: ActiveCell | undefined;
   // Cells the user selected in one result. Tied to that result object, so a reload or page drops it.

@@ -93,6 +93,27 @@ describe("inline grid column resize", () => {
     window.dispatchEvent(new MouseEvent("mousemove", { clientX: 300, buttons: 1 }));
     expect((view.node.querySelectorAll("col")[2] as HTMLElement).style.width).toBe("60px");
   });
+
+  it("resizes every column of a master from its header grip, and fits them together on double-click", () => {
+    const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
+    const masterEntry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id", "Items.Qty", "Items.Price"], rows: [["1", "2", "3"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const widths = () => Array.from(grid("MasterResize", masterEntry, { collections }).node.querySelectorAll<HTMLElement>("colgroup col"))
+      .map((col) => col.style.width);
+    const grip = grid("MasterResize", masterEntry, { collections }).node.querySelector<HTMLElement>('[aria-label="Resize all columns of Items"]')!;
+    grip.dispatchEvent(new MouseEvent("mousedown", { clientX: 100, bubbles: true }));
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 160, buttons: 1 }));
+    window.dispatchEvent(new MouseEvent("mouseup"));
+    expect(widths().slice(2)).toEqual(["calc(30px)", "calc(30px)"]);
+
+    const dragged = grid("MasterResize", masterEntry, { collections }).node.querySelector<HTMLElement>('[aria-label="Resize all columns of Items"]')!;
+    dragged.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(widths().slice(2)).not.toContain("calc(30px)");
+  });
 });
 
 describe("inline grid layout", () => {

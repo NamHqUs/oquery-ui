@@ -421,6 +421,7 @@
   scrollbar-color: var(--grid-border-strong) transparent;
 }
 
+
 .query-oquery-inline-body table {
   border-collapse: separate;
   border-spacing: 0;
@@ -676,10 +677,23 @@
 
 
 
+/* Header block: the master row sticks at the top and the column header and filter row stick beneath it, so they scroll as one block. */
+.query-oquery-inline-body thead tr.query-oquery-inline-master-row > th {
+  top: 0;
+  height: var(--inline-master-height);
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.query-oquery-inline-body thead tr.query-oquery-inline-head-row > th {
+  top: var(--inline-master-height);
+}
+
 /* Filter row */
 
 .query-oquery-inline-filter-row th {
-  top: var(--inline-column-head-height) !important;
+  top: calc(var(--inline-master-height) + var(--inline-column-head-height)) !important;
   height: var(--inline-row-height) !important;
   padding: 2px 4px !important;
   background: var(--grid-surface) !important;
@@ -1892,6 +1906,7 @@
 
 /* Master row of the grouped builder: one table cell per collection (or the root) spanning its columns. */
 .query-oquery-inline-master {
+  position: relative;
   padding: 3px 6px;
   text-align: left;
   font-size: 12px;

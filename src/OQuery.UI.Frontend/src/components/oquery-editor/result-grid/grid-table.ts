@@ -75,21 +75,27 @@ function widthKey(column: string): string {
 // The drag in progress, if any. Starting another drag, or fitting a column, ends it first.
 let endActiveColumnResize: (() => void) | null = null;
 
-// Dragging a header's right edge sets that column's width. The table widens by the same amount, and the width is kept for later rebuilds.
-function startColumnResize(event: MouseEvent, table: HTMLTableElement, state: GridUiState, column: string, col: HTMLTableColElement, startWidth: number, grip: HTMLElement, minWidth: number) {
+type ResizeMember = { column: string; col: HTMLTableColElement; startWidth: number };
+
+// Dragging a header's right edge sets the width of its columns. A master's grip passes all of its columns, which scale together in proportion.
+// The table widens by the change in total width, and the widths are kept for later rebuilds.
+function startColumnResize(event: MouseEvent, table: HTMLTableElement, state: GridUiState, members: ResizeMember[], grip: HTMLElement, minWidth: number) {
   event.preventDefault();
   event.stopPropagation();
   endActiveColumnResize?.();
   const startX = event.clientX;
-  const originalColWidth = col.style.width;
+  const originalColWidths = members.map((member) => member.col.style.width);
   const originalTableWidth = table.style.width;
   const startTableWidth = table.getBoundingClientRect().width;
-  let width = startWidth;
+  const startTotal = members.reduce((sum, member) => sum + member.startWidth, 0);
+  let widths = members.map((member) => member.startWidth);
   let dragging = false;
   grip.classList.add("is-active");
   const apply = () => {
-    col.style.width = `${width}px`;
-    grip.setAttribute("aria-valuenow", String(width));
+    members.forEach((member, index) => {
+      member.col.style.width = `${widths[index]}px`;
+    });
+    grip.setAttribute("aria-valuenow", String(widths.reduce((sum, width) => sum + width, 0)));
   };
   const move = (moveEvent: MouseEvent) => {
     // A release outside the window can be missed, so a move with no button pressed ends the drag.
@@ -100,10 +106,17 @@ function startColumnResize(event: MouseEvent, table: HTMLTableElement, state: Gr
     const delta = moveEvent.clientX - startX;
     if (!dragging && Math.abs(delta) < COLUMN_DRAG_START_PX) return;
     dragging = true;
-    // The column never jumps to the minimum width on its first step, so a small drag stays near its width.
-    width = Math.max(Math.min(minWidth, startWidth), Math.round(startWidth + delta));
+    // The columns never jump to the minimum width on their first step, so a small drag stays near their widths.
+    // The change is shared by width, so a group keeps its proportions. A zero-width column takes an equal share.
+    const floor = members.reduce((sum, member) => sum + Math.min(minWidth, member.startWidth), 0);
+    const target = Math.max(floor, startTotal + delta);
+    widths = members.map((member) => {
+      const share = startTotal > 0 ? member.startWidth / startTotal : 1 / members.length;
+      return Math.max(Math.min(minWidth, member.startWidth), Math.round(member.startWidth + (target - startTotal) * share));
+    });
     // Keeping an explicit table width prevents fixed-layout tables from redistributing the space across every column.
-    table.style.width = `${startTableWidth + width - startWidth}px`;
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    table.style.width = `${startTableWidth + total - startTotal}px`;
     apply();
   };
   const end = () => {
@@ -113,10 +126,12 @@ function startColumnResize(event: MouseEvent, table: HTMLTableElement, state: Gr
     if (endActiveColumnResize === end) endActiveColumnResize = null;
     if (dragging) {
       apply();
-      state.resizedWidths.set(widthKey(column), width);
+      members.forEach((member, index) => state.resizedWidths.set(widthKey(member.column), widths[index]!));
     } else {
-      // A click is not a resize: the column keeps exactly its automatic width.
-      col.style.width = originalColWidth;
+      // A click is not a resize: the columns keep exactly their automatic widths.
+      members.forEach((member, index) => {
+        member.col.style.width = originalColWidths[index]!;
+      });
       table.style.width = originalTableWidth;
     }
   };
@@ -204,7 +219,12 @@ export function buildGridBody(context: TableContext): HTMLElement {
   table.setAttribute("aria-label", compact ? `${result.name ?? "Lookup"} records` : `${options.contextName} result`);
   if (!editable) table.setAttribute("aria-readonly", "true");
 
-  // Widths are measured once per column, so a refreshed page keeps them until the column is fitted again.
+  // Widths are measured once per column, so a refreshed page keeps them until the column is fitted again. The header width follows the label the column shows.
+  // The master header already names the owner, so a column's label drops that prefix. Its name stays the key everywhere else.
+  const labelOf = (model: ColumnModel): string => {
+    const owner = options.collections && model.relation ? model.relation.name : null;
+    return owner && model.name.toLowerCase().startsWith(`${owner.toLowerCase()}.`) ? model.name.slice(owner.length + 1) : model.name;
+  };
   const widthParts = models.map((model) => {
     const dragged = state.resizedWidths.get(widthKey(model.name));
     if (dragged !== undefined) return `${dragged}px`;
@@ -214,11 +234,12 @@ export function buildGridBody(context: TableContext): HTMLElement {
         const change = state.changes.get(changeKey(rowIndex, model.name));
         return displayValue(model.type, change ? change.value : row[model.index] ?? null);
       });
-      cached = { header: headerCssWidth(model.name), value: valueCssWidth(values) };
+      cached = { value: valueCssWidth(values) };
       state.automaticWidths.set(widthKey(model.name), cached);
     }
-    return fittedColumnWidth(cached.header, cached.value, !!attach);
+    return fittedColumnWidth(headerCssWidth(labelOf(model)), cached.value, !!attach);
   });
+  const headCells = new Map<string, HTMLElement>();
   const colgroup = el("colgroup");
   if (selectable) {
     const selectCol = el("col");
@@ -234,11 +255,25 @@ export function buildGridBody(context: TableContext): HTMLElement {
   table.style.width = `calc(${[selectable ? `${SELECT_COLUMN_WIDTH}px` : "", ...widthParts].filter(Boolean).join(" + ")})`;
   if (rows.length === 0) table.style.minWidth = "calc(36ch + 20px)";
 
-  const fitColumn = (column: string) => {
+  const fitColumns = (columnNames: string[]) => {
     endActiveColumnResize?.();
-    state.resizedWidths.delete(widthKey(column));
-    state.automaticWidths.delete(widthKey(column));
+    for (const column of columnNames) {
+      state.resizedWidths.delete(widthKey(column));
+      state.automaticWidths.delete(widthKey(column));
+    }
     rebuild();
+  };
+  const fitColumn = (column: string) => fitColumns([column]);
+
+  // Every column of one master, in display order. The root master has owner undefined.
+  const columnsOfMaster = (owner: string | undefined): string[] => shown.filter((name) => ownerOf(name) === owner);
+  const startMasterResize = (owner: string | undefined, event: MouseEvent, grip: HTMLElement) => {
+    const members = columnsOfMaster(owner).map((column) => ({
+      column,
+      col: cols[shown.indexOf(column)]!,
+      startWidth: headCells.get(column)?.getBoundingClientRect().width ?? 0,
+    }));
+    startColumnResize(event, table, state, members, grip, minWidth);
   };
 
   const buildFilterEditor = (model: ColumnModel): HTMLElement => {
@@ -387,7 +422,17 @@ export function buildGridBody(context: TableContext): HTMLElement {
         onApply: picker.onApply,
       }, trigger)
       : undefined;
-    thead.append(buildMasterRow({ columns: shown, ownerOf, masters, selectable, onReorder: reorder, onVisibility, colorOf: (owner) => relationColors.get(owner ?? "") }));
+    thead.append(buildMasterRow({
+      columns: shown,
+      ownerOf,
+      masters,
+      selectable,
+      onReorder: reorder,
+      onVisibility,
+      colorOf: (owner) => relationColors.get(owner ?? ""),
+      onResize: locked ? undefined : startMasterResize,
+      onFit: (owner) => fitColumns(columnsOfMaster(owner)),
+    }));
   }
 
   const headRow = el("tr", "query-oquery-inline-head-row");
@@ -416,6 +461,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const th = el("th", "query-oquery-inline-th");
     th.scope = "col";
     th.dataset.column = column;
+    headCells.set(column, th);
     const details = [model.type, model.isKey ? "key" : null, model.relation ? `from ${model.relation.name}` : null].filter(Boolean).join(" · ");
     th.title = details ? `${column}\n${details}` : column;
     const position = sorts.findIndex((sort) => sort.column === column);
@@ -433,7 +479,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (attach) content.append(buildAttachCheckbox(attach, column));
     const label = el("button", "query-oquery-inline-column-label");
     label.type = "button";
-    label.append(el("span", "query-oquery-inline-column-name", column));
+    label.append(el("span", "query-oquery-inline-column-name", labelOf(model)));
     label.disabled = !options.onSortChange && !target;
     label.title = target
       ? "Click to sort · Shift-click to add to sort · Alt-click to browse related records"
@@ -496,7 +542,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       event.stopPropagation();
       fitColumn(column);
     });
-    grip.addEventListener("mousedown", (event) => startColumnResize(event, table, state, column, cols[model.index]!, th.getBoundingClientRect().width, grip, minWidth));
+    grip.addEventListener("mousedown", (event) => startColumnResize(event, table, state, [{ column, col: cols[model.index]!, startWidth: th.getBoundingClientRect().width }], grip, minWidth));
     grip.addEventListener("click", (event) => event.stopPropagation());
     th.append(grip);
 
