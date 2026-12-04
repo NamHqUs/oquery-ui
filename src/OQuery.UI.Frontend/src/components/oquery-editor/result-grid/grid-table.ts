@@ -431,6 +431,12 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const masters = options.collections;
     const reorder = options.onColumnReorder && !locked ? options.onColumnReorder : undefined;
     const picker = options.relationPicker;
+    // A path takes the color of the master it lives under: itself when it is a master, else the longest master it starts with.
+    const masterOfPath = (expression: string | null): string => {
+      if (expression === null) return "";
+      return masterPaths.includes(expression) ? expression : collectionOwnerOf(expression, masterPaths, null) ?? "";
+    };
+    if (picker) picker.colorOf = (expression) => relationColors.get(masterOfPath(expression));
     // A master's visibility button is a shortcut into the one Fields visibility popup, scoped to that master's path.
     const onVisibility = picker && !locked
       ? (owner: string | undefined, trigger: HTMLElement) => {

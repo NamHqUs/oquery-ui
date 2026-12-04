@@ -373,6 +373,8 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
           text: part.label,
           onClick: () => navigate(part.expression),
         });
+      const color = picker.colorOf?.(part.expression);
+      if (color) item.style.setProperty("--crumb-color", color);
       return index === 0 ? [item] : [el("span", "query-oquery-inline-relation-separator", "›"), item];
     });
   };

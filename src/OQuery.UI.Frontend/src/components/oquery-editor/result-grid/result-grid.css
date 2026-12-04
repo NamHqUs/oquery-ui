@@ -1186,7 +1186,7 @@
 .query-oquery-inline-relation-tabs {
   display: flex;
   gap: 2px;
-  margin: 6px 0 6px;
+  margin: 12px 0 6px;
   padding: 2px;
   border: 1px solid #252f45;
   border-radius: 5px;
@@ -1598,7 +1598,7 @@
   align-items: center;
   gap: 2px;
   margin: 0 -4px 6px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 22px;
 }
 
@@ -1610,6 +1610,7 @@
   line-height: 22px;
 }
 
+/* Each crumb takes its column's header color (--crumb-color): a gradient fill and a bottom bar, as the grid header and the lookup drawer draw them. */
 .query-oquery-inline-relation-crumb {
   display: inline-flex;
   align-items: center;
@@ -1617,7 +1618,8 @@
   padding: 0 6px;
   border: 1px solid transparent;
   border-radius: 2px;
-  background: transparent;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--crumb-color, #7aa2ff) 26%, transparent), color-mix(in srgb, var(--crumb-color, #7aa2ff) 6%, transparent));
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--crumb-color, #7aa2ff) 80%, transparent);
   color: #8fb4ff;
   font: inherit;
   list-style: none;
@@ -1630,14 +1632,14 @@
 }
 
 .query-oquery-inline-relation-crumb:hover {
-  background: #1c2538;
+  border-color: color-mix(in srgb, var(--crumb-color, #7aa2ff) 50%, transparent);
+  color: #ffffff;
 }
 
-/* The current relation is the crumb with a background and a chevron: it opens the relations to pick next. */
+/* The current relation is the crumb with a chevron: it opens the relations to pick next. */
 .query-oquery-inline-relation-crumb.is-current {
   padding: 0 6px;
   border-color: #3c5282;
-  background: #2a3852;
   color: #e6ecf7;
   font-weight: 600;
 }
@@ -1659,7 +1661,7 @@
 }
 
 .query-oquery-inline-relation-crumb-menu[open] > .query-oquery-inline-relation-crumb.is-current {
-  background: #33446a;
+  border-color: color-mix(in srgb, var(--crumb-color, #7aa2ff) 60%, transparent);
 }
 
 .query-oquery-inline-relation-cardinality {

@@ -143,7 +143,34 @@ describe("inline grid column resize", () => {
     view.node.remove();
   });
 
+  it("paints the Fields popup's current crumb with the header color of its master", () => {
+    const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [{ name: "Qty", numeric: true }] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
+    const relationPicker = {
+      entityName: "Orders",
+      state: { context: null as string | null },
+      masters: collections,
+      children: () => [],
+      columns: () => ["Id"],
+      isAttached: () => true,
+      onApply: vi.fn(),
+    };
+    const entry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const view = grid("PopupCrumbColor", entry, { collections, relationPicker });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLButtonElement>('[aria-label="Fields visibility"]')!.click();
+
+    const current = document.querySelector<HTMLElement>(".query-oquery-inline-relation-crumb.is-current")!;
+    expect(current.parentElement!.style.getPropertyValue("--crumb-color")).toBe("#fbbf24");
+    view.node.remove();
+  });
+
   it("splits the Fields visibility popup into tabs, puts Clear all and Apply under Visible fields, and lists relations in breadcrumb dropdowns", () => {
+
     const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [{ name: "Qty", numeric: true }] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
     const state = { context: null as string | null };
     const relationPicker = {
