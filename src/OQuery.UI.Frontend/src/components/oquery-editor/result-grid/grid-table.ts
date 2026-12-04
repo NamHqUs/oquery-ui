@@ -1,7 +1,9 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
-import { buildMasterRow } from "./grid-master";
+import { buildMasterRow, columnsByMaster, moveWithinMaster, type OwnerOf } from "./grid-master";
+import { openMasterVisibility } from "./grid-master-visibility";
 import { button, el, icon, sortIndicator } from "./grid-dom";
+import { collectionOwnerOf } from "./grouped-builder";
 import {
   alignOf,
   defaultOperatorFor,
@@ -166,20 +168,31 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (body.isConnected) state.scroll = { left: body.scrollLeft, top: body.scrollTop };
   }, { passive: true });
 
-  // Each entity on the relation path gets its own color: a column belongs to the path before its last dot (Manager.Department.Name -> Manager.Department),
-  // and a ref key belongs to the path of the lookup it browses. Root-entity columns get no color.
+  // With masters, every column of one master shares that master's color, root included, and its master header uses the same color.
+  // Without masters (lookup Records grids), a column keeps the color of the path before its last dot, and a ref key the path it browses.
   const relationColors = new Map<string, string>();
-  const models: ColumnModel[] = columns.map((name, index) => {
+  const colorFor = (key: string): string => {
+    if (!relationColors.has(key)) relationColors.set(key, RELATION_COLORS[relationColors.size % RELATION_COLORS.length]!);
+    return relationColors.get(key)!;
+  };
+  const masterPaths = options.collections?.collections.map((collection) => collection.path) ?? [];
+  const ownerOf: OwnerOf = (column) => collectionOwnerOf(column, masterPaths, options.collections?.builder ?? null);
+  // Columns are shown master by master, so each master has one header. Result indexes are kept for reading row values.
+  const shown = columnsByMaster(columns, ownerOf);
+  const models: ColumnModel[] = shown.map((name) => {
+    const index = columns.indexOf(name);
     const isKey = keyColumns.includes(name);
     const target = lookup && !isKey ? lookup.targetFor(name) : null;
-    // Read the dotted form, so a count shown as Count(Orders) keeps the color of Orders.Count().
-    const expression = filterFieldOf(name);
-    const dot = expression.lastIndexOf(".");
-    const relationPath = dot > 0 ? expression.slice(0, dot) : target?.path.join(".") ?? null;
     let relation: ColumnModel["relation"] = null;
-    if (relationPath) {
-      if (!relationColors.has(relationPath)) relationColors.set(relationPath, RELATION_COLORS[relationColors.size % RELATION_COLORS.length]!);
-      relation = { name: relationPath, color: relationColors.get(relationPath)! };
+    if (options.collections) {
+      const owner = ownerOf(name);
+      relation = { name: owner ?? options.collections.entityName, color: colorFor(owner ?? "") };
+    } else {
+      // Read the dotted form, so a count shown as Count(Orders) keeps the color of Orders.Count().
+      const expression = filterFieldOf(name);
+      const dot = expression.lastIndexOf(".");
+      const relationPath = dot > 0 ? expression.slice(0, dot) : target?.path.join(".") ?? null;
+      if (relationPath) relation = { name: relationPath, color: colorFor(relationPath) };
     }
     return { name, index, type: normalizedType(result.columnTypes?.[index]), isKey, target, relation };
   });
@@ -363,8 +376,20 @@ export function buildGridBody(context: TableContext): HTMLElement {
   const thead = el("thead");
   if (options.collections) {
     const masters = options.collections;
-    thead.append(buildMasterRow({ columns, masters, selectable }));
+    const reorder = options.onColumnReorder && !locked ? options.onColumnReorder : undefined;
+    const picker = options.relationPicker;
+    const onVisibility = picker && !locked
+      ? (owner: string | undefined, trigger: HTMLElement) => openMasterVisibility(popover, {
+        title: owner ?? masters.entityName,
+        path: owner,
+        fields: owner === undefined ? masters.root : masters.collections.find((collection) => collection.path === owner)?.fields ?? [],
+        columns,
+        onApply: picker.onApply,
+      }, trigger)
+      : undefined;
+    thead.append(buildMasterRow({ columns: shown, ownerOf, masters, selectable, onReorder: reorder, onVisibility, colorOf: (owner) => relationColors.get(owner ?? "") }));
   }
+
   const headRow = el("tr", "query-oquery-inline-head-row");
   if (selectable) {
     const selectHeader = el("th", "is-select");
@@ -495,10 +520,10 @@ export function buildGridBody(context: TableContext): HTMLElement {
         event.preventDefault();
         th.classList.remove("is-drop-target");
         const dragged = event.dataTransfer?.getData("text/plain") ?? "";
-        if (!dragged || dragged === column || !columns.includes(dragged)) return;
-        const next = columns.filter((name) => name !== dragged);
-        next.splice(columns.indexOf(column), 0, dragged);
-        onColumnReorder(next);
+        if (!dragged || dragged === column) return;
+        // A field reorders only inside its master; moving it to another master is refused.
+        const next = moveWithinMaster(shown, ownerOf, dragged, column);
+        if (next) onColumnReorder(next);
       });
     }
     headRow.append(th);
@@ -622,10 +647,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
       const align = alignOf(model.type);
       if (align !== "start") td.classList.add(align === "end" ? "is-num" : "is-bool");
       if (change) td.classList.add("is-changed");
-      if (model.relation) {
-        td.classList.add("is-relation");
-        td.style.setProperty("--relation-color", model.relation.color);
-      }
       const isActive = active?.row === rowIndex && active.column === model.name;
       td.tabIndex = isActive ? 0 : -1;
       if (isActive && state.focusActiveCell) focusTarget = td;

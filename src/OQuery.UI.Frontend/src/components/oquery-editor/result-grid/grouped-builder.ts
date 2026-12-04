@@ -11,14 +11,20 @@ export type GridAggregate = { fn: AggregateFunction; field?: string; distinct?: 
 export type DetailColumn = { field: string; numeric: boolean };
 
 // `condition` is the OQuery predicate that a filter on this collection's columns produces. It goes inside every aggregate of the collection, never in WHERE.
-export type CollectionNode = { path: string; condition?: string; aggregates: GridAggregate[]; details: DetailColumn[] };
+// A collapsed collection shows one row per parent: its display columns are replaced by `<path>.Count()`, which is kept in `details` for when it expands.
+export type CollectionNode = { path: string; condition?: string; aggregates: GridAggregate[]; details: DetailColumn[]; collapsed?: boolean };
 
 // A root column computed from the aggregates, such as `(100.0 * Sum(LabResults.CountIf(IsAbnormal = <True>))) / NullIf(Sum(LabResults.Count()), <0>)`.
 // `expression` is OQuery text; the server parses and validates it.
 export type ComputedColumn = { expression: string; alias: string };
 
+// The entity whose rows a grouped statement reports: the child entity of the shallowest collapsed collection's parent. `lookup` is the
+// lookup from that entity back to the root entity, which reads the root columns once per grain row.
+export type GroupedGrain = { path: string; entity: string; lookup?: string };
+
 // `groupKeys` are output column names of the base statement; each one is copied from the base projection that produces it.
-export type GroupedBuilder = { groupKeys: string[]; rootAggregates: GridAggregate[]; collections: CollectionNode[]; computed?: ComputedColumn[] };
+// `grain` is set when the collapsed collections have a parent other than the root: the statement is then rooted at that parent.
+export type GroupedBuilder = { groupKeys: string[]; rootAggregates: GridAggregate[]; collections: CollectionNode[]; computed?: ComputedColumn[]; grain?: GroupedGrain };
 
 // Builds one aggregate call: `Count(distinct Id)`, `Visits.CountIf(Status = <Completed>)`, or `Orders.SumIf(Total, Status = <Completed>)`.
 function aggregateExpression(prefix: string, aggregate: GridAggregate, condition?: string): string {
@@ -36,24 +42,85 @@ function fieldProjection(field: string): unknown {
   return { field: { kind: "field", field }, alias: null };
 }
 
+// The column a collapsed collection gets: `Orders.Count()`. It starts with the path, so the grid groups it under that master.
+export function countAliasOf(path: string): string {
+  return `${path}.Count()`;
+}
+
 // The column a grouped display column gets: `Orders.Status (max)`. The grid reads ownership from this same name.
 export function detailAlias(path: string, field: string, fn: AggregateFunction): string {
   return `${path}.${field} (${fn.toLowerCase()})`;
 }
 
-/** The builder to post, or null when nothing is grouped: no root aggregate and no collection with an aggregate or a display column. */
+/** The builder to post, or null when nothing is grouped: no root aggregate and no collection with an aggregate, a display column, or a collapse. */
 export function groupedBuilderOrNull(builder: GroupedBuilder): GroupedBuilder | null {
-  const collections = builder.collections.filter((node) => node.aggregates.length > 0 || node.details.length > 0);
+  const collections = builder.collections.filter((node) => node.aggregates.length > 0 || node.details.length > 0 || node.collapsed);
   const computed = builder.computed?.filter((column) => column.expression.trim() !== "" && column.alias !== "") ?? [];
   if (builder.rootAggregates.length === 0 && collections.length === 0 && computed.length === 0) return null;
   return { ...builder, collections, computed };
 }
 
-/** The collection a result column belongs to: an aggregate alias of the builder, or a column under a collection path. Undefined for root columns. */
+/** The collection a result column belongs to: an aggregate alias of the builder, or the longest collection path the column starts with (`Orders.Items.Quantity` is in `Orders.Items`, not `Orders`). Matching ignores case. Undefined for root columns. */
 export function collectionOwnerOf(column: string, collectionPaths: string[], builder: GroupedBuilder | null): string | undefined {
   const aggregate = builder?.collections.find((node) => node.aggregates.some((item) => item.alias === column));
   if (aggregate) return aggregate.path;
-  return collectionPaths.find((path) => column.startsWith(`${path}.`));
+  const lower = column.toLowerCase();
+  let owner: string | undefined;
+  for (const path of collectionPaths) {
+    if (lower.startsWith(`${path.toLowerCase()}.`) && (owner === undefined || path.length > owner.length)) owner = path;
+  }
+  return owner;
+}
+
+/**
+ * The builder after a collection's collapse control is pressed. Collapsing keeps the collection's flat fields (`flatFields`, the columns it shows
+ * before grouping) so expanding restores them. Expanding keeps the fields and any aggregates the user added.
+ */
+export function toggleCollapsedCollection(builder: GroupedBuilder, path: string, flatFields: DetailColumn[]): GroupedBuilder {
+  const node = builder.collections.find((candidate) => candidate.path === path);
+  if (!node) return { ...builder, collections: [...builder.collections, { path, aggregates: [], details: flatFields, collapsed: true }] };
+  const collapsed = !node.collapsed;
+  const details = collapsed && node.details.length === 0 ? flatFields : node.details;
+  return { ...builder, collections: builder.collections.map((candidate) => candidate === node ? { ...node, collapsed, details } : candidate) };
+}
+
+function depthOf(path: string): number {
+  return path.split(".").length;
+}
+
+/**
+ * The path whose rows a grouped statement reports: the parent of the shallowest collapsed collection (Orders for Orders.Items, "" for
+ * the root). Undefined when nothing is collapsed. A collapse under the root leaves the statement's root as it is.
+ */
+export function collapseGrainOf(builder: GroupedBuilder): string | undefined {
+  const collapsed = builder.collections.filter((node) => node.collapsed);
+  if (collapsed.length === 0) return undefined;
+  const shallowest = collapsed.reduce((least, node) => (depthOf(node.path) < depthOf(least.path) ? node : least));
+  const dot = shallowest.path.lastIndexOf(".");
+  return dot < 0 ? "" : shallowest.path.slice(0, dot);
+}
+
+// The path rewriter of a grain: a path under the grain loses its prefix (Orders.Status reads Status) and any other path is read
+// through the grain's lookup to the root (FirstName reads Seller.FirstName). The root itself is not rewritten.
+function rebaserFor(grain: GroupedGrain | undefined): (path: string) => string {
+  if (!grain) return (path) => path;
+  const prefix = `${grain.path.toLowerCase()}.`;
+  return (path) => {
+    if (path.toLowerCase().startsWith(prefix)) return path.slice(prefix.length);
+    if (!grain.lookup) throw new Error(`Collapsing ${grain.path} needs a lookup from ${grain.entity} to the root entity.`);
+    return `${grain.lookup}.${path}`;
+  };
+}
+
+// Rewrites every field reference in a filter or sort tree. A name that is a projection alias (Revenue) is kept, since the alias exists in the rewritten statement too.
+function rebaseReferences(value: unknown, rebase: (path: string) => string, aliases: Set<string>): unknown {
+  if (Array.isArray(value)) return value.map((item) => rebaseReferences(item, rebase, aliases));
+  if (value === null || typeof value !== "object") return value;
+  const object = value as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(object).map(([key, item]) => {
+    if (key === "field" && object.kind === "field" && typeof item === "string" && !aliases.has(item)) return [key, rebase(item)];
+    return [key, rebaseReferences(item, rebase, aliases)];
+  }));
 }
 
 /** The result columns that are root group keys: not a collection column and not a root aggregate. */
@@ -69,28 +136,56 @@ export function rootColumnsOf(columns: string[], collectionPaths: string[], buil
  * stays unchanged. The base filter (WHERE on root fields) and sorts are kept; the grid view is applied later as before.
  */
 export function compileGroupedBuilder(base: QueryStatementJson, builder: GroupedBuilder): QueryStatementJson {
-  const grouped = builder.rootAggregates.length > 0 || builder.collections.some((node) => node.aggregates.length > 0);
+  const grain = builder.grain;
+  if (grain && grain.path.includes(".")) throw new Error(`Collapsing ${grain.path} is not supported yet: collapse a top-level collection instead.`);
+  if (grain && !grain.entity) throw new Error(`Collapsing ${grain.path} needs its entity.`);
+  if (grain && (builder.rootAggregates.length > 0 || (builder.computed?.length ?? 0) > 0))
+    throw new Error(`Root aggregates and computed columns cannot be combined with collapsing ${grain.path} yet.`);
+  const rebase = rebaserFor(grain);
+  const grouped = builder.rootAggregates.length > 0 || builder.collections.some((node) => node.collapsed || node.aggregates.length > 0);
   const baseProjections = projectionsOf(base);
   const projections: unknown[] = builder.groupKeys.map((column) => {
     const projection = baseProjections.find((item) => projectionColumn(item) === column);
     if (projection === undefined) throw new Error(`Group key ${column} is not a column of the query.`);
-    return projection;
+    if (!grain) return projection;
+    const field = (projection as { field?: { kind?: string; field?: string } }).field;
+    if (field?.kind !== "field" || typeof field.field !== "string") throw new Error(`Group key ${column} cannot be read from ${grain.path}.`);
+    return { field: { kind: "field", field: rebase(field.field) }, alias: column };
   });
   for (const aggregate of builder.rootAggregates)
     projections.push(expressionProjection(aggregateExpression("", aggregate, aggregate.condition), aggregate.alias));
   for (const column of builder.computed ?? [])
     projections.push(expressionProjection(column.expression, column.alias));
 
+  // A collection under a collapsed parent is hidden with it, unless it is collapsed itself: its count is still one value per row.
+  const collapsedPaths = builder.collections.filter((node) => node.collapsed).map((node) => node.path.toLowerCase());
   for (const node of builder.collections) {
-    const prefix = `${node.path}.`;
+    const lower = node.path.toLowerCase();
+    if (!node.collapsed && collapsedPaths.some((path) => lower.startsWith(`${path}.`))) continue;
+    const isGrain = grain !== undefined && lower === grain.path.toLowerCase();
+    if (isGrain && (node.aggregates.length > 0 || node.condition))
+      throw new Error(`${node.path} is the row of the collapsed collection, so it cannot take an aggregate or a filter.`);
+    const prefix = isGrain ? "" : `${rebase(node.path)}.`;
     const hasLocalDetails = grouped && node.details.length > 0;
-    if (node.condition && node.aggregates.length === 0 && !hasLocalDetails)
+    if (node.condition && node.aggregates.length === 0 && !hasLocalDetails && !node.collapsed)
       throw new Error(`A filter on ${node.path} needs an aggregate on ${node.path} or a display column in a grouped query.`);
 
     for (const aggregate of node.aggregates)
       projections.push(expressionProjection(aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
 
+    if (node.collapsed) {
+      const count: GridAggregate = { fn: "Count", alias: countAliasOf(node.path) };
+      projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
+      continue;
+    }
+
     for (const detail of node.details) {
+      // The grain's own columns are one value per grain row, so they are shown as they are.
+      if (isGrain) {
+        const column = `${node.path}.${detail.field}`;
+        projections.push({ field: { kind: "field", field: rebase(column) }, alias: column });
+        continue;
+      }
       if (!grouped) {
         projections.push(fieldProjection(`${prefix}${detail.field}`));
         continue;
@@ -102,5 +197,25 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
   }
 
   const key = "projection" in base ? "projection" : "projections";
-  return { ...base, [key]: projections };
+  const compiled = { ...base, [key]: projections };
+  // A collection filter in WHERE joins its rows, so a root-grain grouping returns DISTINCT root rows. DISTINCT needs every
+  // ORDER BY column in the select list, so the rows are ordered by the first group key unless the base has its own sorts.
+  if (!grain) {
+    if (!grouped) return compiled;
+    const [firstKey] = builder.groupKeys;
+    const sorts = Array.isArray(base.sorts) && base.sorts.length > 0 ? base.sorts : firstKey ? [{ field: { kind: "field", field: firstKey }, direction: 0 }] : base.sorts;
+    return { ...compiled, isDistinct: true, sorts };
+  }
+  // The base filter and sorts name root fields, so they are read through the grain too. A projection alias keeps its name.
+  const aliases = new Set(baseProjections.flatMap((item) => {
+    const projection = item as { field?: { field?: string } | null; alias?: string | null };
+    return projection.alias && projection.alias !== projection.field?.field ? [projection.alias] : [];
+  }));
+  return {
+    ...compiled,
+    entity: grain.entity,
+    filter: rebaseReferences(base.filter, rebase, aliases),
+    sorts: rebaseReferences(base.sorts, rebase, aliases),
+  } as QueryStatementJson;
 }
+

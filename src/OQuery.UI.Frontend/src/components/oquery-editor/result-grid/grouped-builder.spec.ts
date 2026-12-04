@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectionOwnerOf, compileGroupedBuilder, groupedBuilderOrNull, rootColumnsOf, type GroupedBuilder } from "./grouped-builder";
+import { collectionOwnerOf, compileGroupedBuilder, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
 const base = {
   entity: "Visits",
   projections: [
@@ -38,6 +38,7 @@ describe("compileGroupedBuilder", () => {
     ]);
     expect(projectionsOf(statement).at(-1)?.alias).toBe("AbnormalLabs");
     expect(statement.filter).toBe(base.filter);
+    expect((statement as { isDistinct?: boolean }).isDistinct).toBe(true);
   });
 
   it("copies an aliased group key from the base projection, so the key keeps its alias", () => {
@@ -47,6 +48,69 @@ describe("compileGroupedBuilder", () => {
 
   it("rejects a group key that the query does not produce", () => {
     expect(() => compileGroupedBuilder(base, { groupKeys: ["Missing"], rootAggregates: [], collections: [] })).toThrow(/Group key Missing/);
+  });
+
+  it("collapses a collection to one row per parent: its display columns are replaced by its count", () => {
+    const builder: GroupedBuilder = {
+      groupKeys: ["DiagnosisName"],
+      rootAggregates: [],
+      collections: [{ path: "LabResults", aggregates: [], details: [{ field: "Result", numeric: true }], collapsed: true }],
+    };
+    const statement = compileGroupedBuilder(base, builder);
+    expect(texts(statement)).toEqual(["Diagnose.Name", "LabResults.Count()"]);
+    expect(projectionsOf(statement)[1]?.alias).toBe("LabResults.Count()");
+  });
+
+  it("collapses a nested collection by rooting the statement at its parent, so the count is one row per parent row", () => {
+    const nestedBase = {
+      entity: "Sellers",
+      projections: [
+        { field: { kind: "field", field: "Id" }, alias: null },
+        { field: { kind: "field", field: "FirstName" }, alias: null },
+        { field: { kind: "field", field: "Orders.Status" }, alias: null },
+        { field: { kind: "field", field: "Orders.Items.Quantity" }, alias: null },
+      ],
+      filter: { left: { kind: "field", field: "Orders.Id" } },
+      sorts: null,
+    };
+    const builder: GroupedBuilder = {
+      groupKeys: ["Id", "FirstName"],
+      rootAggregates: [],
+      collections: [
+        { path: "Orders", aggregates: [], details: [{ field: "Status", numeric: false }] },
+        { path: "Orders.Items", aggregates: [], details: [{ field: "Quantity", numeric: true }], collapsed: true },
+      ],
+      grain: { path: "Orders", entity: "Order", lookup: "Seller" },
+    };
+
+    const statement = compileGroupedBuilder(nestedBase, builder) as unknown as { entity: string; filter: { left: { field: string } } };
+
+    expect(statement.entity).toBe("Order");
+    expect(texts(statement)).toEqual(["Seller.Id", "Seller.FirstName", "Status", "Items.Count()"]);
+    expect(projectionsOf(statement)[2]?.alias).toBe("Orders.Status");
+    expect(projectionsOf(statement)[3]?.alias).toBe("Orders.Items.Count()");
+    expect(statement.filter.left.field).toBe("Id");
+  });
+
+  it("rejects a root column of a nested collapse when the grain has no lookup to the root", () => {
+    const builder: GroupedBuilder = {
+      groupKeys: ["Name"],
+      rootAggregates: [],
+      collections: [{ path: "Orders.Items", aggregates: [], details: [], collapsed: true }],
+      grain: { path: "Orders", entity: "Order" },
+    };
+    expect(() => compileGroupedBuilder(base, builder)).toThrow(/needs a lookup from Order/);
+  });
+
+  it("toggles a collection between collapsed and its flat columns, keeping those columns for expanding again", () => {
+    const flat = [{ field: "Result", numeric: true }];
+    const collapsed = toggleCollapsedCollection({ groupKeys: ["Name"], rootAggregates: [], collections: [] }, "LabResults", flat);
+    expect(collapsed.collections).toEqual([{ path: "LabResults", aggregates: [], details: flat, collapsed: true }]);
+
+    const expanded = toggleCollapsedCollection(collapsed, "LabResults", []);
+    expect(expanded.collections[0]).toEqual({ path: "LabResults", aggregates: [], details: flat, collapsed: false });
+    expect(groupedBuilderOrNull(expanded)?.collections).toEqual(expanded.collections);
+    expect(texts(compileGroupedBuilder(base, { ...expanded, groupKeys: ["DiagnosisName"] }))).toEqual(["Diagnose.Name", "LabResults.Result"]);
   });
 
   it("puts an aggregate's own condition inside that aggregate only", () => {
@@ -126,6 +190,8 @@ describe("grouped builder ownership", () => {
     expect(collectionOwnerOf("Orders.Total", paths, builder)).toBe("Orders");
     expect(collectionOwnerOf("VisitCount", paths, builder)).toBeUndefined();
     expect(collectionOwnerOf("Diagnose.Name", paths, builder)).toBeUndefined();
+    expect(collectionOwnerOf("Orders.items.Quantity", ["Orders", "Orders.Items"], null)).toBe("Orders.Items");
+    expect(collectionOwnerOf("Orders.Status", ["Orders", "Orders.Items"], null)).toBe("Orders");
   });
 
   it("keeps root columns as group keys and drops root aggregates and collection columns", () => {

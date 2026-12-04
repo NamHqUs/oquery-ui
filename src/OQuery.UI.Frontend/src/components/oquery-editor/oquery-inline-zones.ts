@@ -15,8 +15,8 @@ import {
   type InlineResultView,
   type InlineRowSelection,
 } from "./oquery-inline-result";
-import type { InlineCollectionMasters, RelationPickerState } from "./result-grid/grid-types";
-import { rootColumnsOf } from "./result-grid/grouped-builder";
+import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
+import { collapseGrainOf, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./result-grid/grouped-builder";
 import { lookupExpression, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
 import { filterTextForCells, normalizedType } from "./result-grid/grid-format";
@@ -367,19 +367,71 @@ export class InlineResultZones {
         name: expression ? node.expression.slice(expression.length + 1) : node.expression,
         numeric: normalizedType(node.dataType) === "Number",
       }));
-    const collections = picker.children(null)
-      .filter((node) => node.kind === "relation" && node.side === "target")
-      .map((node) => ({ path: node.expression, fields: fieldsOf(node.expression) }));
+    const columns = entry.result?.columns ?? [];
+    // Collection relations are found in the root and, through them, nested ones (Orders.Items). A nested collection is a master
+    // only when the grid shows one of its columns, so a collection the user never projected adds no header.
+    const relationNodes = new Map<string, InlineRelationNode | null>();
+    const relationNodeOf = (path: string): InlineRelationNode | undefined => {
+      const key = path.toLowerCase();
+      if (!relationNodes.has(key)) {
+        const dot = path.lastIndexOf(".");
+        const parent = dot > 0 ? relationNodeOf(path.slice(0, dot)) : undefined;
+        const found = dot > 0 && !parent
+          ? undefined
+          : picker.children(parent?.expression ?? null).find((node) => node.kind === "relation" && node.expression.toLowerCase() === key);
+        relationNodes.set(key, found ?? null);
+      }
+      return relationNodes.get(key) ?? undefined;
+    };
+    const collectionPaths = new Map<string, string>();
+    const addCollection = (path: string) => {
+      const node = relationNodeOf(path);
+      if (node && node.side === "target" && !collectionPaths.has(path.toLowerCase())) collectionPaths.set(path.toLowerCase(), node.expression);
+    };
+    for (const node of picker.children(null)) if (node.kind === "relation" && node.side === "target") addCollection(node.expression);
+    for (const column of columns) {
+      const parts = column.split(".");
+      for (let count = 1; count < parts.length; count += 1) addCollection(parts.slice(0, count).join("."));
+    }
+    const collections = [...collectionPaths.values()].map((path) => ({ path, fields: fieldsOf(path) }));
     const paths = collections.map((collection) => collection.path);
+    const builderNow = () => gridState(contextName).groupedBuilder ?? { groupKeys: [], rootAggregates: [], collections: [] };
+    // The grain of a collapse under a nested collection, with the lookup back to the root entity the grain's root columns are read through.
+    const grainOf = (builder: GroupedBuilder): GroupedBuilder["grain"] => {
+      const path = collapseGrainOf(builder);
+      if (!path) return undefined;
+      const rootEntity = this.contextEntity(contextName) ?? "";
+      const lookup = picker.children(path).find((node) => node.kind === "field" && node.lookupRefEntity?.toLowerCase() === rootEntity.toLowerCase());
+      return { path, entity: relationNodeOf(path)?.refEntity ?? "", lookup: lookup?.lookupName };
+    };
+    const onBuilderChange = (builder: GroupedBuilder | null) => {
+      // The root keys are fixed when grouping starts; a later edit keeps them, so aggregate aliases are never taken for keys.
+      const currentColumns = this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
+      const groupKeys = gridState(contextName).groupedBuilder?.groupKeys ?? rootColumnsOf(currentColumns, paths, null);
+      this.host.getProps().onGroupedBuilderChange?.(contextName, builder && { ...builder, groupKeys, grain: grainOf(builder) });
+    };
     return {
+      entityName: this.contextEntity(contextName) ?? "",
       root: fieldsOf(null),
       collections,
       builder: gridState(contextName).groupedBuilder,
-      onBuilderChange: (builder) => {
-        // The root keys are fixed when grouping starts; a later edit keeps them, so aggregate aliases are never taken for keys.
-        const columns = this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
-        const groupKeys = gridState(contextName).groupedBuilder?.groupKeys ?? rootColumnsOf(columns, paths, null);
-        this.host.getProps().onGroupedBuilderChange?.(contextName, builder && { ...builder, groupKeys });
+      onBuilderChange,
+      onToggleCollapse: (path) => {
+        const columns = new Set((this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? []).map((column) => column.toLowerCase()));
+        // The flat columns of a collection, kept in its node so expanding restores them.
+        const flatFieldsOf = (collection: { path: string; fields: GroupableField[] }) => collection.fields
+          .filter((field) => columns.has(`${collection.path}.${field.name}`.toLowerCase()))
+          .map((field) => ({ field: field.name, numeric: field.numeric }));
+        // The first grouping keeps every visible master: an expanded master is summarized per root row, so no column is dropped.
+        let builder = builderNow();
+        if (!gridState(contextName).groupedBuilder) {
+          const seeded = collections
+            .map((collection) => ({ path: collection.path, aggregates: [], details: flatFieldsOf(collection) }))
+            .filter((node) => node.details.length > 0);
+          builder = { ...builder, collections: seeded };
+        }
+        const target = collections.find((collection) => collection.path === path);
+        onBuilderChange(groupedBuilderOrNull(toggleCollapsedCollection(builder, path, target ? flatFieldsOf(target) : [])));
       },
     };
   }

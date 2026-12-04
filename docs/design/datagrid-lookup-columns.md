@@ -90,14 +90,15 @@ No query engine, API contract, persistence, primary-key checks, selection-run re
 
 ## Relation column colors
 
-Columns from one entity share one color, so the user can see which entity each column belongs to. Lookup (N-1) and collection (1-N) entities follow the same rule: each entity on the relation path gets its own color.
+Columns from one master share one color, and the master header uses that color too. A master is a relation of the grouped grid: the root entity, or a collection such as `Orders` or `Orders.Items`. Every column of a master, including its lookup fields (`Orders.Items.Product.Name`), is in that master's color.
 
-- A dotted column belongs to the path before its last dot. `School.Name` belongs to `School`, and `Manager.Department.Name` belongs to `Manager.Department`, which differs from `Manager`.
+- Without masters (a lookup's Records grid), a dotted column belongs to the path before its last dot. `School.Name` belongs to `School`, and `Manager.Department.Name` belongs to `Manager.Department`, which differs from `Manager`.
+- Without masters, root-entity columns have no color. Key columns are never treated as ref keys.
 - A ref key (`SchoolId`) with a lookup belongs to the path it browses (`School`), so it shares the color of the columns attached through it.
 - Root-entity columns have no color. Key columns are never treated as ref keys.
 - Colors come from a fixed palette in order of first appearance. Each header's tooltip also names its relation path, for example "SchoolId · from School".
 - Known limitation: a dotted ref key (`School.DistrictId`) belongs to its own path (`School`), not to the lookup it browses (`School.District`).
-- The color is a header bottom bar and cell text color. It is set through the `--relation-color` custom property.
+- The color is shown only on the headers: a bottom bar and the column name text (and the master header text). Data cells keep the normal text color. It is set through the `--relation-color` custom property.
 
 ## Validation
 

@@ -90,11 +90,15 @@ export type InlineAttachOptions = {
 // and aggregates can use. `numeric` marks the fields Sum, Avg, Min, and Max accept.
 export type GroupableField = { name: string; numeric: boolean };
 export type InlineCollectionMasters = {
+  // The root entity's name, which labels the root master.
+  entityName: string;
   root: GroupableField[];
   collections: { path: string; fields: GroupableField[] }[];
   builder: GroupedBuilder | null;
   // Receives the whole builder, or null when nothing is grouped. The editor text is not changed.
   onBuilderChange: (builder: GroupedBuilder | null) => void;
+  // Collapses a collection to one row per parent with its count, or expands it back to its rows.
+  onToggleCollapse: (path: string) => void;
 };
 
 export type InlineGridOptions = {
