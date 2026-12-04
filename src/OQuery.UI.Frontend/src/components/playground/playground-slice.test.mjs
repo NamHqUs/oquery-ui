@@ -59,6 +59,22 @@ test("inline context run retains the displayed result while loading and replaces
   assert.deepEqual(reducer(pending, clearInlineResult("Managers")).inlineResults, {});
 });
 
+test("a column edit shows its new columns with blank rows while the rows load, and a stale abort keeps the newer request", () => {
+  const previous = { name: "Managers", columns: ["Name"], rows: [["Ann"], ["Bo"]], totalRecords: 2 };
+  const state = {
+    ...reducer(undefined, { type: "init" }),
+    inlineResults: { Managers: { status: "succeeded", result: previous, statement, sql: null, error: "" } },
+  };
+  const view = { filters: {}, sorts: [], page: 1, pageSize: 10 };
+  const arg = { contextName: "Managers", text: "Managers", projectId: "p1", domainId: "d1", statement, view, structure: ["Name", "Total"] };
+  const pending = reducer(state, { type: requeryInlineResult.pending.type, meta: { requestId: "second", arg } });
+  assert.deepEqual(pending.inlineResults.Managers.result.columns, ["Name", "Total"]);
+  assert.deepEqual(pending.inlineResults.Managers.result.rows, [[], []]);
+  assert.equal(pending.inlineResults.Managers.structurePending, true);
+  const stale = reducer(pending, { type: requeryInlineResult.rejected.type, meta: { requestId: "first", aborted: true, arg }, payload: undefined, error: {} });
+  assert.equal(stale.inlineResults.Managers.requestId, "second");
+});
+
 test("a grid requery records its filters so the SQL view matches the grid and keeps the run's statement", () => {
   const result = { name: "Managers", columns: ["Name"], rows: [["Ann"]], totalRecords: 1 };
   const runMeta = { arg: { text: "Managers", context: "Managers", projectId: "p1", domainId: "d1" } };

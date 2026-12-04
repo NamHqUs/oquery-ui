@@ -14,7 +14,7 @@ import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-ed
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import { queryToCsv, type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
-import { attachStatementProjections, columnTypesOf, removeStatementProjection, reorderStatementProjections, requestGridPage, statementForSql, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { attachStatementProjections, columnTypesOf, predictedColumnsOf, removeStatementProjection, reorderStatementProjections, requestGridPage, statementForSql, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
 import { applyColumnChanges, compileGroupedBuilder, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
 import type { RootState } from "../../store/store";
@@ -894,7 +894,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     };
   };
   // Paging, filtering, and sorting requery the statement from the last run with the view applied. The text is not run again.
-  const requeryInlineContext = async (contextName: string, view: GridView, statement = inlineResults[contextName]?.statement) => {
+  const requeryInlineContext = async (contextName: string, view: GridView, statement = inlineResults[contextName]?.statement, structure?: string[]) => {
     if (!projectId || !domainId) return;
     // Pending edits are keyed by row index, so they would land on the wrong rows after a reload.
     if (hasInlineChanges(contextName) && !(await confirmDiscardGridChanges())) return;
@@ -904,7 +904,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     const text = inlineResults[contextName]?.sqlSource?.text ?? activeTab.text;
-    const request = dispatch(requeryInlineResult({ contextName, text, projectId, domainId, statement, view }));
+    const request = dispatch(requeryInlineResult({ contextName, text, projectId, domainId, statement, view, structure }));
     inlineRequests.current.set(contextName, request);
     request.then((action) => {
       if (!requeryInlineResult.fulfilled.match(action)) return;
@@ -947,7 +947,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   // The OQuery text is never written, so the editor keeps what the user typed.
   const requeryInlineStatement = (contextName: string, statement: QueryStatementJson, view: GridView) => {
     inlineRequests.current.get(contextName)?.abort();
-    requeryInlineContext(contextName, view, statement);
+    requeryInlineContext(contextName, view, statement, predictedColumnsOf(statement));
   };
   // Drops the filters and sorts that name a removed column, so the grid does not filter on a column it no longer shows.
   const withoutColumns = (view: GridView, columns: string[]): GridView => {

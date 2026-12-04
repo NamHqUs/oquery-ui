@@ -234,6 +234,15 @@ function columnKeyOf(projection: unknown): string | undefined {
   return column === undefined ? undefined : filterFieldOf(column);
 }
 
+// The columns a statement returns, read from its projections without running it. Undefined when a projection is a wildcard or has
+// no name the grid can show, because the server expands or names those only when it runs.
+export function predictedColumnsOf(statement: QueryStatementJson): string[] | undefined {
+  const projections = projectionsOf(statement);
+  if (projections.length === 0) return undefined;
+  const columns = projections.map((projection) => (wildcardPrefix(projection) === undefined ? projectionColumn(projection) : undefined));
+  return columns.every((column): column is string => column !== undefined) ? columns : undefined;
+}
+
 function fieldProjection(column: string): { field: { kind: string; field: string } } {
   return { field: { kind: "field", field: column } };
 }

@@ -4,7 +4,7 @@ import type { GridSort, QueryResult, QueryStatementJson } from "../../services/d
 import * as playgroundService from "../../services/playground-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import type { InlineQueryResult, InlineSqlSource } from "../oquery-editor/oquery-inline-result";
-import { applyGridView, readableStatement, statementForSql, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { applyGridView, predictedColumnsOf, readableStatement, statementForSql, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { isCollectionPath } from "../oquery-editor/relation-picker-model";
 import type { RootState } from "../../store/store";
 
@@ -104,9 +104,10 @@ export const runQueryText = createAsyncThunk(
 );
 
 // Grid changes (filter, sort, page) apply the view to the statement from the last run and post that statement back.
+// A column edit also passes the columns its statement will return, so the grid can draw them before the rows arrive.
 export const requeryInlineResult = createAsyncThunk(
   "playground/requeryInlineResult",
-  async ({ projectId, domainId, statement, view }: { contextName: string; text: string; projectId: string; domainId: string; statement: QueryStatementJson; view: GridView }, { rejectWithValue, signal }) => {
+  async ({ projectId, domainId, statement, view }: { contextName: string; text: string; projectId: string; domainId: string; statement: QueryStatementJson; view: GridView; structure?: string[] }, { rejectWithValue, signal }) => {
     try {
       return toQueryResult(await dynamicQueryService.requeryStatement(applyGridView(statement, view), projectId, domainId, view.page, view.pageSize, signal));
     } catch (error) {
@@ -145,11 +146,36 @@ function sqlSourceOf(text: string, context?: string, columnFilters?: Record<stri
   };
 }
 
-function markInlineLoading(state: { inlineResults: Record<string, InlineQueryResult> }, context?: string, sqlSource?: InlineSqlSource) {
+function markInlineLoading(
+  state: { inlineResults: Record<string, InlineQueryResult> },
+  context?: string,
+  sqlSource?: InlineSqlSource,
+  request?: { structure?: string[]; requestId?: string },
+) {
   if (!context) return;
   const previous = state.inlineResults[context];
+  const structure = request?.structure && previous?.result ? request.structure : undefined;
+  // A new column list keeps the old row count, so the grid holds its height while the rows load.
+  const result = structure && previous?.result ? placeholderResultOf(previous.result, structure) : previous?.result ?? null;
   // A requested sort or filter becomes the source at once, so a click made while the grid reloads builds on it.
-  state.inlineResults[context] = { ...previous, status: "loading", result: previous?.result ?? null, sql: previous?.sql ?? null, error: "", ...(sqlSource ? { sqlSource } : {}) };
+  const next: InlineQueryResult = {
+    ...previous,
+    status: "loading",
+    result,
+    sql: previous?.sql ?? null,
+    error: "",
+    ...(sqlSource ? { sqlSource } : {}),
+  };
+  delete next.structurePending;
+  delete next.requestId;
+  if (structure) next.structurePending = true;
+  if (request?.requestId) next.requestId = request.requestId;
+  state.inlineResults[context] = next;
+}
+
+// The result a column edit shows while it loads: the new columns, and blank rows in the number the previous result had.
+function placeholderResultOf(previous: QueryResult, columns: string[]): QueryResult {
+  return { ...previous, columns, rows: previous.rows.map(() => []), keyColumns: [], columnTypes: undefined };
 }
 
 function markInlineSucceeded(state: { inlineResults: Record<string, InlineQueryResult> }, context: string | undefined, result: QueryResult, sqlSource: InlineSqlSource, statement: QueryStatementJson | null, selectedQueryText?: string) {
@@ -221,8 +247,8 @@ const playgroundSlice = createSlice({
         markInlineFailed(state, key, message);
       })
       .addCase(requeryInlineResult.pending, (state, action) => {
-        const { contextName, text, view } = action.meta.arg;
-        markInlineLoading(state, contextName, sqlSourceOf(text, contextName, view.filters, view.sorts));
+        const { contextName, text, view, structure } = action.meta.arg;
+        markInlineLoading(state, contextName, sqlSourceOf(text, contextName, view.filters, view.sorts), { structure, requestId: action.meta.requestId });
       })
       .addCase(requeryInlineResult.fulfilled, (state, action) => {
         const { contextName, text, statement, view } = action.meta.arg;
@@ -230,7 +256,8 @@ const playgroundSlice = createSlice({
       })
       .addCase(requeryInlineResult.rejected, (state, action) => {
         if (action.meta.aborted) {
-          delete state.inlineResults[action.meta.arg.contextName];
+          // An aborted request clears the grid only while it is still the latest one; a newer request has already taken the entry.
+          if (state.inlineResults[action.meta.arg.contextName]?.requestId === action.meta.requestId) delete state.inlineResults[action.meta.arg.contextName];
           return;
         }
         markInlineFailed(state, action.meta.arg.contextName, String(action.payload || action.error.message || "Unable to load rows."));

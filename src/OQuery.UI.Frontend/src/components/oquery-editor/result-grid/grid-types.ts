@@ -16,6 +16,9 @@ export type InlineQueryResult = {
   sqlLoading?: boolean;
   error: string;
   selectedQueryText?: string;
+  // Set while a column edit reloads. The result then holds the new columns with blank rows, until the response replaces it.
+  structurePending?: boolean;
+  requestId?: string;
 };
 
 export type InlineResultMode = "data" | "sql";

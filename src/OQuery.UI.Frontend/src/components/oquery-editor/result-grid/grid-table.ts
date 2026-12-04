@@ -166,7 +166,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
   const { columns, rows } = result;
   const compact = options.variant === "compact";
   // A compact grid (a lookup's Records grid) edits and selects rows only when it has the handlers to save and delete them.
-  const editable = !compact || !!options.onSaveChanges;
+  const pending = options.entry.structurePending === true;
+  const editable = (!compact || !!options.onSaveChanges) && !pending;
   const selectable = !compact || !!options.onDeleteRows;
   const keyColumns = result.keyColumns ?? [];
   const lookup = options.lookup;
@@ -235,7 +236,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
         return displayValue(model.type, change ? change.value : row[model.index] ?? null);
       });
       cached = { value: valueCssWidth(values) };
-      state.automaticWidths.set(widthKey(model.name), cached);
+      // Blank placeholder rows give no widths, so they are not kept for the rows that follow.
+      if (!options.entry.structurePending) state.automaticWidths.set(widthKey(model.name), cached);
     }
     return fittedColumnWidth(headerCssWidth(labelOf(model)), cached.value, !!attach);
   });
@@ -616,7 +618,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
 
   const tbody = el("tbody");
   const columnOffset = selectable ? 1 : 0;
-  if (rows.length === 0) {
+  if (rows.length === 0 && !pending) {
     const tr = el("tr");
     const td = el("td", "is-empty", "No records matched this query.");
     td.colSpan = Math.max(columns.length, 1) + columnOffset;
@@ -711,8 +713,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
         });
         td.append(box);
       } else {
-        const text = displayValue(model.type, change ? change.value : raw);
-        const isNull = (change ? change.value : raw) === null;
+        const text = pending ? "" : displayValue(model.type, change ? change.value : raw);
+        const isNull = !pending && (change ? change.value : raw) === null;
         const value = el("span", isNull ? "query-oquery-inline-value is-null" : "query-oquery-inline-value", text);
         td.append(value);
         td.title = isNull ? "NULL" : text;
