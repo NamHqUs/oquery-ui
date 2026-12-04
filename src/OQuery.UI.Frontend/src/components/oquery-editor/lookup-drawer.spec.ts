@@ -32,6 +32,17 @@ function recordsGrid(result: QueryResult | null = schoolRows) {
 }
 
 describe("lookup title", () => {
+  it("colors each crumb with the header color of the column that opened its level", () => {
+    const title = buildLookupTitle({
+      rootColumn: "SchoolId",
+      rootColor: "#fbbf24",
+      levels: [{ ...level(school), color: "#fbbf24" }, { ...level(district), color: "#34d399" }],
+      onBack: vi.fn(),
+    });
+    const chips = [...title.querySelectorAll<HTMLElement>(".query-oquery-lookup-chip")];
+    expect(chips.map((chip) => chip.style.getPropertyValue("--crumb-color"))).toEqual(["#fbbf24", "#fbbf24", "#34d399"]);
+  });
+
   it("shows the chain from the root column and goes back to an earlier relation", () => {
     const onBack = vi.fn();
     const node = buildLookupTitle({ rootColumn: "SchoolId", levels: [level(school, schoolRows), level(district, schoolRows)], onBack });

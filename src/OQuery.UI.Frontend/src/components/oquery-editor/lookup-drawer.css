@@ -52,7 +52,7 @@
   min-width: 0;
   overflow: hidden;
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -64,13 +64,21 @@
   color: #5f6c86;
 }
 
-.query-oquery-lookup-crumb {
+/* Each crumb takes its column's header color (--crumb-color): a gradient fill and a bottom bar, as the grid header draws them. */
+.query-oquery-lookup-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
   height: 22px;
-  padding: 0 5px !important;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: 4px;
-  background: transparent;
-  color: #9fb0cc;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--crumb-color) 26%, transparent), color-mix(in srgb, var(--crumb-color) 6%, transparent));
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--crumb-color) 80%, transparent);
+}
+
+.query-oquery-lookup-crumb {
+  color: #d8dfeb;
   cursor: pointer;
   font: inherit;
 }

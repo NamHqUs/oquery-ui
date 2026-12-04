@@ -384,7 +384,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const onSortChange = options.onSortChange;
     if (model.target && lookup) {
       const target = model.target;
-      sections.push(menuItem(popover, `Open ${target.refEntity} lookup...`, () => lookup.onOpen(model.name, target), { hint: "Alt + Click", icon: "lookup" }));
+      sections.push(menuItem(popover, `Open ${target.refEntity} lookup...`, () => lookup.onOpen(model.name, target, undefined, model.relation?.color), { hint: "Alt + Click", icon: "lookup" }));
     }
     if (attach) {
       const expression = attach.expressionFor(model.name);
@@ -521,7 +521,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       }
       if (event.altKey && target && lookup) {
         event.preventDefault();
-        lookup.onOpen(column, target);
+        lookup.onOpen(column, target, undefined, model.relation?.color);
         return;
       }
       if (!options.onSortChange) return;
@@ -1004,7 +1004,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (event.altKey && model.target && lookup && !locked) {
       event.preventDefault();
       const rowIndex = rowOf(td);
-      lookup.onOpen(model.name, model.target, currentEditValue(rowIndex, model));
+      lookup.onOpen(model.name, model.target, currentEditValue(rowIndex, model), model.relation?.color);
     }
   });
 

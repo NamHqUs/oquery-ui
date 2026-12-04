@@ -1186,7 +1186,7 @@
 .query-oquery-inline-relation-tabs {
   display: flex;
   gap: 2px;
-  margin: 0 0 6px;
+  margin: 6px 0 6px;
   padding: 2px;
   border: 1px solid #252f45;
   border-radius: 5px;
@@ -1488,7 +1488,16 @@
 .query-oquery-inline-relation-action {
   flex: none;
   color: #5f6f8f;
-  transition: color .12s ease, transform .12s ease;
+  opacity: 0;
+  pointer-events: none;
+  transition: color .12s ease, transform .12s ease, opacity .12s ease;
+}
+
+/* The +/x icon appears only while its row is hovered or focused. */
+.query-oquery-inline-relation-row:hover .query-oquery-inline-relation-action,
+.query-oquery-inline-relation-row:focus-within .query-oquery-inline-relation-action {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .query-oquery-inline-relation-row:hover .query-oquery-inline-relation-action {

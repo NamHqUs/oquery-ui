@@ -371,7 +371,7 @@ describe("inline grid layout", () => {
     const cell = view.node.querySelector<HTMLElement>('td[data-column="SchoolId"]')!;
     cell.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     view.node.remove();
-    expect(onOpen).toHaveBeenCalledWith("SchoolId", target, "2");
+    expect(onOpen).toHaveBeenCalledWith("SchoolId", target, "2", "#fbbf24");
   });
 
   it("keeps the empty message on one grid row", () => {
