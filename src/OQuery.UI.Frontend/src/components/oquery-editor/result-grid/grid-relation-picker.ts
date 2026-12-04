@@ -47,7 +47,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   crumbs.setAttribute("aria-label", "Relation path");
   const search = el("input", "query-oquery-inline-relation-search");
   search.type = "search";
-  search.placeholder = "Search fields and relations";
+  search.placeholder = "Search fields";
   search.setAttribute("aria-label", "Search relation fields");
   const displayedList = el("div", "query-oquery-inline-relation-fields");
   const displayedSection = el("div", "query-oquery-inline-relation-section");
