@@ -11,6 +11,12 @@ type Entry = { label: string; element: HTMLElement };
 // The Relations popup that is open on each grid popover, with its list and a refresh that re-renders it in place.
 const openPickers = new WeakMap<GridPopover, { list: HTMLElement; refresh: () => void }>();
 
+// The Visible fields panel's width in px. It is kept across popup opens; the left panel has a fixed width, so the splitter only changes this.
+const RIGHT_PANEL_MIN = 200;
+const RIGHT_PANEL_MAX = 520;
+const RIGHT_PANEL_DEFAULT = 260;
+let rightPanelWidth = RIGHT_PANEL_DEFAULT;
+
 // The popup has two tabs. Fields holds the context's fields (under a relation path breadcrumb whose crumbs are dropdowns) and its
 // collection relations. Custom fields holds the aggregates and computed columns, with their own Apply. The Visible fields section
 // lists the grid's columns, with Clear all and Apply at its foot. Checkboxes and reorders only stage changes; Apply writes them in one query change.
@@ -520,7 +526,39 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   rightPanel.append(displayedSection);
 
   const splitPanel = el("div", "query-oquery-inline-relation-split");
-  splitPanel.append(leftPanel, rightPanel);
+  splitPanel.style.setProperty("--relation-right-width", `${rightPanelWidth}px`);
+  // Dragging left widens the Visible fields panel. The popup is right-aligned, so it grows leftwards and the left panel keeps its width.
+  const splitter = el("div", "query-oquery-inline-relation-splitter");
+  splitter.setAttribute("role", "separator");
+  splitter.setAttribute("aria-orientation", "vertical");
+  splitter.setAttribute("aria-label", "Resize visible fields panel");
+  splitter.tabIndex = 0;
+  const setRightWidth = (width: number) => {
+    rightPanelWidth = Math.min(RIGHT_PANEL_MAX, Math.max(RIGHT_PANEL_MIN, Math.round(width)));
+    splitPanel.style.setProperty("--relation-right-width", `${rightPanelWidth}px`);
+    popover.refresh();
+  };
+  splitter.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = rightPanelWidth;
+    splitter.setPointerCapture(event.pointerId);
+    const move = (moveEvent: PointerEvent) => setRightWidth(startWidth - (moveEvent.clientX - startX));
+    const stop = () => {
+      splitter.removeEventListener("pointermove", move);
+      splitter.removeEventListener("pointerup", stop);
+      splitter.removeEventListener("pointercancel", stop);
+    };
+    splitter.addEventListener("pointermove", move);
+    splitter.addEventListener("pointerup", stop);
+    splitter.addEventListener("pointercancel", stop);
+  });
+  splitter.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    setRightWidth(rightPanelWidth + (event.key === "ArrowLeft" ? 16 : -16));
+  });
+  splitPanel.append(leftPanel, splitter, rightPanel);
   // A press outside a crumb's dropdown, or Escape in the path, closes the open dropdown.
   splitPanel.addEventListener("pointerdown", (event) => {
     crumbs.querySelectorAll("details[open]").forEach((menu) => {

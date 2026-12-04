@@ -1125,11 +1125,39 @@
 
 .query-oquery-inline-relation-split {
   display: grid;
-  /* Both columns have fixed widths, so the popup does not change size with the content in either panel. */
-  grid-template-columns: minmax(220px, 280px) 260px;
+  /* The left panel has a fixed width; the splitter column is 6px, and the Visible fields width comes from --relation-right-width. */
+  grid-template-columns: 280px 6px var(--relation-right-width, 260px);
   grid-template-rows: minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
+}
+
+.query-oquery-inline-relation-splitter {
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.query-oquery-inline-relation-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: #252f45;
+  transition: background .12s ease, width .12s ease;
+}
+
+.query-oquery-inline-relation-splitter:hover::after,
+.query-oquery-inline-relation-splitter:focus-visible::after {
+  width: 2px;
+  background: var(--grid-accent);
+}
+
+.query-oquery-inline-relation-splitter:focus-visible {
+  outline: none;
 }
 
 .query-oquery-inline-relation-panel {
@@ -1142,7 +1170,6 @@
 
 .query-oquery-inline-relation-panel.is-available-panel {
   overflow-y: auto;
-  border-right: 1px solid #252f45;
   scrollbar-width: thin;
 }
 

@@ -6,6 +6,7 @@ export class GridPopover {
   readonly node: HTMLElement;
   private trigger: HTMLElement | null = null;
   private cleanup: (() => void) | null = null;
+  private layout: (() => void) | null = null;
 
   constructor() {
     this.node = el("div", "query-oquery-inline-popover");
@@ -63,6 +64,7 @@ export class GridPopover {
       this.node.style.left = `${Math.max(8, Math.min(left, window.innerWidth - this.node.offsetWidth - 8))}px`;
       this.node.style.top = `${rect.bottom + gap}px`;
     };
+    this.layout = position;
     position();
     const dismiss = (event: Event) => {
       // A rebuilt grid drops this popover's node; its listeners must not keep acting on the page.
@@ -106,9 +108,15 @@ export class GridPopover {
     this.detach();
   }
 
+  // Re-anchors the open menu after its content changed width, e.g. a resized panel.
+  refresh(): void {
+    this.layout?.();
+  }
+
   private detach(): void {
     this.cleanup?.();
     this.cleanup = null;
+    this.layout = null;
     this.trigger?.setAttribute("aria-expanded", "false");
     this.trigger = null;
   }
