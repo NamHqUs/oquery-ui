@@ -133,6 +133,17 @@ export class InlineResultZones {
     this.anchorIds.set(contextName, id!);
   }
 
+  // A decoration does not move when text is pasted at its end, so a multi-line paste that starts
+  // on the anchor line would leave the grid inside the pasted statement. The grid moves to the end
+  // of the statement that owns the paste instead.
+  followMultilinePaste(startLine: number): void {
+    const model = this.host.getModel();
+    if (!model) return;
+    const owner = getOqueryContextBlocks(model.getValue()).filter((block) => block.startLine <= startLine).pop();
+    if (!owner || this.getAnchorLine(owner.contextName) !== startLine) return;
+    this.setAnchorLine(owner.contextName, owner.endLine);
+  }
+
   // Results sit under the last line of their context block. Zones are re-anchored on every
   // text change, so a result follows its block as lines are added or removed above it.
   sync(): void {

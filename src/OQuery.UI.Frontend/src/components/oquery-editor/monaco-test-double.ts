@@ -149,6 +149,17 @@ class FakeEditor {
     return { dispose: () => this.selectionListeners.delete(listener) };
   }
 
+  private readonly pasteListeners = new Set<(event: { range: { startLineNumber: number; endLineNumber: number } }) => void>();
+
+  onDidPaste(listener: (event: { range: { startLineNumber: number; endLineNumber: number } }) => void) {
+    this.pasteListeners.add(listener);
+    return { dispose: () => this.pasteListeners.delete(listener) };
+  }
+
+  firePaste(startLineNumber: number, endLineNumber: number) {
+    this.pasteListeners.forEach((listener) => listener({ range: { startLineNumber, endLineNumber } }));
+  }
+
   private zoneCount = 0;
 
   getLayoutInfo() {

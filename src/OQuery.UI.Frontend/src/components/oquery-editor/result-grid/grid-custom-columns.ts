@@ -13,7 +13,7 @@ export type CustomScope = { path: string | null; title: string; fields: Groupabl
 export type CustomColumnsEditor = {
   aggregateElement: HTMLElement;
   computedElement: HTMLElement;
-  // Apply and its problem message. The popup places it in its action bar, so it stays visible whichever section is open.
+  // Apply and its problem message. The popup places it at the foot of the Custom fields tab, so it stays with the custom columns.
   applyElement: HTMLElement;
   setScope: (scope: CustomScope | null) => void;
 };
@@ -73,7 +73,7 @@ export function createCustomColumnsEditor(options: {
   });
 
   const aggregateRows = (): HTMLElement[] => {
-    if (!scope) return [emptyNote("Open the root entity or a collection relation to add aggregates.")];
+    if (!scope) return [emptyNote("A lookup (ONE) relation has one row per parent, so aggregates count a collection. Open a collection (MANY) relation to add them.")];
     const aggregates = aggregatesOf(scope.path);
     const rows = aggregates.map((item, index) => {
       const row = el("div", "query-oquery-inline-custom-item");

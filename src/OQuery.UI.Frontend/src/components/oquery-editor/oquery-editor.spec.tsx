@@ -142,6 +142,81 @@ describe("inline grid column resize", () => {
     expect(document.querySelector(".query-oquery-inline-relation-crumb.is-current")?.textContent).toBe("Items");
     view.node.remove();
   });
+
+  it("splits the Fields visibility popup into tabs, puts Clear all and Apply under Visible fields, and lists relations in breadcrumb dropdowns", () => {
+    const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [{ name: "Qty", numeric: true }] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
+    const state = { context: null as string | null };
+    const relationPicker = {
+      entityName: "Orders",
+      state,
+      masters: collections,
+      children: (expression: string | null) => (expression === null
+        ? [{ expression: "Items", label: "Items", kind: "relation", side: "collection", refEntity: "OrderItem" }]
+        : []),
+      columns: () => ["Id"],
+      isAttached: () => true,
+      onApply: vi.fn(),
+    };
+    const entry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const view = grid("PopupTabs", entry, { collections, relationPicker });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLButtonElement>('[aria-label="Fields visibility"]')!.click();
+
+    const panes = [...document.querySelectorAll<HTMLElement>(".query-oquery-inline-relation-pane")];
+    expect(panes[1].hidden).toBe(true);
+    document.querySelector<HTMLButtonElement>('[aria-label="Custom fields tab"]')!.click();
+    expect(panes[0].hidden).toBe(true);
+    expect(panes[1].hidden).toBe(false);
+
+    expect(document.querySelector(".query-oquery-inline-relation-collapse-title")).toBeNull();
+    const foot = document.querySelector(".query-oquery-inline-relation-section-foot")!;
+    expect(foot.querySelector('[aria-label="Clear all fields"]')).not.toBeNull();
+    expect(foot.querySelector('[aria-label="Apply relation changes"]')).not.toBeNull();
+
+    const menu = document.querySelector<HTMLDetailsElement>(".query-oquery-inline-relation-crumb-menu")!;
+    menu.open = true;
+    menu.dispatchEvent(new Event("toggle"));
+    document.querySelector<HTMLButtonElement>('[aria-label="Open Items"]')!.click();
+    expect(state.context).toBe("Items");
+    view.node.remove();
+  });
+
+  it("offers aggregates for a collection relation the popup navigated into, even when the grid shows none of its columns", () => {
+    const collections = { entityName: "Orders", root: [], collections: [], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
+    const state = { context: "Items" as string | null };
+    const relationPicker = {
+      entityName: "Orders",
+      state,
+      masters: collections,
+      children: (expression: string | null) => {
+        if (expression === null) return [{ expression: "Items", label: "Items", kind: "relation", side: "target", refEntity: "OrderItem" }];
+        if (expression === "Items") return [{ expression: "Items.Qty", label: "Qty", kind: "field", dataType: "Number" }];
+        return [];
+      },
+      columns: () => ["Id"],
+      isAttached: () => false,
+      onApply: vi.fn(),
+    };
+    const entry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const view = grid("PopupScope", entry, { collections, relationPicker });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLButtonElement>('[aria-label="Fields visibility"]')!.click();
+
+    expect(document.querySelector('[aria-label="Custom fields tab"]')).not.toBeNull();
+    document.querySelector<HTMLButtonElement>('[aria-label="Custom fields tab"]')!.click();
+    expect(document.querySelector('[aria-label="Aggregate function"]')).not.toBeNull();
+    view.node.remove();
+  });
 });
 
 describe("inline grid layout", () => {
@@ -453,6 +528,46 @@ describe("OQueryEditor (Monaco)", () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(editor.model.getValue()).toBe("Projection:\n  - Id\n  - ");
+  });
+
+  it("moves the grid under a multiline paste that starts on its statement line", () => {
+    render({
+      initialText: "User:",
+      inlineResults: {
+        User: {
+          status: "succeeded",
+          result: { columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+          sql: null,
+          error: "",
+        },
+      },
+    });
+    const editor = currentEditor();
+    const end = editor.model.getValue().length;
+    editor.model.applyEdit(end, end, "\n  Name\n  Email\n  Phone");
+    editor.firePaste(1, 4);
+
+    expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(4);
+  });
+
+  it("keeps the grid in place when a multiline paste starts below it", () => {
+    render({
+      initialText: "User:\nOrders:",
+      inlineResults: {
+        User: {
+          status: "succeeded",
+          result: { columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+          sql: null,
+          error: "",
+        },
+      },
+    });
+    const editor = currentEditor();
+    const end = editor.model.getValue().length;
+    editor.model.applyEdit(end, end, "\n  Name\n  Email");
+    editor.firePaste(3, 4);
+
+    expect(editor.viewZones.at(-1)?.afterLineNumber).toBe(1);
   });
 
   it("places the caret on the new line after Enter", () => {

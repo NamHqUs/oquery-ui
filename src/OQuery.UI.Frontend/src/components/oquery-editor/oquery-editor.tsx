@@ -407,6 +407,11 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
         syncPlaceholder();
         if (!externalWriteRef.current) latestRef.current.onTextChange(model.getValue());
       }),
+      editor.onDidPaste(({ range }) => {
+        if (range.startLineNumber === range.endLineNumber) return;
+        zones.followMultilinePaste(range.startLineNumber);
+        syncInlineZones();
+      }),
       editor.onDidChangeCursorSelection(() => {
         const selection = editor.getSelection();
         latestRef.current.onSelectionChange?.(selection ? model.getValueInRange(selection) : "");
