@@ -1,9 +1,10 @@
-import { navigableRelationsForEntity, type DomainRelation, type MetadataEntity } from "../domains/domain-model";
+import { navigableRelationsForEntity, type DomainRelation, type EntityRelationView, type MetadataEntity } from "../domains/domain-model";
 import { getOqueryContextBlocks } from "./oquery-monaco-adapters";
 
 // `path` is the relation chain from the context's root entity, such as ["School", "District"] for School -> District.
 // `refKey` is the referenced key on the lookup entity (Id for User.SchoolId -> School.Id), used to filter the lookup to a cell's value.
-export type LookupTarget = { relationName: string; refEntity: string; path: string[]; refKey?: string };
+// `fkColumn` is the foreign key the lookup reads, from the context's root (Orders.Items.ProductId for Orders.Items.Product).
+export type LookupTarget = { relationName: string; refEntity: string; path: string[]; refKey?: string; fkColumn?: string };
 
 const CLAUSE_LINE = /\n[ \t]*(where|order|skip|take|group|having|update|join|left|inner|right|full|cross)\b/i;
 const SELECT_LINE = /(?:^|\n)[ \t]*select\b/i;
@@ -18,24 +19,47 @@ function sameName(left: string, right: string): boolean {
 // A relation may repeat in the chain (Employee.Manager.Manager). Each level is opened by the user, so the chain has no fixed depth.
 export function lookupTargetForColumn(entityName: string, column: string, relations: DomainRelation[] | undefined, parentPath: string[] = []): LookupTarget | null {
   if (sameName(column, "Id")) return null;
-  const views = navigableRelationsForEntity(entityName, relations);
-  const relationColumn = column.split(".")[0] ?? column;
-  // A dotted column through a collection (Orders.Id on Seller) browses that collection. The row holds no foreign key for it, so the lookup is unfiltered.
-  if (column.includes(".")) {
-    const collection = views.find((candidate) => candidate.side === "target" && sameName(candidate.name, relationColumn));
-    if (collection) return { relationName: collection.name, refEntity: collection.refEntity, path: [...parentPath, collection.name] };
+  const parts = column.split(".");
+  // Relation steps are matched from the start of the column. The rest is a field of the entity they reach.
+  const steps: EntityRelationView[] = [];
+  let views = navigableRelationsForEntity(entityName, relations);
+  for (const part of parts) {
+    const view = views.find((candidate) => sameName(candidate.name, part));
+    if (!view) break;
+    steps.push(view);
+    views = navigableRelationsForEntity(view.refEntity, relations);
   }
-  const relatedColumn = column.includes(".")
-    ? views.find((candidate) => candidate.side === "source" && sameName(candidate.name, relationColumn))?.fromFields[0]
-    : undefined;
-  const view = views
-    .find((candidate) => candidate.side === "source"
-      && candidate.fromFields.length === 1
-      && sameName(candidate.fromFields[0]!, relatedColumn ?? column));
-  if (!view) return null;
-  const path = [...parentPath, view.name];
-  return { relationName: view.name, refEntity: view.refEntity, path, refKey: view.toFields.length === 1 ? view.toFields[0] : undefined };
+  const rest = parts.slice(steps.length);
+  const stepPath = steps.map((step) => step.name);
+  // A foreign-key column (SchoolId, Orders.Items.ProductId) is the lookup of the relation it names.
+  if (rest.length === 1) {
+    const fk = views.find((candidate) => candidate.side === "source" && candidate.fromFields.length === 1 && sameName(candidate.fromFields[0]!, rest[0]!));
+    if (fk) return lookupOf(fk, [...parentPath, ...stepPath, fk.name], [...parentPath, ...stepPath]);
+  }
+  const last = steps[steps.length - 1];
+  // A column that names only a relation has no field to show, so it is not a lookup column.
+  if (!last || rest.length === 0) return null;
+  const path = [...parentPath, ...stepPath];
+  // A collection browses unfiltered: its rows hold no foreign key for the lookup.
+  if (last.side === "target") return { relationName: last.name, refEntity: last.refEntity, path };
+  // A related field (Orders.Items.Product.Name) is shown through the lookup of its last relation; the key is read from the entity holding it.
+  return lookupOf(last, path, [...parentPath, ...stepPath.slice(0, -1)]);
 }
+
+// The lookup of a foreign-key relation. `holder` is the path of the entity that holds the key, so `fkColumn` reads as Orders.Items.ProductId.
+function lookupOf(view: EntityRelationView, path: string[], holder: string[]): LookupTarget | null {
+  if (view.fromFields.length !== 1) return null;
+  const fkColumn = [...holder, view.fromFields[0]!].join(".");
+  return { relationName: view.name, refEntity: view.refEntity, path: [...path], refKey: view.toFields.length === 1 ? view.toFields[0] : undefined, fkColumn };
+}
+
+// The column of the lookup entity that a cell's value filters when the lookup opens. A foreign-key cell filters the referenced key
+// (SchoolId -> Id). Any other lookup cell filters the field it shows (School.Name -> Name, Orders.Id -> Id). Null when no column applies.
+export function lookupFilterColumn(target: LookupTarget, column: string): string | null {
+  if (target.fkColumn && sameName(column, target.fkColumn)) return target.refKey ?? null;
+  return column.split(".").pop() ?? null;
+}
+
 
 // The projection expression for a column of the lookup entity, such as School.District.Name.
 export function lookupExpression(target: LookupTarget, column: string): string {

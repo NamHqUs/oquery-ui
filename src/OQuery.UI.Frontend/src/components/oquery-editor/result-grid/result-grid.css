@@ -757,6 +757,7 @@
   color: var(--grid-text);
   font-family: var(--grid-data-font);
   font-size: 11px;
+  font-weight: 400;
 }
 
 .query-oquery-inline-filter-input::placeholder {
@@ -828,6 +829,16 @@
 .query-oquery-inline-value.is-null {
   color: var(--grid-faint);
   font-style: italic;
+}
+
+/* Holding Alt over a lookup cell shows the pointer, because Alt+Click opens its record. */
+.query-oquery-alt-held .query-oquery-inline-body td.is-lookup-cell {
+  cursor: pointer;
+}
+
+/* Every lookup cell shares one font color, whatever its relation, so lookup values read alike. */
+.query-oquery-inline-body td.is-lookup-cell .query-oquery-inline-value {
+  color: var(--grid-accent);
 }
 
 .query-oquery-inline-body td.is-editing {

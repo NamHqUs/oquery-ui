@@ -113,6 +113,16 @@ describe("compileGroupedBuilder", () => {
     expect(texts(compileGroupedBuilder(base, { ...expanded, groupKeys: ["DiagnosisName"] }))).toEqual(["Diagnose.Name", "LabResults.Result"]);
   });
 
+  it("keeps a collection's count and dotted detail columns when it is collapsed and expanded again", () => {
+    const flat = [{ field: "Product.Name", numeric: false }, { field: "Quantity", numeric: true }];
+    const collapsed = toggleCollapsedCollection({ groupKeys: ["Name"], rootAggregates: [], collections: [] }, "LabResults", flat, true);
+    const expanded = toggleCollapsedCollection(collapsed, "LabResults", [], true);
+    expect(expanded.collections[0]).toEqual({ path: "LabResults", aggregates: [], details: flat, collapsed: false, count: true });
+
+    const statement = compileGroupedBuilder(base, { ...expanded, groupKeys: ["DiagnosisName"] });
+    expect(texts(statement)).toEqual(["Diagnose.Name", "LabResults.Product.Name", "LabResults.Quantity", "LabResults.Count()"]);
+  });
+
   it("puts an aggregate's own condition inside that aggregate only", () => {
     const statement = compileGroupedBuilder(base, {
       groupKeys: ["Name"],

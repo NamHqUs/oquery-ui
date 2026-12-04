@@ -150,7 +150,7 @@ function markInlineLoading(
   state: { inlineResults: Record<string, InlineQueryResult> },
   context?: string,
   sqlSource?: InlineSqlSource,
-  request?: { structure?: string[]; requestId?: string },
+  request?: { statement?: QueryStatementJson; structure?: string[]; requestId?: string },
 ) {
   if (!context) return;
   const previous = state.inlineResults[context];
@@ -162,6 +162,7 @@ function markInlineLoading(
     ...previous,
     status: "loading",
     result,
+    ...(request?.statement ? { statement: request.statement } : {}),
     sql: previous?.sql ?? null,
     error: "",
     ...(sqlSource ? { sqlSource } : {}),
@@ -247,8 +248,8 @@ const playgroundSlice = createSlice({
         markInlineFailed(state, key, message);
       })
       .addCase(requeryInlineResult.pending, (state, action) => {
-        const { contextName, text, view, structure } = action.meta.arg;
-        markInlineLoading(state, contextName, sqlSourceOf(text, contextName, view.filters, view.sorts), { structure, requestId: action.meta.requestId });
+        const { contextName, text, statement, view, structure } = action.meta.arg;
+        markInlineLoading(state, contextName, sqlSourceOf(text, contextName, view.filters, view.sorts), { statement, structure, requestId: action.meta.requestId });
       })
       .addCase(requeryInlineResult.fulfilled, (state, action) => {
         const { contextName, text, statement, view } = action.meta.arg;

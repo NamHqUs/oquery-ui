@@ -12,7 +12,8 @@ export type DetailColumn = { field: string; numeric: boolean };
 
 // `condition` is the OQuery predicate that a filter on this collection's columns produces. It goes inside every aggregate of the collection, never in WHERE.
 // A collapsed collection shows one row per parent: its display columns are replaced by `<path>.Count()`, which is kept in `details` for when it expands.
-export type CollectionNode = { path: string; condition?: string; aggregates: GridAggregate[]; details: DetailColumn[]; collapsed?: boolean };
+// `count` is set when the `<path>.Count()` column was shown before the collapse, so expanding shows it again.
+export type CollectionNode = { path: string; condition?: string; aggregates: GridAggregate[]; details: DetailColumn[]; collapsed?: boolean; count?: boolean };
 
 // A root column computed from the aggregates, such as `(100.0 * Sum(LabResults.CountIf(IsAbnormal = <True>))) / NullIf(Sum(LabResults.Count()), <0>)`.
 // `expression` is OQuery text; the server parses and validates it.
@@ -74,14 +75,17 @@ export function collectionOwnerOf(column: string, collectionPaths: string[], bui
 
 /**
  * The builder after a collection's collapse control is pressed. Collapsing keeps the collection's flat fields (`flatFields`, the columns it shows
- * before grouping) so expanding restores them. Expanding keeps the fields and any aggregates the user added.
+ * before grouping, including dotted paths such as Product.Name) so expanding restores them. `countShown` says whether `<path>.Count()` was visible
+ * before the collapse; it is kept so expanding shows it again. Expanding keeps the fields and any aggregates the user added.
  */
-export function toggleCollapsedCollection(builder: GroupedBuilder, path: string, flatFields: DetailColumn[]): GroupedBuilder {
+export function toggleCollapsedCollection(builder: GroupedBuilder, path: string, flatFields: DetailColumn[], countShown = false): GroupedBuilder {
   const node = builder.collections.find((candidate) => candidate.path === path);
-  if (!node) return { ...builder, collections: [...builder.collections, { path, aggregates: [], details: flatFields, collapsed: true }] };
+  if (!node) return { ...builder, collections: [...builder.collections, { path, aggregates: [], details: flatFields, collapsed: true, ...(countShown ? { count: true } : {}) }] };
   const collapsed = !node.collapsed;
   const details = collapsed && node.details.length === 0 ? flatFields : node.details;
-  return { ...builder, collections: builder.collections.map((candidate) => candidate === node ? { ...node, collapsed, details } : candidate) };
+  const next: CollectionNode = { ...node, collapsed, details };
+  if (collapsed && countShown) next.count = true;
+  return { ...builder, collections: builder.collections.map((candidate) => candidate === node ? next : candidate) };
 }
 
 function depthOf(path: string): number {
@@ -208,8 +212,9 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
     for (const aggregate of node.aggregates)
       projections.push(expressionProjection(aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
 
+    // The count is one value per parent row. It comes last among the collection's columns, as it did before grouping.
+    const count: GridAggregate = { fn: "Count", alias: countAliasOf(node.path) };
     if (node.collapsed) {
-      const count: GridAggregate = { fn: "Count", alias: countAliasOf(node.path) };
       projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
       continue;
     }
@@ -229,6 +234,7 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
       const wrapped: GridAggregate = { fn, field: detail.field, alias: detailAlias(node.path, detail.field, fn) };
       projections.push(expressionProjection(aggregateExpression(prefix, wrapped, node.condition), wrapped.alias));
     }
+    if (node.count) projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
   }
 
   const key = "projection" in base ? "projection" : "projections";

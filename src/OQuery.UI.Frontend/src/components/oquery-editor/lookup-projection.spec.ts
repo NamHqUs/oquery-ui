@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DomainRelation } from "../domains/domain-model";
-import { attachProjectionItem, lookupExpression, lookupTargetForColumn, removeProjectionColumn, reorderProjectionColumns } from "./lookup-projection";
+import { attachProjectionItem, lookupExpression, lookupFilterColumn, lookupTargetForColumn, removeProjectionColumn, reorderProjectionColumns } from "./lookup-projection";
 
 const relations: DomainRelation[] = [{
   sourceEntity: "User",
@@ -27,11 +27,17 @@ const relations: DomainRelation[] = [{
 
 describe("lookupTargetForColumn", () => {
   it("maps a foreign-key column to its lookup relation", () => {
-    expect(lookupTargetForColumn("User", "SchoolId", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"], refKey: "Id" });
+    expect(lookupTargetForColumn("User", "SchoolId", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"], refKey: "Id", fkColumn: "SchoolId" });
   });
 
   it("maps a related projection column to the relation's foreign-key lookup", () => {
-    expect(lookupTargetForColumn("User", "School.Name", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"], refKey: "Id" });
+    expect(lookupTargetForColumn("User", "School.Name", relations)).toEqual({ relationName: "School", refEntity: "School", path: ["School"], refKey: "Id", fkColumn: "SchoolId" });
+  });
+
+  it("maps a lookup column reached through collections to that lookup, reading the key of the holding entity", () => {
+    expect(lookupTargetForColumn("Seller", "Orders.Items.Product.Name", nested))
+      .toEqual({ relationName: "Product", refEntity: "Product", path: ["Orders", "Items", "Product"], refKey: "Id", fkColumn: "Orders.Items.ProductId" });
+    expect(lookupExpression({ relationName: "Product", refEntity: "Product", path: ["Orders", "Items", "Product"] }, "Name")).toBe("Orders.Items.Product.Name");
   });
 
   it("maps a dotted column through a collection to that collection, unfiltered", () => {
@@ -46,25 +52,52 @@ describe("lookupTargetForColumn", () => {
 
   it("extends the path of a nested lookup from the parent entity", () => {
     expect(lookupTargetForColumn("School", "DistrictId", relations, ["School"]))
-      .toEqual({ relationName: "District", refEntity: "District", path: ["School", "District"], refKey: "Id" });
+      .toEqual({ relationName: "District", refEntity: "District", path: ["School", "District"], refKey: "Id", fkColumn: "School.DistrictId" });
     expect(lookupExpression({ relationName: "District", refEntity: "District", path: ["School", "District"] }, "Name")).toBe("School.District.Name");
   });
 
   it("keeps offering a lookup beyond four levels, so a self-relation chain has no fixed depth", () => {
     expect(lookupTargetForColumn("Employee", "ManagerId", relations, ["Manager", "Manager", "Manager", "Manager"]))
-      .toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager", "Manager", "Manager", "Manager"], refKey: "Id" });
+      .toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager", "Manager", "Manager", "Manager"], refKey: "Id", fkColumn: "Manager.Manager.Manager.Manager.ManagerId" });
   });
 
   it("continues a self-relation chain with the full dotted path", () => {
     expect(lookupTargetForColumn("Employee", "ManagerId", relations, ["Manager"]))
-      .toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager"], refKey: "Id" });
+      .toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager"], refKey: "Id", fkColumn: "Manager.ManagerId" });
     expect(lookupExpression({ relationName: "Manager", refEntity: "Employee", path: ["Manager", "Manager"] }, "Name")).toBe("Manager.Manager.Name");
   });
 
   it("names a self-lookup by its foreign-key side, whichever way the relation is stored", () => {
     const stored = [{ sourceEntity: "Employee", sourceRelationName: "Members", sourceFields: ["Id"], targetEntity: "Employee", targetRelationName: "Manager", targetFields: ["ManagerId"] }];
-    expect(lookupTargetForColumn("Employee", "ManagerId", stored)).toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager"], refKey: "Id" });
+    expect(lookupTargetForColumn("Employee", "ManagerId", stored)).toEqual({ relationName: "Manager", refEntity: "Employee", path: ["Manager"], refKey: "Id", fkColumn: "ManagerId" });
     expect(lookupTargetForColumn("Employee", "Id", stored)).toBeNull();
+  });
+
+  it("resolves a foreign-key column reached through collections to its lookup", () => {
+    expect(lookupTargetForColumn("Seller", "Orders.Items.ProductId", nested))
+      .toEqual({ relationName: "Product", refEntity: "Product", path: ["Orders", "Items", "Product"], refKey: "Id", fkColumn: "Orders.Items.ProductId" });
+  });
+});
+
+const nested: DomainRelation[] = [
+  { sourceEntity: "Seller", sourceRelationName: "Orders", sourceFields: ["Id"], targetEntity: "Order", targetRelationName: "Seller", targetFields: ["SellerId"] },
+  { sourceEntity: "Order", sourceRelationName: "Items", sourceFields: ["Id"], targetEntity: "Item", targetRelationName: "Order", targetFields: ["OrderId"] },
+  { sourceEntity: "Item", sourceRelationName: "Product", sourceFields: ["ProductId"], targetEntity: "Product", targetRelationName: "Items", targetFields: ["Id"] },
+];
+
+describe("lookupFilterColumn", () => {
+  const product = { relationName: "Product", refEntity: "Product", path: ["Orders", "Items", "Product"], refKey: "Id", fkColumn: "Orders.Items.ProductId" };
+
+  it("filters the referenced key for a foreign-key cell", () => {
+    expect(lookupFilterColumn(product, "Orders.Items.ProductId")).toBe("Id");
+  });
+
+  it("filters the lookup field a related cell shows, so a name cell filters Name", () => {
+    expect(lookupFilterColumn(product, "Orders.Items.Product.Name")).toBe("Name");
+  });
+
+  it("filters the browsed collection's own column for a collection cell", () => {
+    expect(lookupFilterColumn({ relationName: "Items", refEntity: "Item", path: ["Orders", "Items"] }, "Orders.Items.Quantity")).toBe("Quantity");
   });
 });
 

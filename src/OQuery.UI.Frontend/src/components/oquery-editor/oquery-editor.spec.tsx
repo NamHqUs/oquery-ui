@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OQueryEditor from "./oquery-editor";
 import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, INLINE_HEAD_HEIGHT, INLINE_ROW_HEIGHT, type InlineGridOptions, type InlineQueryResult } from "./oquery-inline-result";
+import { gridState } from "./result-grid/grid-state";
 import * as monacoMock from "./monaco-test-double";
 
 vi.mock("monaco-editor", () => import("./monaco-test-double"));
@@ -145,7 +146,7 @@ describe("inline grid layout", () => {
     const cols = [...view.node.querySelectorAll("col")];
     expect(cols[0]!.style.width).toBe("32px");
     expect(cols[4]!.style.width).toContain("48ch");
-    expect(view.node.querySelector<HTMLElement>('td[data-column="Description"]')?.title).toBe("x".repeat(100));
+    expect(view.node.querySelector<HTMLElement>('td[data-column="Description"]')?.title).toBe("");
     expect(view.node.querySelector<HTMLElement>('th[data-column="Id"]')?.title).toBe("Id\nString");
     const outside = vi.fn();
     document.body.append(view.node);
@@ -186,6 +187,89 @@ describe("inline grid layout", () => {
     expect(changed.node.querySelectorAll(".query-oquery-inline-actions-group")).toHaveLength(1);
     expect(changed.node.querySelector(".query-oquery-inline-tools")?.textContent).toContain("Save (1)");
     clearInlineChanges(context);
+  });
+
+  it("marks lookup cells with one font class and the Alt+Click tooltip, and gives other cells no tooltip", () => {
+    const view = grid("LayoutLookupCells", {
+      status: "succeeded",
+      result: { name: "LayoutLookupCells", columns: ["SchoolId", "Name"], rows: [["2", "Ann"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    }, { lookup: { targetFor: (column) => column === "SchoolId" ? { relationName: "School", refEntity: "School", path: ["School"], fkColumn: "SchoolId" } : null, onOpen: () => undefined, onClose: () => undefined } });
+    const lookupCell = view.node.querySelector<HTMLElement>('td[data-column="SchoolId"]')!;
+    expect(lookupCell.classList.contains("is-lookup-cell")).toBe(true);
+    expect(lookupCell.title).toBe("Alt+Click to view detail");
+    const plainCell = view.node.querySelector<HTMLElement>('td[data-column="Name"]')!;
+    expect(plainCell.classList.contains("is-lookup-cell")).toBe(false);
+    expect(plainCell.title).toBe("");
+  });
+
+  it("Alt+Click on a foreign-key cell in the editor opens its lookup drawer", () => {
+    const relations = [{ sourceEntity: "Sellers", sourceRelationName: "School", sourceFields: ["SchoolId"], targetEntity: "School", targetRelationName: "Sellers", targetFields: ["Id"] }];
+    const entry: InlineQueryResult = {
+      status: "succeeded", sql: null, error: "",
+      result: { name: "Sellers", columns: ["Id", "SchoolId"], rows: [["1", "2"]], totalRecords: 1 },
+      sqlSource: { text: "Sellers: *" },
+    };
+    render({
+      initialText: "Sellers: *",
+      domain: { id: "s", name: "S", entities: [], relations },
+      inlineResults: { Sellers: entry },
+      requestLookupRows: () => new Promise(() => undefined),
+    });
+    const host = currentEditor().viewZones[0]!.domNode;
+    container.append(host);
+    host.querySelector<HTMLElement>('td[data-column="SchoolId"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    expect(host.querySelector(".query-oquery-lookup-drawer")).not.toBeNull();
+  });
+
+  it("focuses the filter of the lookup's filtered column once, with its text selected", async () => {
+    const filtered: InlineQueryResult = {
+      status: "succeeded",
+      result: { name: "FocusFilter", columns: ["Id", "Name"], rows: [["1", "Alice"]], totalRecords: 1 },
+      sql: null,
+      sqlSource: { text: "", columnFilters: { Name: "Alice" } },
+      error: "",
+    };
+    gridState("FocusFilter").focusFilter = "Name";
+    const view = grid("FocusFilter", filtered, { onFilterChange: vi.fn() });
+    document.body.append(view.node);
+    await Promise.resolve();
+    const input = view.node.querySelector<HTMLInputElement>('[aria-label="Filter Name"]')!;
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, "Alice".length]);
+    expect(gridState("FocusFilter").focusFilter).toBeUndefined();
+    view.node.remove();
+  });
+
+  it("ignores Alt+Click on a collection column, which is not a lookup column", () => {
+    const onOpen = vi.fn();
+    const view = grid("AltClickCollection", {
+      status: "succeeded",
+      result: { name: "AltClickCollection", columns: ["Orders.Status"], rows: [["Completed"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    }, { lookup: { targetFor: () => ({ relationName: "Orders", refEntity: "Order", path: ["Orders"] }), onOpen, onClose: () => undefined } });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLElement>('td[data-column="Orders.Status"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    view.node.remove();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("opens the lookup from a lookup cell's Alt+Click with the cell's value", () => {
+    const onOpen = vi.fn();
+    const target = { relationName: "School", refEntity: "School", path: ["School"], fkColumn: "SchoolId" };
+    const view = grid("AltClickCell", {
+      status: "succeeded",
+      result: { name: "AltClickCell", columns: ["SchoolId", "Name"], rows: [["2", "Ann"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    }, { lookup: { targetFor: (column) => column === "SchoolId" ? target : null, onOpen, onClose: () => undefined } });
+    document.body.append(view.node);
+    const cell = view.node.querySelector<HTMLElement>('td[data-column="SchoolId"]')!;
+    cell.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    view.node.remove();
+    expect(onOpen).toHaveBeenCalledWith("SchoolId", target, "2");
   });
 
   it("keeps the empty message on one grid row", () => {

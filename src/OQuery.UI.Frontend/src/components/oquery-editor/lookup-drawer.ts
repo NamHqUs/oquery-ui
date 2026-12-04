@@ -44,8 +44,8 @@ export function buildLookupTitle(options: LookupTitleOptions): HTMLElement {
   nav.append(el("span", "query-oquery-lookup-root", options.rootColumn));
   options.levels.forEach((level, depth) => {
     nav.append(el("span", "query-oquery-lookup-separator", "›"));
-    const label = level.target.relationName;
-    const titleText = label === level.target.refEntity ? label : `${label} (${level.target.refEntity})`;
+    const label = level.target.refEntity;
+    const titleText = level.target.relationName === label ? label : `${level.target.relationName} (${label})`;
     if (depth === options.levels.length - 1) {
       const current = el("span", "query-oquery-lookup-current", label);
       current.title = titleText;

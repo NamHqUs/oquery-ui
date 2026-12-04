@@ -16,8 +16,8 @@ import {
   type InlineRowSelection,
 } from "./oquery-inline-result";
 import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
-import { collapseGrainOf, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./result-grid/grouped-builder";
-import { lookupExpression, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
+import { collapseGrainOf, collectionOwnerOf, countAliasOf, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type DetailColumn, type GroupedBuilder } from "./result-grid/grouped-builder";
+import { lookupExpression, lookupFilterColumn, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
 import { filterTextForCells, normalizedType } from "./result-grid/grid-format";
 import { gridState, syncGroupedState } from "./result-grid/grid-state";
@@ -30,7 +30,7 @@ type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed:
 // The lookup chain opened from one root foreign-key column: School, then District, and so on.
 // `gridNode` is the Records grid of the deepest level, kept so its scroll position survives a rebuild.
 // `staged` holds the checkbox choices (expression -> checked) that have not been applied to the root query yet.
-type LookupChain = { rootColumn: string; levels: LookupLevel[]; gridNode?: HTMLElement; staged: Map<string, boolean> };
+type LookupChain = { rootColumn: string; rootLabel: string; levels: LookupLevel[]; gridNode?: HTMLElement; staged: Map<string, boolean> };
 type InlineZoneLayout = { id: string; zone: monaco.editor.IViewZone };
 type InputFocus = { key: string; start: number | null; end: number | null };
 
@@ -64,10 +64,15 @@ export type InlineZonesHost = {
   getProps: () => OQueryEditorProps;
 };
 
-// A lookup opened from a foreign-key cell starts filtered to the referenced key (School.Id = 2). A NULL key has no row to show, so it opens unfiltered.
-function newLookupLevel(target: LookupTarget, keyValue?: string | null): LookupLevel {
-  const keyFilter = keyValue != null && target.refKey ? filterTextForCells([keyValue]) : null;
-  const columnFilters = keyFilter && target.refKey ? { [target.refKey]: keyFilter } : {};
+// The filter of a lookup opened from a cell takes focus once its records grid shows the filter row.
+function markLookupFilterFocus(contextName: string, level: LookupLevel): void {
+  gridState(lookupGridKey(contextName)).focusFilter = Object.keys(level.columnFilters)[0];
+}
+
+// A lookup opened from a cell starts filtered to the cell's value on the lookup column (School.Id = 2, Products.Name = 'Socks'). A NULL value has no row to show, so it opens unfiltered.
+function newLookupLevel(target: LookupTarget, column: string, keyValue?: string | null): LookupLevel {
+  const filterColumn = keyValue != null ? lookupFilterColumn(target, column) : null;
+  const columnFilters = filterColumn ? { [filterColumn]: filterTextForCells([keyValue!]) } : {};
   return { target, page: 1, columnFilters, sorts: [], status: "loading", result: null, error: "", controller: null };
 }
 
@@ -417,21 +422,37 @@ export class InlineResultZones {
       builder: gridState(contextName).groupedBuilder,
       onBuilderChange,
       onToggleCollapse: (path) => {
-        const columns = new Set((this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? []).map((column) => column.toLowerCase()));
-        // The flat columns of a collection, kept in its node so expanding restores them.
-        const flatFieldsOf = (collection: { path: string; fields: GroupableField[] }) => collection.fields
-          .filter((field) => columns.has(`${collection.path}.${field.name}`.toLowerCase()))
-          .map((field) => ({ field: field.name, numeric: field.numeric }));
+        const resultColumns = this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
+        const columns = new Set(resultColumns.map((column) => column.toLowerCase()));
+        // The flat columns of a collection, kept in its node so expanding restores them. Dotted columns through a lookup (Items.Product.Name)
+        // belong to this collection too, unless a nested collection owns them.
+        const flatFieldsOf = (collection: { path: string; fields: GroupableField[] }): DetailColumn[] => {
+          const prefix = `${collection.path.toLowerCase()}.`;
+          return resultColumns
+            .filter((column) => column.toLowerCase().startsWith(prefix) && !column.includes("("))
+            .filter((column) => collectionOwnerOf(column, paths, null)?.toLowerCase() === collection.path.toLowerCase())
+            .map((column) => {
+              const field = column.slice(prefix.length);
+              return { field, numeric: collection.fields.find((candidate) => candidate.name.toLowerCase() === field.toLowerCase())?.numeric ?? false };
+            });
+        };
         // The first grouping keeps every visible master: an expanded master is summarized per root row, so no column is dropped.
         let builder = builderNow();
         if (!gridState(contextName).groupedBuilder) {
+          // A master's visible Count() column is kept too, so grouping another master does not drop it.
           const seeded = collections
-            .map((collection) => ({ path: collection.path, aggregates: [], details: flatFieldsOf(collection) }))
-            .filter((node) => node.details.length > 0);
+            .map((collection) => ({
+              path: collection.path,
+              aggregates: [],
+              details: flatFieldsOf(collection),
+              ...(columns.has(countAliasOf(collection.path).toLowerCase()) ? { count: true } : {}),
+            }))
+            .filter((node) => node.details.length > 0 || node.count);
           builder = { ...builder, collections: seeded };
         }
         const target = collections.find((collection) => collection.path === path);
-        onBuilderChange(groupedBuilderOrNull(toggleCollapsedCollection(builder, path, target ? flatFieldsOf(target) : [])));
+        const countShown = columns.has(countAliasOf(path).toLowerCase());
+        onBuilderChange(groupedBuilderOrNull(toggleCollapsedCollection(builder, path, target ? flatFieldsOf(target) : [], countShown)));
       },
     };
   }
@@ -527,7 +548,7 @@ export class InlineResultZones {
       variant: "compact",
       titleBar: {
         lead: buildLookupTitle({
-          rootColumn: chain.rootColumn,
+          rootColumn: chain.rootLabel,
           levels: chain.levels,
           onBack: (depth) => this.backLookup(contextName, depth),
         }),
@@ -542,7 +563,7 @@ export class InlineResultZones {
       onSortChange: (sorts) => this.sortLookup(contextName, sorts),
       onSaveChanges: (changes) => this.saveLookupChanges(contextName, changes),
       onDeleteRows: (rows) => this.deleteLookupRows(contextName, rows),
-      lookup: { targetFor, onOpen: (_column, target, keyValue) => this.pushLookup(contextName, target, keyValue), onClose: () => this.closeLookup(contextName) },
+      lookup: { targetFor, onOpen: (column, target, keyValue) => this.pushLookup(contextName, target, column, keyValue), onClose: () => this.closeLookup(contextName) },
       attach: {
         expressionFor: (column) => lookupExpression(deepest.target, column),
         isAttached: isChecked,
@@ -564,17 +585,20 @@ export class InlineResultZones {
       const closing = keyValue === undefined && this.lookups.get(contextName)?.rootColumn === column;
       this.dropLookup(contextName);
       if (closing) return;
-      const chain: LookupChain = { rootColumn: column, levels: [newLookupLevel(target, keyValue)], staged: new Map() };
+      const level = newLookupLevel(target, column, keyValue);
+      markLookupFilterFocus(contextName, level);
+      const chain: LookupChain = { rootColumn: column, rootLabel: target.fkColumn ?? column, levels: [level], staged: new Map() };
       this.lookups.set(contextName, chain);
-      this.fetchLookupLevel(contextName, chain.levels[0]!);
+      this.fetchLookupLevel(contextName, level);
     });
   }
 
-  private pushLookup(contextName: string, target: LookupTarget, keyValue?: string | null): void {
+  private pushLookup(contextName: string, target: LookupTarget, column: string, keyValue?: string | null): void {
     this.changeLookup(contextName, () => {
       const chain = this.lookups.get(contextName);
       if (!chain) return;
-      const level = newLookupLevel(target, keyValue);
+      const level = newLookupLevel(target, column, keyValue);
+      markLookupFilterFocus(contextName, level);
       chain.levels.push(level);
       forgetInlineScroll(lookupGridKey(contextName));
       this.fetchLookupLevel(contextName, level);

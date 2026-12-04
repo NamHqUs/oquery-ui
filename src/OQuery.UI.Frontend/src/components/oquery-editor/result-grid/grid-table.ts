@@ -160,7 +160,21 @@ function buildAttachCheckbox(attach: InlineAttachOptions, column: string): HTMLI
   return box;
 }
 
+const ALT_HELD_CLASS = "query-oquery-alt-held";
+let altKeyTracking = false;
+
+// Holding Alt marks the page, so a lookup cell shows a pointer before the click. The capture listener runs before the grid stops key events.
+function trackAltKey(): void {
+  if (altKeyTracking) return;
+  altKeyTracking = true;
+  const setHeld = (held: boolean) => document.documentElement.classList.toggle(ALT_HELD_CLASS, held);
+  window.addEventListener("keydown", (event) => setHeld(event.altKey), true);
+  window.addEventListener("keyup", (event) => setHeld(event.altKey), true);
+  window.addEventListener("blur", () => setHeld(false));
+}
+
 export function buildGridBody(context: TableContext): HTMLElement {
+  trackAltKey();
   const { options, state, popover, appliedFilters, showFilters, locked } = context;
   const result = options.entry.result!;
   const { columns, rows } = result;
@@ -198,7 +212,9 @@ export function buildGridBody(context: TableContext): HTMLElement {
   const models: ColumnModel[] = shown.map((name) => {
     const index = columns.indexOf(name);
     const isKey = keyColumns.includes(name);
-    const target = lookup && !isKey ? lookup.targetFor(name) : null;
+    // Only a foreign-key column is a lookup column: Alt+Click, the lookup menu, and the lookup styling apply to it alone.
+    const found = lookup && !isKey ? lookup.targetFor(name) : null;
+    const target = found?.fkColumn ? found : null;
     let relation: ColumnModel["relation"] = null;
     if (options.collections) {
       const owner = ownerOf(name);
@@ -613,6 +629,17 @@ export function buildGridBody(context: TableContext): HTMLElement {
         commitFilters();
       });
     }
+    // A lookup opened from a cell asks for its filter to be ready to change: the text is selected once, on the first build that shows it.
+    const focusColumn = state.focusFilter;
+    const focused = focusColumn === undefined ? undefined : inputs.find(({ column }) => column === focusColumn)?.input;
+    if (focused) {
+      state.focusFilter = undefined;
+      queueMicrotask(() => {
+        if (!focused.isConnected) return;
+        focused.focus({ preventScroll: true });
+        focused.select();
+      });
+    }
     thead.append(filterRow);
   }
 
@@ -622,7 +649,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const tr = el("tr");
     const td = el("td", "is-empty", "No records matched this query.");
     td.colSpan = Math.max(columns.length, 1) + columnOffset;
-    td.title = td.textContent ?? "";
     // Focusable so the click keeps focus in the grid; otherwise Monaco keeps the keyboard and Alt+R opens nothing in the grid.
     td.tabIndex = 0;
     td.addEventListener("mousedown", () => td.focus());
@@ -689,6 +715,11 @@ export function buildGridBody(context: TableContext): HTMLElement {
     for (const model of models) {
       const td = el("td", "query-oquery-inline-cell");
       td.dataset.column = model.name;
+      // Every lookup cell reads the same, and its tooltip says how to open the referenced record.
+      if (model.target?.fkColumn) {
+        td.classList.add("is-lookup-cell");
+        td.title = "Alt+Click to view detail";
+      }
       const raw = row[model.index] ?? null;
       const change = changes.get(changeKey(rowIndex, model.name));
       const edit = change ? change.value : editValueOf(model.type, raw);
@@ -704,7 +735,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
         box.tabIndex = -1;
         box.checked = edit === "true";
         box.indeterminate = edit === null;
-        box.title = edit === null ? "NULL" : edit === "true" ? "True" : "False";
         box.setAttribute("aria-label", `${model.name} row ${rowIndex + 1}`);
         // The click is cancelled because the commit redraws the grid with the cycled state.
         box.addEventListener("click", (event) => {
@@ -717,7 +747,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
         const isNull = !pending && (change ? change.value : raw) === null;
         const value = el("span", isNull ? "query-oquery-inline-value is-null" : "query-oquery-inline-value", text);
         td.append(value);
-        td.title = isNull ? "NULL" : text;
       }
       tr.append(td);
     }
@@ -977,7 +1006,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (event.altKey && model.target && lookup && !locked) {
       event.preventDefault();
       const rowIndex = rowOf(td);
-      lookup.onOpen(model.name, model.target, model.name.includes(".") ? undefined : currentEditValue(rowIndex, model));
+      lookup.onOpen(model.name, model.target, currentEditValue(rowIndex, model));
     }
   });
 

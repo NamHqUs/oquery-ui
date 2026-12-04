@@ -13,6 +13,8 @@ export class GridUiState {
   readonly changes = new Map<string, InlineCellChange>();
   readonly selection = new Map<number, InlineRowSelection>();
   changedOnly = false;
+  // The column whose filter input takes focus, with its text selected, the next time the grid shows its filter row. Cleared once used.
+  focusFilter?: string;
   // The filter row is shown by default; the user can hide it. Applied filters still apply while it is hidden.
   filtersVisible = true;
   // Widths the user dragged, which outlive a cleared result.
