@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyGridView, attachStatementProjections, conditionForColumnFilter, readableStatement, removeStatementProjection, reorderStatementProjections, withExplicitProjections } from "./grid-statement";
+import { applyGridView, attachStatementProjections, conditionForColumnFilter, readableStatement, removeStatementProjection, reorderStatementProjections, viewOnColumns, withExplicitProjections } from "./grid-statement";
 
 const base = { entity: "User", projections: [{ field: { kind: "field", field: "Name" } }], filter: { logicalOperation: 0, filters: [{ left: { kind: "field", field: "Age" }, operation: 4 }] }, sorts: null };
 const field = (name: string) => ({ field: { kind: "field", field: name } });
@@ -16,6 +16,13 @@ describe("grid statement model", () => {
     expect(conditionForColumnFilter("Name", "ENDS WITH ork")).toMatchObject({ operation: 2, right: { value: "%ork" } });
     expect(conditionForColumnFilter("Name", "Ali")).toMatchObject({ operation: 2, right: { value: "%Ali%" } });
     expect(conditionForColumnFilter("ManagerId", "IS NULL")).toMatchObject({ operation: 12, right: null });
+  });
+
+  it("keeps the filters and sorts whose column a grouped statement still shows", () => {
+    const grouped = { entity: "User", projections: [field("Name"), { field: null, alias: "Orders.Count()" }] };
+    const kept = viewOnColumns(view({ filters: { Name: "Al", "Orders.Status": "Done" }, sorts: [{ column: "Name", descending: true }, { column: "Orders.Status", descending: false }] }), grouped);
+    expect(kept.filters).toEqual({ Name: "Al" });
+    expect(kept.sorts).toEqual([{ column: "Name", descending: true }]);
   });
 
   it("keeps commas inside quoted or angle-wrapped list values", () => {

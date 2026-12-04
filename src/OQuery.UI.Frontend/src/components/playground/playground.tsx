@@ -14,7 +14,7 @@ import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-ed
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import { queryToCsv, type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
-import { attachStatementProjections, columnTypesOf, predictedColumnsOf, removeStatementProjection, reorderStatementProjections, requestGridPage, statementForSql, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { attachStatementProjections, columnTypesOf, predictedColumnsOf, removeStatementProjection, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
 import { applyColumnChanges, compileGroupedBuilder, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
 import type { RootState } from "../../store/store";
@@ -1017,13 +1017,12 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify(`Could not group the ${contextName} columns.`, "error");
       return;
     }
-    // Filters and sorts may name columns that grouping removed, so the view starts again.
-    const view = { ...gridViewOf(contextName, 1), filters: {}, sorts: [] };
+    // Filters and sorts on columns that grouping removes are dropped; the rest stay applied, as they are still shown.
     if (!builder) {
       state.groupedBuilder = null;
       state.groupedBase = null;
       state.groupedOutput = null;
-      requeryInlineStatement(contextName, base, view);
+      requeryInlineStatement(contextName, base, viewOnColumns(gridViewOf(contextName, 1), base));
       return;
     }
     let compiled: QueryStatementJson;
@@ -1036,7 +1035,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     state.groupedBuilder = builder;
     state.groupedBase = base;
     state.groupedOutput = JSON.stringify(compiled);
-    requeryInlineStatement(contextName, compiled, view);
+    requeryInlineStatement(contextName, compiled, viewOnColumns(gridViewOf(contextName, 1), compiled));
   };
   // A visibility change while grouped edits the grouping's base statement and its builder together, then recompiles. Column order is not kept while grouped.
   const applyGroupedColumns = (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges): boolean => {

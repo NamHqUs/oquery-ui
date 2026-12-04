@@ -199,6 +199,16 @@ export function statementForSql(base: QueryStatementJson, view: Omit<GridView, "
   return { ...applyGridView(base, { ...view, page: 1, pageSize: 1 }), take: null, skip: null };
 }
 
+/** The view with only the filters and sorts whose column the statement still shows. A column that a change removed leaves the view. */
+export function viewOnColumns(view: GridView, statement: QueryStatementJson): GridView {
+  const shown = new Set(projectionsOf(statement).map(projectionColumn));
+  return {
+    ...view,
+    filters: Object.fromEntries(Object.entries(view.filters).filter(([column]) => shown.has(column))),
+    sorts: view.sorts.filter((sort) => shown.has(sort.column)),
+  };
+}
+
 type ProjectionJson = { field?: { kind?: string; field?: string; function?: string; arguments?: unknown[] } | null; alias?: string | null; [key: string]: unknown };
 
 // The server reads "projection" before "projections", and the statement it returns carries "projection". The list is read and written under the key the statement has.

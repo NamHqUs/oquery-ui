@@ -92,6 +92,32 @@ describe("compileGroupedBuilder", () => {
     expect(statement.filter.left.field).toBe("Id");
   });
 
+  it("keeps the grain's visible Orders.Count() as the grid column when a nested collection is collapsed", () => {
+    const nestedBase = {
+      entity: "Sellers",
+      projections: [
+        { field: { kind: "field", field: "Id" }, alias: null },
+        { field: { kind: "field", field: "Orders.Id" }, alias: null },
+        { field: { kind: "field", field: "Orders.Items.Quantity" }, alias: null },
+      ],
+      sorts: null,
+    };
+    const builder: GroupedBuilder = {
+      groupKeys: ["Id"],
+      rootAggregates: [],
+      collections: [
+        { path: "Orders", aggregates: [], details: [{ field: "Id", numeric: false }], count: true },
+        { path: "Orders.Items", aggregates: [], details: [{ field: "Quantity", numeric: true }], collapsed: true },
+      ],
+      grain: { path: "Orders", entity: "Order", lookup: "Seller" },
+    };
+
+    const statement = compileGroupedBuilder(nestedBase, builder);
+
+    expect(projectionsOf(statement).map((item) => item.alias)).toEqual(["Id", "Orders.Id", "Orders.Count()", "Orders.Items.Count()"]);
+    expect(texts(statement)[2]).toBe("Seller.Orders.Count()");
+  });
+
   it("rejects a root column of a nested collapse when the grain has no lookup to the root", () => {
     const builder: GroupedBuilder = {
       groupKeys: ["Name"],

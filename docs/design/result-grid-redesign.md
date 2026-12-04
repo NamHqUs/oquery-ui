@@ -186,7 +186,7 @@ Status: implemented (v1). The master row is in `grid-master.ts`; the custom colu
 - Root group keys are the output columns of the base statement when grouping starts. Each key is copied from the base projection that produces it, so aliases are kept. Later edits keep the keys, so aggregate aliases are never treated as keys.
 - Each aggregate can have its own condition (`Count() where IsAbnormal = <True>`), which goes inside that aggregate only (`CountIf`). Root computed columns are OQuery expressions over the aggregates (for example `(<100.0> * CompletedOrders) / NullIf(TotalOrders, <0>)`); the server validates them.
 - While a grouping is applied, removing a column, reordering columns, and attaching lookup columns are refused with a message. Clear the grouping first. This keeps the aggregates consistent with the grid.
-- Applying a grouping resets filters and sorts, because they may name columns that grouping removed.
+- Applying or changing a grouping (including collapsing or expanding a collection) keeps the filters and sorts whose column the new statement still shows (`viewOnColumns`). Filters and sorts on columns that the grouping removes are dropped.
 - A new run of the context drops the grouping (detected by comparing the statement JSON with the one grouping posted).
 - Counts with a condition return `NULL` when no row matches, because the aggregate is joined through a left join. Unconditioned counts return `0`.
 - Verified in the browser on the Examples domain: `Sellers` with `Orders` aggregates (`CompletedOrders` with a condition, `TotalOrders`) and a root computed column `CompletedPercent`. The posted statement contains `Orders.CountIf(Status = <Completed>)` and the expression; the grid renders the aggregates and the computed column.

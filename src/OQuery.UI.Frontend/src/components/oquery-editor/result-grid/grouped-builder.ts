@@ -35,6 +35,13 @@ function aggregateExpression(prefix: string, aggregate: GridAggregate, condition
   return `${prefix}${name}(${args.filter((part): part is string => part !== null).join(", ")})`;
 }
 
+// The count of the grain's collection (Orders.Count()) when the statement is rooted at the grain's row entity. A bare Count() would count
+// grain rows, so it is read back through the lookup to the root: Seller.Orders.Count() counts the root's orders, not one per grain row.
+function grainCountExpression(grain: GroupedGrain | undefined): string {
+  if (!grain?.lookup) throw new Error(`Counting ${grain?.path ?? "the grain"} needs a lookup from ${grain?.entity ?? "the grain"} to the root entity.`);
+  return `${grain.lookup}.${grain.path}.Count()`;
+}
+
 function expressionProjection(expression: string, alias: string | null): unknown {
   return { field: expression, alias };
 }
@@ -234,7 +241,7 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
       const wrapped: GridAggregate = { fn, field: detail.field, alias: detailAlias(node.path, detail.field, fn) };
       projections.push(expressionProjection(aggregateExpression(prefix, wrapped, node.condition), wrapped.alias));
     }
-    if (node.count) projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
+    if (node.count) projections.push(expressionProjection(isGrain ? grainCountExpression(grain) : aggregateExpression(prefix, count, node.condition), count.alias));
   }
 
   const key = "projection" in base ? "projection" : "projections";
