@@ -16,6 +16,7 @@ import {
   withDefaultOperator,
 } from "./grid-format";
 import { openFilterMenu } from "./grid-filter-menu";
+import { filterFieldOf } from "./grid-statement";
 import { menuIconRow, menuItem, menuSection, type GridPopover } from "./grid-popover";
 import { filterTextForCells } from "./grid-format";
 import { nextGridSorts, setGridSort } from "./grid-sort";
@@ -171,8 +172,10 @@ export function buildGridBody(context: TableContext): HTMLElement {
   const models: ColumnModel[] = columns.map((name, index) => {
     const isKey = keyColumns.includes(name);
     const target = lookup && !isKey ? lookup.targetFor(name) : null;
-    const dot = name.lastIndexOf(".");
-    const relationPath = dot > 0 ? name.slice(0, dot) : target?.path.join(".") ?? null;
+    // Read the dotted form, so a count shown as Count(Orders) keeps the color of Orders.Count().
+    const expression = filterFieldOf(name);
+    const dot = expression.lastIndexOf(".");
+    const relationPath = dot > 0 ? expression.slice(0, dot) : target?.path.join(".") ?? null;
     let relation: ColumnModel["relation"] = null;
     if (relationPath) {
       if (!relationColors.has(relationPath)) relationColors.set(relationPath, RELATION_COLORS[relationColors.size % RELATION_COLORS.length]!);

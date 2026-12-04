@@ -998,7 +998,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const reorderInlineColumns = (contextName: string, columns: string[]) => {
     if (groupingBlocks(contextName, "reorder columns")) return;
     const statement = explicitStatementOf(contextName);
-    const next = statement && reorderStatementProjections(statement, columns);
+    const next = statement && reorderStatementProjections(statement, columns, inlineResults[contextName]?.result?.columns ?? []);
     if (!next) {
       notify(`Could not reorder the ${contextName} columns.`, "error");
       return;

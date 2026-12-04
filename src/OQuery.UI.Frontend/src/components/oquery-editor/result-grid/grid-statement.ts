@@ -162,7 +162,7 @@ export function conditionForColumnFilter(column: string, text: string, type = "S
 const COLLECTION_COUNT_COLUMN = /^Count\(([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\)$/;
 
 // The grid names a collection count by its projection text, Count(Members.Members). A filter must use the expression form the statement itself uses, Members.Members.Count().
-function filterFieldOf(column: string): string {
+export function filterFieldOf(column: string): string {
   const match = COLLECTION_COUNT_COLUMN.exec(column);
   return match ? `${match[1]}.Count()` : column;
 }
@@ -199,7 +199,7 @@ export function statementForSql(base: QueryStatementJson, view: Omit<GridView, "
   return { ...applyGridView(base, { ...view, page: 1, pageSize: 1 }), take: null, skip: null };
 }
 
-type ProjectionJson = { field?: { kind?: string; field?: string } | null; alias?: string | null; [key: string]: unknown };
+type ProjectionJson = { field?: { kind?: string; field?: string; function?: string; arguments?: unknown[] } | null; alias?: string | null; [key: string]: unknown };
 
 // The server reads "projection" before "projections", and the statement it returns carries "projection". The list is read and written under the key the statement has.
 function projectionKey(statement: QueryStatementJson): "projection" | "projections" {
@@ -215,11 +215,23 @@ function withProjections(statement: QueryStatementJson, projections: unknown[]):
   return { ...statement, [projectionKey(statement)]: projections };
 }
 
-// The column a projection shows in the grid: its alias, or the path of a field projection.
+// The column a projection shows in the grid: its alias, the path of a field projection, or the Members.Count() name of a collection count.
 export function projectionColumn(projection: unknown): string | undefined {
   const item = projection as ProjectionJson;
   if (item.alias) return item.alias;
-  return item.field?.kind === "field" ? item.field.field : undefined;
+  const field = item.field;
+  if (field?.kind === "field") return field.field;
+  if (field?.kind === "function" && field.function === "Count" && field.arguments?.length === 1) {
+    const [argument] = field.arguments as [{ kind?: string; field?: string }];
+    if (argument.kind === "field" && typeof argument.field === "string") return `${argument.field}.Count()`;
+  }
+  return undefined;
+}
+
+// The key a projection matches a grid column by, so a count shown as Count(Orders) and as Orders.Count() are the same column.
+function columnKeyOf(projection: unknown): string | undefined {
+  const column = projectionColumn(projection);
+  return column === undefined ? undefined : filterFieldOf(column);
 }
 
 function fieldProjection(column: string): { field: { kind: string; field: string } } {
@@ -258,25 +270,43 @@ export function withExplicitProjections(base: QueryStatementJson, columns: strin
   return withProjections(base, expanded);
 }
 
-/** A copy of the statement with its projections in the grid's column order. Null when a column has no projection. */
-export function reorderStatementProjections(base: QueryStatementJson, columns: string[]): QueryStatementJson | null {
+/**
+ * A copy of the statement with its projections in the grid's column order. `currentColumns` are the grid's columns as shown now, in
+ * projection order, so a column is matched by its position. That also covers a function projection, which has no name of its own.
+ * Without them, columns are matched by name. A function projection with no alias gets its shown name as its alias, because the
+ * server names such a projection differently when the statement is run again (Orders.Count() comes back as Count(Orders)).
+ * Null when a column has no projection.
+ */
+export function reorderStatementProjections(base: QueryStatementJson, columns: string[], currentColumns: string[] = []): QueryStatementJson | null {
   const projections = projectionsOf(base);
-  const byColumn = new Map(projections.map((projection) => [projectionColumn(projection), projection]));
+  const byPosition = currentColumns.length === projections.length;
+  const pinned = byPosition ? projections.map((projection, index) => withShownName(projection, currentColumns[index]!)) : projections;
+  const indexOf = (column: string): number => byPosition
+    ? currentColumns.indexOf(column)
+    : projections.findIndex((projection) => columnKeyOf(projection) === filterFieldOf(column));
+  const picked = new Set<number>();
   const ordered: unknown[] = [];
   for (const column of columns) {
-    const projection = byColumn.get(column);
-    if (projection === undefined) return null;
-    ordered.push(projection);
+    const index = indexOf(column);
+    if (index < 0) return null;
+    picked.add(index);
+    ordered.push(pinned[index]);
   }
-  const listed = new Set(columns);
-  const rest = projections.filter((projection) => !listed.has(projectionColumn(projection) ?? ""));
+  const rest = pinned.filter((_, index) => !picked.has(index));
   return withProjections(base, [...ordered, ...rest]);
+}
+
+// A function projection without an alias, given the name the grid shows it under. Other projections are returned unchanged.
+function withShownName(projection: unknown, column: string): unknown {
+  const item = projection as ProjectionJson;
+  if (item.alias || item.field?.kind !== "function") return projection;
+  return { ...item, alias: column };
 }
 
 /** A copy of the statement without the projection that shows the column. Null when no projection shows it, or it is the last one. */
 export function removeStatementProjection(base: QueryStatementJson, column: string): QueryStatementJson | null {
   const projections = projectionsOf(base);
-  const kept = projections.filter((projection) => projectionColumn(projection) !== column);
+  const kept = projections.filter((projection) => columnKeyOf(projection) !== filterFieldOf(column));
   return kept.length === projections.length || kept.length === 0 ? null : withProjections(base, kept);
 }
 
@@ -314,10 +344,10 @@ function isFunctionNode(node: unknown): node is FunctionNode {
 }
 
 /**
- * The statement with each collection count nested inside a function projection written as the dotted call the server
- * reads back. The server's parse writes Members.Count() as Count(Members), which a collection function such as
- * Members.Sum(...) cannot resolve in its argument, so the statement fails when it is posted again. Top-level projections are
- * left as they are, because the server reads those back.
+ * The statement with each collection count in a projection written as the dotted call the server reads back. The server's parse
+ * writes Members.Count() as Count(Members), which a collection function such as Members.Sum(...) or an expression such as
+ * `... + Members.Count()` cannot resolve, and a re-run renames the column. Every projection is written in the dotted form, so the
+ * statement the grid posts back has one spelling for a count.
  */
 export function readableStatement(statement: QueryStatementJson, isCollection: (path: string) => boolean): QueryStatementJson {
   const dottedCount = (node: unknown): FunctionNode | undefined => {
@@ -326,13 +356,16 @@ export function readableStatement(statement: QueryStatementJson, isCollection: (
     if (argument.kind !== "field" || typeof argument.field !== "string" || !isCollection(argument.field)) return undefined;
     return { kind: "function", function: `${argument.field}.Count`, arguments: [] };
   };
-  const nested = (node: FunctionNode): FunctionNode => ({
-    ...node,
-    arguments: node.arguments.map((argument) => dottedCount(argument) ?? (isFunctionNode(argument) ? nested(argument) : argument)),
-  });
+  const readable = (node: unknown): unknown => {
+    const count = dottedCount(node);
+    if (count) return count;
+    if (Array.isArray(node)) return node.map(readable);
+    if (typeof node !== "object" || node === null) return node;
+    return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, readable(value)]));
+  };
   const projections = projectionsOf(statement).map((projection) => {
     const item = projection as ProjectionJson;
-    return isFunctionNode(item.field) ? { ...item, field: nested(item.field as unknown as FunctionNode) } : projection;
+    return { ...item, field: readable(item.field) };
   });
   return withProjections(statement, projections);
 }

@@ -100,7 +100,7 @@ describe("grid statement model", () => {
     });
   });
 
-  it("writes a nested collection count as the dotted call and leaves top-level counts as they are", () => {
+  it("writes every collection count as the dotted call, top-level or nested", () => {
     const statement = {
       ...base,
       projections: [
@@ -119,8 +119,23 @@ describe("grid statement model", () => {
     const readable = readableStatement(statement, (path) => path === "Members");
 
     expect(readable.projections).toEqual([
-      statement.projections[0],
+      { field: { kind: "function", function: "Members.Count", arguments: [] }, alias: null },
       { field: { kind: "function", function: "Members.Sum", arguments: [{ kind: "function", function: "Members.Count", arguments: [] }] }, alias: null },
+    ]);
+  });
+
+  it("writes a collection count back in dotted form inside an expression projection", () => {
+    const count = { kind: "function", function: "Count", arguments: [{ kind: "field", field: "Members" }] };
+    const sum = { kind: "function", function: "Members.Sum", arguments: [count] };
+    const statement = { entity: "User", projection: [{ field: { kind: "group", fields: [sum, count] }, alias: null }] };
+
+    const readable = readableStatement(statement, (path) => path === "Members");
+
+    expect(readable.projection).toEqual([
+      { field: { kind: "group", fields: [
+        { kind: "function", function: "Members.Sum", arguments: [{ kind: "function", function: "Members.Count", arguments: [] }] },
+        { kind: "function", function: "Members.Count", arguments: [] },
+      ] }, alias: null },
     ]);
   });
 
@@ -134,6 +149,23 @@ describe("grid statement model", () => {
     expect(reorderStatementProjections(statement, ["SchoolId", "Id", "Name"])?.projections).toEqual([field("SchoolId"), field("Id"), field("Name")]);
     expect(reorderStatementProjections(statement, ["Id", "Unknown"])).toBeNull();
     expect(statement.projections).toEqual([field("Id"), field("Name"), field("SchoolId")]);
+  });
+
+  it("reorders a collection count projection, which the grid names Members.Count()", () => {
+    const count = { field: { kind: "function", function: "Count", arguments: [{ kind: "field", field: "Orders" }] }, alias: null };
+    const statement = { entity: "Sellers", projection: [field("Id"), field("Name"), count] };
+
+    expect(reorderStatementProjections(statement, ["Id", "Count(Orders)", "Name"])?.projection).toEqual([field("Id"), count, field("Name")]);
+    expect(removeStatementProjection(statement, "Count(Orders)")?.projection).toEqual([field("Id"), field("Name")]);
+  });
+
+  it("reorders a function projection with no name of its own by the grid's current column positions", () => {
+    const sum = { field: { kind: "function", function: "Members.Sum", arguments: [{ kind: "function", function: "Count", arguments: [{ kind: "field", field: "Members" }] }] }, alias: null };
+    const statement = { entity: "User", projection: [field("Id"), field("Name"), sum] };
+    const current = ["Id", "Name", "Members.Sum(Members.Count())"];
+
+    expect(reorderStatementProjections(statement, ["Id", "Members.Sum(Members.Count())", "Name"], current)?.projection).toEqual([field("Id"), { ...sum, alias: "Members.Sum(Members.Count())" }, field("Name")]);
+    expect(reorderStatementProjections(statement, ["Id", "Unknown", "Name"], current)).toBeNull();
   });
 
   it("expands a wildcard beside explicit items in place, so a wildcard field can be removed", () => {
