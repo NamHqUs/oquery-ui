@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DomainRelation, MetadataEntity } from "../domains/domain-model";
-import { moveColumn, relationPickerChildren } from "./relation-picker-model";
+import { columnGroupOf, moveColumn, relationPickerChildren } from "./relation-picker-model";
 
 const entities: MetadataEntity[] = [
   { name: "User", fields: [{ name: "Id" }, { name: "Name" }, { name: "SchoolId" }, { name: "ManagerId" }] },
@@ -58,6 +58,26 @@ describe("relationPickerChildren", () => {
 
   it("returns nothing for a path that is not a relation", () => {
     expect(children("Name.Missing")).toEqual([]);
+  });
+});
+
+describe("columnGroupOf", () => {
+  const collections = ["Orders", "Orders.Items"];
+
+  it("keeps a lookup under a nested collection in that collection's group", () => {
+    expect(columnGroupOf("Orders.Items.Product.Name", collections)).toBe("Orders.Items");
+    expect(columnGroupOf("Orders.Items.Quantity", collections)).toBe("Orders.Items");
+  });
+
+  it("puts columns whose collection name differs only in case in one group", () => {
+    expect(columnGroupOf("Orders.items.id", collections)).toBe("Orders.Items");
+    expect(columnGroupOf("Orders.items.Product.Name", collections)).toBe("Orders.Items");
+  });
+
+  it("groups a collection aggregate with its collection and a root lookup with the root", () => {
+    expect(columnGroupOf("Orders.Count()", collections)).toBe("Orders");
+    expect(columnGroupOf("Manager.Name", collections)).toBe("");
+    expect(columnGroupOf("Id", collections)).toBe("");
   });
 });
 

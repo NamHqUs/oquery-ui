@@ -1,10 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { applyGridView, attachStatementProjections, conditionForColumnFilter, readableStatement, removeStatementProjection, reorderStatementProjections, viewOnColumns, withExplicitProjections } from "./grid-statement";
+import { applyGridView, aliasStatementProjection, attachStatementProjections, conditionForColumnFilter, readableStatement, removeStatementProjection, renameViewColumns, reorderStatementProjections, sourceColumnOf, viewOnColumns, withExplicitProjections } from "./grid-statement";
 
 const base = { entity: "User", projections: [{ field: { kind: "field", field: "Name" } }], filter: { logicalOperation: 0, filters: [{ left: { kind: "field", field: "Age" }, operation: 4 }] }, sorts: null };
 const field = (name: string) => ({ field: { kind: "field", field: name } });
 const view = (overrides: Partial<{ filters: Record<string, string>; sorts: { column: string; descending: boolean }[]; page: number; pageSize: number }> = {}) =>
   ({ filters: {}, sorts: [], page: 1, pageSize: 20, ...overrides });
+
+describe("column aliases", () => {
+  const aliased = { entity: "Sellers", projection: [field("Id"), { field: { kind: "field", field: "Orders.Id" }, alias: null }] };
+
+  it("names the projection that shows a column and reads the source back", () => {
+    const next = aliasStatementProjection(aliased, "Orders.Id", "OrderId");
+    expect(next?.projection).toEqual([field("Id"), { field: { kind: "field", field: "Orders.Id" }, alias: "OrderId" }]);
+    expect(sourceColumnOf(next!, "OrderId")).toBe("Orders.Id");
+  });
+
+  it("drops the alias when it is renamed back to its source", () => {
+    const named = aliasStatementProjection(aliased, "Orders.Id", "OrderId")!;
+    expect(aliasStatementProjection(named, "OrderId", "Orders.Id")?.projection[1]).toEqual({ field: { kind: "field", field: "Orders.Id" }, alias: null });
+  });
+
+  it("moves filters and sorts to the renamed column", () => {
+    const view = renameViewColumns({ filters: { "Orders.Id": "> 3" }, sorts: [{ column: "Orders.Id", descending: true }], page: 1, pageSize: 20 }, { "Orders.Id": "OrderId" });
+    expect(view.filters).toEqual({ OrderId: "> 3" });
+    expect(view.sorts).toEqual([{ column: "OrderId", descending: true }]);
+  });
+});
 
 describe("grid statement model", () => {
   it("maps each operator to the BinaryOperator value and the operand shape the server reads", () => {

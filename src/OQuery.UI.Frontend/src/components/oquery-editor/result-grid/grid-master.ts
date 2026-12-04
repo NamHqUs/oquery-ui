@@ -55,7 +55,7 @@ export function buildMasterRow(options: {
   masters: InlineCollectionMasters;
   selectable: boolean;
   onReorder?: (columns: string[]) => void;
-  // Opens the visibility checklist of one master. Undefined hides the control.
+  // Opens the Fields visibility popup scoped to one master (undefined for the root). Undefined here hides the control.
   onVisibility?: (owner: string | undefined, trigger: HTMLElement) => void;
   // The color of a master's columns, so its header reads the same. Undefined keeps the default text color.
   colorOf?: (owner: string | undefined) => string | undefined;

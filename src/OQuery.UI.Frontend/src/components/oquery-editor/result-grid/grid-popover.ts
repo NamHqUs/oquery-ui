@@ -27,9 +27,12 @@ export class GridPopover {
 
   // `header: false` drops the title bar for dropdown-style menus; the title stays as the accessible name.
   // `headerAction` replaces the header's close icon, so a column menu can put its Remove action at the top right.
-  open(trigger: HTMLElement, title: string, content: HTMLElement[], anchor: HTMLElement = trigger, subtitle?: string, options: { header?: boolean; headerAction?: HTMLElement } = {}): void {
+  // `alignRight` aligns the menu's right edge with the grid it belongs to, instead of the anchor's left edge.
+  // `picker` sets the data-picker styling before positioning, so the menu is measured at its final width.
+  open(trigger: HTMLElement, title: string, content: HTMLElement[], anchor: HTMLElement = trigger, subtitle?: string, options: { header?: boolean; headerAction?: HTMLElement; alignRight?: boolean; picker?: string } = {}): void {
     this.detach();
-    delete this.node.dataset.picker;
+    if (options.picker) this.node.dataset.picker = options.picker;
+    else delete this.node.dataset.picker;
     const showHeader = options.header !== false;
     const children: HTMLElement[] = [];
     if (showHeader) {
@@ -55,7 +58,9 @@ export class GridPopover {
       const edge = 8;
       const available = Math.max(0, window.innerHeight - rect.bottom - gap - edge);
       this.node.style.maxHeight = `${available}px`;
-      this.node.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - this.node.offsetWidth - 8))}px`;
+      const grid = this.node.parentElement?.getBoundingClientRect();
+      const left = options.alignRight && grid ? grid.right - this.node.offsetWidth : rect.left;
+      this.node.style.left = `${Math.max(8, Math.min(left, window.innerWidth - this.node.offsetWidth - 8))}px`;
       this.node.style.top = `${rect.bottom + gap}px`;
     };
     position();

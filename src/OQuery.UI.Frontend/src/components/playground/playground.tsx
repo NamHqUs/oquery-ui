@@ -14,9 +14,9 @@ import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-ed
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import { queryToCsv, type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
-import { attachStatementProjections, columnTypesOf, predictedColumnsOf, removeStatementProjection, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { aliasStatementProjection, attachStatementProjections, columnTypesOf, predictedColumnsOf, removeStatementProjection, renameViewColumns, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
-import { applyColumnChanges, compileGroupedBuilder, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
+import { applyColumnChanges, compileGroupedBuilder, renameGroupedColumn, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
@@ -975,12 +975,13 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const statement = explicitStatementOf(contextName);
     const removed = statement && changes.remove.reduce<QueryStatementJson | null>((next, column) => next && removeStatementProjection(next, column), statement);
     const attached = removed && attachStatementProjections(removed, fkColumn, changes.attach);
-    const next = attached && (changes.order ? reorderStatementProjections(attached, changes.order) ?? attached : attached);
+    const renamed = attached && Object.entries(changes.aliases ?? {}).reduce<QueryStatementJson | null>((next, [column, alias]) => next && aliasStatementProjection(next, column, alias), attached);
+    const next = renamed && (changes.order ? reorderStatementProjections(renamed, changes.order) ?? renamed : renamed);
     if (!next) {
       notify(`Could not change the lookup columns of ${contextName}.`, "error");
       return false;
     }
-    requeryInlineStatement(contextName, next, withoutColumns(gridViewOf(contextName), changes.remove));
+    requeryInlineStatement(contextName, next, renameViewColumns(withoutColumns(gridViewOf(contextName), changes.remove), changes.aliases ?? {}));
     return true;
   };
   // Removes a column from the statement model and from any filter or sort on it, then reloads the context.
@@ -1043,12 +1044,15 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const builder = state.groupedBuilder;
     const removed = state.groupedBase && changes.remove.reduce<QueryStatementJson | null>((next, column) => next && removeStatementProjection(next, column), state.groupedBase);
     const attached = removed && attachStatementProjections(removed, fkColumn, changes.attach);
-    if (!builder || !attached) {
+    // A renamed aggregate or computed column takes its new name in the builder; any other grouped column keeps its name.
+    const grouped = builder && applyColumnChanges(builder, changes);
+    const renamed = grouped && Object.entries(changes.aliases ?? {}).reduce<GroupedBuilder | null>((next, [from, to]) => next && renameGroupedColumn(next, from, to), grouped);
+    if (!renamed || !attached) {
       notify(`Could not change the columns of ${contextName}.`, "error");
       return false;
     }
     state.groupedBase = attached;
-    changeGroupedBuilder(contextName, applyColumnChanges(builder, changes));
+    changeGroupedBuilder(contextName, renamed);
     return true;
   };
   // Writes the edited cells of one result, keyed by its primary key. Resolves true when the rows were saved.

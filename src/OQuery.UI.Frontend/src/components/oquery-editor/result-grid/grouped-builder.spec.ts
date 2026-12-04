@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyColumnChanges, collectionOwnerOf, compileGroupedBuilder, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
+import { applyColumnChanges, collectionOwnerOf, compileGroupedBuilder, groupedBuilderOrNull, renameGroupedColumn, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
 const base = {
   entity: "Visits",
   projections: [
@@ -209,6 +209,15 @@ describe("compileGroupedBuilder", () => {
       rootAggregates: [{ fn: "Count", distinct: true, alias: "Bad" }],
       collections: [],
     })).toThrow(/needs a field/);
+  });
+});
+
+describe("renameGroupedColumn", () => {
+  const builder: GroupedBuilder = { groupKeys: [], rootAggregates: [{ fn: "Count", alias: "Total" }], collections: [] };
+
+  it("renames the aggregate with that name and reports a name it does not have", () => {
+    expect(renameGroupedColumn(builder, "Total", "Visits")?.rootAggregates).toEqual([{ fn: "Count", alias: "Visits" }]);
+    expect(renameGroupedColumn(builder, "Missing", "Visits")).toBeNull();
   });
 });
 

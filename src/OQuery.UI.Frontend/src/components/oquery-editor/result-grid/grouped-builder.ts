@@ -135,6 +135,26 @@ function rebaseReferences(value: unknown, rebase: (path: string) => string, alia
 }
 
 /**
+ * The builder with the aggregate or computed column named `from` renamed `to`. Null when the builder has no such column,
+ * so a grouped column that is a key or a detail field cannot be renamed here.
+ */
+export function renameGroupedColumn(builder: GroupedBuilder, from: string, to: string): GroupedBuilder | null {
+  let renamed = false;
+  const rename = <T extends { alias: string }>(items: T[]): T[] => items.map((item) => {
+    if (item.alias !== from) return item;
+    renamed = true;
+    return { ...item, alias: to };
+  });
+  const next: GroupedBuilder = {
+    ...builder,
+    rootAggregates: rename(builder.rootAggregates),
+    collections: builder.collections.map((node) => ({ ...node, aggregates: rename(node.aggregates) })),
+    ...(builder.computed ? { computed: rename(builder.computed) } : {}),
+  };
+  return renamed ? next : null;
+}
+
+/**
  * The builder after a master's visibility change: removed columns leave their collection's details (or the root group keys), and
  * attached columns join them. A new expression's owner is the path before its last dot, so `Orders.Channel` joins Orders.
  * `numeric` says whether an attached field is a number, which decides its Max or Count aggregate.

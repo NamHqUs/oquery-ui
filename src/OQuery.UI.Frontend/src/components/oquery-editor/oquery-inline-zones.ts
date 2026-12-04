@@ -18,6 +18,7 @@ import {
 import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
 import { collapseGrainOf, collectionOwnerOf, countAliasOf, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type DetailColumn, type GroupedBuilder } from "./result-grid/grouped-builder";
 import { lookupExpression, lookupFilterColumn, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
+import { sourceColumnOf } from "./result-grid/grid-statement";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
 import { filterTextForCells, normalizedType } from "./result-grid/grid-format";
 import { gridState, syncGroupedState } from "./result-grid/grid-state";
@@ -472,6 +473,10 @@ export class InlineResultZones {
         return relationPickerChildren({ rootEntity, expression, relations: props.domain.relations, entities: props.domain.entities });
       },
       columns: () => this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [],
+      sourceOf: (column) => {
+        const statement = this.host.getProps().inlineResults?.[contextName]?.statement;
+        return (statement && sourceColumnOf(statement, column)) ?? column;
+      },
       isAttached: (expression) => (this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [])
         .some((column) => column.toLowerCase() === expression.toLowerCase()),
       onApply: (changes) => {

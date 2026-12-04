@@ -322,6 +322,34 @@ function withShownName(projection: unknown, column: string): unknown {
   return { ...item, alias: column };
 }
 
+/** The column a projection's source shows without its alias: the field path, or the Members.Count() name. Undefined when no projection shows the column. */
+export function sourceColumnOf(statement: QueryStatementJson, column: string): string | undefined {
+  const projection = projectionsOf(statement).find((item) => columnKeyOf(item) === filterFieldOf(column));
+  return projection === undefined ? undefined : projectionColumn({ ...(projection as ProjectionJson), alias: null });
+}
+
+/** A copy of the statement where the projection that shows `column` is named `alias`. An alias equal to its source is dropped. Null when no projection shows it. */
+export function aliasStatementProjection(base: QueryStatementJson, column: string, alias: string): QueryStatementJson | null {
+  const projections = [...projectionsOf(base)];
+  const index = projections.findIndex((item) => columnKeyOf(item) === filterFieldOf(column));
+  if (index < 0) return null;
+  const item = projections[index] as ProjectionJson;
+  const source = projectionColumn({ ...item, alias: null });
+  projections[index] = { ...item, alias: alias === source ? null : alias };
+  return withProjections(base, projections);
+}
+
+/** The view with its filters and sorts moved to the new names of renamed columns. */
+export function renameViewColumns(view: GridView, renames: Record<string, string>): GridView {
+  const renamed = (column: string) => renames[column] ?? column;
+  return {
+    ...view,
+    filters: Object.fromEntries(Object.entries(view.filters).map(([column, text]) => [renamed(column), text])),
+    sorts: view.sorts.map((sort) => ({ ...sort, column: renamed(sort.column) })),
+    ...(view.columnTypes ? { columnTypes: Object.fromEntries(Object.entries(view.columnTypes).map(([column, type]) => [renamed(column), type])) } : {}),
+  };
+}
+
 /** A copy of the statement without the projection that shows the column. Null when no projection shows it, or it is the last one. */
 export function removeStatementProjection(base: QueryStatementJson, column: string): QueryStatementJson | null {
   const projections = projectionsOf(base);

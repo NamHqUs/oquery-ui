@@ -1,7 +1,7 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
 import { buildMasterRow, columnsByMaster, moveWithinMaster, type OwnerOf } from "./grid-master";
-import { openMasterVisibility } from "./grid-master-visibility";
+import { openRelationPicker } from "./grid-relation-picker";
 import { button, el, icon, sortIndicator } from "./grid-dom";
 import { collectionOwnerOf } from "./grouped-builder";
 import {
@@ -431,14 +431,12 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const masters = options.collections;
     const reorder = options.onColumnReorder && !locked ? options.onColumnReorder : undefined;
     const picker = options.relationPicker;
+    // A master's visibility button is a shortcut into the one Fields visibility popup, scoped to that master's path.
     const onVisibility = picker && !locked
-      ? (owner: string | undefined, trigger: HTMLElement) => openMasterVisibility(popover, {
-        title: owner ?? masters.entityName,
-        path: owner,
-        fields: owner === undefined ? masters.root : masters.collections.find((collection) => collection.path === owner)?.fields ?? [],
-        columns,
-        onApply: picker.onApply,
-      }, trigger)
+      ? (owner: string | undefined, trigger: HTMLElement) => {
+        picker.state.context = owner ?? null;
+        openRelationPicker(popover, picker, trigger);
+      }
       : undefined;
     thead.append(buildMasterRow({
       columns: shown,

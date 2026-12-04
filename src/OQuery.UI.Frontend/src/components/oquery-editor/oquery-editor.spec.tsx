@@ -115,6 +115,33 @@ describe("inline grid column resize", () => {
     dragged.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     expect(widths().slice(2)).not.toContain("calc(30px)");
   });
+
+  it("opens the one Fields visibility model scoped to the collection from its master's visibility button", () => {
+    const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [{ name: "Qty", numeric: true }] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
+    const state = { context: null as string | null };
+    const relationPicker = {
+      entityName: "Orders",
+      state,
+      children: () => [],
+      columns: () => ["Id", "Items.Qty"],
+      isAttached: () => true,
+      onApply: vi.fn(),
+    };
+    const masterEntry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id", "Items.Qty"], rows: [["1", "2"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const view = grid("MasterVisibility", masterEntry, { collections, relationPicker });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLButtonElement>('[aria-label="Column visibility for Items"]')!.click();
+
+    expect(state.context).toBe("Items");
+    expect(document.querySelector('.query-oquery-inline-popover[data-picker="relations"]')).not.toBeNull();
+    expect(document.querySelector(".query-oquery-inline-relation-crumb.is-current")?.textContent).toBe("Items");
+    view.node.remove();
+  });
 });
 
 describe("inline grid layout", () => {

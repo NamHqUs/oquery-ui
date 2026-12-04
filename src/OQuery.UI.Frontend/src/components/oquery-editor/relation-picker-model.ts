@@ -81,6 +81,19 @@ export function relationPickerChildren(input: RelationPickerInput): InlineRelati
   return [...fields, ...collections];
 }
 
+// The grid column's group: the nearest collection it is under. Lookups stay in the group of the collection they belong to.
+// Names match case-insensitively, and the group is the collection's own path, so Orders.items and Orders.Items share one group.
+export function columnGroupOf(column: string, collectionPaths: string[]): string {
+  const collections = new Map(collectionPaths.map((path) => [path.toLowerCase(), path]));
+  const parts = column.split(".");
+  for (let count = parts.length - 1; count >= 1; count -= 1) {
+    const path = parts.slice(0, count).join(".").toLowerCase();
+    const canonical = collections.get(path);
+    if (canonical !== undefined) return canonical;
+  }
+  return "";
+}
+
 // The grid columns with `column` moved to `position` in the full column order. Other columns keep their relative order.
 export function moveColumn(columns: string[], column: string, position: number): string[] {
   const from = columns.findIndex((name) => sameName(name, column));
