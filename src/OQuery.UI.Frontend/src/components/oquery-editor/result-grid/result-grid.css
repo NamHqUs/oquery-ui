@@ -1570,6 +1570,40 @@
 
 .query-oquery-inline-relation-row.is-shown {
   gap: 4px;
+  cursor: default;
+}
+
+.query-oquery-inline-relation-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The name is plain text: it can be selected and copied, and it never toggles the field. */
+.query-oquery-inline-relation-label .query-oquery-inline-relation-name {
+  flex: 0 1 auto;
+  cursor: text;
+  user-select: text;
+}
+
+button.query-oquery-inline-relation-remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button.query-oquery-inline-relation-remove:focus-visible {
+  outline: 1px solid var(--grid-accent);
+  outline-offset: 1px;
 }
 
 .query-oquery-inline-relation-alias {
@@ -2604,7 +2638,7 @@
 
 .query-oquery-inline-custom-line {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
 }
@@ -2639,10 +2673,60 @@
   font: 11px var(--grid-ui-font);
 }
 
+/* Expressions, conditions, and computed fields take several lines. They use the popup's dark input surface, and the native scrollbar and resize grip follow the dark theme. */
+.query-oquery-inline-custom textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  margin: 0;
+  padding: 5px 7px;
+  border: 1px solid #2f3b53;
+  border-radius: 4px;
+  background: #0f1523;
+  color: #dce5f5;
+  color-scheme: dark;
+  font: 11px var(--grid-data-font);
+  line-height: 1.4;
+  resize: vertical;
+}
+
 .query-oquery-inline-custom select:focus,
 .query-oquery-inline-custom input:focus {
   border-color: var(--grid-accent);
   outline: none;
+}
+
+/* Field-name suggestions under an expression or condition. Fixed to the viewport, like the operator list, so the popover does not clip it. */
+.query-oquery-inline-field-suggest {
+  position: fixed;
+  z-index: 11;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 180px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #3c4b70;
+  border-radius: 2px;
+  background: #1a2235;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .5);
+}
+
+.query-oquery-inline-field-suggest-item {
+  padding: 3px 7px;
+  color: #dbe3f1;
+  font: 11px var(--grid-data-font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.query-oquery-inline-field-suggest-item[aria-selected="true"] {
+  background: #2a3a5e;
+  color: #ffffff;
 }
 
 .query-oquery-inline-group-check {

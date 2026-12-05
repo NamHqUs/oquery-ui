@@ -4,6 +4,7 @@ import { columnGroupOf, moveColumn } from "../relation-picker-model";
 import { ALIAS_PATTERN, createCustomColumnsEditor, type CustomScope } from "./grid-custom-columns";
 import type { GridPopover } from "./grid-popover";
 import type { InlineRelationNode, InlineRelationPicker } from "./grid-types";
+import { aliasesOfBuilder, dropGroupedAliases, groupedBuilderOrNull, type GroupedBuilder } from "./grouped-builder";
 
 // A rendered row and its label, kept so filtering can hide it.
 type Entry = { label: string; element: HTMLElement };
@@ -52,13 +53,18 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const displayedList = el("div", "query-oquery-inline-relation-fields");
   const displayedSection = el("div", "query-oquery-inline-relation-section");
   const fieldsList = el("div", "query-oquery-inline-relation-fields");
+  // The grouping the popup edits: the committed one, plus custom columns staged here. Only Apply writes it. `builderStaged` says it changed.
+  let stagedBuilder: GroupedBuilder | null = picker.masters?.builder ?? null;
+  let builderStaged = false;
   // Custom columns are edited on the popup's current scope: the root, or the collection relation it is opened into.
   const customEditor = picker.masters
     ? createCustomColumnsEditor({
-      masters: picker.masters,
-      onApply: (builder) => {
-        popover.close();
-        picker.masters?.onBuilderChange(builder);
+      builder: () => stagedBuilder,
+      onStage: (next) => {
+        stagedBuilder = next;
+        builderStaged = true;
+        render();
+        updateControls();
       },
     })
     : null;
@@ -129,8 +135,16 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   // The index of a visible column in the grid's column order, or -1 when it is not visible.
   const columnIndex = (column: string) => picker.columns().findIndex((name) => sameColumn(name, column));
 
+  // The master a custom column belongs to: the collection its aggregate is on, or the root for a root aggregate or computed column.
+  const customOwnerOf = (column: string): string | undefined => {
+    const collection = stagedBuilder?.collections.find((node) => node.aggregates.some((item) => sameColumn(item.alias, column)));
+    if (collection) return collection.path;
+    const onRoot = (stagedBuilder?.rootAggregates.some((item) => sameColumn(item.alias, column)) ?? false)
+      || (stagedBuilder?.computed?.some((item) => sameColumn(item.alias, column)) ?? false);
+    return onRoot ? "" : undefined;
+  };
   // The group a displayed field belongs to: the nearest collection it is under, or "" for the root entity.
-  const groupOf = (column: string): string => columnGroupOf(sourceOf(column), (picker.masters?.collections ?? []).map((collection) => collection.path));
+  const groupOf = (column: string): string => customOwnerOf(column) ?? columnGroupOf(sourceOf(column), (picker.masters?.collections ?? []).map((collection) => collection.path));
   // Keeps each group's fields together, in the order the groups first appear. Fields only reorder inside their group.
   const groupedColumns = (columns: string[]): string[] => {
     const groups = [...new Set(columns.map(groupOf))];
@@ -144,6 +158,9 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     const added = [...pending]
       .filter(([expression, checked]) => checked && !columns.some((column) => sameColumn(column, expression)))
       .map(([expression]) => expression);
+    // Staged custom columns the grid does not show yet are listed as checked, until the popup unchecks them.
+    const stagedCustom = aliasesOfBuilder(stagedBuilder).filter((name) => !columns.some((column) => sameColumn(column, name)) && pending.get(name) !== false);
+    added.push(...stagedCustom.filter((name) => !added.includes(name)));
     const current = [...columns.filter((column) => isChecked(column)), ...added];
     if (!stagedOrder) return groupedColumns(current);
     const staged = stagedOrder;
@@ -232,7 +249,20 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     const group = groupOf(column);
     const shortName = group !== "" && source.toLowerCase().startsWith(`${group.toLowerCase()}.`) ? source.slice(group.length + 1) : source;
     const row = el("div", "query-oquery-inline-relation-row is-field is-shown");
-    row.append(checkRow(column, shortName, "query-oquery-inline-relation-check", "close"));
+    // Only the x removes the field. The name is plain text, so it can be selected and copied.
+    const remove = button({
+      className: "query-oquery-inline-relation-action query-oquery-inline-relation-remove",
+      label: `Remove ${source}`,
+      iconName: "close",
+      iconSize: 12,
+      onClick: () => {
+        pending.set(column, false);
+        render();
+      },
+    });
+    const label = el("div", "query-oquery-inline-relation-label");
+    label.append(remove, nameOf(shortName));
+    row.append(label);
     const alias = el("input", "query-oquery-inline-relation-alias");
     alias.type = "text";
     alias.placeholder = "Alias";
@@ -251,9 +281,10 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     // Alt + arrow keys in the alias edit the text, not the row order.
     alias.addEventListener("keydown", (event) => event.stopPropagation());
     row.append(alias);
-    row.draggable = true;
+    // Only the grip starts a drag, so dragging across the name selects text instead of moving the field.
     const grip = el("span", "query-oquery-inline-relation-grip", "⠿");
     grip.setAttribute("aria-hidden", "true");
+    grip.draggable = true;
     row.prepend(grip);
     row.addEventListener("dragstart", (event) => {
       dragged = column;
@@ -349,8 +380,13 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
 
   function hasStagedChanges(): boolean {
     const changes = stagedChanges();
-    return changes.attach.length + changes.remove.length > 0 || orderChanged() || Object.keys(aliasChanges()).length > 0;
+    return changes.attach.length + changes.remove.length > 0 || orderChanged() || Object.keys(aliasChanges()).length > 0 || customChanged();
   }
+
+  // The custom columns the popup has unchecked, which Apply removes from the grouping.
+  const uncheckedCustoms = (): string[] => aliasesOfBuilder(stagedBuilder).filter((name) => pending.get(name) === false);
+  // True when the custom columns changed: a column was staged or unchecked. Apply then writes the whole grouping.
+  const customChanged = (): boolean => builderStaged || uncheckedCustoms().length > 0;
 
   // Unchecks every displayed field, on any path. The staged changes are written only by Apply.
   function clearAllFields(): void {
@@ -359,9 +395,12 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   }
 
   // Apply writes the staged checks, the displayed order, and the alias names in one change. The order uses the names after the renames.
+  // Custom columns travel as the whole staged grouping, with the unchecked ones removed.
   function applyChanges(): void {
     if (!hasStagedChanges()) return;
-    if (picker.onApply({ ...stagedChanges(), aliases: aliasChanges(), order: displayedColumns().map(nameAfter) }) === false) return;
+    const changes = { ...stagedChanges(), aliases: aliasChanges(), order: displayedColumns().map(nameAfter) };
+    const builder = customChanged() ? (stagedBuilder && groupedBuilderOrNull(dropGroupedAliases(stagedBuilder, uncheckedCustoms()))) ?? null : undefined;
+    if (picker.onApply(builder === undefined ? changes : { ...changes, builder }) === false) return;
     popover.close();
   }
 

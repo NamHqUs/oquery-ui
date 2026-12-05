@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyColumnChanges, collectionOwnerOf, compileGroupedBuilder, groupedBuilderOrNull, renameGroupedColumn, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
+import { aliasesOfBuilder, applyColumnChanges, collectionOwnerOf, compileGroupedBuilder, dropGroupedAliases, groupedBuilderOrNull, groupedNamesOf, renameGroupedColumn, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
+import { reorderStatementProjections } from "./grid-statement";
 const base = {
   entity: "Visits",
   projections: [
@@ -174,15 +175,27 @@ describe("compileGroupedBuilder", () => {
   it("wraps collection display columns in a local aggregate when the query is grouped, so the parent grain is unchanged", () => {
     const statement = compileGroupedBuilder(base, {
       groupKeys: ["Name"],
-      rootAggregates: [],
+      rootAggregates: [{ fn: "Count", alias: "VisitCount" }],
       collections: [{ path: "Orders", condition: "Status = <Completed>", aggregates: [{ fn: "Count", alias: "OrderCount" }], details: [{ field: "Total", numeric: true }, { field: "Channel", numeric: false }] }],
     });
 
     expect(texts(statement).slice(1)).toEqual([
-      "Orders.CountIf(Status = <Completed>)",
+      "Count()",
       "Orders.MaxIf(Total, Status = <Completed>)",
       "Orders.CountIf(Channel, Status = <Completed>)",
+      "Orders.CountIf(Status = <Completed>)",
     ]);
+  });
+
+  it("adds a collection aggregate beside plain display columns, without grouping the rows", () => {
+    const statement = compileGroupedBuilder(base, {
+      groupKeys: ["Name"],
+      rootAggregates: [],
+      collections: [{ path: "Orders", aggregates: [{ fn: "Count", field: "Id", alias: "Count" }], details: [{ field: "Total", numeric: true }, { field: "Channel", numeric: false }] }],
+    });
+
+    expect(texts(statement)).toEqual(["Name", "Orders.Total", "Orders.Channel", "Orders.Count(Id)"]);
+    expect((statement as { isDistinct?: boolean }).isDistinct).toBeUndefined();
   });
 
   it("keeps display columns as plain collection fields when nothing is grouped", () => {
@@ -193,6 +206,18 @@ describe("compileGroupedBuilder", () => {
     });
 
     expect(texts(statement)).toEqual(["Orders.Status"]);
+  });
+
+  it("applies a grid order that names grouped display columns by their grid name, so a custom count stays after them", () => {
+    const builder: GroupedBuilder = {
+      groupKeys: ["Name"],
+      rootAggregates: [{ fn: "Count", alias: "VisitCount" }],
+      collections: [{ path: "Orders", aggregates: [{ fn: "Count", alias: "Count" }], details: [{ field: "Total", numeric: true }, { field: "Channel", numeric: false }] }],
+    };
+    const statement = compileGroupedBuilder(base, builder);
+    const ordered = reorderStatementProjections(statement, groupedNamesOf(builder, ["Name", "VisitCount", "Orders.Total", "Orders.Channel", "Count"]));
+
+    expect(ordered && texts(ordered)).toEqual(["Name", "Count()", "Orders.Max(Total)", "Orders.Count(Channel)", "Orders.Count()"]);
   });
 
   it("rejects a collection filter that has nothing to apply to", () => {
@@ -218,6 +243,28 @@ describe("renameGroupedColumn", () => {
   it("renames the aggregate with that name and reports a name it does not have", () => {
     expect(renameGroupedColumn(builder, "Total", "Visits")?.rootAggregates).toEqual([{ fn: "Count", alias: "Visits" }]);
     expect(renameGroupedColumn(builder, "Missing", "Visits")).toBeNull();
+  });
+});
+
+describe("dropGroupedAliases", () => {
+  const builder: GroupedBuilder = {
+    groupKeys: ["Name"],
+    rootAggregates: [{ fn: "Count", alias: "Total" }],
+    collections: [{ path: "Orders.Items", aggregates: [{ fn: "Count", field: "Id", alias: "ItemCount" }], details: [{ field: "Quantity", numeric: true }] }],
+    computed: [{ expression: "Total * 2", alias: "Doubled" }],
+  };
+
+  it("lists every aggregate and computed alias, and drops the named ones from any master", () => {
+    expect(aliasesOfBuilder(builder)).toEqual(["Total", "ItemCount", "Doubled"]);
+    const dropped = dropGroupedAliases(builder, ["ItemCount", "Doubled"]);
+    expect(aliasesOfBuilder(dropped)).toEqual(["Total"]);
+    expect(dropped.collections[0]?.details).toEqual([{ field: "Quantity", numeric: true }]);
+  });
+
+  it("keeps a collection that has a count column when nothing else is grouped in it", () => {
+    expect(groupedBuilderOrNull({ groupKeys: ["Name"], rootAggregates: [], collections: [{ path: "Orders", aggregates: [], details: [], count: true }] })?.collections).toEqual([
+      { path: "Orders", aggregates: [], details: [], count: true },
+    ]);
   });
 });
 

@@ -82,7 +82,8 @@ export type InlineRelationPicker = {
   // The field or count a grid column shows, without its alias. A column with no alias is its own source.
   sourceOf?: (column: string) => string;
   // Writes the staged checks, the displayed order (every checked column, in its new order), and the new names of renamed columns.
-  onApply: (changes: { attach: string[]; remove: string[]; order: string[]; aliases?: Record<string, string> }) => boolean | void;
+  // `builder` is the staged grouping when the popup's custom columns changed; absent when they did not.
+  onApply: (changes: { attach: string[]; remove: string[]; order: string[]; aliases?: Record<string, string>; builder?: GroupedBuilder | null }) => boolean | void;
   // The grouped builder's masters. When set, the popup's Custom columns section edits aggregates and computed columns.
   masters?: InlineCollectionMasters;
 };

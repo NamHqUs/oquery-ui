@@ -16,7 +16,7 @@ import type { PlaygroundPayload, SavedPlayground } from "../../services/playgrou
 import { queryToCsv, type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
 import { aliasStatementProjection, attachStatementProjections, columnTypesOf, predictedColumnsOf, removeStatementProjection, renameViewColumns, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
-import { applyColumnChanges, compileGroupedBuilder, renameGroupedColumn, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
+import { aliasesOfBuilder, applyColumnChanges, compileGroupedBuilder, dropGroupedAliases, groupedNamesOf, renameGroupedColumn, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
 import type { RootState } from "../../store/store";
 import {
   clearAllInlineResults,
@@ -971,7 +971,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
   // Removes the lookup's unchecked columns, adds the checked ones after the fkColumn item, then takes the popup's column order. Returns false, and keeps the lookup open, when the statement cannot take the change.
   const applyInlineLookupColumns = (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges): boolean => {
-    if (gridState(contextName).groupedBuilder) return applyGroupedColumns(contextName, fkColumn, changes);
+    // A grouping, or staged custom columns that start one, take the grouped path.
+    if (gridState(contextName).groupedBuilder || changes.builder) return applyGroupedColumns(contextName, fkColumn, changes);
     const statement = explicitStatementOf(contextName);
     const removed = statement && changes.remove.reduce<QueryStatementJson | null>((next, column) => next && removeStatementProjection(next, column), statement);
     const attached = removed && attachStatementProjections(removed, fkColumn, changes.attach);
@@ -1008,7 +1009,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
   // Compiles the grouped builder onto the statement the grouping started from, so editing the builder again does not stack aggregates.
   // Posts the result through the same requery path as column edits; the OQuery text is not changed. A null builder restores the base.
-  const changeGroupedBuilder = (contextName: string, builder: GroupedBuilder | null) => {
+  // `order` is the grid's column order; it is kept when every column it names is in the compiled statement.
+  const changeGroupedBuilder = (contextName: string, builder: GroupedBuilder | null, order?: string[]) => {
     const entry = inlineResults[contextName];
     if (!entry?.statement || !projectId || !domainId) return;
     const state = gridState(contextName);
@@ -1033,26 +1035,41 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify(error instanceof Error ? error.message : `Could not group the ${contextName} columns.`, "error");
       return;
     }
+    compiled = (order && reorderStatementProjections(compiled, groupedNamesOf(builder, order))) || compiled;
     state.groupedBuilder = builder;
     state.groupedBase = base;
     state.groupedOutput = JSON.stringify(compiled);
     requeryInlineStatement(contextName, compiled, viewOnColumns(gridViewOf(contextName, 1), compiled));
   };
-  // A visibility change while grouped edits the grouping's base statement and its builder together, then recompiles. Column order is not kept while grouped.
+  // A visibility change edits the grouping's base statement and its builder together, then recompiles. Custom columns staged in the popup
+  // arrive as `changes.builder`, the whole grouping; a grouping that starts here takes its base from the grid's statement.
   const applyGroupedColumns = (contextName: string, fkColumn: string, changes: InlineLookupColumnChanges): boolean => {
     const state = gridState(contextName);
-    const builder = state.groupedBuilder;
-    const removed = state.groupedBase && changes.remove.reduce<QueryStatementJson | null>((next, column) => next && removeStatementProjection(next, column), state.groupedBase);
+    const base = state.groupedBase ?? explicitStatementOf(contextName);
+    // Aggregate and computed columns are not in the base statement, so removing one only changes the builder.
+    const builderNames = new Set([...aliasesOfBuilder(state.groupedBuilder), ...aliasesOfBuilder(changes.builder ?? null)]);
+    const onBase = changes.remove.filter((column) => !builderNames.has(column));
+    const removed = base && onBase.reduce<QueryStatementJson | null>((next, column) => next && removeStatementProjection(next, column), base);
     const attached = removed && attachStatementProjections(removed, fkColumn, changes.attach);
-    // A renamed aggregate or computed column takes its new name in the builder; any other grouped column keeps its name.
-    const grouped = builder && applyColumnChanges(builder, changes);
-    const renamed = grouped && Object.entries(changes.aliases ?? {}).reduce<GroupedBuilder | null>((next, [from, to]) => next && renameGroupedColumn(next, from, to), grouped);
-    if (!renamed || !attached) {
+    if (!attached) {
       notify(`Could not change the columns of ${contextName}.`, "error");
       return false;
     }
+    const staged = changes.builder !== undefined ? changes.builder : state.groupedBuilder;
     state.groupedBase = attached;
-    changeGroupedBuilder(contextName, renamed);
+    if (!staged) {
+      changeGroupedBuilder(contextName, null);
+      return true;
+    }
+    // A renamed aggregate or computed column takes its new name in the builder; any other grouped column keeps its name.
+    const grouped = applyColumnChanges(staged, changes);
+    const dropped = dropGroupedAliases(grouped, changes.remove);
+    const renamed = Object.entries(changes.aliases ?? {}).reduce<GroupedBuilder | null>((next, [from, to]) => next && renameGroupedColumn(next, from, to), dropped);
+    if (!renamed) {
+      notify(`Could not change the columns of ${contextName}.`, "error");
+      return false;
+    }
+    changeGroupedBuilder(contextName, renamed, changes.order);
     return true;
   };
   // Writes the edited cells of one result, keyed by its primary key. Resolves true when the rows were saved.

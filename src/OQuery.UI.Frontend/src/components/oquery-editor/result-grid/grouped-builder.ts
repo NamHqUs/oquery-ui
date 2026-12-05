@@ -60,9 +60,25 @@ export function detailAlias(path: string, field: string, fn: AggregateFunction):
   return `${path}.${field} (${fn.toLowerCase()})`;
 }
 
+/**
+ * The grid's column names, as the compiled grouped statement names them. A display column of a grouped collection is wrapped in an aggregate,
+ * so `Orders.Id` becomes `Orders.Id (count)`. Other names are returned unchanged, so an order can be applied to the compiled statement.
+ */
+export function groupedNamesOf(builder: GroupedBuilder, columns: string[]): string[] {
+  if (!isGroupedBuilder(builder)) return columns;
+  const wrapped = new Map<string, string>();
+  for (const node of builder.collections) {
+    if (node.collapsed || node.path === builder.grain?.path) continue;
+    for (const detail of node.details) {
+      wrapped.set(`${node.path}.${detail.field}`.toLowerCase(), detailAlias(node.path, detail.field, detail.numeric ? "Max" : "Count"));
+    }
+  }
+  return columns.map((column) => wrapped.get(column.toLowerCase()) ?? column);
+}
+
 /** The builder to post, or null when nothing is grouped: no root aggregate and no collection with an aggregate, a display column, or a collapse. */
 export function groupedBuilderOrNull(builder: GroupedBuilder): GroupedBuilder | null {
-  const collections = builder.collections.filter((node) => node.aggregates.length > 0 || node.details.length > 0 || node.collapsed);
+  const collections = builder.collections.filter((node) => node.aggregates.length > 0 || node.details.length > 0 || node.collapsed || node.count);
   const computed = builder.computed?.filter((column) => column.expression.trim() !== "" && column.alias !== "") ?? [];
   if (builder.rootAggregates.length === 0 && collections.length === 0 && computed.length === 0) return null;
   return { ...builder, collections, computed };
@@ -134,6 +150,24 @@ function rebaseReferences(value: unknown, rebase: (path: string) => string, alia
   }));
 }
 
+/** The names of the aggregate and computed columns a builder shows. */
+export function aliasesOfBuilder(builder: GroupedBuilder | null): string[] {
+  if (!builder) return [];
+  return [...builder.rootAggregates, ...builder.collections.flatMap((node) => node.aggregates), ...(builder.computed ?? [])].map((item) => item.alias);
+}
+
+/** The builder without the aggregate and computed columns named in `aliases`. A collection left empty stays; groupedBuilderOrNull drops it. */
+export function dropGroupedAliases(builder: GroupedBuilder, aliases: string[]): GroupedBuilder {
+  const drop = new Set(aliases);
+  const keep = <T extends { alias: string }>(items: T[]): T[] => items.filter((item) => !drop.has(item.alias));
+  return {
+    ...builder,
+    rootAggregates: keep(builder.rootAggregates),
+    collections: builder.collections.map((node) => ({ ...node, aggregates: keep(node.aggregates) })),
+    ...(builder.computed ? { computed: keep(builder.computed) } : {}),
+  };
+}
+
 /**
  * The builder with the aggregate or computed column named `from` renamed `to`. Null when the builder has no such column,
  * so a grouped column that is a key or a detail field cannot be renamed here.
@@ -201,6 +235,12 @@ export function rootColumnsOf(columns: string[], collectionPaths: string[], buil
  * statement a display column becomes an aggregate of the collection (Max for numbers, Count otherwise), so the parent grain
  * stays unchanged. The base filter (WHERE on root fields) and sorts are kept; the grid view is applied later as before.
  */
+// A builder is grouped when it has a root aggregate or a collapsed collection. Those need one row per group, so display columns become
+// aggregates. A collection aggregate alone (Orders.Items.Count(Id)) is one value per row, so the rows and their plain columns stay as they are.
+function isGroupedBuilder(builder: GroupedBuilder): boolean {
+  return builder.rootAggregates.length > 0 || builder.collections.some((node) => node.collapsed);
+}
+
 export function compileGroupedBuilder(base: QueryStatementJson, builder: GroupedBuilder): QueryStatementJson {
   const grain = builder.grain;
   if (grain && grain.path.includes(".")) throw new Error(`Collapsing ${grain.path} is not supported yet: collapse a top-level collection instead.`);
@@ -208,7 +248,7 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
   if (grain && (builder.rootAggregates.length > 0 || (builder.computed?.length ?? 0) > 0))
     throw new Error(`Root aggregates and computed columns cannot be combined with collapsing ${grain.path} yet.`);
   const rebase = rebaserFor(grain);
-  const grouped = builder.rootAggregates.length > 0 || builder.collections.some((node) => node.collapsed || node.aggregates.length > 0);
+  const grouped = isGroupedBuilder(builder);
   const baseProjections = projectionsOf(base);
   const projections: unknown[] = builder.groupKeys.map((column) => {
     const projection = baseProjections.find((item) => projectionColumn(item) === column);
@@ -236,12 +276,15 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
     if (node.condition && node.aggregates.length === 0 && !hasLocalDetails && !node.collapsed)
       throw new Error(`A filter on ${node.path} needs an aggregate on ${node.path} or a display column in a grouped query.`);
 
-    for (const aggregate of node.aggregates)
-      projections.push(expressionProjection(aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
-
     // The count is one value per parent row. It comes last among the collection's columns, as it did before grouping.
     const count: GridAggregate = { fn: "Count", alias: countAliasOf(node.path) };
+    // Aggregates follow the display columns, so a custom field added to a group ends that group.
+    const pushAggregates = (): void => {
+      for (const aggregate of node.aggregates)
+        projections.push(expressionProjection(aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
+    };
     if (node.collapsed) {
+      pushAggregates();
       projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
       continue;
     }
@@ -261,6 +304,7 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
       const wrapped: GridAggregate = { fn, field: detail.field, alias: detailAlias(node.path, detail.field, fn) };
       projections.push(expressionProjection(aggregateExpression(prefix, wrapped, node.condition), wrapped.alias));
     }
+    pushAggregates();
     if (node.count) projections.push(expressionProjection(isGrain ? grainCountExpression(grain) : aggregateExpression(prefix, count, node.condition), count.alias));
   }
 

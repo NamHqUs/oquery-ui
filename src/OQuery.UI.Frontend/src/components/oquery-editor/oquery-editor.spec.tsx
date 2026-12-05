@@ -165,7 +165,8 @@ describe("inline grid column resize", () => {
     view.node.querySelector<HTMLButtonElement>('[aria-label="Column visibility for Items"]')!.click();
 
     const rootHeading = [...document.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-relation-group-heading")].find((heading) => heading.textContent === "Orders")!;
-    const rowOf = (expression: string) => document.querySelector<HTMLInputElement>(`input[data-expression="${expression}"]`)!.closest<HTMLElement>(".query-oquery-inline-relation-row")!;
+    // A Fields row is found by its checkbox; a Visible fields row by its remove button.
+    const rowOf = (expression: string) => (document.querySelector(`input[data-expression="${expression}"]`) ?? document.querySelector(`button[aria-label="Remove ${expression}"]`))!.closest<HTMLElement>(".query-oquery-inline-relation-row")!;
     expect(rootHeading.getAttribute("aria-expanded")).toBe("false");
     expect(rowOf("Id").hidden).toBe(true);
     expect(rowOf("Items.Qty").hidden).toBe(false);

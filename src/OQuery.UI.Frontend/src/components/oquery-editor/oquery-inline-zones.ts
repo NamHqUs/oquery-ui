@@ -412,7 +412,35 @@ export class InlineResultZones {
     }
     const collections = [...collectionPaths.values()].map((path) => ({ path, fields: fieldsOf(path) }));
     const paths = collections.map((collection) => collection.path);
-    const builderNow = () => gridState(contextName).groupedBuilder ?? { groupKeys: [], rootAggregates: [], collections: [] };
+    const resultColumns = () => this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
+    // The flat columns of a collection, kept in its node so expanding restores them. Dotted columns through a lookup (Items.Product.Name)
+    // belong to this collection too, unless a nested collection owns them.
+    const flatFieldsOf = (collection: { path: string; fields: GroupableField[] }): DetailColumn[] => {
+      const prefix = `${collection.path.toLowerCase()}.`;
+      return resultColumns()
+        .filter((column) => column.toLowerCase().startsWith(prefix) && !column.includes("("))
+        .filter((column) => collectionOwnerOf(column, paths, null)?.toLowerCase() === collection.path.toLowerCase())
+        .map((column) => {
+          const field = column.slice(prefix.length);
+          return { field, numeric: collection.fields.find((candidate) => candidate.name.toLowerCase() === field.toLowerCase())?.numeric ?? false };
+        });
+    };
+    // The builder that grouping starts from. The first grouping keeps every visible master: an expanded master is summarized per root row,
+    // so no column is dropped. A master's visible Count() column is kept too. Custom fields and collapses both start from it.
+    const groupingStart = (): GroupedBuilder => {
+      const current = gridState(contextName).groupedBuilder;
+      if (current) return current;
+      const columns = new Set(resultColumns().map((column) => column.toLowerCase()));
+      const seeded = collections
+        .map((collection) => ({
+          path: collection.path,
+          aggregates: [],
+          details: flatFieldsOf(collection),
+          ...(columns.has(countAliasOf(collection.path).toLowerCase()) ? { count: true } : {}),
+        }))
+        .filter((node) => node.details.length > 0 || node.count);
+      return { groupKeys: rootColumnsOf(resultColumns(), paths, null), rootAggregates: [], collections: seeded };
+    };
     // The grain of a collapse under a nested collection, with the lookup back to the root entity the grain's root columns are read through.
     const grainOf = (builder: GroupedBuilder): GroupedBuilder["grain"] => {
       const path = collapseGrainOf(builder);
@@ -431,40 +459,13 @@ export class InlineResultZones {
       entityName: this.contextEntity(contextName) ?? "",
       root: fieldsOf(null),
       collections,
-      builder: gridState(contextName).groupedBuilder,
+      builder: groupingStart(),
       onBuilderChange,
       onToggleCollapse: (path) => {
-        const resultColumns = this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
-        const columns = new Set(resultColumns.map((column) => column.toLowerCase()));
-        // The flat columns of a collection, kept in its node so expanding restores them. Dotted columns through a lookup (Items.Product.Name)
-        // belong to this collection too, unless a nested collection owns them.
-        const flatFieldsOf = (collection: { path: string; fields: GroupableField[] }): DetailColumn[] => {
-          const prefix = `${collection.path.toLowerCase()}.`;
-          return resultColumns
-            .filter((column) => column.toLowerCase().startsWith(prefix) && !column.includes("("))
-            .filter((column) => collectionOwnerOf(column, paths, null)?.toLowerCase() === collection.path.toLowerCase())
-            .map((column) => {
-              const field = column.slice(prefix.length);
-              return { field, numeric: collection.fields.find((candidate) => candidate.name.toLowerCase() === field.toLowerCase())?.numeric ?? false };
-            });
-        };
-        // The first grouping keeps every visible master: an expanded master is summarized per root row, so no column is dropped.
-        let builder = builderNow();
-        if (!gridState(contextName).groupedBuilder) {
-          // A master's visible Count() column is kept too, so grouping another master does not drop it.
-          const seeded = collections
-            .map((collection) => ({
-              path: collection.path,
-              aggregates: [],
-              details: flatFieldsOf(collection),
-              ...(columns.has(countAliasOf(collection.path).toLowerCase()) ? { count: true } : {}),
-            }))
-            .filter((node) => node.details.length > 0 || node.count);
-          builder = { ...builder, collections: seeded };
-        }
+        const columns = new Set(resultColumns().map((column) => column.toLowerCase()));
         const target = collections.find((collection) => collection.path === path);
         const countShown = columns.has(countAliasOf(path).toLowerCase());
-        onBuilderChange(groupedBuilderOrNull(toggleCollapsedCollection(builder, path, target ? flatFieldsOf(target) : [], countShown)));
+        onBuilderChange(groupedBuilderOrNull(toggleCollapsedCollection(groupingStart(), path, target ? flatFieldsOf(target) : [], countShown)));
       },
     };
   }

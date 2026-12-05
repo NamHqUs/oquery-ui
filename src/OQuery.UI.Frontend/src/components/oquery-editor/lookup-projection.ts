@@ -1,5 +1,6 @@
 import { navigableRelationsForEntity, type DomainRelation, type EntityRelationView, type MetadataEntity } from "../domains/domain-model";
 import { getOqueryContextBlocks } from "./oquery-monaco-adapters";
+import type { GroupedBuilder } from "./result-grid/grouped-builder";
 
 // `path` is the relation chain from the context's root entity, such as ["School", "District"] for School -> District.
 // `refKey` is the referenced key on the lookup entity (Id for User.SchoolId -> School.Id), used to filter the lookup to a cell's value.
@@ -195,7 +196,7 @@ function expandWildcard(text: string, contextName: string, entities: MetadataEnt
 }
 
 // `order` is the visible columns in the order the field visibility popup lists them; the grid takes that order after the change.
-export type InlineLookupColumnChanges = { attach: string[]; remove: string[]; order?: string[]; numeric?: Record<string, boolean>; aliases?: Record<string, string> };
+export type InlineLookupColumnChanges = { attach: string[]; remove: string[]; order?: string[]; numeric?: Record<string, boolean>; aliases?: Record<string, string>; builder?: GroupedBuilder | null };
 
 // Removes the projection item whose output column is `column` (for example `School.Name`), with one adjoining separator.
 // A wildcard or empty projection is first expanded to the entity's explicit fields, so any column can be removed.
