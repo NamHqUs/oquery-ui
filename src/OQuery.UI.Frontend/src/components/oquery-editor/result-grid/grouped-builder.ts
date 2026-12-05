@@ -14,10 +14,11 @@ export type DetailColumn = { field: string; numeric: boolean };
 // `condition` is the OQuery predicate that a filter on this collection's columns produces. It goes inside every aggregate of the collection, never in WHERE.
 // A collapsed collection shows one row per parent: its display columns are replaced by `<path>.Count()`, which is kept in `details` for when it expands.
 // `count` is set when the `<path>.Count()` column was shown before the collapse, so expanding shows it again.
-export type CollectionNode = { path: string; condition?: string; aggregates: GridAggregate[]; details: DetailColumn[]; collapsed?: boolean; count?: boolean };
+// `computed` are the custom fields of this collection. Their `expression` is written without the path: `Avg(Salary).Round(2)` is projected as `Employees.Avg(Salary).Round(2)`.
+export type CollectionNode = { path: string; condition?: string; aggregates: GridAggregate[]; details: DetailColumn[]; collapsed?: boolean; count?: boolean; computed?: ComputedColumn[] };
 
-// A root column computed from the aggregates, such as `(100.0 * Sum(LabResults.CountIf(IsAbnormal = <True>))) / NullIf(Sum(LabResults.Count()), <0>)`.
-// `expression` is OQuery text; the server parses and validates it.
+// A column computed from aggregates, such as `(100.0 * Sum(LabResults.CountIf(IsAbnormal = <True>))) / NullIf(Sum(LabResults.Count()), <0>)`.
+// `expression` is OQuery text; the server parses and validates it. A collection's computed column is relative to that collection.
 export type ComputedColumn = { expression: string; alias: string; hidden?: boolean };
 
 // `groupKeys` are output column names of the base statement; each one is copied from the base projection that produces it.
@@ -68,7 +69,7 @@ export function groupedNamesOf(builder: GroupedBuilder, columns: string[]): stri
 
 /** The builder to post, or null when nothing is grouped: no root aggregate and no collection with an aggregate, a display column, or a collapse. */
 export function groupedBuilderOrNull(builder: GroupedBuilder): GroupedBuilder | null {
-  const collections = builder.collections.filter((node) => node.aggregates.length > 0 || node.details.length > 0 || node.collapsed || node.count);
+  const collections = builder.collections.filter((node) => node.aggregates.length > 0 || node.details.length > 0 || node.collapsed || node.count || (node.computed?.length ?? 0) > 0);
   const computed = builder.computed?.filter((column) => column.expression.trim() !== "" && column.alias !== "") ?? [];
   if (builder.rootAggregates.length === 0 && collections.length === 0 && computed.length === 0) return null;
   return { ...builder, collections, computed };
@@ -76,7 +77,7 @@ export function groupedBuilderOrNull(builder: GroupedBuilder): GroupedBuilder | 
 
 /** The collection a result column belongs to: an aggregate alias of the builder, or the longest collection path the column starts with (`Orders.Items.Quantity` is in `Orders.Items`, not `Orders`). Matching ignores case. Undefined for root columns. */
 export function collectionOwnerOf(column: string, collectionPaths: string[], builder: GroupedBuilder | null): string | undefined {
-  const aggregate = builder?.collections.find((node) => node.aggregates.some((item) => item.alias === column));
+  const aggregate = builder?.collections.find((node) => node.aggregates.some((item) => item.alias === column) || (node.computed?.some((item) => item.alias === column) ?? false));
   if (aggregate) return aggregate.path;
   const lower = column.toLowerCase();
   let owner: string | undefined;
@@ -104,13 +105,30 @@ export function toggleCollapsedCollection(builder: GroupedBuilder, path: string,
 /** The names of the aggregate and computed columns a builder shows. */
 export function aliasesOfBuilder(builder: GroupedBuilder | null): string[] {
   if (!builder) return [];
-  return [...builder.rootAggregates, ...builder.collections.flatMap((node) => node.aggregates), ...(builder.computed ?? [])].map((item) => item.alias);
+  return [...builder.rootAggregates, ...builder.collections.flatMap((node) => node.aggregates), ...customItemsOf(builder)].map((item) => item.alias);
+}
+
+/** The names of the computed columns a builder defines: the root's and each collection's custom fields. These are the popup's Custom fields. */
+export function computedAliasesOf(builder: GroupedBuilder | null): string[] {
+  return builder ? customItemsOf(builder).map((item) => item.alias) : [];
+}
+
+// Every computed column of a builder: the root's, then each collection's.
+function customItemsOf(builder: GroupedBuilder): ComputedColumn[] {
+  return [...(builder.computed ?? []), ...builder.collections.flatMap((node) => node.computed ?? [])];
 }
 
 /** Whether the aggregate or computed column named `alias` is hidden from the grid. False when the builder has no such column. */
 export function isGroupedHidden(builder: GroupedBuilder | null, alias: string): boolean {
-  const items = [...(builder?.rootAggregates ?? []), ...(builder?.collections.flatMap((node) => node.aggregates) ?? []), ...(builder?.computed ?? [])];
+  const items = [...(builder?.rootAggregates ?? []), ...(builder?.collections.flatMap((node) => node.aggregates) ?? []), ...(builder ? customItemsOf(builder) : [])];
   return items.some((item) => item.alias === alias && item.hidden === true);
+}
+
+/** The expression of the computed field named `alias`, written without its collection path (`Count(Id)`). Undefined when no computed field has that name. */
+export function computedExpressionOf(builder: GroupedBuilder | null, alias: string): string | undefined {
+  if (!builder) return undefined;
+  const item = customItemsOf(builder).find((candidate) => candidate.alias === alias);
+  return item?.expression;
 }
 
 /** The builder with the aggregate or computed column named `alias` shown or hidden. Its definition is kept either way. */
@@ -119,7 +137,7 @@ export function setGroupedHidden(builder: GroupedBuilder, alias: string, hidden:
   return {
     ...builder,
     rootAggregates: set(builder.rootAggregates),
-    collections: builder.collections.map((node) => ({ ...node, aggregates: set(node.aggregates) })),
+    collections: builder.collections.map((node) => ({ ...node, aggregates: set(node.aggregates), ...(node.computed ? { computed: set(node.computed) } : {}) })),
     ...(builder.computed ? { computed: set(builder.computed) } : {}),
   };
 }
@@ -131,7 +149,7 @@ export function dropGroupedAliases(builder: GroupedBuilder, aliases: string[]): 
   return {
     ...builder,
     rootAggregates: keep(builder.rootAggregates),
-    collections: builder.collections.map((node) => ({ ...node, aggregates: keep(node.aggregates) })),
+    collections: builder.collections.map((node) => ({ ...node, aggregates: keep(node.aggregates), ...(node.computed ? { computed: keep(node.computed) } : {}) })),
     ...(builder.computed ? { computed: keep(builder.computed) } : {}),
   };
 }
@@ -150,7 +168,7 @@ export function renameGroupedColumn(builder: GroupedBuilder, from: string, to: s
   const next: GroupedBuilder = {
     ...builder,
     rootAggregates: rename(builder.rootAggregates),
-    collections: builder.collections.map((node) => ({ ...node, aggregates: rename(node.aggregates) })),
+    collections: builder.collections.map((node) => ({ ...node, aggregates: rename(node.aggregates), ...(node.computed ? { computed: rename(node.computed) } : {}) })),
     ...(builder.computed ? { computed: rename(builder.computed) } : {}),
   };
   return renamed ? next : null;
@@ -237,9 +255,18 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
       for (const aggregate of node.aggregates.filter((item) => !item.hidden))
         projections.push(expressionProjection(aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
     };
+    // A custom field reads its collection: `Avg(Salary).Round(2)` is projected as `Employees.Avg(Salary).Round(2)`.
+    const pushComputed = (): void => {
+      for (const column of (node.computed ?? []).filter((item) => !item.hidden))
+        projections.push(expressionProjection(`${prefix}${column.expression}`, column.alias));
+    };
     if (node.collapsed) {
+      // A collapsed group keeps one row per parent. Its aggregates and computed fields already do, so the flat columns are dropped.
+      // Only a group with no visible aggregate or computed field gets Count() to stay in the grid.
       pushAggregates();
-      if (!node.aggregates.some((item) => item.alias === countAlias))
+      pushComputed();
+      const keepsOwnColumns = node.aggregates.some((item) => !item.hidden) || (node.computed ?? []).some((item) => !item.hidden);
+      if (!keepsOwnColumns)
         projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
       continue;
     }
@@ -254,6 +281,7 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
       projections.push(expressionProjection(aggregateExpression(prefix, wrapped, node.condition), wrapped.alias));
     }
     pushAggregates();
+    pushComputed();
     if (node.count && !node.aggregates.some((item) => item.alias === countAlias)) projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
   }
 

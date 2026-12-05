@@ -359,7 +359,8 @@ describe("inline grid column resize", () => {
 
     expect(document.querySelector('[aria-label="Custom fields tab"]')).not.toBeNull();
     document.querySelector<HTMLButtonElement>('[aria-label="Custom fields tab"]')!.click();
-    expect(document.querySelector('[aria-label="Aggregate function"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Computed expression"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Aggregate function"]')).toBeNull();
     view.node.remove();
   });
 });

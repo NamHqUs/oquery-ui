@@ -4,7 +4,7 @@ import { columnGroupOf, moveColumn } from "../relation-picker-model";
 import { ALIAS_PATTERN, createCustomColumnsEditor, type CustomScope } from "./grid-custom-columns";
 import type { GridPopover } from "./grid-popover";
 import type { InlineRelationNode, InlineRelationPicker } from "./grid-types";
-import { aliasesOfBuilder, dropGroupedAliases, groupedBuilderOrNull, isGroupedHidden, setGroupedHidden, type GroupedBuilder } from "./grouped-builder";
+import { aliasesOfBuilder, computedAliasesOf, computedExpressionOf, dropGroupedAliases, groupedBuilderOrNull, isGroupedHidden, setGroupedHidden, type GroupedBuilder } from "./grouped-builder";
 
 // A rendered row and its label, kept so filtering can hide it.
 type Entry = { label: string; element: HTMLElement };
@@ -163,9 +163,9 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   // The index of a visible column in the grid's column order, or -1 when it is not visible.
   const columnIndex = (column: string) => picker.columns().findIndex((name) => sameColumn(name, column));
 
-  // The master a custom column belongs to: the collection its aggregate is on, or the root for a root aggregate or computed column.
+  // The master a custom column belongs to: the collection its computed field is on, or the root for a root computed column.
   const customOwnerOf = (column: string): string | undefined => {
-    const collection = stagedBuilder?.collections.find((node) => node.aggregates.some((item) => sameColumn(item.alias, column)));
+    const collection = stagedBuilder?.collections.find((node) => node.computed?.some((item) => sameColumn(item.alias, column)));
     if (collection) return collection.path;
     const onRoot = (stagedBuilder?.rootAggregates.some((item) => sameColumn(item.alias, column)) ?? false)
       || (stagedBuilder?.computed?.some((item) => sameColumn(item.alias, column)) ?? false);
@@ -187,7 +187,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       .filter(([expression, checked]) => checked && !columns.some((column) => sameColumn(column, expression)))
       .map(([expression]) => expression);
     // Custom columns the grid does not show yet are listed as checked, until the popup hides them.
-    const stagedCustom = aliasesOfBuilder(stagedBuilder).filter((name) => !columns.some((column) => sameColumn(column, name)) && isChecked(name));
+    const stagedCustom = computedAliasesOf(stagedBuilder).filter((name) => !columns.some((column) => sameColumn(column, name)) && isChecked(name));
     added.push(...stagedCustom.filter((name) => !added.includes(name)));
     const current = [...columns.filter((column) => isChecked(column)), ...added];
     if (!stagedOrder) return groupedColumns(current);
@@ -308,7 +308,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       },
     });
     const label = el("div", "query-oquery-inline-relation-label");
-    label.append(remove, nameOf(shortName));
+    label.append(remove, nameOf(computedExpressionOf(stagedBuilder, column) ?? shortName));
     // A custom field is edited here as well, without removing it from Visible fields.
     if (isCustom(column)) {
       label.append(button({
@@ -325,7 +325,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     alias.placeholder = "Alias";
     alias.setAttribute("aria-label", `Alias for ${source}`);
     const edit = aliasEdits.get(column);
-    alias.value = edit ?? (sameColumn(column, source) ? "" : column);
+    alias.value = edit ?? (sameColumn(column, source) && !isCustom(column) ? "" : column);
     alias.addEventListener("input", () => {
       aliasEdits.set(column, alias.value.trim());
       if (nameAfter(column) === column) aliasEdits.delete(column);
@@ -403,7 +403,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     contextFieldNodes = nodes.filter((node) => node.kind === "field");
     // A custom field belongs to the context it was created in: its collection, or the root for root aggregates and computed columns.
     const context = (state.context ?? "").toLowerCase();
-    const contextCustoms = aliasesOfBuilder(stagedBuilder).filter((alias) => (customOwnerOf(alias) ?? "").toLowerCase() === context);
+    const contextCustoms = computedAliasesOf(stagedBuilder).filter((alias) => (customOwnerOf(alias) ?? "").toLowerCase() === context);
     fieldNodes = [...contextFieldNodes, ...contextCustoms.map(customNode)].filter((node) => !isChecked(node.expression));
     fieldEntries = fieldNodes.map((node) => ({ label: node.label, element: fieldRow(node) }));
   };

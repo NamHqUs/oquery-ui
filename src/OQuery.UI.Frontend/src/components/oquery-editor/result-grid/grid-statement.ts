@@ -238,6 +238,26 @@ export function projectionColumn(projection: unknown): string | undefined {
   return undefined;
 }
 
+// The dotted prefixes of every field and function name inside a projection, so `Round(Employees.PerformanceReviews.AvgIf(Rating, ...), 2)` gives
+// Employees and Employees.PerformanceReviews. The caller keeps the ones that are collections.
+export function relationPrefixesOf(node: unknown, out: string[] = []): string[] {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const item of node) relationPrefixesOf(item, out);
+    return out;
+  }
+  const item = node as { kind?: unknown; field?: unknown; function?: unknown };
+  const name = item.kind === "field" && typeof item.field === "string"
+    ? item.field
+    : item.kind === "function" && typeof item.function === "string" ? item.function : undefined;
+  if (name !== undefined) {
+    const parts = name.split(".");
+    for (let count = 1; count < parts.length; count += 1) out.push(parts.slice(0, count).join("."));
+  }
+  for (const value of Object.values(node)) relationPrefixesOf(value, out);
+  return out;
+}
+
 // The key a projection matches a grid column by, so a count shown as Count(Orders) and as Orders.Count() are the same column.
 function columnKeyOf(projection: unknown): string | undefined {
   const column = projectionColumn(projection);

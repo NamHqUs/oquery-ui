@@ -62,6 +62,22 @@ describe("compileGroupedBuilder", () => {
     expect(projectionsOf(statement)[1]?.alias).toBe("LabResults.Count()");
   });
 
+  it("keeps a collapsed collection's aggregates and adds no Count() when it has one", () => {
+    const builder: GroupedBuilder = {
+      groupKeys: ["DiagnosisName"],
+      rootAggregates: [],
+      collections: [{
+        path: "LabResults",
+        aggregates: [{ fn: "Sum", field: "Result", alias: "ResultTotal" }],
+        details: [{ field: "Result", numeric: true }],
+        computed: [{ expression: "Avg(Result).Round(2)", alias: "ResultAverage" }],
+        collapsed: true,
+      }],
+    };
+    const statement = compileGroupedBuilder(base, builder);
+    expect(texts(statement)).toEqual(["Diagnose.Name", "LabResults.Sum(Result)", "LabResults.Avg(Result).Round(2)"]);
+  });
+
   it("collapses a nested collection to its count without rooting the statement elsewhere or grouping it", () => {
     const nestedBase = {
       entity: "Sellers",
@@ -418,5 +434,28 @@ describe("grouped builder ownership", () => {
       { path: "Orders", aggregates: [], details: [] },
       { path: "Items", aggregates: [{ fn: "Count", alias: "ItemCount" }], details: [] },
     ] })?.collections.map((node) => node.path)).toEqual(["Items"]);
+  });
+
+  it("projects a collection's custom field with its path, and leaves a hidden one out", () => {
+    const builder: GroupedBuilder = {
+      groupKeys: ["Name"],
+      rootAggregates: [],
+      collections: [{
+        path: "Employees",
+        aggregates: [],
+        details: [],
+        computed: [
+          { expression: "Avg(Salary).Round(2)", alias: "AverageSalary" },
+          { expression: "Sum(Salary)", alias: "AnnualPayroll", hidden: true },
+        ],
+      }],
+    };
+    const statement = compileGroupedBuilder({ entity: "Departments", projections: [{ field: { kind: "field", field: "Name" }, alias: null }] } as never, builder);
+
+    expect(statement.projections).toEqual([
+      { field: { kind: "field", field: "Name" }, alias: null },
+      { field: "Employees.Avg(Salary).Round(2)", alias: "AverageSalary" },
+    ]);
+    expect(collectionOwnerOf("AverageSalary", [], builder)).toBe("Employees");
   });
 });

@@ -103,6 +103,8 @@ export type InlineCollectionMasters = {
   entityName: string;
   root: GroupableField[];
   collections: { path: string; fields: GroupableField[] }[];
+  // The collection of each result column that its statement projects from, keyed by the column's alias. Undefined when unknown.
+  columnOwners?: ReadonlyMap<string, string>;
   builder: GroupedBuilder | null;
   // Receives the whole builder, or null when nothing is grouped. The editor text is not changed.
   onBuilderChange: (builder: GroupedBuilder | null) => void;

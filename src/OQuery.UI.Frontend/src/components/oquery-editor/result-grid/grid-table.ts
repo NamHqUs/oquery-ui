@@ -174,11 +174,17 @@ function trackAltKey(): void {
   window.addEventListener("blur", () => setHeld(false));
 }
 
+// The collection a result column belongs to, or undefined for a root column. The grouped builder and the column name decide first;
+// otherwise the collection the statement projects the column from (an alias such as AverageRating has no path in its name).
+export function masterOwnerOf(collections: InlineCollectionMasters | undefined, column: string): string | undefined {
+  if (!collections) return undefined;
+  const paths = collections.collections.map((collection) => collection.path);
+  return collectionOwnerOf(column, paths, collections.builder ?? null) ?? collections.columnOwners?.get(column);
+}
+
 // The master row is shown only when a column belongs to a collection. Root-only grids (lookup columns included) have just the root master, so it is hidden.
 export function showsMasterRow(columns: string[], collections: InlineCollectionMasters | undefined): boolean {
-  if (!collections) return false;
-  const paths = collections.collections.map((collection) => collection.path);
-  return columns.some((column) => !!collectionOwnerOf(column, paths, collections.builder ?? null));
+  return columns.some((column) => masterOwnerOf(collections, column) !== undefined);
 }
 
 export function buildGridBody(context: TableContext): HTMLElement {
@@ -214,7 +220,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     return relationColors.get(key)!;
   };
   const masterPaths = options.collections?.collections.map((collection) => collection.path) ?? [];
-  const ownerOf: OwnerOf = (column) => collectionOwnerOf(column, masterPaths, options.collections?.builder ?? null);
+  const ownerOf: OwnerOf = (column) => masterOwnerOf(options.collections, column);
   // Columns are shown master by master, so each master has one header. Result indexes are kept for reading row values.
   const shown = columnsByMaster(columns, ownerOf);
   const models: ColumnModel[] = shown.map((name) => {
@@ -251,12 +257,21 @@ export function buildGridBody(context: TableContext): HTMLElement {
     return owner && model.name.toLowerCase().startsWith(`${owner.toLowerCase()}.`) ? model.name.slice(owner.length + 1) : model.name;
   };
   const collapsedMasters = new Set(options.collections?.builder?.collections.filter((node) => node.collapsed).map((node) => node.path) ?? []);
+  // How many columns each master shows, so a collapsed master's title width is shared by its columns instead of repeated in each.
+  const masterSizes = new Map<string, number>();
+  for (const name of shown) {
+    const owner = ownerOf(name);
+    if (owner !== undefined) masterSizes.set(owner, (masterSizes.get(owner) ?? 0) + 1);
+  }
   const widthParts = models.map((model) => {
     const dragged = state.resizedWidths.get(widthKey(model.name));
     if (dragged !== undefined) return `${dragged}px`;
-    // A collapsed master keeps only its count column, which must still span the master's title and icons.
+    // A collapsed master keeps its columns, and its title and icons must still fit across them. Each column takes an equal share of that width,
+    // so a master whose fitted columns already span the title keeps their widths, the same as when it is expanded.
     const owner = ownerOf(model.name);
-    const masterFloor = owner !== undefined && collapsedMasters.has(owner) ? collapsedMasterCssWidth(owner) : null;
+    const masterFloor = owner !== undefined && collapsedMasters.has(owner)
+      ? `calc((${collapsedMasterCssWidth(owner)}) / ${masterSizes.get(owner) ?? 1})`
+      : null;
     let cached = state.automaticWidths.get(widthKey(model.name));
     if (!cached) {
       const values = rows.map((row, rowIndex) => {

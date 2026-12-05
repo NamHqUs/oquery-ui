@@ -136,6 +136,12 @@ function itemText(projection: Projection, span: Span): string {
   return projection.text.slice(span.start, span.end);
 }
 
+/** The text of each projection item of a context in the editor text, such as `Employees.Count(Id) TotalEmployees`. Empty when the context has no projection. */
+export function projectionItemTextsOf(text: string, contextName: string): string[] {
+  const located = locateProjection(text, contextName);
+  return located ? located.projection.items.map((span) => itemText(located.projection, span)) : [];
+}
+
 // The name a projection item gives its result column: the alias when one is written, otherwise the item text.
 function outputName(value: string): string {
   return /^[\s\S]*\S\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)$/i.exec(value)?.[1] ?? value;

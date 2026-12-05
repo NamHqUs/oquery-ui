@@ -16,9 +16,9 @@ import {
   type InlineRowSelection,
 } from "./oquery-inline-result";
 import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
-import { collectionOwnerOf, countAliasOf, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type DetailColumn, type GroupedBuilder } from "./result-grid/grouped-builder";
-import { lookupExpression, lookupFilterColumn, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
-import { sourceColumnOf } from "./result-grid/grid-statement";
+import { collectionOwnerOf, countAliasOf, groupedBuilderOrNull, toggleCollapsedCollection, type ComputedColumn, type DetailColumn, type GroupedBuilder } from "./result-grid/grouped-builder";
+import { lookupExpression, lookupFilterColumn, lookupTargetForColumn, projectionItemTextsOf, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
+import { projectionColumn, projectionsOf, relationPrefixesOf, sourceColumnOf } from "./result-grid/grid-statement";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
 import { filterTextForCells, normalizedType } from "./result-grid/grid-format";
 import { gridState, syncGroupedState } from "./result-grid/grid-state";
@@ -410,11 +410,30 @@ export class InlineResultZones {
       const parts = column.split(".");
       for (let count = 1; count < parts.length; count += 1) addCollection(parts.slice(0, count).join("."));
     }
+    // A projection can name its collection without the column name showing it: Employees.PerformanceReviews.AvgIf(...) AS AverageRating.
+    const prefixesOfColumn = new Map<string, string[]>();
+    for (const projection of projectionsOf(entry.statement)) {
+      const column = projectionColumn(projection);
+      if (column === undefined) continue;
+      const prefixes = relationPrefixesOf(projection);
+      prefixesOfColumn.set(column, prefixes);
+      for (const prefix of prefixes) addCollection(prefix);
+    }
+    // The deepest collection a projection names is the column's owner, so Employees.PerformanceReviews wins over Employees.
+    const columnOwners = new Map<string, string>();
+    for (const [column, prefixes] of prefixesOfColumn) {
+      let owner: string | undefined;
+      for (const prefix of prefixes) {
+        const path = collectionPaths.get(prefix.toLowerCase());
+        if (path !== undefined && (owner === undefined || path.length > owner.length)) owner = path;
+      }
+      if (owner !== undefined) columnOwners.set(column, owner);
+    }
     // Collections follow the order their columns have in the result, so a nested collection (Orders.Items) stays after its parent and
     // before a root collection the query lists later (Members). The picker's root-first order would otherwise decide the grouped order.
     const firstColumnOf = (path: string) => {
       const prefix = `${path.toLowerCase()}.`;
-      const index = columns.findIndex((column) => column.toLowerCase().startsWith(prefix));
+      const index = columns.findIndex((column) => columnOwners.get(column) === path || column.toLowerCase().startsWith(prefix));
       return index < 0 ? Number.POSITIVE_INFINITY : index;
     };
     const collections = [...collectionPaths.values()]
@@ -422,6 +441,8 @@ export class InlineResultZones {
       .map((path) => ({ path, fields: fieldsOf(path) }));
     const paths = collections.map((collection) => collection.path);
     const resultColumns = () => this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
+    // The root keys are the columns no collection owns, including aliases the statement projects from a collection (TotalEmployees).
+    const rootColumnsNow = (columns: string[]) => columns.filter((column) => (collectionOwnerOf(column, paths, null) ?? columnOwners.get(column)) === undefined);
     // The flat columns of a collection, kept in its node so expanding restores them. Dotted columns through a lookup (Items.Product.Name)
     // belong to this collection too, unless a nested collection owns them.
     const flatFieldsOf = (collection: { path: string; fields: GroupableField[] }): DetailColumn[] => {
@@ -434,24 +455,46 @@ export class InlineResultZones {
           return { field, numeric: collection.fields.find((candidate) => candidate.name.toLowerCase() === field.toLowerCase())?.numeric ?? false };
         });
     };
+    // The custom fields the editor text already defines. `Employees.Count(Id) TotalEmployees` in Employees becomes a computed field of
+    // Employees with the expression `Count(Id)`, so the popup lists it and the grid reads its alias as an Employees column.
+    const seededComputed = (): Map<string, ComputedColumn[]> => {
+      const byPath = new Map<string, ComputedColumn[]>();
+      const names = new Set(resultColumns().map((column) => column.toLowerCase()));
+      const text = this.host.getModel()?.getValue() ?? "";
+      for (const item of projectionItemTextsOf(text, contextName)) {
+        const match = /^([\s\S]*\S)\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)$/i.exec(item);
+        if (!match || !names.has(match[2]!.toLowerCase())) continue;
+        const body = match[1]!.replace(/\s+as$/i, "");
+        const owner = paths.filter((path) => body.toLowerCase().startsWith(`${path.toLowerCase()}.`))
+          .sort((left, right) => right.length - left.length)[0];
+        const expression = owner === undefined ? "" : body.slice(owner.length + 1);
+        // A plain field (Employees.Name) stays a display column; only a function over the collection is a custom field.
+        if (owner === undefined || !expression.includes("(")) continue;
+        byPath.set(owner, [...(byPath.get(owner) ?? []), { expression, alias: match[2]! }]);
+      }
+      return byPath;
+    };
     // The builder that grouping starts from. The first grouping keeps every visible master: an expanded master is summarized per root row,
     // so no column is dropped. A master's visible Count() column is kept too. Custom fields and collapses both start from it.
     const groupingStart = (): GroupedBuilder => {
       const current = gridState(contextName).groupedBuilder;
       if (current) return current;
       const columns = new Set(resultColumns().map((column) => column.toLowerCase()));
-      // A visible Count() is an aggregate of its collection, so the popup lists it under Custom fields and can edit it.
+      const computedOf = seededComputed();
+      // A visible Count() is an aggregate of its collection. It is a column of the grid, not a custom field.
       const seeded = collections
         .map((collection) => {
           const countAlias = countAliasOf(collection.path);
+          const computed = computedOf.get(collection.path) ?? [];
           return {
             path: collection.path,
             aggregates: columns.has(countAlias.toLowerCase()) ? [{ fn: "Count" as const, alias: countAlias }] : [],
             details: flatFieldsOf(collection),
+            ...(computed.length > 0 ? { computed } : {}),
           };
         })
-        .filter((node) => node.details.length > 0 || node.aggregates.length > 0);
-      return { groupKeys: rootColumnsOf(resultColumns(), paths, null), rootAggregates: [], collections: seeded };
+        .filter((node) => node.details.length > 0 || node.aggregates.length > 0 || (node.computed?.length ?? 0) > 0);
+      return { groupKeys: rootColumnsNow(resultColumns()), rootAggregates: [], collections: seeded };
     };
     // The grain of a collapse under a nested collection, with the lookup back to the root entity the grain's root columns are read through.
     const grainOf = (builder: GroupedBuilder): GroupedBuilder["grain"] => {
@@ -464,13 +507,14 @@ export class InlineResultZones {
     const onBuilderChange = (builder: GroupedBuilder | null) => {
       // The root keys are fixed when grouping starts; a later edit keeps them, so aggregate aliases are never taken for keys.
       const currentColumns = this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
-      const groupKeys = gridState(contextName).groupedBuilder?.groupKeys ?? rootColumnsOf(currentColumns, paths, null);
+      const groupKeys = gridState(contextName).groupedBuilder?.groupKeys ?? rootColumnsNow(currentColumns);
       this.host.getProps().onGroupedBuilderChange?.(contextName, builder && { ...builder, groupKeys });
     };
     return {
       entityName: this.contextEntity(contextName) ?? "",
       root: fieldsOf(null),
       collections,
+      columnOwners,
       builder: groupingStart(),
       onBuilderChange,
       onToggleCollapse: (path) => {

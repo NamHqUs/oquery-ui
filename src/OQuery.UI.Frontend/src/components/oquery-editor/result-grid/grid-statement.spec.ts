@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyGridView, aliasStatementProjection, attachStatementProjections, conditionForColumnFilter, readableStatement, removeStatementProjection, renameViewColumns, reorderStatementProjections, sourceColumnOf, viewOnColumns, withExplicitProjections } from "./grid-statement";
+import { applyGridView, aliasStatementProjection, attachStatementProjections, conditionForColumnFilter, readableStatement, relationPrefixesOf, removeStatementProjection, renameViewColumns, reorderStatementProjections, sourceColumnOf, viewOnColumns, withExplicitProjections } from "./grid-statement";
 
 const base = { entity: "User", projections: [{ field: { kind: "field", field: "Name" } }], filter: { logicalOperation: 0, filters: [{ left: { kind: "field", field: "Age" }, operation: 4 }] }, sorts: null };
 const field = (name: string) => ({ field: { kind: "field", field: name } });
@@ -249,4 +249,11 @@ describe("grid statement model", () => {
     expect(applied.take).toBe(10);
     expect(applied.skip).toBe(20);
   });
+
+  it("names every collection a projection reaches, including through a function", () => {
+    const projection = { field: { kind: "function", function: "Round", arguments: [{ kind: "function", function: "Employees.PerformanceReviews.AvgIf", arguments: [{ kind: "field", field: "Rating" }] }, { kind: "constant", value: 2 }] }, alias: "AverageRating" };
+
+    expect(relationPrefixesOf(projection)).toEqual(["Employees", "Employees.PerformanceReviews"]);
+  });
 });
+
