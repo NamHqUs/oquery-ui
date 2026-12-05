@@ -50,6 +50,8 @@ export function createCustomColumnsEditor(options: {
   builder: () => GroupedBuilder | null;
   // Receives the builder after a custom column is added, removed, or renamed. Nothing is posted until the popup's Apply.
   onStage: (builder: GroupedBuilder | null) => void;
+  // Leaves the form for the field list. Discard clears the form first.
+  onDiscard: () => void;
 }): CustomColumnsEditor {
   // A copy of the staged builder, so an edit changes the copy before onStage takes it back.
   const draftNow = (): GroupedBuilder => structuredClone(options.builder() ?? { groupKeys: [], rootAggregates: [], collections: [] });
@@ -231,7 +233,16 @@ export function createCustomColumnsEditor(options: {
     text: "Create",
     onClick: () => commitStaged(),
   });
-  applyElement.append(footerProblem, apply);
+  const discard = button({
+    className: "button ghost query-oquery-inline-custom-discard",
+    label: "Discard custom field changes",
+    text: "Discard",
+    onClick: () => {
+      startAdd();
+      options.onDiscard();
+    },
+  });
+  applyElement.append(footerProblem, discard, apply);
   const mode = el("div", "query-oquery-inline-custom-modes");
   const aggregateMode = button({ className: "button", text: "Aggregate", label: "Aggregate custom field", onClick: () => setMode("aggregate") });
   const computedMode = button({ className: "button", text: "Computation", label: "Computation custom field", onClick: () => setMode("computation") });

@@ -68,6 +68,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
         commitCustom(next);
         showFields();
       },
+      onDiscard: () => showFields(),
     })
     : null;
   function commitCustom(next: GroupedBuilder | null): void {
@@ -694,8 +695,8 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   leftPanel.append(crumbs);
   if (customEditor) {
     customPane = el("div", "query-oquery-inline-relation-pane");
-    const back = button({ className: "button ghost query-oquery-inline-relation-back", label: "Back to fields", text: "Back", iconName: "prev", iconSize: 12, onClick: () => showFields() });
-    customPane.append(back, customEditor.element);
+    const customTitle = el("div", "query-oquery-inline-relation-custom-title", "Custom Field");
+    customPane.append(customTitle, customEditor.element);
     customPane.hidden = true;
     leftPanel.append(fieldsPane, customPane);
   } else {
