@@ -997,8 +997,13 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     requeryInlineStatement(contextName, next, withoutColumns(gridViewOf(contextName), [column]));
   };
   // Reorders the statement model's projections to match the dragged grid columns, then reloads the context.
+  // A grouped grid keeps its grouping: the order is applied to the compiled grouped statement.
   const reorderInlineColumns = (contextName: string, columns: string[]) => {
-    if (groupingBlocks(contextName, "reorder columns")) return;
+    const grouped = gridState(contextName).groupedBuilder;
+    if (grouped) {
+      changeGroupedBuilder(contextName, grouped, columns);
+      return;
+    }
     const statement = explicitStatementOf(contextName);
     const next = statement && reorderStatementProjections(statement, columns, inlineResults[contextName]?.result?.columns ?? []);
     if (!next) {
