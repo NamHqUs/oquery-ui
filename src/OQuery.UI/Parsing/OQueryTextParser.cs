@@ -162,18 +162,7 @@ public static class OQueryTextParser
     }
 
     public static string Write(QueryStatement definition)
-    {
-        ArgumentNullException.ThrowIfNull(definition);
-
-        var lines = new List<string>();
-        var rootName = definition.Contexts?.ContainsKey(definition.Entity) == true
-            ? GetUniqueRootName(definition.Contexts)
-            : definition.Entity;
-        WriteBlock(lines, rootName, definition.Entity, definition, string.Empty);
-        foreach (var (name, context) in definition.Contexts ?? [])
-            WriteBlock(lines, name, GetSourceEntity(context, name), context, string.Empty);
-        return string.Join(Environment.NewLine, lines);
-    }
+        => QueryDefinitionOQueryParser.Write(definition);
 
     private static QueryStatement ParseBlock(QueryBlock block, out Dictionary<string, object?>? updates)
     {
@@ -649,99 +638,12 @@ public static class OQueryTextParser
         };
     }
 
-    private static void WriteBlock(
-        List<string> lines,
-        string name,
-        string entity,
-        QueryStatementBase definition,
-        string indent)
-    {
-        var header = string.Equals(name, entity, StringComparison.OrdinalIgnoreCase)
-            ? FormatIdentifier(name)
-            : $"{FormatIdentifier(name)} is {FormatIdentifier(entity)}";
-        var projections = (definition.Projections ?? []).Select(field => field.ToText()).ToArray();
-        var projectionPrefix = definition.IsDistinct ? "distinct " : string.Empty;
-        var projectionText = string.Join(", ", projections);
-        var joins = definition.Joins ?? [];
-        if (joins.Count > 0)
-        {
-            lines.Add($"{indent}{header}:");
-            foreach (var relation in joins)
-                lines.Add($"{indent}  {FormatJoin(relation)}");
-            for (var index = 0; index < projections.Length; index++)
-            {
-                var suffix = index == projections.Length - 1 ? string.Empty : ",";
-                lines.Add(index == 0
-                    ? $"{indent}  Select {projectionPrefix}{projections[index]}{suffix}"
-                    : $"{indent}    {projections[index]}{suffix}");
-            }
-        }
-        else if (projectionText.Length <= 120 || projections.Length < 2)
-        {
-            lines.Add($"{indent}{header}: {projectionPrefix}{projectionText}");
-        }
-        else
-        {
-            lines.Add($"{indent}{header}: {projectionPrefix}{projections[0]},");
-            for (var index = 1; index < projections.Length; index++)
-            {
-                var suffix = index == projections.Length - 1 ? string.Empty : ",";
-                lines.Add($"{indent}    {projections[index]}{suffix}");
-            }
-        }
-        if (definition.Filter is not null)
-            lines.Add($"{indent}  Where {definition.Filter.ToText().Replace(" <NULL>", string.Empty, StringComparison.Ordinal)}");
-        if (definition.Sorts is { Count: > 0 })
-            lines.Add($"{indent}  Order {string.Join(", ", definition.Sorts.Select(FormatSort))}");
-        var skip = definition.Skip;
-        if (skip is not null && skip > 0)
-            lines.Add($"{indent}  Skip {skip}");
-        if (definition.Take is not null)
-            lines.Add($"{indent}  Take {definition.Take}");
-    }
-
-    private static string FormatJoin(JoinDefinition relation)
-    {
-        var joinType = relation.JoinType?.ToString() ?? nameof(QueryJoinType.Left);
-        var join = $"{joinType} Join {FormatIdentifier(relation.RefContext)}";
-        if (!string.IsNullOrWhiteSpace(relation.Alias))
-            join += $" {relation.Alias}";
-        if (relation.Condition is not null)
-            join += $" On {relation.Condition.ToText()}";
-        return join;
-    }
-
-    private static string GetSourceEntity(QueryStatementBase definition, string name)
-        => definition.Entity;
-
     private static bool IsClauseLine(string line)
         => System.Text.RegularExpressions.Regex.IsMatch(
             line,
             "^(where|select|order|orderby|skip|take|join|update)(?:\\s|$)|" +
             "^(left|inner|right|full)\\s+join\\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-    private static string FormatIdentifier(string value)
-        => System.Text.RegularExpressions.Regex.IsMatch(
-            value,
-            "^[A-Za-z_][A-Za-z0-9_]*$",
-            System.Text.RegularExpressions.RegexOptions.CultureInvariant)
-            ? value
-            : $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
-
-    private static string GetUniqueRootName(
-        IReadOnlyDictionary<string, QueryStatementBase> contexts)
-    {
-        const string baseName = "Query";
-        var name = baseName;
-        var suffix = 1;
-        while (contexts.ContainsKey(name))
-            name = $"{baseName}{suffix++}";
-        return name;
-    }
-
-    private static string FormatSort(SortDefinition sort)
-        => $"{sort.Field.ToText()} {(sort.Direction == QuerySortDirection.Descending ? "DESC" : "ASC")}";
 
     private sealed class QueryBlock(string name, string entity, string projection)
     {
