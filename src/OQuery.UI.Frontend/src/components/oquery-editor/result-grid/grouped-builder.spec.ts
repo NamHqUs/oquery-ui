@@ -119,6 +119,34 @@ describe("compileGroupedBuilder", () => {
     expect(texts(statement)[2]).toBe("Seller.Orders.Count()");
   });
 
+  it("lists a visible Orders.Count() aggregate once, and reads it through the lookup when it is the collapse grain", () => {
+    const nestedBase = {
+      entity: "Sellers",
+      projections: [
+        { field: { kind: "field", field: "Id" }, alias: null },
+        { field: { kind: "field", field: "Orders.Id" }, alias: null },
+        { field: { kind: "field", field: "Orders.Items.Quantity" }, alias: null },
+      ],
+      sorts: null,
+    };
+    const seeded: GroupedBuilder = {
+      groupKeys: ["Id"],
+      rootAggregates: [],
+      collections: [{ path: "Orders", aggregates: [{ fn: "Count", alias: "Orders.Count()" }], details: [{ field: "Id", numeric: false }] }],
+    };
+    expect(aliasesOfBuilder(seeded)).toEqual(["Orders.Count()"]);
+    expect(texts(compileGroupedBuilder(nestedBase, seeded))).toEqual(["Id", "Orders.Id", "Orders.Count()"]);
+
+    const collapsed: GroupedBuilder = {
+      ...seeded,
+      collections: [...seeded.collections, { path: "Orders.Items", aggregates: [], details: [{ field: "Quantity", numeric: true }], collapsed: true }],
+      grain: { path: "Orders", entity: "Order", lookup: "Seller" },
+    };
+    const statement = compileGroupedBuilder(nestedBase, collapsed);
+    expect(projectionsOf(statement).map((item) => item.alias)).toEqual(["Id", "Orders.Id", "Orders.Count()", "Orders.Items.Count()"]);
+    expect(texts(statement)[2]).toBe("Seller.Orders.Count()");
+  });
+
   it("rejects a root column of a nested collapse when the grain has no lookup to the root", () => {
     const builder: GroupedBuilder = {
       groupKeys: ["Name"],

@@ -213,7 +213,7 @@ Let the user shape one context from several collection relations. Each collectio
 
 
 - Display columns are the Fields visibility popup's **Displayed fields** (checked = involved in the query), so the master header does not repeat them.
-- The popup's **Custom fields** tab edits the scope the popup is on: the root (opened from the toolbar, or after navigating back to the root) or the collection it navigated into. It lists the scope's aggregates and, at the root, computed columns (an OQuery expression over the aggregates). Its **Apply custom** button sends the whole builder once.
+- The popup's **Custom fields** tab edits the scope the popup is on: the root (opened from the toolbar, or after navigating back to the root) or the collection it navigated into. It lists the scope's aggregates and, at the root, computed columns (an OQuery expression over the aggregates). A visible `<path>.Count()` column of a collection is seeded as that collection's `Count` aggregate, so it is listed and editable here, and unchecking it hides it. Its **Apply custom** button sends the whole builder once.
 - Aggregate form layout depends on the function:
   - **Count** shows `[Count] [x Distinct]`, a column dropdown (`(rows)` by default, so `Count()` counts rows; Distinct needs a column), and an optional condition.
   - **Sum, Avg, Min, Max** show `[function]`, an expression textarea (any OQuery expression such as `Price * Quantity`; no column dropdown, no Distinct), and an optional condition. The compiler wraps the expression as-is in `path.SumIf(expression, condition)`, so the model is unchanged: `field` holds the expression text.

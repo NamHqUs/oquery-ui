@@ -431,14 +431,17 @@ export class InlineResultZones {
       const current = gridState(contextName).groupedBuilder;
       if (current) return current;
       const columns = new Set(resultColumns().map((column) => column.toLowerCase()));
+      // A visible Count() is an aggregate of its collection, so the popup lists it under Custom fields and can edit it.
       const seeded = collections
-        .map((collection) => ({
-          path: collection.path,
-          aggregates: [],
-          details: flatFieldsOf(collection),
-          ...(columns.has(countAliasOf(collection.path).toLowerCase()) ? { count: true } : {}),
-        }))
-        .filter((node) => node.details.length > 0 || node.count);
+        .map((collection) => {
+          const countAlias = countAliasOf(collection.path);
+          return {
+            path: collection.path,
+            aggregates: columns.has(countAlias.toLowerCase()) ? [{ fn: "Count" as const, alias: countAlias }] : [],
+            details: flatFieldsOf(collection),
+          };
+        })
+        .filter((node) => node.details.length > 0 || node.aggregates.length > 0);
       return { groupKeys: rootColumnsOf(resultColumns(), paths, null), rootAggregates: [], collections: seeded };
     };
     // The grain of a collapse under a nested collection, with the lookup back to the root entity the grain's root columns are read through.

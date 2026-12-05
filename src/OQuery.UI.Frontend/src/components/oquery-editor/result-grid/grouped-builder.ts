@@ -289,7 +289,9 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
     const lower = node.path.toLowerCase();
     if (!node.collapsed && collapsedPaths.some((path) => lower.startsWith(`${path}.`))) continue;
     const isGrain = grain !== undefined && lower === grain.path.toLowerCase();
-    if (isGrain && (node.aggregates.length > 0 || node.condition))
+    const countAlias = countAliasOf(node.path);
+    const isGrainCount = (item: GridAggregate) => isGrain && item.alias === countAlias && !item.field && !item.distinct && !item.condition;
+    if (isGrain && (node.condition || node.aggregates.some((item) => !isGrainCount(item))))
       throw new Error(`${node.path} is the row of the collapsed collection, so it cannot take an aggregate or a filter.`);
     const prefix = isGrain ? "" : `${rebase(node.path)}.`;
     const hasLocalDetails = grouped && node.details.length > 0;
@@ -301,11 +303,12 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
     // Aggregates follow the display columns, so a custom field added to a group ends that group.
     const pushAggregates = (): void => {
       for (const aggregate of node.aggregates.filter((item) => !item.hidden))
-        projections.push(expressionProjection(aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
+        projections.push(expressionProjection(isGrainCount(aggregate) ? grainCountExpression(grain) : aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
     };
     if (node.collapsed) {
       pushAggregates();
-      projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
+      if (!node.aggregates.some((item) => item.alias === countAlias))
+        projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
       continue;
     }
 
@@ -325,7 +328,7 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
       projections.push(expressionProjection(aggregateExpression(prefix, wrapped, node.condition), wrapped.alias));
     }
     pushAggregates();
-    if (node.count) projections.push(expressionProjection(isGrain ? grainCountExpression(grain) : aggregateExpression(prefix, count, node.condition), count.alias));
+    if (node.count && !node.aggregates.some((item) => item.alias === countAlias)) projections.push(expressionProjection(isGrain ? grainCountExpression(grain) : aggregateExpression(prefix, count, node.condition), count.alias));
   }
 
   const key = "projection" in base ? "projection" : "projections";
