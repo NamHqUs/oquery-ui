@@ -147,6 +147,32 @@ describe("compileGroupedBuilder", () => {
     expect(texts(statement)[2]).toBe("Seller.Orders.Count()");
   });
 
+  it("keeps an expanded collection's rows when its parent is collapsed: the parent becomes a count and the child's columns stay plain", () => {
+    const sellerBase = {
+      entity: "Sellers",
+      projections: [
+        { field: { kind: "field", field: "Id" }, alias: null },
+        { field: { kind: "field", field: "FirstName" }, alias: null },
+        { field: { kind: "field", field: "Orders.Id" }, alias: null },
+        { field: { kind: "field", field: "Orders.Items.Quantity" }, alias: null },
+      ],
+      sorts: null,
+    };
+    const builder: GroupedBuilder = {
+      groupKeys: ["Id", "FirstName"],
+      rootAggregates: [],
+      collections: [
+        { path: "Orders", aggregates: [], details: [{ field: "Id", numeric: false }], collapsed: true },
+        { path: "Orders.Items", aggregates: [], details: [{ field: "Quantity", numeric: true }] },
+      ],
+    };
+
+    const statement = compileGroupedBuilder(sellerBase, builder);
+
+    expect(texts(statement)).toEqual(["Id", "FirstName", "Orders.Count()", "Orders.Items.Quantity"]);
+    expect((statement as { isDistinct?: boolean }).isDistinct).toBeUndefined();
+  });
+
   it("rejects a root column of a nested collapse when the grain has no lookup to the root", () => {
     const builder: GroupedBuilder = {
       groupKeys: ["Name"],

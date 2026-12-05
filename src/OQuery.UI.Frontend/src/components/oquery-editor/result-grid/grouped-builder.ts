@@ -253,11 +253,17 @@ export function rootColumnsOf(columns: string[], collectionPaths: string[], buil
  * statement a display column becomes an aggregate of the collection (Max for numbers, Count otherwise), so the parent grain
  * stays unchanged. The base filter (WHERE on root fields) and sorts are kept; the grid view is applied later as before.
  */
-// A builder is grouped when it has a shown root aggregate or a collapsed collection. Those need one row per group, so display columns become
-// aggregates. A collection aggregate alone (Orders.Items.Count(Id)) is one value per row, so the rows and their plain columns stay as they are.
-// A hidden custom field does not group the grid: it only keeps its definition.
+// A builder is grouped when it has a shown root aggregate, or a collapsed collection whose rows are not kept by an expanded collection under it.
+// Those need one row per group, so display columns become aggregates. A collection aggregate alone (Orders.Items.Count(Id)) is one value per row,
+// so the rows and their plain columns stay as they are. A hidden custom field does not group the grid: it only keeps its definition.
 function isGroupedBuilder(builder: GroupedBuilder): boolean {
-  return builder.rootAggregates.some((aggregate) => !aggregate.hidden) || builder.collections.some((node) => node.collapsed);
+  if (builder.rootAggregates.some((aggregate) => !aggregate.hidden)) return true;
+  return builder.collections.some((node) => node.collapsed) && !keepsRowsUnderCollapse(builder);
+}
+
+// An expanded collection under a collapsed parent keeps its own rows: the parent is then only a count per row, so nothing groups the rows.
+function keepsRowsUnderCollapse(builder: GroupedBuilder): boolean {
+  return builder.collections.some((node) => !node.collapsed && builder.collections.some((parent) => parent.collapsed && node.path.toLowerCase().startsWith(`${parent.path.toLowerCase()}.`)));
 }
 
 export function compileGroupedBuilder(base: QueryStatementJson, builder: GroupedBuilder): QueryStatementJson {
@@ -283,11 +289,9 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
   for (const column of (builder.computed ?? []).filter((item) => !item.hidden))
     projections.push(expressionProjection(column.expression, column.alias));
 
-  // A collection under a collapsed parent is hidden with it, unless it is collapsed itself: its count is still one value per row.
-  const collapsedPaths = builder.collections.filter((node) => node.collapsed).map((node) => node.path.toLowerCase());
+  // An expanded collection under a collapsed parent keeps its rows (see keepsRowsUnderCollapse), so its columns stay plain.
   for (const node of builder.collections) {
     const lower = node.path.toLowerCase();
-    if (!node.collapsed && collapsedPaths.some((path) => lower.startsWith(`${path}.`))) continue;
     const isGrain = grain !== undefined && lower === grain.path.toLowerCase();
     const countAlias = countAliasOf(node.path);
     const isGrainCount = (item: GridAggregate) => isGrain && item.alias === countAlias && !item.field && !item.distinct && !item.condition;
