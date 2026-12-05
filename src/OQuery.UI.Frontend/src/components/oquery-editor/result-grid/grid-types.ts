@@ -1,6 +1,7 @@
 import type { GridSort, QueryResult, QueryStatementJson } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
 import type { GroupedBuilder } from "./grouped-builder";
+import type { InlineDeletePreview } from "./grid-delete-preview";
 
 // The OQuery text a run executed. Its SQL and OQuery views are generated only when the user opens them.
 export type InlineSqlSource = { text: string; context?: string; columnFilters?: Record<string, string>; sorts?: GridSort[] };
@@ -36,7 +37,7 @@ export function displayedTextOf(entry: InlineQueryResult, mode: InlineResultMode
   return null;
 }
 // openRelations reopens the Relations popup on this view, when the grid has one. The editor calls it after a rebuild that kept the popup open.
-export type InlineResultView = { node: HTMLElement; height: number; mainHeight: number; fullMainHeight: number; openRelations?: () => void };
+export type InlineResultView = { node: HTMLElement; height: number; mainHeight: number; fullMainHeight: number; previewHeight?: number; openRelations?: () => void };
 
 // A null value is a database NULL; it is what a Boolean editor's NULL state and a cleared datetime produce.
 export type InlineCellChange = {
@@ -159,6 +160,8 @@ export type InlineGridOptions = {
   lookup?: InlineLookupOptions;
   relationPicker?: InlineRelationPicker;
   drawer?: InlineLookupDrawer;
+  // The cascade delete preview under the root grid. Undefined when no delete is being reviewed.
+  deletePreview?: InlineDeletePreview;
   attach?: InlineAttachOptions;
   // The sorts the user has asked for, read when a header is clicked. A reload may not have replaced entry yet.
   currentSorts?: () => GridSort[];

@@ -16,6 +16,10 @@ import {
   type InlineRowSelection,
 } from "./oquery-inline-result";
 import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
+import { buildDeletePreview, splitCascadeHeights, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
+import type { CascadeDiagram } from "./result-grid/grid-delete-diagram";
+import type { DomainRelation, MetadataEntity } from "../domains/domain-model";
+import { toDiagramRelationships, toDiagramTables } from "../domains/entity-diagram/diagram-model";
 import { collectionOwnerOf, countAliasOf, groupedBuilderOrNull, toggleCollapsedCollection, type ComputedColumn, type DetailColumn, type GroupedBuilder } from "./result-grid/grouped-builder";
 import { lookupExpression, lookupFilterColumn, lookupTargetForColumn, projectionItemTextsOf, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
 import { projectionColumn, projectionsOf, relationPrefixesOf, sourceColumnOf } from "./result-grid/grid-statement";
@@ -27,7 +31,7 @@ import { navigableRelationsForEntity, type EntityRelationView } from "../domains
 import { relationPickerChildren } from "./relation-picker-model";
 import type { InlineRelationPicker } from "./oquery-inline-result";
 
-type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement; dirty: boolean };
+type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed: boolean; view: InlineResultView; host: HTMLElement; dirty: boolean; previewState: InlineDeletePreviewState | undefined };
 // The lookup chain opened from one root foreign-key column: School, then District, and so on.
 // `gridNode` is the Records grid of the deepest level, kept so its scroll position survives a rebuild.
 // `staged` holds the checkbox choices (expression -> checked) that have not been applied to the root query yet.
@@ -77,6 +81,17 @@ function newLookupLevel(target: LookupTarget, column: string, keyValue?: string 
   return { target, page: 1, columnFilters, sorts: [], status: "loading", result: null, error: "", controller: null, color };
 }
 
+// The cascade's diagram: every entity of the domain, the relations between them, and each card's deleted-record count
+// (zero for entities the cascade does not reach).
+function cascadeDiagramOf(entities: MetadataEntity[], relations: DomainRelation[], state: InlineDeletePreviewState): CascadeDiagram {
+  const counts = new Map(state.entities.map((entity) => [entity.entityName, entity.rows.length]));
+  return {
+    tables: toDiagramTables(entities),
+    relationships: toDiagramRelationships(entities, relations),
+    badges: Object.fromEntries(entities.map((entity) => [entity.name, counts.get(entity.name) ?? 0])),
+  };
+}
+
 // Each Records grid has its own state (sort, filter, width, scroll), so its key is distinct from the root context's.
 function lookupGridKey(contextName: string): string {
   return `${contextName}\u0001lookup`;
@@ -95,6 +110,8 @@ export class InlineResultZones {
   private readonly anchorIds = new Map<string, string>();
   // Body height caps set by the splitter, kept while the context has a result.
   private readonly bodyHeights = new Map<string, number>();
+  // Delete preview heights set by its splitter, kept while the context has a result.
+  private readonly previewHeights = new Map<string, number>();
   private zoneLayout = new Map<string, InlineZoneLayout>();
   private zoneContexts = new Map<string, string>();
 
@@ -169,16 +186,18 @@ export class InlineResultZones {
       const contextName = block.contextName;
       const mode = this.modes.get(contextName) ?? "data";
       const collapsed = this.collapsed.has(contextName) || this.folded.has(contextName);
+      const previewState = this.previewStateFor(contextName);
       let cached = this.views.get(contextName);
       const retainingLoadingView = cached && !cached.dirty && cached.mode === mode && cached.collapsed === collapsed
+        && cached.previewState === previewState
         && cached.entry.status !== "failed" && entry.status === "loading" && entry.result !== null && cached.entry.result === entry.result;
       if (retainingLoadingView) {
         cached.entry = entry;
         setInlineResultLoading(cached.view.node, true);
-      } else if (!cached || cached.dirty || cached.entry !== entry || cached.mode !== mode || cached.collapsed !== collapsed) {
+      } else if (!cached || cached.dirty || cached.entry !== entry || cached.mode !== mode || cached.collapsed !== collapsed || cached.previewState !== previewState) {
         const focus = captureInputFocus(cached?.view.node);
         const reopenRelations = this.relationsOpen(cached?.view.node) || this.awaitingRelations.has(contextName);
-        const view = this.buildView(contextName, entry, mode, collapsed);
+        const view = this.buildView(contextName, entry, mode, collapsed, previewState);
         view.node.style.marginRight = `${marginRight}px`;
         view.node.style.width = `${nodeWidth}px`;
         // Monaco resets the width of a zone's own DOM node on every layout, so the result is
@@ -197,7 +216,7 @@ export class InlineResultZones {
         restoreInlineScroll(contextName, view.node);
         const lookupGrid = this.lookups.get(contextName)?.gridNode;
         if (lookupGrid) restoreInlineScroll(lookupGridKey(contextName), lookupGrid);
-        cached = { entry, mode, collapsed, view, host, dirty: false };
+        cached = { entry, mode, collapsed, view, host, dirty: false, previewState };
         this.views.set(contextName, cached);
         restoreInputFocus(cached.view.node, focus);
         if (reopenRelations) this.reopenRelations(contextName);
@@ -223,6 +242,7 @@ export class InlineResultZones {
         this.relationStates.delete(name);
         this.collapsed.delete(name);
         this.bodyHeights.delete(name);
+        this.previewHeights.delete(name);
         this.dropLookup(name);
       }
     }
@@ -231,6 +251,7 @@ export class InlineResultZones {
       this.modes.clear();
       this.collapsed.clear();
       this.bodyHeights.clear();
+      this.previewHeights.clear();
     }
     // Monaco supports resizing/repositioning the original zone through layoutZone; do not detach its host.
     const kept = new Map<string, InlineZoneLayout>();
@@ -312,7 +333,7 @@ export class InlineResultZones {
     this.zoneContexts.clear();
   }
 
-  private buildView(contextName: string, entry: InlineQueryResult, mode: InlineResultMode, collapsed: boolean): InlineResultView {
+  private buildView(contextName: string, entry: InlineQueryResult, mode: InlineResultMode, collapsed: boolean, previewState: InlineDeletePreviewState | undefined): InlineResultView {
     const props = () => this.host.getProps();
     const isSelectedText = props().inlineResults?.[contextName]?.selectedQueryText !== undefined;
     const masters = this.collectionMastersFor(contextName, isSelectedText);
@@ -355,8 +376,55 @@ export class InlineResultZones {
       onColumnReorder: isSelectedText ? undefined : (columns) => props().onReorderInlineColumns?.(contextName, columns),
       onRemoveColumn: isSelectedText ? undefined : (column) => props().onRemoveInlineColumn?.(contextName, column),
       drawer: this.lookupDrawerFor(contextName),
+      deletePreview: previewState && this.deletePreviewFor(previewState),
       currentSorts: () => props().inlineResults?.[contextName]?.sqlSource?.sorts ?? [],
     });
+  }
+
+  // The delete preview belongs to the root grid it was opened from. A lookup's delete reports the root context too.
+  private previewStateFor(contextName: string): InlineDeletePreviewState | undefined {
+    const state = this.host.getProps().deletePreview;
+    return state?.contextName === contextName ? state : undefined;
+  }
+
+  private deletePreviewFor(state: InlineDeletePreviewState): InlineDeletePreview {
+    const { domain } = this.host.getProps();
+    return buildDeletePreview({
+      ...state,
+      height: this.previewHeights.get(state.contextName),
+      diagram: cascadeDiagramOf(domain.entities, domain.relations, state),
+      onResizeStart: (event) => this.startPreviewDrag(event, state.contextName),
+      onConfirm: () => this.host.getProps().onConfirmDeletePreview?.(),
+      onCancel: () => this.host.getProps().onCancelDeletePreview?.(),
+    });
+  }
+
+  // Dragging the top edge of the delete preview moves the boundary: the panel grows as the grid body shrinks, or the reverse.
+  // The body cap is kept while the drag runs, so the rows above the boundary stay in view.
+  private startPreviewDrag(event: PointerEvent, contextName: string): void {
+    const started = this.views.get(contextName);
+    const preview = started?.view.previewHeight;
+    if (event.button !== 0 || !started || preview === undefined || started.collapsed || this.lookups.has(contextName)) return;
+    const startY = event.clientY;
+    const start = { preview, body: started.view.mainHeight, fullBody: started.view.fullMainHeight };
+    // Window listeners outlive this node: the zone rebuilds the panel on every move, which replaces the splitter.
+    const move = (current: PointerEvent) => {
+      const next = splitCascadeHeights(start, startY - current.clientY);
+      this.previewHeights.set(contextName, next.preview);
+      if (next.body >= start.fullBody) this.bodyHeights.delete(contextName);
+      else this.bodyHeights.set(contextName, Math.round(next.body));
+      const cached = this.views.get(contextName);
+      if (cached) cached.dirty = true;
+      this.sync();
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   }
 
   private contextEntity(contextName: string): string | undefined {
@@ -412,12 +480,16 @@ export class InlineResultZones {
       for (let count = 1; count < parts.length; count += 1) addCollection(parts.slice(0, count).join("."));
     }
     // A projection can name its collection without the column name showing it: Employees.PerformanceReviews.AvgIf(...) AS AverageRating.
+    // A projection can name its collection without the column name showing it: Employees.PerformanceReviews.AvgIf(...) AS AverageRating.
     const prefixesOfColumn = new Map<string, string[]>();
+    const fieldPathOfColumn = new Map<string, string>();
     for (const projection of projectionsOf(entry.statement)) {
       const column = projectionColumn(projection);
       if (column === undefined) continue;
       const prefixes = relationPrefixesOf(projection);
       prefixesOfColumn.set(column, prefixes);
+      const field = (projection as { field?: { kind?: string; field?: string } }).field;
+      if (field?.kind === "field" && field.field !== undefined) fieldPathOfColumn.set(column, field.field);
       for (const prefix of prefixes) addCollection(prefix);
     }
     // The deepest collection a projection names is the column's owner, so Employees.PerformanceReviews wins over Employees.
@@ -448,13 +520,15 @@ export class InlineResultZones {
     // belong to this collection too, unless a nested collection owns them.
     const flatFieldsOf = (collection: { path: string; fields: GroupableField[] }): DetailColumn[] => {
       const prefix = `${collection.path.toLowerCase()}.`;
-      return resultColumns()
-        .filter((column) => column.toLowerCase().startsWith(prefix) && !column.includes("("))
-        .filter((column) => collectionOwnerOf(column, paths, null)?.toLowerCase() === collection.path.toLowerCase())
-        .map((column) => {
-          const field = column.slice(prefix.length);
-          return { field, numeric: collection.fields.find((candidate) => candidate.name.toLowerCase() === field.toLowerCase())?.numeric ?? false };
-        });
+      const ownerOf = (column: string) => collectionOwnerOf(column, paths, null) ?? columnOwners.get(column);
+      return resultColumns().flatMap((column) => {
+        if (column.includes("(") || ownerOf(column)?.toLowerCase() !== collection.path.toLowerCase()) return [];
+        // An aliased column (Items.Order.Channel Channel) keeps its source path, so its field is read from that path.
+        const source = fieldPathOfColumn.get(column) ?? column;
+        if (!source.toLowerCase().startsWith(prefix)) return [];
+        const field = source.slice(prefix.length);
+        return [{ field, numeric: collection.fields.find((candidate) => candidate.name.toLowerCase() === field.toLowerCase())?.numeric ?? false }];
+      });
     };
     // The custom fields the editor text already defines. `Employees.Count(Id) TotalEmployees` in Employees becomes a computed field of
     // Employees with the expression `Count(Id)`, so the popup lists it and the grid reads its alias as an Employees column.

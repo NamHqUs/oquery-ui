@@ -41,6 +41,12 @@ function fieldProjection(field: string): unknown {
   return { field: { kind: "field", field }, alias: null };
 }
 
+// The field path a plain field projection reads, such as Items.Order.Channel. Undefined for other projections.
+function fieldPathOf(projection: unknown): string | undefined {
+  const field = (projection as { field?: { kind?: string; field?: string } }).field;
+  return field?.kind === "field" ? field.field : undefined;
+}
+
 // The column a collapsed collection gets: `Orders.Count()`. It starts with the path, so the grid groups it under that master.
 export function countAliasOf(path: string): string {
   return `${path}.Count()`;
@@ -287,11 +293,23 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
 
   const key = "projection" in base ? "projection" : "projections";
   const compiled = { ...base, [key]: projections };
+  // A base sort on a column the statement no longer shows (a collapsed collection's field) is left out until the collection expands.
+  // When the field is shown again under its path (Items.Order.Channel), the sort follows it there. The base keeps its sorts, so expanding restores them.
+  const shown = new Set(projections.map(projectionColumn));
+  const resolveSort = (sort: unknown): unknown | null => {
+    const field = (sort as { field?: { kind?: string; field?: string } }).field;
+    if (field?.kind !== "field" || shown.has(field.field)) return sort;
+    const source = fieldPathOf(baseProjections.find((item) => projectionColumn(item) === field.field));
+    const target = source === undefined ? undefined : projections.find((item) => fieldPathOf(item) === source);
+    const column = target === undefined ? undefined : projectionColumn(target);
+    return column === undefined ? null : { ...(sort as object), field: { kind: "field", field: column } };
+  };
+  const keptSorts = (Array.isArray(base.sorts) ? base.sorts : []).map(resolveSort).filter((sort) => sort !== null);
+  if (!grouped) return { ...compiled, sorts: keptSorts.length > 0 ? keptSorts : null };
   // A collection filter in WHERE joins its rows, so a root-grain grouping returns DISTINCT root rows. DISTINCT needs every
-  // ORDER BY column in the select list, so the rows are ordered by the first group key unless the base has its own sorts.
-  if (!grouped) return compiled;
+  // ORDER BY column in the select list, so the rows are ordered by the first group key unless a kept base sort applies.
   const [firstKey] = builder.groupKeys;
-  const sorts = Array.isArray(base.sorts) && base.sorts.length > 0 ? base.sorts : firstKey ? [{ field: { kind: "field", field: firstKey }, direction: 0 }] : base.sorts;
+  const sorts = keptSorts.length > 0 ? keptSorts : firstKey ? [{ field: { kind: "field", field: firstKey }, direction: 0 }] : null;
   return { ...compiled, isDistinct: true, sorts };
 }
 

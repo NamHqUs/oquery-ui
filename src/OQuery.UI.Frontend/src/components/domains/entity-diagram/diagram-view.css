@@ -380,7 +380,6 @@
 .diagram-table-card.compact {
   min-width: 0;
   min-height: 30px;
-  max-width: 128px;
 }
 
 .diagram-table-card.compact.expanded {
@@ -592,6 +591,37 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.diagram-table-badge {
+  flex: none;
+  margin-left: auto;
+  min-width: 18px;
+  padding: 1px 6px;
+  box-sizing: border-box;
+  color: #ff9b9b;
+  border: 1px solid #71333d;
+  border-radius: 9px;
+  background: #43252c;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.diagram-table-badge.is-zero {
+  color: #8b93a3;
+  border-color: #3a404c;
+  background: #262b35;
+}
+
+.diagram-table-card.no-toggle .diagram-table-header {
+  padding-right: 9px !important;
+}
+
+.diagram-table-card.compact .diagram-table-header {
+  min-height: 0;
+  height: 100%;
+  min-width: 0;
 }
 
 .diagram-column-toggle {

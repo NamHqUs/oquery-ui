@@ -13,6 +13,7 @@ import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, get
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
 import type { InlineCellChange, InlineRowSelection } from "./oquery-inline-result";
 import type { GroupedBuilder } from "./result-grid/grouped-builder";
+import type { InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
 import type { LookupRowsQuery } from "./lookup-drawer";
 import type { InlineLookupColumnChanges } from "./lookup-projection";
 import { InlineResultZones } from "./oquery-inline-zones";
@@ -85,6 +86,10 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onDeleteInlineRows?: (contextName: string, rows: InlineRowSelection[]) => void;
   // Deletes the selected rows of a lookup's Records grid after confirmation. `onDone` runs after a completed delete.
   onDeleteLookupRows?: (contextName: string, result: QueryResult, rows: InlineRowSelection[], onDone: () => void) => void;
+  // The cascade delete preview, shown under the root grid of its context. Its buttons call the two handlers below.
+  deletePreview?: InlineDeletePreviewState | null;
+  onConfirmDeletePreview?: () => void;
+  onCancelDeletePreview?: () => void;
   inlineResults?: Record<string, InlineQueryResult>;
   onClearInlineResult?: (contextName: string) => void;
 };
@@ -151,7 +156,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
   const {
     textOverride, disabled = false, onBlur,
     functionDefinitions, errorFunctionName = "", errorPosition = null, errorMessage = "",
-    compact = false, showGutter = true, showLineNumbers = true, showFoldControls = true, gutterWidth = 16, fontSize = 13,    onExecuteContext, suggestionEntitiesMetadata, inlineResults, onClearInlineResult,
+    compact = false, showGutter = true, showLineNumbers = true, showFoldControls = true, gutterWidth = 16, fontSize = 13,    onExecuteContext, suggestionEntitiesMetadata, inlineResults, onClearInlineResult, deletePreview,
   } = props;
   const instanceId = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const hostRef = useRef<HTMLDivElement>(null);
@@ -494,7 +499,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
     refreshDecorations();
     // syncInlineZones reads the latest results through latestRef.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inlineResults]);
+  }, [inlineResults, deletePreview]);
 
   useLayoutEffect(() => {
     if (textOverride === undefined) return;

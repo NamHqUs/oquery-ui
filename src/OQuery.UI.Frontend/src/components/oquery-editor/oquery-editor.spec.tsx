@@ -412,7 +412,7 @@ describe("inline grid layout", () => {
     expect(outside).toHaveBeenCalledTimes(2);
   });
 
-  it("reserves one action bar for row selection while pending edits stay in the toolbar", () => {
+  it("keeps row selection's Delete in the toolbar without reserving an action bar, and pending edits stay in the toolbar", () => {
     const context = "LayoutActions";
     const entry = {
       status: "succeeded" as const,
@@ -431,9 +431,10 @@ describe("inline grid layout", () => {
     selector.checked = true;
     selector.dispatchEvent(new Event("change", { bubbles: true }));
     const changed = build();
-    expect(changed.height).toBeGreaterThan(initial.height);
-    expect(changed.node.querySelectorAll(".query-oquery-inline-actions-group")).toHaveLength(1);
+    expect(changed.node.querySelector(".query-oquery-inline-actions")).toBeNull();
+    expect(changed.height).toBe(initial.height);
     expect(changed.node.querySelector(".query-oquery-inline-tools")?.textContent).toContain("Save (1)");
+    expect(changed.node.querySelector(".query-oquery-inline-tools")?.textContent).not.toContain("Delete");
     clearInlineChanges(context);
   });
 

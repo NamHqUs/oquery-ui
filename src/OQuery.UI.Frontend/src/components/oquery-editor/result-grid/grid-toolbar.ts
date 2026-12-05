@@ -231,6 +231,18 @@ function buildTools(context: ToolbarContext): HTMLElement {
     if (sorts.length) sortButton.append(el("span", "query-oquery-inline-tool-badge", String(sorts.length)));
     tools.append(sortButton);
   }
+  if (options.onDeleteRows && state.selection.size > 0) {
+    const count = state.selection.size;
+    tools.append(button({
+      className: "query-oquery-inline-tool is-danger",
+      label: `Delete (${count})`,
+      title: `Delete the ${count} selected ${count === 1 ? "row" : "rows"} and the records that cascade from them`,
+      iconName: "trash",
+      iconSize: 13,
+      disabled: locked,
+      onClick: () => options.onDeleteRows?.([...state.selection.values()]),
+    }));
+  }
   return tools;
 }
 

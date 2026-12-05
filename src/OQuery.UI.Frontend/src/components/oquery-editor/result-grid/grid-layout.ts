@@ -24,11 +24,13 @@ export type GridLayoutInput = {
   // Height of the master header row above the column header. Zero when the grid has no masters.
   masterHeight?: number;
   drawerHeight?: number;
+  // Height of the delete preview panel, placed below the root grid's rows and action bar. Zero when none is shown.
+  previewHeight?: number;
   // The user's cap on the body height. Rows beyond it scroll inside the body. Undefined fits all rows.
   maxBodyHeight?: number;
 };
 
-export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; fullMainHeight: number; footHeight: number; height: number; drawerTop: number };
+export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; fullMainHeight: number; footHeight: number; height: number; drawerTop: number; previewTop: number };
 
 // The zone is as tall as its content so Data, SQL, and OQuery results do not create an internal vertical scroll.
 export function computeGridLayout(input: GridLayoutInput): GridLayout {
@@ -57,5 +59,8 @@ export function computeGridLayout(input: GridLayoutInput): GridLayout {
   const border = input.variant === "full" ? 2 : 0;
   // The zone grows only when the overlay reaches below the rows and the action bar.
   const contentHeight = Math.max(mainHeight + footHeight, overlayBottom);
-  return { headHeight, bodyHeight, mainHeight, fullMainHeight, footHeight, height: headHeight + contentHeight + border, drawerTop };
+  const previewHeight = input.previewHeight ?? 0;
+  // The preview panel sits under the content, measured from the top of the zone (below the toolbar).
+  const previewTop = headHeight + contentHeight;
+  return { headHeight, bodyHeight, mainHeight, fullMainHeight, footHeight, height: previewTop + previewHeight + border, drawerTop, previewTop };
 }

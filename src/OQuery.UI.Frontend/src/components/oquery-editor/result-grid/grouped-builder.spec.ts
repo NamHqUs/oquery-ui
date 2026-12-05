@@ -62,6 +62,38 @@ describe("compileGroupedBuilder", () => {
     expect(projectionsOf(statement)[1]?.alias).toBe("LabResults.Count()");
   });
 
+  it("drops a base sort on a column a collapsed collection no longer projects, keeping sorts on shown columns", () => {
+    const sortedBase = {
+      ...base,
+      projections: [...base.projections, { field: { kind: "field", field: "Items.Channel" }, alias: "Channel" }],
+      sorts: [
+        { field: { kind: "field", field: "DiagnosisName" }, direction: 0 },
+      ],
+    };
+    const builder: GroupedBuilder = {
+      groupKeys: ["DiagnosisName"],
+      rootAggregates: [],
+      collections: [{ path: "Items", aggregates: [], details: [{ field: "Channel", numeric: false }], collapsed: true }],
+    };
+    const statement = compileGroupedBuilder(sortedBase, builder) as { sorts: { field: { field: string } }[] };
+    expect(statement.sorts.map((sort) => sort.field.field)).toEqual(["DiagnosisName"]);
+  });
+
+  it("restores a collapsed collection's sort when the collection expands again, since the base keeps its sorts", () => {
+    const sortedBase = {
+      ...base,
+      projections: [...base.projections, { field: { kind: "field", field: "Items.Channel" }, alias: "Channel" }],
+      sorts: [{ field: { kind: "field", field: "Channel" }, direction: 0 }],
+    };
+    const expanded: GroupedBuilder = {
+      groupKeys: ["DiagnosisName"],
+      rootAggregates: [],
+      collections: [{ path: "Items", aggregates: [], details: [{ field: "Channel", numeric: false }], collapsed: false }],
+    };
+    const statement = compileGroupedBuilder(sortedBase, expanded) as { sorts: { field: { field: string } }[] };
+    expect(statement.sorts.map((sort) => sort.field.field)).toEqual(["Items.Channel"]);
+  });
+
   it("keeps a collapsed collection's aggregates and adds no Count() when it has one", () => {
     const builder: GroupedBuilder = {
       groupKeys: ["DiagnosisName"],

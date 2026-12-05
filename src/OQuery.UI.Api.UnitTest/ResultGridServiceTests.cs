@@ -130,6 +130,25 @@ internal sealed class ResultGridServiceTests
     }
 
     [Test]
+    public void PreviewDeleteFollowsReportsAtEveryDepth()
+    {
+        // Ann (1) manages Bob (2), Bob manages Cy (3), Cy manages Dee (4). Deleting Bob takes Cy and Dee, never Ann.
+        using var keeper = new SqliteConnection($"Data Source=depth-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
+        keeper.Open();
+        Execute(keeper, """
+            CREATE TABLE Users (Id INTEGER PRIMARY KEY, Name TEXT, ManagerId INTEGER, Age INTEGER);
+            INSERT INTO Users VALUES (1, 'ann', NULL, 50), (2, 'bob', 1, 40), (3, 'cy', 2, 30), (4, 'dee', 3, 20);
+            """);
+        var service = CreateService(CreateRelatedDomain(), connectionString: keeper.ConnectionString);
+
+        var preview = service.PreviewDelete(new ResultGridDeleteRequest(
+            "p", "d", "User",
+            [new Dictionary<string, JsonElement?> { ["Id"] = Json("2") }]));
+
+        Assert.That(preview.Entities.Single().Rows.Select(row => row["Id"]), Is.EquivalentTo(new[] { "2", "3", "4" }));
+    }
+
+    [Test]
     public void PreviewTreeShowsRelationPathAndMarksCycleBackToAncestor()
     {
         using var keeper = OpenCycleDatabase(out var connectionString);

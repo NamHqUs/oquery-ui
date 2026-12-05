@@ -39,7 +39,7 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 | `grid-popover.ts` | One native-popover menu per grid: positioning, outside-click, Escape, and focus. |
 | `grid-toolbar.ts` | Toolbar (full and compact) and pager. |
 | `grid-table.ts` | Header row, filter row, body rows, cell editing, keyboard navigation, resize, and reorder. |
-| `grid-actions.ts` | The compact, horizontally scrollable bottom action bar for edits, row selection, and staged lookup columns. |
+| `grid-actions.ts` | The compact, horizontally scrollable bottom action bar for staged lookup columns (Attach), and the toolbar's edit buttons. |
 | `grid-view.ts` | `buildInlineResultView(options)`: composes the parts and the lookup drawer split. |
 | `../lookup-drawer.ts` | Lookup title (breadcrumb) and the overlay section that hosts the lookup's Records grid. The Records grid is a compact grid built from the same options; its title bar carries the breadcrumb. |
 | `../oquery-inline-result.ts` | Facade that re-exports the public API, so the playground imports are unchanged. |
@@ -138,17 +138,39 @@ The Playground's Entities panel renders an opened entity with the same model (`r
 
 ### Action bar (30px, only when needed)
 
-`● 3 edits [Changed only] [Discard] [Save changes] | 2 rows [Clear] [Delete selected] | 2 columns [Attach (2)]`
+`2 columns [Attach (2)]`
 
-The action bar keeps each action group at its natural compact width and scrolls horizontally in narrow lookup grids instead of shrinking buttons into overlapping or clipped controls.
+The action bar keeps each action group at its natural compact width and scrolls horizontally in narrow lookup grids instead of shrinking buttons into overlapping or clipped controls. Row **Delete (n)** is in the grid toolbar, next to the other tools, and appears only while rows are selected; pending cell edits take over the toolbar as before (`● 3 edits [Changed only] [Discard] [Save changes]`).
 
 ### Lookup overlay
 
 - Opening a lookup overlays the root grid. The lookup is full width and starts directly under the root column header, covering the root filter row and rows. Nothing is split and the root grid is not dimmed, but it is locked while the lookup is open: its filter, sort, and paging tools, column sorting, column menus, resize, and drag reorder are disabled. Alt-click on a foreign-key header still opens another lookup, which replaces the chain.
 - The lookup has no tabs and no field list. Its one compact Records grid shows the entity, 10 rows per page, and edits and deletes rows the same way as the root grid (Save/Discard, delete preview, then the lookup and its root reload). Cancel closes an open lookup, and its title bar is the same row as the grid toolbar: the relation-colored icon and breadcrumb `DepartmentId › Department › Location` (earlier crumbs go back to that level), then the record count, the filter toggle and Reset, the sort button, the pager, and the close button, which drops the chain.
-- Adding a column to the query is done from the lookup grid's header checkbox or its column menu (Relation section: Add to query / Remove from query). Checks are staged while the lookup is open; the **Attach (n)** button in the bottom action bar (next to Save and Delete, with icons, a raised `#1b202b` background, a 28px height, 3px margin and `6px` left/right padding in a 36px footer; groups have no divider lines) applies them all at once to the root query and closes the lookup. It stays visible while the lookup is open; `n` is the number of staged changes and can be 0 after the user unticks back to the root query. Its header lookup buttons open deeper levels.
+- Adding a column to the query is done from the lookup grid's header checkbox or its column menu (Relation section: Add to query / Remove from query). Checks are staged while the lookup is open; the **Attach (n)** button in the bottom action bar (with icons, a raised `#1b202b` background, a 28px height, 3px margin and `6px` left/right padding in a 36px footer; groups have no divider lines) applies them all at once to the root query and closes the lookup. It stays visible while the lookup is open; `n` is the number of staged changes and can be 0 after the user unticks back to the root query. Its header lookup buttons open deeper levels.
 - The overlay keeps a fixed height for a full page (10 rows, so loading does not change the zone). The zone grows only when the overlay reaches below the root grid's rows. When the root grid is collapsed, the overlay takes the full zone height.
 - The active lookup is kept per context while the chain is open.
+
+### Delete preview (cascade result)
+
+- The preview is no longer a modal dialog. It is a panel inside the root grid's zone, directly below the root grid and its action bar, so the user reviews the delete next to the rows it came from. Opening it does not change the root rows or their selection.
+- The panel is laid out like the lookup drawer: the zone height includes the panel height, and the panel is positioned at the bottom of the zone. When a lookup is open, the panel sits below the lookup overlay. When the root grid is collapsed, the panel is not shown.
+- A splitter on the panel's top edge is the boundary between the grid body and the panel. Dragging it up grows the panel and shrinks the grid body by the same amount; dragging down does the reverse. The panel stays between 160px and 640px (default 300px), and the body keeps its header and one row. Each move rebuilds the zone; the split is kept per context while the result exists. The split math is `splitCascadeHeights` in `grid-delete-preview.ts`.
+- The header has the summary line (total records, tables, and selected rows, or the progress text while deleting) and a Diagram / Data toggle. The footer has **Cancel** and **Delete all**.
+- **Diagram view**: the Domain Diagram (`DiagramView`, read-only) with every domain entity and the relations between them. Each card shows its deleted-record count as a badge at the right of its name; entities with no deletes show a gray `0`. Cards have no expand-columns control, and clicking or double-clicking a card does not open the database explorer. A card is as wide as its name plus its badge, and the rendered width matches the layout width, so relation lines meet the card edges.
+- **Data view**: a Relation Tree on the left and a grid on the right. The tree nests each entity under the relation path that reached it (for example `Sellers › Members`), with a collapse/expand control per node and the count of records this delete removes. A record reached again on another path is not counted twice. Clicking a node shows its records in the grid, which has a sticky header, click-to-sort headers (ascending, descending, off), a filter row (contains, case-insensitive), and a footer with the row range, page controls, and a rows-per-page choice (default 10). The tree and grid state are kept per cascade (`CascadeDataState` in `grid-delete-data.ts`), so a splitter drag keeps them.
+- The view choice and the diagram are kept per cascade (keyed by the preview's `tree`), so a splitter drag or a zone rebuild keeps them.
+- The panel state lives in the playground (`deletePreview`, with `contextName`, `progress`, `entities`, and `tree`) and reaches the editor as a prop. The data is the existing `ResultGridDeletePreviewEntity[]` plus `tree` (`ResultGridDeleteNode[]`); no API change.
+
+### Cascade read (backend)
+
+- Only collection relations (`RelationType.Collection`) between entities the selected row reaches become edges. Lookups never cascade.
+- The cascade is read with set statements that never recurse, so `UNION` drops repeated records on every dialect (SQL Server allows only `UNION ALL` in a recursive CTE, and a recursive walk over cyclic data does not stop by itself).
+- Level 0 is the selected rows. Level k is one non-recursive CTE per entity holding the records that a walk of k collection edges reaches. Each level joins to the level before it, so no key list is sent.
+- A level that adds no new record ends the walks: every later level only revisits records already found.
+- Each level's edges are also read joined to their parent. Each link is kept once, which gives the tree and the delete order.
+- Dialects without recursive CTEs keep the level-by-level reader (one `IN` list per level).
+- Tab counts are the distinct records per entity from this read. Rows and links are read per edge, not per level.
+- Verified: the grid backend tests on SQLite, and a temporary SQL Server check of the cyclic and manager-chain cases (run against a throwaway database, dropped afterwards).
 
 ## 4. Unchanged contracts
 

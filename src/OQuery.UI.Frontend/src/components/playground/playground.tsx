@@ -37,8 +37,8 @@ import {
 import { builtinFilterOperators } from "../oquery-editor/filter-operators";
 import CopilotThread from "./copilot-chat/copilot-thread";
 import type { HeaderAction } from "../shared/page-header/page-header-actions";
-import DeleteDiagram from "./delete-diagram";
-import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange, type ResultGridDeleteNode, type ResultGridDeletePreviewEntity } from "../../services/result-grid-service";
+import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange } from "../../services/result-grid-service";
+import type { InlineDeletePreviewState } from "../oquery-editor/result-grid/grid-delete-preview";
 import type { InlineRowSelection } from "../oquery-editor/oquery-inline-result";
 
 const ENTITY_ROW_HEIGHT = 28;
@@ -182,69 +182,6 @@ function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: { 
       <div className="playground-name-actions">
         <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>
         <button type="button" className="button danger" onClick={onConfirm}>{confirmLabel}</button>
-      </div>
-    </div>
-  </div>;
-}
-
-function DeleteTree({ nodes }: { nodes: ResultGridDeleteNode[] }) {
-  return <ul className="playground-delete-tree">
-    {nodes.map((node, index) => <li key={index}>
-      <div className="playground-delete-tree-row">
-        {node.relation && <span className="playground-delete-tree-relation">{node.relation} →</span>}
-        <strong>{node.entityName}</strong>
-        <span className="playground-delete-tree-values">{Object.entries(node.values).slice(0, 3).map(([column, value]) => `${column} ${value ?? "NULL"}`).join(" · ")}</span>
-        {node.status !== "new" && <em className={`playground-delete-tree-status ${node.status}`}>{node.status === "cycle" ? "cycle to its own ancestor" : "already in the tree"}</em>}
-      </div>
-      {node.children.length > 0 && <DeleteTree nodes={node.children} />}
-    </li>)}
-  </ul>;
-}
-
-function DeletePreviewDialog({ selectedCount, entities, totalRows, tree, progress, onConfirm, onCancel }: {
-  selectedCount: number;
-  entities: ResultGridDeletePreviewEntity[];
-  totalRows: number;
-  tree: ResultGridDeleteNode[];
-  progress: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const [planView, setPlanView] = useState<"tree" | "diagram">("tree");
-  return <div className="playground-name-backdrop" onClick={progress ? undefined : onCancel}>
-    <div className="playground-name-dialog playground-delete-preview" role="dialog" aria-modal="true" aria-labelledby="delete-preview-title" onClick={(event) => event.stopPropagation()}>
-      <h2 id="delete-preview-title">Review cascade delete</h2>
-      <p>{progress || `This will delete ${totalRows} record${totalRows === 1 ? "" : "s"} across ${entities.length} entit${entities.length === 1 ? "y" : "ies"}, starting from ${selectedCount} selected row${selectedCount === 1 ? "" : "s"}.`}</p>
-      <div className="playground-delete-plan-header">
-        <h3 className="playground-delete-preview-heading-tree">Delete plan</h3>
-        <div className="playground-delete-plan-toggle" role="tablist" aria-label="Plan view">
-          <button type="button" role="tab" aria-selected={planView === "tree"} className={planView === "tree" ? "active" : ""} onClick={() => setPlanView("tree")}>Tree</button>
-          <button type="button" role="tab" aria-selected={planView === "diagram"} className={planView === "diagram" ? "active" : ""} onClick={() => setPlanView("diagram")}>Diagram</button>
-        </div>
-      </div>
-      <div className="playground-delete-tree-wrap">
-        {planView === "tree" ? <DeleteTree nodes={tree} /> : <DeleteDiagram tree={tree} />}
-      </div>
-      <h3 className="playground-delete-preview-heading-tree">By table</h3>
-      <div className="playground-delete-preview-list">
-        {entities.map((entity) => <section key={entity.entityName} className="playground-delete-preview-item">
-          <div className="playground-delete-preview-heading">
-            <strong>{entity.entityName}</strong>
-            <span>{entity.rows.length} record{entity.rows.length === 1 ? "" : "s"}</span>
-          </div>
-          {entity.rows.length > 0 && <div className="playground-delete-preview-table-wrap">
-            <table className="playground-delete-preview-table">
-              <thead><tr>{entity.columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
-              <tbody>{entity.rows.map((row, rowIndex) => <tr key={rowIndex}>
-                {entity.columns.map((column) => <td key={column}>{row[column] ?? "NULL"}</td>)}
-              </tr>)}</tbody>
-            </table>
-          </div>}
-        </section>)}
-      </div>
-      <div className="playground-name-actions">
-        {!progress && <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>}
-        <button type="button" className="button danger" onClick={onConfirm} disabled={Boolean(progress)}>{progress || "Delete all"}</button>
       </div>
     </div>
   </div>;
@@ -544,17 +481,12 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [pendingUpdate, setPendingUpdate] = useState<{ text: string; reasons: string[]; contextName?: string } | null>(null);
   const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [deletePreview, setDeletePreview] = useState<{
+  const [deletePreview, setDeletePreview] = useState<(InlineDeletePreviewState & {
     entityName: string;
     rows: Record<string, string>[];
-    selectedCount: number;
-    entities: ResultGridDeletePreviewEntity[];
-    totalRows: number;
-    tree: ResultGridDeleteNode[];
     // Runs once the rows are deleted; each grid (root or lookup) decides what to reload.
     onDeleted: () => void;
-  } | null>(null);
-  const [deleteProgress, setDeleteProgress] = useState("");
+  }) | null>(null);
   const noticeId = notice?.id;
 
   const noticePinned = notice?.pinned;
@@ -1130,8 +1062,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     await requeryInlineContext(contextName, gridViewOf(contextName));
     onDone();
   };
-  // Previews the delete of the selected rows; the confirmation runs onDeleted.
-  const deleteResultRows = async (result: QueryResult, selected: InlineRowSelection[], onDeleted: () => void) => {
+  // Previews the delete of the selected rows under the root grid of `contextName`; the confirmation runs onDeleted.
+  const deleteResultRows = async (contextName: string, result: QueryResult, selected: InlineRowSelection[], onDeleted: () => void) => {
     if (!projectId || !domainId || selected.length === 0) return;
     const keyColumns = result.keyColumns ?? [];
     if (keyColumns.length === 0 || selected.some((row) => keyColumns.some((column) => !(column in row.keyValues)))) {
@@ -1141,7 +1073,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const rows = selected.map(({ keyValues }) => keyValues);
     try {
       const preview = await previewResultGridDelete(projectId, domainId, result.name, rows);
-      setDeletePreview({ entityName: result.name, rows, selectedCount: selected.length, entities: preview.entities, totalRows: preview.totalRows, tree: preview.tree, onDeleted });
+      setDeletePreview({ contextName, entityName: result.name, rows, selectedCount: selected.length, entities: preview.entities, tree: preview.tree, totalRows: preview.totalRows, progress: "", onDeleted });
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }
@@ -1149,30 +1081,31 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const deleteInlineRows = async (contextName: string, selected: InlineRowSelection[]) => {
     const result = inlineResults[contextName]?.result;
     if (!result) return;
-    await deleteResultRows(result, selected, () => {
+    await deleteResultRows(contextName, result, selected, () => {
       clearInlineChanges(contextName);
       dispatch(clearInlineResult(contextName));
     });
   };
   const deleteLookupRows = async (contextName: string, result: QueryResult, rows: InlineRowSelection[], onDone: () => void) => {
-    await deleteResultRows(result, rows, () => {
+    await deleteResultRows(contextName, result, rows, () => {
       void requeryInlineContext(contextName, gridViewOf(contextName));
       onDone();
     });
   };
   const confirmDeletePreview = async () => {
     if (!deletePreview || !projectId || !domainId) return;
-    setDeleteProgress("Deleting selected records…");
+    setDeletePreview({ ...deletePreview, progress: "Deleting selected records…" });
     try {
       const deleted = await deleteResultGridRows(projectId, domainId, deletePreview.entityName, deletePreview.rows);
       notify(`Deleted ${deleted.deletedRows} record${deleted.deletedRows === 1 ? "" : "s"}.`, "success");
       deletePreview.onDeleted();
       setDeletePreview(null);
     } catch (error) {
-      setDeleteProgress("");
+      setDeletePreview((current) => current && { ...current, progress: "" });
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }
   };
+  const cancelDeletePreview = () => setDeletePreview(null);
 
   return <div className="playground-shell">
       <PlaygroundHeading title={savedPlaygroundId ? headerTitleOf(playgroundName) || "Saved playground" : "Query playground"} dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onReload={reloadCurrent} onSave={savePlaygroundClick} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
@@ -1181,7 +1114,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
       {reloadConfirmOpen && <ConfirmDialog title="Discard unsaved changes?" message="Reloading replaces the editor with the saved playground. Unsaved changes will be lost." confirmLabel="Discard and reload" onConfirm={() => { setReloadConfirmOpen(false); performReload(); }} onCancel={() => setReloadConfirmOpen(false)} />}
       {pendingUpdate && <ConfirmDialog title="Confirm update" message={`${pendingUpdate.reasons.join("\n")}\n\nContinue?`} confirmLabel="Update rows" onConfirm={() => { const pending = pendingUpdate; setPendingUpdate(null); confirmPendingUpdate(pending); }} onCancel={() => setPendingUpdate(null)} />}
-      {deletePreview && <DeletePreviewDialog selectedCount={deletePreview.selectedCount} entities={deletePreview.entities} totalRows={deletePreview.totalRows} tree={deletePreview.tree} progress={deleteProgress} onConfirm={confirmDeletePreview} onCancel={() => { setDeleteProgress(""); setDeletePreview(null); }} />}
       {notice && <div className={`playground-toast ${notice.kind}`} role="status" aria-live="polite">
         <Icon name={notice.kind === "error" ? "close" : "check"} size={14} />
         <span>{notice.text}</span>
@@ -1260,6 +1192,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onDeleteInlineRows={deleteInlineRows}
           onSaveLookupChanges={saveLookupChanges}
           onDeleteLookupRows={deleteLookupRows}
+          deletePreview={deletePreview}
+          onConfirmDeletePreview={confirmDeletePreview}
+          onCancelDeletePreview={cancelDeletePreview}
         />
       </div>
     </section>

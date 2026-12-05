@@ -56,42 +56,24 @@ export function buildEditButtons(options: InlineGridOptions, state: GridUiState,
   return [changedOnly, discard, save];
 }
 
-// One bar for the row selection, then attach, all aligned right. Pending cell edits live in the grid toolbar.
-export function buildActionBar(options: InlineGridOptions, state: GridUiState): HTMLElement | null {
-  const selection = state.selection;
-  const hasSelection = selection.size > 0 && !!options.onDeleteRows;
+// One bar for attaching the checked lookup columns, aligned right. Row delete lives in the grid toolbar; pending cell edits too.
+export function buildActionBar(options: InlineGridOptions): HTMLElement | null {
   const attach = options.attachSelection;
-  const hasAttach = !!attach;
-  if (!hasSelection && !hasAttach) return null;
+  if (!attach) return null;
   const bar = el("div", "query-oquery-inline-actions");
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", `${options.contextName} pending actions`);
 
-  if (hasSelection) {
-    const group = el("div", "query-oquery-inline-actions-group is-selection");
-    const remove = button({
-      className: "button danger",
-      label: `Delete (${selection.size})`,
-      text: `Delete (${selection.size})`,
-      iconName: "trash",
-      onClick: () => options.onDeleteRows?.([...selection.values()]),
-    });
-    group.append(remove);
-    bar.append(group);
-  }
-
-  if (hasAttach) {
-    const group = el("div", "query-oquery-inline-actions-group is-attach");
-    const apply = button({
-      className: "button secondary",
-      label: `Attach (${attach.count})`,
-      text: `Attach (${attach.count})`,
-      iconName: "attach",
-      title: "Attach the checked columns to the root query and close the lookup",
-      onClick: attach.onApply,
-    });
-    group.append(apply);
-    bar.append(group);
-  }
+  const group = el("div", "query-oquery-inline-actions-group is-attach");
+  const apply = button({
+    className: "button secondary",
+    label: `Attach (${attach.count})`,
+    text: `Attach (${attach.count})`,
+    iconName: "attach",
+    title: "Attach the checked columns to the root query and close the lookup",
+    onClick: attach.onApply,
+  });
+  group.append(apply);
+  bar.append(group);
   return bar;
 }

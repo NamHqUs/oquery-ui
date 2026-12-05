@@ -462,14 +462,14 @@ describe("result grid", () => {
     selector.checked = true;
     selector.dispatchEvent(new Event("change", { bubbles: true }));
     const selection = render();
-    expect(selection.node.querySelectorAll(".query-oquery-inline-actions")).toHaveLength(1);
+    expect(selection.node.querySelector(".query-oquery-inline-actions")).toBeNull();
     button(selection.node, "Delete (1)").click();
     expect(selection.actions.delete).toHaveBeenCalledWith([{ rowIndex: 0, keyValues: { Id: "1" } }]);
     button(selection.node, "Discard").click();
     const discarded = render();
     expect(discarded.node.querySelector(".is-changed")).toBeNull();
     expect(discarded.node.querySelectorAll("tbody tr")).toHaveLength(2);
-    expect(discarded.node.querySelector(".query-oquery-inline-actions")?.textContent).toContain("Delete (1)");
+    expect(discarded.node.querySelector(".query-oquery-inline-tools")?.textContent).toContain("Delete (1)");
   });
 
   it("selects and clears every row on the page from the header checkbox", () => {
@@ -481,7 +481,7 @@ describe("result grid", () => {
     expect(selected.node.querySelector<HTMLInputElement>('[aria-label="Select all rows on this page"]')!.checked).toBe(true);
     button(selected.node, "Delete (2)").click();
     expect(actions.delete).toHaveBeenCalledWith([{ rowIndex: 0, keyValues: { Id: "1" } }, { rowIndex: 1, keyValues: { Id: "2" } }]);
-    expect(selected.node.querySelector(".query-oquery-inline-actions")?.textContent).not.toContain("Clear");
+    expect(selected.node.querySelector(".query-oquery-inline-tools")?.textContent).not.toContain("Clear");
   });
 
   it("renders a compact grid read-only without save and delete handlers", () => {

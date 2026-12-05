@@ -261,28 +261,13 @@ public sealed class ResultGridService(
                     relation.RefKeys.Select(key => key.DbColumn).ToList(),
                     relation.Name)))
             .ToList();
+        // Dialects with recursive CTEs read the cascade in set statements. The others read it level by level below.
+        if (context.Dialect.SupportsRecursiveCte)
+            return ReadCascadeBySet(context, connection, transaction, keys, request.Rows, edges, schema);
         var byName = new Dictionary<string, CascadeEntity>(StringComparer.OrdinalIgnoreCase);
         var discovered = new List<CascadeEntity>();
 
-        CascadeEntity Materialize(string entityName)
-        {
-            if (byName.TryGetValue(entityName, out var existing))
-                return existing;
-            var entity = context.Domain.Entities.FirstOrDefault(item => string.Equals(item.Name, entityName, StringComparison.OrdinalIgnoreCase))
-                ?? throw new ResultGridValidationException($"Relation references unknown entity '{entityName}'.");
-            if (entity.IsRawSql || string.IsNullOrWhiteSpace(entity.DbTable))
-                throw new ResultGridValidationException($"Related entity '{entityName}' has no physical table, so its rows cannot be read.");
-            var table = FindTable(schema, entity);
-            var keyColumns = table.Columns.Where(column => column.IsPrimaryKey).Select(column => column.Name).ToList();
-            if (keyColumns.Count == 0)
-                throw new ResultGridValidationException($"Table '{table.Name}' has no primary-key metadata, so its related rows cannot be identified.");
-            var fields = entity.Fields.Select(field => new CascadeField(field.Name, field.DbColumn ?? field.Name)).ToList();
-            var selectColumns = keyColumns.Concat(fields.Select(field => field.DbColumn)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var cascade = new CascadeEntity(entity, table, fields, keyColumns, selectColumns);
-            byName[entity.Name] = cascade;
-            discovered.Add(cascade);
-            return cascade;
-        }
+        CascadeEntity Materialize(string entityName) => MaterializeEntity(context, schema, byName, discovered, entityName);
 
         // Phase 1 reads the closure level by level: one SELECT per relation per level, with all parent values in one IN list.
         // It records each parent-to-child link. Phase 2 walks those links depth-first in memory to build the tree.
@@ -363,6 +348,14 @@ public sealed class ResultGridService(
             frontier = next;
         }
 
+        return ArrangePlan(discovered, byName, records, links, rootKeys, edges, context.Dialect);
+    }
+
+    // Builds the tree and the delete order from the records and their parent-to-child links. Both cascade readers end here.
+    private static CascadePlan ArrangePlan(IReadOnlyList<CascadeEntity> discovered, IReadOnlyDictionary<string, CascadeEntity> byName,
+        IReadOnlyDictionary<string, CascadeRecord> records, IReadOnlyDictionary<string, List<(string Relation, string ChildKey)>> links,
+        IReadOnlyList<string> rootKeys, IReadOnlyList<CascadeEdge> edges, ISqlDialect dialect)
+    {
         // Three states per record: not yet expanded, on the current path, and finished. A record reached again while
         // finished is a repeat (same record, another path). Reached while on the path, it is a cycle, and its links are not followed.
         var onPath = new HashSet<string>(StringComparer.Ordinal);
@@ -407,7 +400,163 @@ public sealed class ResultGridService(
         foreach (var entity in discovered)
             Visit(entity);
 
-        return new CascadePlan(discovered, order, context.Dialect, roots);
+        return new CascadePlan(discovered, order, dialect, roots);
+    }
+
+    private static CascadeEntity MaterializeEntity(Context context, DatabaseSchema schema, Dictionary<string, CascadeEntity> byName,
+        List<CascadeEntity> discovered, string entityName)
+    {
+        if (byName.TryGetValue(entityName, out var existing))
+            return existing;
+        var entity = context.Domain.Entities.FirstOrDefault(item => string.Equals(item.Name, entityName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ResultGridValidationException($"Relation references unknown entity '{entityName}'.");
+        if (entity.IsRawSql || string.IsNullOrWhiteSpace(entity.DbTable))
+            throw new ResultGridValidationException($"Related entity '{entityName}' has no physical table, so its rows cannot be read.");
+        var table = FindTable(schema, entity);
+        var keyColumns = table.Columns.Where(column => column.IsPrimaryKey).Select(column => column.Name).ToList();
+        if (keyColumns.Count == 0)
+            throw new ResultGridValidationException($"Table '{table.Name}' has no primary-key metadata, so its related rows cannot be identified.");
+        var fields = entity.Fields.Select(field => new CascadeField(field.Name, field.DbColumn ?? field.Name)).ToList();
+        var selectColumns = keyColumns.Concat(fields.Select(field => field.DbColumn)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var cascade = new CascadeEntity(entity, table, fields, keyColumns, selectColumns);
+        byName[entity.Name] = cascade;
+        discovered.Add(cascade);
+        return cascade;
+    }
+
+    // Reads the cascade with set statements that never recurse, so UNION drops repeated records on every dialect (SQL Server
+    // allows only UNION ALL in a recursive CTE). Level 0 is the selected rows. Level k is one CTE per entity holding the records
+    // that a walk of k collection edges reaches. Each level joins to the level before it, so no key list is sent. A level that
+    // adds no new record ends the walks: every later level only revisits records already found.
+    // Each edge's rows are read joined to their parent, which gives the links the tree and the delete order use.
+    private static CascadePlan ReadCascadeBySet(Context context, IDbConnection connection, IDbTransaction? transaction,
+        IReadOnlyList<ValidatedColumn> keys, IReadOnlyList<IReadOnlyDictionary<string, JsonElement?>> selected,
+        IReadOnlyList<CascadeEdge> edges, DatabaseSchema schema)
+    {
+        var dialect = context.Dialect;
+        var byName = new Dictionary<string, CascadeEntity>(StringComparer.OrdinalIgnoreCase);
+        var discovered = new List<CascadeEntity>();
+        var root = MaterializeEntity(context, schema, byName, discovered, context.Entity.Name);
+        // Entities are discovered breadth-first from the root, so index 0 is the selected entity.
+        for (var next = 0; next < discovered.Count; next++)
+            foreach (var edge in edges.Where(item => string.Equals(item.ParentEntity, discovered[next].Entity.Name, StringComparison.OrdinalIgnoreCase)))
+                if (!byName.ContainsKey(edge.ChildEntity))
+                    MaterializeEntity(context, schema, byName, discovered, edge.ChildEntity);
+        var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var position = 0; position < discovered.Count; position++)
+            index[discovered[position].Entity.Name] = position;
+
+        // Edges leaving an entity the cascade never reaches cannot add records, so they take no part in the statements.
+        var reachable = edges.Where(edge => index.ContainsKey(edge.ParentEntity)).ToList();
+
+        // An entity's CTE columns: its primary key, plus the columns that the edges leaving it reference.
+        var nodeColumns = discovered
+            .Select(entity => entity.KeyColumns
+                .Concat(reachable.Where(edge => string.Equals(edge.ParentEntity, entity.Entity.Name, StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(edge => edge.ParentColumns))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList())
+            .ToList();
+
+        string Quote(string name) => dialect.QuoteIdentifier(name);
+        string Cte(int level, int entityIndex) => dialect.RenderCteIdentifier($"oq_level{level}_{entityIndex}");
+        string Header(int entityIndex) => string.Join(", ", nodeColumns[entityIndex].Select(Quote));
+        string Qualified(IEnumerable<string> columns, string alias) => string.Join(", ", columns.Select(column => $"{alias}.{Quote(column)}"));
+        // oq_c is the child table, and oq_p the parent's level CTE.
+        string JoinOn(CascadeEdge edge) => string.Join(" AND ", edge.ChildColumns.Select((column, position) =>
+            $"oq_c.{Quote(column)} = oq_p.{Quote(edge.ParentColumns[position])}"));
+
+        // The WITH clause grows by one level at a time. Level 0 is the selected rows, with the root predicate.
+        var definitions = new List<string>
+        {
+            $"{Cte(0, 0)}({Header(0)}) AS (SELECT {Header(0)} FROM {QuoteTable(dialect, root.Table)} WHERE {BuildRootPredicate(context, keys, selected)})",
+        };
+        var reached = new HashSet<(int Level, int Entity)> { (0, 0) };
+        // Each statement carries the whole WITH clause; the root keys are the statement's own parameters.
+        string BuildWith(IDbCommand command)
+        {
+            AddRootParameters(command, keys, selected);
+            return $"WITH {string.Join(",\n", definitions)}\n";
+        }
+
+        var records = new Dictionary<string, CascadeRecord>(StringComparer.Ordinal);
+        var links = new Dictionary<string, List<(string Relation, string ChildKey)>>(StringComparer.Ordinal);
+        var linkKeys = new HashSet<(string Parent, string Relation, string Child)>();
+        var rootKeys = new List<string>();
+        foreach (var row in SelectRows(connection, transaction, dialect, root, command =>
+                     {
+                         AddRootParameters(command, keys, selected);
+                         return BuildRootPredicate(context, keys, selected);
+                     }))
+        {
+            var record = new CascadeRecord(RecordKey(root, row), root, row);
+            rootKeys.Add(record.Key);
+            if (records.TryAdd(record.Key, record))
+                root.Rows.Add(row);
+        }
+
+        for (var level = 1; ; level++)
+        {
+            var added = 0;
+            foreach (var edge in reachable.Where(candidate => reached.Contains((level - 1, index[candidate.ParentEntity]))))
+            {
+                var parent = byName[edge.ParentEntity];
+                var child = byName[edge.ChildEntity];
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                var with = BuildWith(command);
+                command.CommandText = $"{with}SELECT {Qualified(child.SelectColumns, "oq_c")}, {Qualified(parent.KeyColumns, "oq_p")} " +
+                    $"FROM {Cte(level - 1, index[parent.Entity.Name])} oq_p INNER JOIN {QuoteTable(dialect, child.Table)} oq_c ON {JoinOn(edge)}";
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                    for (var column = 0; column < child.SelectColumns.Count; column++)
+                        values[child.SelectColumns[column]] = reader.IsDBNull(column) ? null : reader.GetValue(column);
+                    var childRow = new CascadeRow(child.KeyColumns.Select(key => values[key]).ToList(), values);
+                    var childRecord = new CascadeRecord(RecordKey(child, childRow), child, childRow);
+                    if (records.TryAdd(childRecord.Key, childRecord))
+                    {
+                        child.Rows.Add(childRow);
+                        added++;
+                    }
+
+                    var parentOffset = child.SelectColumns.Count;
+                    var parentValues = parent.KeyColumns
+                        .Select((_, key) => reader.IsDBNull(parentOffset + key) ? null : reader.GetValue(parentOffset + key))
+                        .ToList();
+                    var parentKey = KeyOf(parent.Entity.Name, parentValues);
+                    // A record reached at several levels is read again at each, so each link is kept once.
+                    if (!linkKeys.Add((parentKey, edge.RelationName, childRecord.Key)))
+                        continue;
+                    if (!links.TryGetValue(parentKey, out var parentLinks))
+                    {
+                        parentLinks = [];
+                        links[parentKey] = parentLinks;
+                    }
+                    parentLinks.Add((edge.RelationName, childRecord.Key));
+                }
+            }
+            if (added == 0)
+                break;
+
+            // Level `level` has an entity when an edge from an entity reached at the level before leads to it.
+            for (var entityIndex = 0; entityIndex < discovered.Count; entityIndex++)
+            {
+                var target = entityIndex;
+                var members = reachable
+                    .Where(edge => index[edge.ChildEntity] == target && reached.Contains((level - 1, index[edge.ParentEntity])))
+                    .Select(edge => $"SELECT {Qualified(nodeColumns[target], "oq_c")} FROM {QuoteTable(dialect, discovered[target].Table)} oq_c " +
+                        $"INNER JOIN {Cte(level - 1, index[edge.ParentEntity])} oq_p ON {JoinOn(edge)}")
+                    .ToList();
+                if (members.Count == 0)
+                    continue;
+                reached.Add((level, target));
+                definitions.Add($"{Cte(level, target)}({Header(target)}) AS (\n{string.Join("\nUNION\n", members)}\n)");
+            }
+        }
+
+        return ArrangePlan(discovered, byName, records, links, rootKeys, reachable, dialect);
     }
 
     private static DatabaseTable FindTable(DatabaseSchema schema, EntityDto entity)
@@ -458,7 +607,10 @@ public sealed class ResultGridService(
         => string.Join('\u001f', values.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)));
 
     private static string RecordKey(CascadeEntity entity, CascadeRow row)
-        => entity.Entity.Name + "\u001e" + RecordIdentity(row.Key);
+        => KeyOf(entity.Entity.Name, row.Key);
+
+    private static string KeyOf(string entityName, IEnumerable<object?> key)
+        => entityName + "\u001e" + RecordIdentity(key);
 
     // Matches a child row to the parent value that selected it. Text is compared case-insensitively, as most collations do.
     private static string MatchIdentity(IEnumerable<object?> values)

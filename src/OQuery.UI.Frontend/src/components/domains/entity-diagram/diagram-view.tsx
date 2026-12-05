@@ -62,9 +62,15 @@ type DiagramViewProps = {
   onOpenTable?: (table: DiagramTable) => void;
   navigationActions?: ReactNode;
   compactCards?: boolean;
+  // A count shown on each card by table name, such as the records a delete will remove.
+  badges?: Record<string, number>;
+  // Cards do not select, preview, or open tables; only their layout and column toggles respond.
+  readOnly?: boolean;
 };
 
 const CARD_WIDTH = 170;
+// Stable across renders, so memoized cards in read-only mode do not re-render on each parent update.
+const noopSelect = (): void => undefined;
 const CARD_HEIGHT = 77;
 const COLLAPSED_CARD_HEIGHT = 34;
 const COMPACT_CARD_HEIGHT = 30;
@@ -124,6 +130,12 @@ function compactCardWidth(name, columns = [], expanded = false) {
     ? Math.max(name.length, ...columns.map((column) => column.name.length))
     : name.length;
   return Math.max(60, longestText * 7 + 41);
+}
+
+// A compact card holds its name and its count badge on one line, so the badge's width is reserved too.
+function compactCardWidthWithBadge(name, badge) {
+  if (badge === undefined) return compactCardWidth(name);
+  return compactCardWidth(name) + String(badge).length * 7 + 23;
 }
 
 // Popup sections: a Fields title and list, then a Relations title and list. Each height count includes its title row.
@@ -661,6 +673,9 @@ type DiagramCardProps = {
   expanded: boolean;
   selected: boolean;
   status: DiagramCardStatus;
+  badge?: number;
+  // The expand-columns control. The cascade diagram has none: its cards show the name and the count only.
+  toggleable: boolean;
   onSelect: (table: DiagramTable) => void;
   onPreview: (table: DiagramTable) => void;
   onToggleExpand: (cardKey: string) => void;
@@ -680,6 +695,8 @@ const DiagramCard = memo(function DiagramCard({
   expanded,
   selected,
   status,
+  badge,
+  toggleable,
   onSelect,
   onPreview,
   onToggleExpand,
@@ -690,7 +707,7 @@ const DiagramCard = memo(function DiagramCard({
   const statusLabel = cardStatusLabels[status];
   return (
     <article
-      className={`diagram-table-card${compact ? " compact" : ""}${expanded ? " expanded" : ""}${selected ? " selected" : ""}${status === "editing" ? " changed" : ""}`}
+      className={`diagram-table-card${compact ? " compact" : ""}${expanded ? " expanded" : ""}${selected ? " selected" : ""}${status === "editing" ? " changed" : ""}${toggleable ? "" : " no-toggle"}`}
       style={{ left: x, top: y, width, height }}
       aria-label={`${table.name}${selected ? " (selected)" : ""}${statusLabel ? ` (${statusLabel})` : ""}`}
     >
@@ -712,17 +729,20 @@ const DiagramCard = memo(function DiagramCard({
         {!compact && table.dbTable && table.dbTable !== table.name && (
           <span className="diagram-table-schema">{table.dbTable}</span>
         )}
+        {badge !== undefined && <span className={badge > 0 ? "diagram-table-badge" : "diagram-table-badge is-zero"} title={`${badge} to delete`}>{badge}</span>}
       </button>
-      <button
-        type="button"
-        className="diagram-column-toggle"
-        aria-label={`${expanded ? "Collapse" : "Expand"} columns for ${table.name}`}
-        aria-expanded={expanded}
-        onClick={() => onToggleExpand(cardKey)}
-        title={expanded ? "Collapse columns" : "Expand columns"}
-      >
-        <Icon name={expanded ? "chevron-down" : "chevron-right"} size={13} />
-      </button>
+      {toggleable && (
+        <button
+          type="button"
+          className="diagram-column-toggle"
+          aria-label={`${expanded ? "Collapse" : "Expand"} columns for ${table.name}`}
+          aria-expanded={expanded}
+          onClick={() => onToggleExpand(cardKey)}
+          title={expanded ? "Collapse columns" : "Expand columns"}
+        >
+          <Icon name={expanded ? "chevron-down" : "chevron-right"} size={13} />
+        </button>
+      )}
     </article>
   );
 });
@@ -739,6 +759,8 @@ export default function DiagramView({
   onOpenTable,
   navigationActions,
   compactCards = false,
+  badges,
+  readOnly = false,
 }: DiagramViewProps) {
   const dispatch = useDispatch();
   const { schema, schemaStatus, schemaError } = useSelector((state) => state.database);
@@ -834,6 +856,8 @@ export default function DiagramView({
   const layoutSource = layoutSize;
   const layoutDirection = layoutSource.width > layoutSource.height * 1.15 ? "RIGHT" : "DOWN";
 
+  const cardWidthFor = (table) => compactCardWidthWithBadge(table.name, badges?.[table.name]);
+
   const layoutKey = JSON.stringify({
     tables: (renderedGroup?.tables || []).map((table) => cardKey(table)),
     relationships: relationships.map((relation) => [relation.from, relation.to]),
@@ -849,7 +873,7 @@ export default function DiagramView({
     }
     let cancelled = false;
     const nodeSize = compactCards
-      ? (table) => ({ width: compactCardWidth(table.name), height: COMPACT_CARD_HEIGHT })
+      ? (table) => ({ width: cardWidthFor(table), height: COMPACT_CARD_HEIGHT })
       : () => ({ width: CARD_WIDTH, height: COLLAPSED_CARD_HEIGHT });
     createCompactLayout(renderedGroup.tables, relationships, layoutDirection, nodeSize)
       .then((nextLayout) => {
@@ -1011,7 +1035,7 @@ export default function DiagramView({
 
   // The card is the header only; expanded fields and relations render in a popup below it.
   function cardSizeFor(table) {
-    if (compactCards && table) return { width: compactCardWidth(table.name), height: COMPACT_CARD_HEIGHT };
+    if (compactCards && table) return { width: cardWidthFor(table), height: COMPACT_CARD_HEIGHT };
     return { width: layout.cardWidth, height: COLLAPSED_CARD_HEIGHT };
   }
 
@@ -1211,8 +1235,10 @@ export default function DiagramView({
                 expanded={Boolean(expandedTables[key])}
                 selected={selectedTableName === table.name}
                 status={cardStatus(table.name)}
-                onSelect={selectTable}
-                onPreview={previewTable}
+                badge={badges?.[table.name]}
+                toggleable={!readOnly}
+                onSelect={readOnly ? noopSelect : selectTable}
+                onPreview={readOnly ? noopSelect : previewTable}
                 onToggleExpand={toggleExpanded}
                 onHeaderPointerDown={startDrag}
                 onHeaderPointerMove={moveDrag}

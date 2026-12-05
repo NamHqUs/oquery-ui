@@ -21,6 +21,16 @@ export type ResultGridDeletePreviewEntity = {
   rows: Record<string, string | null>[];
 };
 
+// One occurrence of a record in the cascade tree. Status: "new", "repeated", or "cycle".
+export type ResultGridDeleteNode = {
+  id: string;
+  entityName: string;
+  relation: string | null;
+  values: Record<string, string | null>;
+  status: "new" | "repeated" | "cycle";
+  children: ResultGridDeleteNode[];
+};
+
 type ResultGridUpdateRow = {
   keyValues: Record<string, string>;
   values: Record<string, string | null>;
@@ -39,17 +49,6 @@ export async function updateResultGrid(
     body: JSON.stringify({ projectId, domainId, entityName, rows }),
   });
 }
-
-// One occurrence of a record in the delete tree. relation is the collection that reached it (null for a selected row).
-// status: "new" is deleted with its parent, "repeated" is already in the tree on another path, "cycle" is its own ancestor.
-export type ResultGridDeleteNode = {
-  id: string;
-  entityName: string;
-  relation: string | null;
-  values: Record<string, string | null>;
-  status: "new" | "repeated" | "cycle";
-  children: ResultGridDeleteNode[];
-};
 
 export function previewResultGridDelete(
   projectId: string,

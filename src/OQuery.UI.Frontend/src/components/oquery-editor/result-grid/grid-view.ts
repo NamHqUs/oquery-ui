@@ -110,10 +110,11 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const visibleRows = state.changedOnly && state.changes.size > 0
     ? new Set([...state.changes.values()].map((change) => change.rowIndex)).size
     : rows.length;
-  const hasActions = mode === "data" && showTable
-    && ((state.selection.size > 0 && !!options.onDeleteRows) || !!options.attachSelection);
+  const hasActions = mode === "data" && showTable && !!options.attachSelection;
   const hasMasterRow = showTable && mode === "data" && showsMasterRow(entry.result?.columns ?? [], options.collections);
   const drawer = showTable ? options.drawer : undefined;
+  // A collapsed grid has no rows to review a delete against, so its preview waits until the grid opens again.
+  const preview = collapsed ? undefined : options.deletePreview;
   // An open lookup locks the whole root grid; its inert state and dimming are applied by setInlineResultLoading and the CSS.
   const locked = !!drawer;
   const layout = computeGridLayout({
@@ -128,6 +129,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     hasActions,
     masterHeight: hasMasterRow ? INLINE_MASTER_HEIGHT : 0,
     drawerHeight: drawer?.height,
+    previewHeight: preview?.height,
     maxBodyHeight: options.maxBodyHeight,
   });
 
@@ -207,10 +209,16 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     node.append(main);
   }
   if (hasActions && !collapsed) {
-    const bar = buildActionBar(options, state);
+    const bar = buildActionBar(options);
     if (bar) node.append(bar);
+  }
+  if (preview) {
+    // Positioned under the content so a lookup overlay or the action bar never covers it.
+    // Positioned under the content so a lookup overlay or the action bar never covers it.
+    preview.node.style.top = `${layout.previewTop}px`;
+    node.append(preview.node);
   }
   node.append(popover.node);
   setInlineResultLoading(node, loading);
-  return { node, height: layout.height, mainHeight: layout.mainHeight, fullMainHeight: layout.fullMainHeight, openRelations };
+  return { node, height: layout.height, mainHeight: layout.mainHeight, fullMainHeight: layout.fullMainHeight, previewHeight: preview?.height, openRelations };
 }
