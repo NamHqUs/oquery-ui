@@ -1265,12 +1265,20 @@
   background: #1b202b;
 }
 
+.query-oquery-inline-relation-crumbs {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #252f45;
+}
+
 .query-oquery-inline-relation-section-head {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 21px;
   margin-bottom: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #252f45;
 }
 
 .query-oquery-inline-relation-section-head > .query-oquery-inline-relation-group {
@@ -1333,6 +1341,46 @@
   padding: 0 4px;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+.query-oquery-inline-relation-add-custom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 28px;
+  margin-top: 8px;
+  border: 1px dashed #3c4d70;
+  border-radius: 5px;
+  background: transparent;
+  color: #a9bde5;
+  font-size: 11px;
+}
+
+.query-oquery-inline-relation-add-custom:hover {
+  background: #1b2942;
+  color: #ffffff;
+}
+
+.query-oquery-inline-relation-row.is-custom {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: rgba(57, 78, 123, .16);
+}
+
+.query-oquery-inline-relation-row.is-custom > .query-oquery-inline-relation-name {
+  flex: 1 1 auto;
+}
+
+.query-oquery-inline-relation-row.is-custom .button {
+  width: 22px;
+  height: 22px;
+  padding: 0 !important;
 }
 
 /* The Visible fields list takes the height of its panel, so it scrolls inside the popup at any size. */
@@ -1604,6 +1652,31 @@ button.query-oquery-inline-relation-remove {
 button.query-oquery-inline-relation-remove:focus-visible {
   outline: 1px solid var(--grid-accent);
   outline-offset: 1px;
+}
+
+button.query-oquery-inline-relation-custom-edit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0 !important;
+  border: 0;
+  background: none;
+  color: #b4c0d6;
+  cursor: pointer;
+}
+
+button.query-oquery-inline-relation-custom-edit:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+button.query-oquery-inline-relation-custom-edit > svg {
+  flex: none;
+  width: 12px !important;
+  height: 12px !important;
 }
 
 .query-oquery-inline-relation-alias {
@@ -2581,6 +2654,69 @@ button.query-oquery-inline-relation-remove:focus-visible {
   font-size: 11px;
 }
 
+.query-oquery-inline-custom-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.query-oquery-inline-custom-name {
+  box-sizing: border-box;
+  width: 100%;
+  height: 26px;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid #2a3550;
+  border-radius: 4px;
+  background: #0b1120;
+  color: #dce5f5;
+  font: 11px var(--grid-ui-font);
+}
+
+.query-oquery-inline-custom-name:focus {
+  border-color: var(--grid-accent);
+  outline: none;
+}
+
+.query-oquery-inline-custom-modes {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.query-oquery-inline-custom-modes .button {
+  flex: 1 1 0;
+  height: 26px;
+  padding: 0 8px !important;
+  border: 1px solid #2a3550;
+  border-radius: 4px;
+  background: #141d30;
+  color: #a9b8d4;
+  font-size: 11px !important;
+}
+
+.query-oquery-inline-custom-modes .button:hover,
+.query-oquery-inline-custom-modes .button.is-selected {
+  background: #263757;
+  color: #ffffff;
+}
+
+.query-oquery-inline-relation-back {
+  align-self: flex-start;
+  height: 22px;
+  margin-bottom: 6px;
+  padding: 0 8px !important;
+  border: 1px solid #2a3550;
+  border-radius: 4px;
+  color: #a9b8d4;
+  font-size: 11px !important;
+}
+
+.query-oquery-inline-custom[hidden] {
+  display: none;
+}
+
 .query-oquery-inline-custom-item {
   display: flex;
   align-items: center;
@@ -2761,7 +2897,8 @@ button.query-oquery-inline-relation-remove:focus-visible {
   color: var(--grid-danger, #e5484d);
 }
 
-.query-oquery-inline-custom .button.query-oquery-inline-group-remove {
+.query-oquery-inline-custom .button.query-oquery-inline-group-remove,
+.query-oquery-inline-custom .button.query-oquery-inline-group-edit {
   flex: none;
   width: 22px;
   height: 22px;
@@ -2778,9 +2915,18 @@ button.query-oquery-inline-relation-remove:focus-visible {
 }
 
 .query-oquery-inline-custom-apply .button {
-  height: 22px;
+  box-sizing: border-box;
+  height: 24px;
+  min-height: 24px;
   padding: 0 8px !important;
+  border: 1px solid transparent;
   border-radius: 4px;
   font-size: 10px !important;
+  line-height: 1 !important;
+}
+
+.query-oquery-inline-custom-apply .button > svg {
+  width: 12px;
+  height: 12px;
 }
 

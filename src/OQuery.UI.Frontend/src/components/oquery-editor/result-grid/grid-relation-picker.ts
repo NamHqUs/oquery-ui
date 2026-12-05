@@ -4,7 +4,7 @@ import { columnGroupOf, moveColumn } from "../relation-picker-model";
 import { ALIAS_PATTERN, createCustomColumnsEditor, type CustomScope } from "./grid-custom-columns";
 import type { GridPopover } from "./grid-popover";
 import type { InlineRelationNode, InlineRelationPicker } from "./grid-types";
-import { aliasesOfBuilder, dropGroupedAliases, groupedBuilderOrNull, type GroupedBuilder } from "./grouped-builder";
+import { aliasesOfBuilder, dropGroupedAliases, groupedBuilderOrNull, isGroupedHidden, setGroupedHidden, type GroupedBuilder } from "./grouped-builder";
 
 // A rendered row and its label, kept so filtering can hide it.
 type Entry = { label: string; element: HTMLElement };
@@ -54,20 +54,30 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const displayedSection = el("div", "query-oquery-inline-relation-section");
   const fieldsList = el("div", "query-oquery-inline-relation-fields");
   // The grouping the popup edits: the committed one, plus custom columns staged here. Only Apply writes it. `builderStaged` says it changed.
-  let stagedBuilder: GroupedBuilder | null = picker.masters?.builder ?? null;
+  // The builder the grid shows. It moves with each create, update, or delete, which write to the grid at once.
+  let committedBuilder: GroupedBuilder | null = picker.masters?.builder ?? null;
+  // The grouping the popup edits: the committed one, plus visibility changes staged for Apply. `builderStaged` says it changed.
+  let stagedBuilder: GroupedBuilder | null = committedBuilder;
   let builderStaged = false;
   // Custom columns are edited on the popup's current scope: the root, or the collection relation it is opened into.
+  // Create, update, and delete write the grouping at once, so the grid shows them without Apply; the popup stays open.
   const customEditor = picker.masters
     ? createCustomColumnsEditor({
       builder: () => stagedBuilder,
       onStage: (next) => {
-        stagedBuilder = next;
-        builderStaged = true;
-        render();
-        updateControls();
+        commitCustom(next);
+        showFields();
       },
     })
     : null;
+  function commitCustom(next: GroupedBuilder | null): void {
+    stagedBuilder = next;
+    committedBuilder = next;
+    builderStaged = false;
+    picker.masters?.onBuilderChange(next);
+    render();
+    updateControls();
+  }
   // A collection the popup navigated into is its own aggregate scope, even when the grid shows none of its columns.
   const scopeOf = (context: string | null): CustomScope | null => {
     const masters = picker.masters;
@@ -108,7 +118,24 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     onClick: () => applyChanges(),
   });
 
-  const isChecked = (expression: string) => pending.get(expression) ?? picker.isAttached(expression);
+  // A custom field is checked unless its hidden flag is set; hiding keeps its definition in the grouping. A deleted custom field stays unchecked
+  // until Apply removes it. Other fields are checked by the staged pending value, or by the grid.
+  const isCustom = (expression: string): boolean => aliasesOfBuilder(stagedBuilder).includes(expression);
+  const isDeletedCustom = (expression: string): boolean => !isCustom(expression) && aliasesOfBuilder(committedBuilder).includes(expression);
+  const isChecked = (expression: string): boolean => {
+    if (isCustom(expression)) return !isGroupedHidden(stagedBuilder, expression);
+    if (isDeletedCustom(expression)) return false;
+    return pending.get(expression) ?? picker.isAttached(expression);
+  };
+  // Checks or unchecks a column. A custom field's hidden flag is staged in the grouping; other columns are staged in pending.
+  const setChecked = (expression: string, checked: boolean): void => {
+    if (stagedBuilder && isCustom(expression)) {
+      stagedBuilder = setGroupedHidden(stagedBuilder, expression, !checked);
+      builderStaged = true;
+      return;
+    }
+    pending.set(expression, checked);
+  };
 
   const sameColumn = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
@@ -158,8 +185,8 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     const added = [...pending]
       .filter(([expression, checked]) => checked && !columns.some((column) => sameColumn(column, expression)))
       .map(([expression]) => expression);
-    // Staged custom columns the grid does not show yet are listed as checked, until the popup unchecks them.
-    const stagedCustom = aliasesOfBuilder(stagedBuilder).filter((name) => !columns.some((column) => sameColumn(column, name)) && pending.get(name) !== false);
+    // Custom columns the grid does not show yet are listed as checked, until the popup hides them.
+    const stagedCustom = aliasesOfBuilder(stagedBuilder).filter((name) => !columns.some((column) => sameColumn(column, name)) && isChecked(name));
     added.push(...stagedCustom.filter((name) => !added.includes(name)));
     const current = [...columns.filter((column) => isChecked(column)), ...added];
     if (!stagedOrder) return groupedColumns(current);
@@ -201,7 +228,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     const actionIcon = icon(action, 12);
     actionIcon.classList.add("query-oquery-inline-relation-action");
     box.addEventListener("change", () => {
-      pending.set(expression, box.checked);
+      setChecked(expression, box.checked);
       render();
       focusCheckbox(expression);
     });
@@ -229,7 +256,26 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   };
 
   const fieldRow = (node: InlineRelationNode): HTMLElement => {
-    const row = checkRow(node.expression, node.label, "query-oquery-inline-relation-row is-field", "plus");
+    const custom = aliasesOfBuilder(stagedBuilder).some((alias) => sameColumn(alias, node.expression));
+    // A custom field is a field like any other: the plus adds it to Visible fields. Edit and delete sit after its name.
+    const row = checkRow(node.expression, node.label, custom ? "query-oquery-inline-relation-row is-field is-custom" : "query-oquery-inline-relation-row is-field", "plus");
+    if (custom) {
+      row.querySelector(".query-oquery-inline-relation-name")?.prepend(icon("function", 13));
+      row.append(button({
+        className: "button ghost query-oquery-inline-relation-custom-edit",
+        label: `Edit ${node.label}`,
+        iconName: "edit",
+        iconSize: 12,
+        onClick: () => showCustomEditor(node.expression),
+      }), button({
+        className: "button ghost query-oquery-inline-relation-custom-delete",
+        label: `Delete ${node.label}`,
+        iconName: "trash",
+        iconSize: 12,
+        onClick: () => removeCustom(node.expression),
+      }));
+      return row;
+    }
     const type = (node.dataType ?? "").toLowerCase();
     const typeIcon = type.includes("number") || type.includes("decimal") || type.includes("integer")
       ? "type-number"
@@ -256,12 +302,22 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       iconName: "close",
       iconSize: 12,
       onClick: () => {
-        pending.set(column, false);
+        setChecked(column, false);
         render();
       },
     });
     const label = el("div", "query-oquery-inline-relation-label");
     label.append(remove, nameOf(shortName));
+    // A custom field is edited here as well, without removing it from Visible fields.
+    if (isCustom(column)) {
+      label.append(button({
+        className: "button ghost query-oquery-inline-relation-custom-edit",
+        label: `Edit ${source}`,
+        iconName: "edit",
+        iconSize: 12,
+        onClick: () => showCustomEditor(column),
+      }));
+    }
     row.append(label);
     const alias = el("input", "query-oquery-inline-relation-alias");
     alias.type = "text";
@@ -335,10 +391,19 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     return [...lookupNodes, ...nodes.filter((node) => node.kind === "relation")];
   };
 
-  // Checked fields of the context are in the Visible fields section, so the Fields section lists only the unchecked ones.
+  const customNode = (alias: string): InlineRelationNode => ({
+    expression: alias,
+    label: alias,
+    kind: "field",
+    dataType: "custom",
+  });
+
   const buildSections = (nodes: InlineRelationNode[]): void => {
     contextFieldNodes = nodes.filter((node) => node.kind === "field");
-    fieldNodes = contextFieldNodes.filter((node) => !isChecked(node.expression));
+    // A custom field belongs to the context it was created in: its collection, or the root for root aggregates and computed columns.
+    const context = (state.context ?? "").toLowerCase();
+    const contextCustoms = aliasesOfBuilder(stagedBuilder).filter((alias) => (customOwnerOf(alias) ?? "").toLowerCase() === context);
+    fieldNodes = [...contextFieldNodes, ...contextCustoms.map(customNode)].filter((node) => !isChecked(node.expression));
     fieldEntries = fieldNodes.map((node) => ({ label: node.label, element: fieldRow(node) }));
   };
 
@@ -368,9 +433,8 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
 
   function updateControls(): void {
     const changes = stagedChanges();
-    // A query needs at least one column, so Apply stays off when the staged removals would leave none.
-    const remaining = picker.columns().filter((column) => !changes.remove.some((removed) => removed.toLowerCase() === column.toLowerCase())).length
-      + changes.attach.length;
+    // A query needs at least one column, so Apply stays off when the checked fields would leave none.
+    const remaining = displayedColumns().length;
     const invalidAlias = displayedColumns().some((column) => aliasError(column) !== null);
     const hasChanges = hasStagedChanges();
     applyButton.disabled = !hasChanges || remaining === 0 || invalidAlias;
@@ -383,23 +447,21 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     return changes.attach.length + changes.remove.length > 0 || orderChanged() || Object.keys(aliasChanges()).length > 0 || customChanged();
   }
 
-  // The custom columns the popup has unchecked, which Apply removes from the grouping.
-  const uncheckedCustoms = (): string[] => aliasesOfBuilder(stagedBuilder).filter((name) => pending.get(name) === false);
-  // True when the custom columns changed: a column was staged or unchecked. Apply then writes the whole grouping.
-  const customChanged = (): boolean => builderStaged || uncheckedCustoms().length > 0;
+  // True when the custom columns changed: a column was added, deleted, or shown or hidden. Apply then writes the whole grouping.
+  const customChanged = (): boolean => builderStaged;
 
   // Unchecks every displayed field, on any path. The staged changes are written only by Apply.
   function clearAllFields(): void {
-    for (const expression of displayedColumns()) pending.set(expression, false);
+    for (const expression of displayedColumns()) setChecked(expression, false);
     render();
   }
 
   // Apply writes the staged checks, the displayed order, and the alias names in one change. The order uses the names after the renames.
-  // Custom columns travel as the whole staged grouping, with the unchecked ones removed.
+  // Custom columns travel as the whole staged grouping; hidden ones stay in it, so their definitions are kept.
   function applyChanges(): void {
     if (!hasStagedChanges()) return;
     const changes = { ...stagedChanges(), aliases: aliasChanges(), order: displayedColumns().map(nameAfter) };
-    const builder = customChanged() ? (stagedBuilder && groupedBuilderOrNull(dropGroupedAliases(stagedBuilder, uncheckedCustoms()))) ?? null : undefined;
+    const builder = customChanged() ? stagedBuilder : undefined;
     if (picker.onApply(builder === undefined ? changes : { ...changes, builder }) === false) return;
     popover.close();
   }
@@ -597,6 +659,32 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   // The field list is always open: it has no title or toggle, so the search and the list read as one block.
   const fieldsSection = el("div", "query-oquery-inline-relation-section");
   fieldsSection.append(fieldsList);
+  let customPane: HTMLElement | null = null;
+  const addCustom = button({
+    className: "button query-oquery-inline-relation-add-custom",
+    label: "Add custom field",
+    text: "Add custom field",
+    iconName: "plus",
+    iconSize: 12,
+    onClick: () => showCustomEditor(),
+  });
+  fieldsSection.append(addCustom);
+  function showCustomEditor(alias?: string): void {
+    if (!customPane || !customEditor) return;
+    customPane.hidden = false;
+    fieldsPane.hidden = true;
+    if (alias) customEditor.openEdit(alias);
+    else customEditor.openAdd();
+  }
+  function showFields(): void {
+    fieldsPane.hidden = false;
+    if (customPane) customPane.hidden = true;
+  }
+  // Deletes a custom field at once: the grouping drops it and the grid requeries without it.
+  function removeCustom(alias: string): void {
+    if (!stagedBuilder) return;
+    commitCustom(groupedBuilderOrNull(dropGroupedAliases(stagedBuilder, [alias])));
+  }
 
   const searchRow = el("div", "query-oquery-inline-relation-search-row");
   searchRow.append(icon("search", 13), search);
@@ -605,34 +693,11 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const leftPanel = el("div", "query-oquery-inline-relation-panel is-available-panel");
   leftPanel.append(crumbs);
   if (customEditor) {
-    // A plain label titles each custom section: the custom columns are always shown, so there is nothing to collapse.
-    const labeled = (title: string, body: HTMLElement): HTMLElement => {
-      const section = el("div", "query-oquery-inline-custom-section");
-      section.append(el("div", "query-oquery-inline-custom-label", title), body);
-      return section;
-    };
-    const customPane = el("div", "query-oquery-inline-relation-pane");
-    customPane.append(labeled("Aggregate", customEditor.aggregateElement), labeled("Computed fields", customEditor.computedElement), customEditor.applyElement);
-    // The two tabs show one pane each; the Fields tab is selected first.
-    const tabList = el("div", "query-oquery-inline-relation-tabs");
-    tabList.setAttribute("role", "tablist");
-    const tabPanes = new Map<HTMLButtonElement, HTMLElement>();
-    const showPane = (selected: HTMLButtonElement): void => {
-      for (const [tab, pane] of tabPanes) {
-        const on = tab === selected;
-        tab.setAttribute("aria-selected", String(on));
-        tab.classList.toggle("is-selected", on);
-        pane.hidden = !on;
-      }
-    };
-    for (const [text, pane] of [["Fields", fieldsPane], ["Custom fields", customPane]] as const) {
-      const tab = button({ className: "query-oquery-inline-relation-tab", label: `${text} tab`, text, onClick: () => showPane(tab) });
-      tab.setAttribute("role", "tab");
-      tabPanes.set(tab, pane);
-      tabList.append(tab);
-    }
-    showPane(tabList.firstElementChild as HTMLButtonElement);
-    leftPanel.append(tabList, fieldsPane, customPane);
+    customPane = el("div", "query-oquery-inline-relation-pane");
+    const back = button({ className: "button ghost query-oquery-inline-relation-back", label: "Back to fields", text: "Back", iconName: "prev", iconSize: 12, onClick: () => showFields() });
+    customPane.append(back, customEditor.element);
+    customPane.hidden = true;
+    leftPanel.append(fieldsPane, customPane);
   } else {
     leftPanel.append(fieldsPane);
   }

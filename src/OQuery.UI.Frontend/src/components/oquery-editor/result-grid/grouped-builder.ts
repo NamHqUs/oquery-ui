@@ -5,7 +5,8 @@ export type AggregateFunction = "Count" | "Sum" | "Avg" | "Min" | "Max";
 
 // One aggregate of a root or collection. `field` is omitted for Count(), which counts rows. `condition` is an OQuery predicate
 // that goes inside the aggregate (CountIf), so it filters only this aggregate and never the parent rows.
-export type GridAggregate = { fn: AggregateFunction; field?: string; distinct?: boolean; condition?: string; alias: string };
+// `hidden` keeps a custom field in the grouping without showing it: the compiled statement leaves it out, and it stays until the user deletes it.
+export type GridAggregate = { fn: AggregateFunction; field?: string; distinct?: boolean; condition?: string; alias: string; hidden?: boolean };
 
 // A display column of a collection. It joins the query only when listed; a grouped query wraps it in an aggregate.
 export type DetailColumn = { field: string; numeric: boolean };
@@ -17,7 +18,7 @@ export type CollectionNode = { path: string; condition?: string; aggregates: Gri
 
 // A root column computed from the aggregates, such as `(100.0 * Sum(LabResults.CountIf(IsAbnormal = <True>))) / NullIf(Sum(LabResults.Count()), <0>)`.
 // `expression` is OQuery text; the server parses and validates it.
-export type ComputedColumn = { expression: string; alias: string };
+export type ComputedColumn = { expression: string; alias: string; hidden?: boolean };
 
 // The entity whose rows a grouped statement reports: the child entity of the shallowest collapsed collection's parent. `lookup` is the
 // lookup from that entity back to the root entity, which reads the root columns once per grain row.
@@ -156,6 +157,23 @@ export function aliasesOfBuilder(builder: GroupedBuilder | null): string[] {
   return [...builder.rootAggregates, ...builder.collections.flatMap((node) => node.aggregates), ...(builder.computed ?? [])].map((item) => item.alias);
 }
 
+/** Whether the aggregate or computed column named `alias` is hidden from the grid. False when the builder has no such column. */
+export function isGroupedHidden(builder: GroupedBuilder | null, alias: string): boolean {
+  const items = [...(builder?.rootAggregates ?? []), ...(builder?.collections.flatMap((node) => node.aggregates) ?? []), ...(builder?.computed ?? [])];
+  return items.some((item) => item.alias === alias && item.hidden === true);
+}
+
+/** The builder with the aggregate or computed column named `alias` shown or hidden. Its definition is kept either way. */
+export function setGroupedHidden(builder: GroupedBuilder, alias: string, hidden: boolean): GroupedBuilder {
+  const set = <T extends { alias: string; hidden?: boolean }>(items: T[]): T[] => items.map((item) => (item.alias === alias ? { ...item, hidden } : item));
+  return {
+    ...builder,
+    rootAggregates: set(builder.rootAggregates),
+    collections: builder.collections.map((node) => ({ ...node, aggregates: set(node.aggregates) })),
+    ...(builder.computed ? { computed: set(builder.computed) } : {}),
+  };
+}
+
 /** The builder without the aggregate and computed columns named in `aliases`. A collection left empty stays; groupedBuilderOrNull drops it. */
 export function dropGroupedAliases(builder: GroupedBuilder, aliases: string[]): GroupedBuilder {
   const drop = new Set(aliases);
@@ -235,17 +253,18 @@ export function rootColumnsOf(columns: string[], collectionPaths: string[], buil
  * statement a display column becomes an aggregate of the collection (Max for numbers, Count otherwise), so the parent grain
  * stays unchanged. The base filter (WHERE on root fields) and sorts are kept; the grid view is applied later as before.
  */
-// A builder is grouped when it has a root aggregate or a collapsed collection. Those need one row per group, so display columns become
+// A builder is grouped when it has a shown root aggregate or a collapsed collection. Those need one row per group, so display columns become
 // aggregates. A collection aggregate alone (Orders.Items.Count(Id)) is one value per row, so the rows and their plain columns stay as they are.
+// A hidden custom field does not group the grid: it only keeps its definition.
 function isGroupedBuilder(builder: GroupedBuilder): boolean {
-  return builder.rootAggregates.length > 0 || builder.collections.some((node) => node.collapsed);
+  return builder.rootAggregates.some((aggregate) => !aggregate.hidden) || builder.collections.some((node) => node.collapsed);
 }
 
 export function compileGroupedBuilder(base: QueryStatementJson, builder: GroupedBuilder): QueryStatementJson {
   const grain = builder.grain;
   if (grain && grain.path.includes(".")) throw new Error(`Collapsing ${grain.path} is not supported yet: collapse a top-level collection instead.`);
   if (grain && !grain.entity) throw new Error(`Collapsing ${grain.path} needs its entity.`);
-  if (grain && (builder.rootAggregates.length > 0 || (builder.computed?.length ?? 0) > 0))
+  if (grain && (builder.rootAggregates.some((aggregate) => !aggregate.hidden) || (builder.computed ?? []).some((column) => !column.hidden)))
     throw new Error(`Root aggregates and computed columns cannot be combined with collapsing ${grain.path} yet.`);
   const rebase = rebaserFor(grain);
   const grouped = isGroupedBuilder(builder);
@@ -258,9 +277,10 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
     if (field?.kind !== "field" || typeof field.field !== "string") throw new Error(`Group key ${column} cannot be read from ${grain.path}.`);
     return { field: { kind: "field", field: rebase(field.field) }, alias: column };
   });
-  for (const aggregate of builder.rootAggregates)
+  // A hidden custom field stays in the builder, so the grouping keeps its grain, but it is not projected.
+  for (const aggregate of builder.rootAggregates.filter((item) => !item.hidden))
     projections.push(expressionProjection(aggregateExpression("", aggregate, aggregate.condition), aggregate.alias));
-  for (const column of builder.computed ?? [])
+  for (const column of (builder.computed ?? []).filter((item) => !item.hidden))
     projections.push(expressionProjection(column.expression, column.alias));
 
   // A collection under a collapsed parent is hidden with it, unless it is collapsed itself: its count is still one value per row.
@@ -280,7 +300,7 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
     const count: GridAggregate = { fn: "Count", alias: countAliasOf(node.path) };
     // Aggregates follow the display columns, so a custom field added to a group ends that group.
     const pushAggregates = (): void => {
-      for (const aggregate of node.aggregates)
+      for (const aggregate of node.aggregates.filter((item) => !item.hidden))
         projections.push(expressionProjection(aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
     };
     if (node.collapsed) {

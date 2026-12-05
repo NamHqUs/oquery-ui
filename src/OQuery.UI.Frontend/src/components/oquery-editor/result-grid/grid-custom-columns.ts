@@ -1,8 +1,8 @@
 import { attachFieldSuggestions } from "./grid-field-suggest";
-import { button, el } from "./grid-dom";
+import { button, el, icon } from "./grid-dom";
 import type { GroupableField } from "./grid-types";
 import type { AggregateFunction, GridAggregate, GroupedBuilder } from "./grouped-builder";
-import { aliasesOfBuilder, groupedBuilderOrNull } from "./grouped-builder";
+import { aliasesOfBuilder, dropGroupedAliases, groupedBuilderOrNull, isGroupedHidden } from "./grouped-builder";
 
 const FUNCTIONS: AggregateFunction[] = ["Count", "Sum", "Avg", "Min", "Max"];
 export const ALIAS_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -11,17 +11,20 @@ export const ALIAS_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export type CustomScope = { path: string | null; title: string; fields: GroupableField[] };
 
 export type CustomColumnsEditor = {
+  element: HTMLElement;
   aggregateElement: HTMLElement;
   computedElement: HTMLElement;
   // Apply and its problem message. The popup places it at the foot of the Custom fields tab, so it stays with the custom columns.
   applyElement: HTMLElement;
   setScope: (scope: CustomScope | null) => void;
+  openAdd: () => void;
+  openEdit: (alias: string) => void;
 };
 
 // What the aggregate form holds. Count reads `column` (empty counts rows); the other functions read `expression`.
 export type AggregateForm = { fn: AggregateFunction; column: string; distinct: boolean; expression: string; condition: string };
 
-type AddState = AggregateForm & { touched: boolean };
+type AddState = AggregateForm;
 
 // The aggregate a form describes, without its alias, or the problem that stops Apply. Distinct applies to Count only.
 export function aggregateOfForm(form: AggregateForm): { aggregate: Omit<GridAggregate, "alias"> } | { problem: string } {
@@ -50,11 +53,22 @@ export function createCustomColumnsEditor(options: {
 }): CustomColumnsEditor {
   // A copy of the staged builder, so an edit changes the copy before onStage takes it back.
   const draftNow = (): GroupedBuilder => structuredClone(options.builder() ?? { groupKeys: [], rootAggregates: [], collections: [] });
-  const add: AddState = { fn: "Count", column: "", distinct: false, expression: "", condition: "", touched: false };
+  const add: AddState = { fn: "Count", column: "", distinct: false, expression: "", condition: "" };
   const computeState = { expression: "" };
+  // The form's kind: an aggregate of the popup's scope, or a computed root column.
+  let formMode: "aggregate" | "computation" = "aggregate";
+  // The field name is shared by both forms, so one input sits above the mode switch.
+  const nameInput = el("input", "query-oquery-inline-custom-name");
+  nameInput.type = "text";
+  nameInput.placeholder = "Field name";
+  nameInput.setAttribute("aria-label", "Custom field name");
   let scope: CustomScope | null = null;
   const aggregateElement = el("div", "query-oquery-inline-custom");
   const computedElement = el("div", "query-oquery-inline-custom");
+  const element = el("div", "query-oquery-inline-custom-editor");
+  // The field being edited, and the scope it belongs to (null for the root). Null alias means a new field.
+  let editingAlias: string | null = null;
+  let editingPath: string | null = null;
   const emptyNote = (text: string): HTMLElement => el("div", "query-oquery-inline-relation-empty", text);
 
   // The aggregates of a scope in a builder. A collection the builder lacks gets a node, so the caller can add to it.
@@ -68,48 +82,9 @@ export function createCustomColumnsEditor(options: {
     return node.aggregates;
   };
 
-  // Names are not typed here: a new aggregate takes a name from its function, unique in the builder. Its name is set with the Visible fields alias.
-  const generatedName = (base: string, builder: GroupedBuilder): string => {
-    const used = new Set(aliasesOfBuilder(builder));
-    let name = base;
-    for (let index = 2; used.has(name); index += 1) name = `${base}${index}`;
-    return name;
-  };
-
-  // A multi-line value is shown on one line; its full text is in the tooltip.
-  const oneLine = (text: string): string => text.replace(/\s*\n\s*/g, " ");
-
-  const removeButton = (alias: string, onRemove: () => void): HTMLElement => button({
-    className: "button ghost query-oquery-inline-group-remove",
-    label: `Remove ${alias}`,
-    iconName: "close",
-    iconSize: 12,
-    onClick: onRemove,
-  });
-
   const aggregateRows = (): HTMLElement[] => {
     if (!scope) return [emptyNote("A lookup (ONE) relation has one row per parent, so aggregates count a collection. Open a collection (MANY) relation to add them.")];
-    const next = draftNow();
-    const aggregates = aggregatesIn(next, scope.path);
-    const rows = aggregates.map((item, index) => {
-      const row = el("div", "query-oquery-inline-custom-item");
-      const text = el("div", "query-oquery-inline-custom-item-text");
-      const signature = `${item.fn}(${item.distinct ? "distinct " : ""}${item.field ?? ""})`;
-      const code = el("code", "query-oquery-inline-custom-expr", oneLine(signature));
-      code.title = signature;
-      text.append(code, el("span", "query-oquery-inline-custom-alias", item.alias));
-      if (item.condition) {
-        const where = el("span", "query-oquery-inline-custom-where", oneLine(`where ${item.condition}`));
-        where.title = `where ${item.condition}`;
-        text.append(where);
-      }
-      row.append(text, removeButton(item.alias, () => {
-        aggregates.splice(index, 1);
-        options.onStage(groupedBuilderOrNull(next));
-      }));
-      return row;
-    });
-    return [...rows, addRow(scope)];
+    return [addRow(scope)];
   };
 
   const addRow = (current: CustomScope): HTMLElement => {
@@ -121,7 +96,6 @@ export function createCustomColumnsEditor(options: {
     fnSelect.addEventListener("change", () => {
       add.fn = fnSelect.value as AggregateFunction;
       if (add.fn !== "Count") add.distinct = false;
-      add.touched = true;
       render();
     });
     const line = el("div", "query-oquery-inline-custom-line");
@@ -137,7 +111,6 @@ export function createCustomColumnsEditor(options: {
       columnSelect.addEventListener("change", () => {
         add.column = columnSelect.value;
         if (!add.column) add.distinct = false;
-        add.touched = true;
         render();
       });
 
@@ -148,7 +121,6 @@ export function createCustomColumnsEditor(options: {
       distinctInput.disabled = !add.column;
       distinctInput.addEventListener("change", () => {
         add.distinct = distinctInput.checked;
-        add.touched = true;
       });
       distinct.append(distinctInput, el("span", undefined, "Distinct"));
       line.append(distinct);
@@ -162,7 +134,6 @@ export function createCustomColumnsEditor(options: {
       expressionInput.setAttribute("aria-label", "Aggregate expression");
       expressionInput.addEventListener("input", () => {
         add.expression = expressionInput.value;
-        add.touched = true;
       });
       row.append(line, expressionInput);
       attachFieldSuggestions(expressionInput, fieldNames);
@@ -175,7 +146,6 @@ export function createCustomColumnsEditor(options: {
     conditionInput.setAttribute("aria-label", "Aggregate condition");
     conditionInput.addEventListener("input", () => {
       add.condition = conditionInput.value;
-      add.touched = true;
     });
     row.append(conditionInput);
     attachFieldSuggestions(conditionInput, fieldNames);
@@ -187,18 +157,6 @@ export function createCustomColumnsEditor(options: {
   const computedRows = (): HTMLElement[] => {
     if (!scope) return [emptyNote("Open the root entity to add computed fields.")];
     if (scope.path !== null) return [emptyNote("Computed fields belong to the root entity. Open the root to add one.")];
-    const next = draftNow();
-    const columns = next.computed ?? [];
-    const rows = columns.map((item, index) => {
-      const row = el("div", "query-oquery-inline-custom-item");
-      const text = el("div", "query-oquery-inline-custom-item-text");
-      text.append(el("code", "query-oquery-inline-custom-expr", item.expression), el("span", "query-oquery-inline-custom-alias", item.alias));
-      row.append(text, removeButton(item.alias, () => {
-        columns.splice(index, 1);
-        options.onStage(groupedBuilderOrNull(next));
-      }));
-      return row;
-    });
     const expressionInput = el("textarea", "query-oquery-inline-group-condition");
     expressionInput.rows = 2;
     expressionInput.placeholder = "Expression, e.g. (100.0 * Abnormal) / NullIf(VisitCount, 0)";
@@ -207,63 +165,149 @@ export function createCustomColumnsEditor(options: {
     expressionInput.addEventListener("input", () => {
       computeState.expression = expressionInput.value;
     });
-    return [...rows, expressionInput];
+    return [expressionInput];
   };
 
   // Apply custom stages what the forms hold: an aggregate the user has filled in, and a computed expression. An incomplete aggregate stops it.
   // Staged columns join the Visible fields section; the popup's Apply writes them to the query.
   const footerProblem = el("div", "query-oquery-inline-group-problem");
+  // Add or Update stages the form of the active mode. The picker returns to the field list once the field is staged.
   const commitStaged = (): boolean => {
     footerProblem.textContent = "";
-    const next = draftNow();
-    let added = false;
-    if (scope && add.touched) {
+    const name = nameInput.value.trim();
+    if (!name) {
+      footerProblem.textContent = "Enter a field name.";
+      return false;
+    }
+    if (!ALIAS_PATTERN.test(name)) {
+      footerProblem.textContent = "Use letters, digits, and underscores.";
+      return false;
+    }
+    let next = draftNow();
+    // A new field waits in Fields until it is added to Visible fields. An update keeps its hidden state.
+    const hidden = editingAlias === null || isGroupedHidden(next, editingAlias);
+    if (editingAlias !== null) next = dropGroupedAliases(next, [editingAlias]);
+    if (aliasesOfBuilder(next).some((alias) => alias.toLowerCase() === name.toLowerCase())) {
+      footerProblem.textContent = "That name is already used.";
+      return false;
+    }
+    if (formMode === "aggregate") {
+      if (editingAlias === null && !scope) {
+        footerProblem.textContent = "Open a collection (MANY) relation to add an aggregate.";
+        return false;
+      }
       const result = aggregateOfForm(add);
       if ("problem" in result) {
         footerProblem.textContent = result.problem;
         return false;
       }
-      aggregatesIn(next, scope.path).push({ ...result.aggregate, alias: generatedName(aliasBaseOf(result.aggregate), next) });
-      added = true;
+      const path = editingAlias !== null ? editingPath : (scope?.path ?? null);
+      aggregatesIn(next, path).push({ ...result.aggregate, alias: name, ...(hidden ? { hidden } : {}) });
+    } else {
+      if (editingAlias === null && scope?.path !== null) {
+        footerProblem.textContent = "Computed fields belong to the root entity. Open the root to add one.";
+        return false;
+      }
+      const expression = computeState.expression.trim();
+      if (!expression) {
+        footerProblem.textContent = "Enter an expression.";
+        return false;
+      }
+      next.computed = [...(next.computed ?? []), { expression, alias: name, ...(hidden ? { hidden } : {}) }];
     }
-    if (scope?.path === null && computeState.expression.trim()) {
-      next.computed = [...(next.computed ?? []), { expression: computeState.expression.trim(), alias: generatedName("Computed", next) }];
-      added = true;
-    }
-    if (!added) return true;
-    Object.assign(add, { fn: "Count", column: "", distinct: false, expression: "", condition: "", touched: false });
-    computeState.expression = "";
+    Object.assign(add, { fn: "Count", column: "", distinct: false, expression: "", condition: "" });
+    Object.assign(computeState, { expression: "" });
+    nameInput.value = "";
+    editingAlias = null;
+    editingPath = null;
     options.onStage(groupedBuilderOrNull(next));
     return true;
   };
 
   const applyElement = el("div", "query-oquery-inline-custom-apply");
   const apply = button({
-    className: "button",
-    label: "Apply custom columns",
-    text: "Apply custom",
+    className: "button primary",
+    label: "Create or update custom field",
+    text: "Create",
     onClick: () => commitStaged(),
   });
   applyElement.append(footerProblem, apply);
+  const mode = el("div", "query-oquery-inline-custom-modes");
+  const aggregateMode = button({ className: "button", text: "Aggregate", label: "Aggregate custom field", onClick: () => setMode("aggregate") });
+  const computedMode = button({ className: "button", text: "Computation", label: "Computation custom field", onClick: () => setMode("computation") });
+  mode.append(aggregateMode, computedMode);
+  element.append(nameInput, mode, aggregateElement, computedElement, applyElement);
+
+  function setMode(next: "aggregate" | "computation"): void {
+    formMode = next;
+    render();
+  }
 
   function render(): void {
+    aggregateElement.hidden = formMode !== "aggregate";
+    computedElement.hidden = formMode !== "computation";
+    aggregateMode.classList.toggle("is-selected", formMode === "aggregate");
+    computedMode.classList.toggle("is-selected", formMode === "computation");
     aggregateElement.replaceChildren(...aggregateRows());
     computedElement.replaceChildren(...computedRows());
+    apply.replaceChildren(icon("check", 12), editingAlias !== null ? "Update" : "Create");
+  }
+
+  // Opens the form on a new field, in Aggregate mode.
+  function startAdd(): void {
+    editingAlias = null;
+    editingPath = null;
+    formMode = "aggregate";
+    footerProblem.textContent = "";
+    Object.assign(add, { fn: "Count", column: "", distinct: false, expression: "", condition: "" });
+    Object.assign(computeState, { expression: "" });
+    nameInput.value = "";
+    render();
+  }
+
+  // Opens the form on an existing custom field, in the mode that created it. Its owner is the scope it belongs to.
+  function startEdit(alias: string): void {
+    const current = options.builder();
+    const computed = current?.computed?.find((item) => item.alias === alias);
+    const owner = current?.collections.find((node) => node.aggregates.some((item) => item.alias === alias));
+    const aggregate = current?.rootAggregates.find((item) => item.alias === alias) ?? owner?.aggregates.find((item) => item.alias === alias);
+    editingAlias = alias;
+    editingPath = owner ? owner.path : null;
+    nameInput.value = alias;
+    footerProblem.textContent = "";
+    if (computed) {
+      formMode = "computation";
+      Object.assign(computeState, { expression: computed.expression });
+    } else if (aggregate) {
+      formMode = "aggregate";
+      const isCount = aggregate.fn === "Count";
+      Object.assign(add, {
+        fn: aggregate.fn,
+        column: isCount ? aggregate.field ?? "" : "",
+        distinct: Boolean(aggregate.distinct),
+        expression: isCount ? "" : aggregate.field ?? "",
+        condition: aggregate.condition ?? "",
+      });
+    }
+    render();
   }
 
   return {
+    element,
     aggregateElement,
     computedElement,
     applyElement,
     setScope: (next) => {
       // A staged aggregate belongs to the scope it was typed in, so a change of scope clears it. Re-renders of the same scope keep it.
       if (next?.path !== scope?.path) {
-        Object.assign(add, { fn: "Count", column: "", distinct: false, expression: "", condition: "", touched: false });
+        Object.assign(add, { fn: "Count", column: "", distinct: false, expression: "", condition: "", name: "" });
         computeState.expression = "";
         footerProblem.textContent = "";
       }
       scope = next;
       render();
     },
+    openAdd: startAdd,
+    openEdit: startEdit,
   };
 }

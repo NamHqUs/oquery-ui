@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aliasesOfBuilder, applyColumnChanges, collectionOwnerOf, compileGroupedBuilder, dropGroupedAliases, groupedBuilderOrNull, groupedNamesOf, renameGroupedColumn, rootColumnsOf, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
+import { aliasesOfBuilder, applyColumnChanges, collectionOwnerOf, compileGroupedBuilder, dropGroupedAliases, groupedBuilderOrNull, groupedNamesOf, isGroupedHidden, renameGroupedColumn, rootColumnsOf, setGroupedHidden, toggleCollapsedCollection, type GroupedBuilder } from "./grouped-builder";
 import { reorderStatementProjections } from "./grid-statement";
 const base = {
   entity: "Visits",
@@ -234,6 +234,33 @@ describe("compileGroupedBuilder", () => {
       rootAggregates: [{ fn: "Count", distinct: true, alias: "Bad" }],
       collections: [],
     })).toThrow(/needs a field/);
+  });
+});
+
+describe("hidden custom columns", () => {
+  it("leaves a hidden aggregate and computed column out of the statement, but keeps it in the builder", () => {
+    const builder: GroupedBuilder = {
+      groupKeys: ["DiagnosisName"],
+      rootAggregates: [{ fn: "Count", alias: "VisitCount", hidden: true }],
+      collections: [],
+      computed: [{ expression: "VisitCount * 2", alias: "Doubled", hidden: true }],
+    };
+
+    const statement = compileGroupedBuilder(base, builder);
+
+    expect(texts(statement)).toEqual(["Diagnose.Name"]);
+    expect(aliasesOfBuilder(builder)).toEqual(["VisitCount", "Doubled"]);
+  });
+
+  it("shows or hides one custom column without touching its definition", () => {
+    const builder: GroupedBuilder = { groupKeys: [], rootAggregates: [{ fn: "Count", alias: "Total" }, { fn: "Sum", field: "Charge", alias: "Spend" }], collections: [] };
+
+    const hidden = setGroupedHidden(builder, "Spend", true);
+
+    expect(isGroupedHidden(hidden, "Spend")).toBe(true);
+    expect(isGroupedHidden(hidden, "Total")).toBe(false);
+    expect(hidden.rootAggregates).toEqual([{ fn: "Count", alias: "Total" }, { fn: "Sum", field: "Charge", alias: "Spend", hidden: true }]);
+    expect(isGroupedHidden(setGroupedHidden(hidden, "Spend", false), "Spend")).toBe(false);
   });
 });
 

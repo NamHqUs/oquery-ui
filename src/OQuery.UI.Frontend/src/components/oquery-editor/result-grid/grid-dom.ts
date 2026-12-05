@@ -39,6 +39,9 @@ const ICONS = {
   save: [["path", { d: "M5 3h12l4 4v13a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" }], ["path", { d: "M7 3v6h10V3M7 21v-8h10v8" }]],
   download: [["path", { d: "M12 4v12m0 0-5-5m5 5 5-5M5 20h14" }]],
   trash: [["path", { d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" }]],
+  edit: [["path", { d: "M12 20h9" }], ["path", { d: "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" }]],
+  // A custom (computed or aggregate) field.
+  function: [["path", { d: "M18 4H7l6 8-6 8h11" }]],
   // A paperclip: checked lookup columns are attached to the root query.
   attach: [["path", { d: "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" }]],
   copy: [["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2" }], ["path", { d: "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" }]],
