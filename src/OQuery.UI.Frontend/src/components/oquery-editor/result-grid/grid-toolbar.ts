@@ -7,6 +7,7 @@ import { openSortMenu, type GridField } from "./grid-sort-menu";
 import { openRelationPicker } from "./grid-relation-picker";
 import type { GridUiState } from "./grid-state";
 import type { InlineGridOptions, InlineQueryResult, InlineRelationPicker, InlineResultMode } from "./grid-types";
+import { displayedTextOf, TEXT_MODE_LABEL } from "./grid-types";
 
 export type ToolbarContext = {
   options: InlineGridOptions;
@@ -82,8 +83,8 @@ function buildModeToggle(contextName: string, mode: InlineResultMode, onModeChan
   const group = el("div", "query-oquery-inline-modes");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", `${contextName} result view`);
-  for (const option of ["data", "sql"] as const) {
-    const toggle = el("button", "query-oquery-inline-mode", option === "data" ? "Data" : "SQL");
+  for (const option of ["data", "sql", "oquery"] as const) {
+    const toggle = el("button", "query-oquery-inline-mode", option === "data" ? "Data" : TEXT_MODE_LABEL[option]);
     toggle.type = "button";
     toggle.setAttribute("aria-pressed", String(mode === option));
     toggle.addEventListener("click", () => onModeChange(option));
@@ -92,16 +93,17 @@ function buildModeToggle(contextName: string, mode: InlineResultMode, onModeChan
   return group;
 }
 
-function buildCopyButton(contextName: string, sql: string): HTMLButtonElement {
-  const copy = button({ className: "query-oquery-inline-copy", label: `Copy ${contextName} SQL`, title: "Copy SQL", iconName: "copy", iconSize: 14 });
+// Copies the generated text of a text view (SQL or OQuery).
+function buildCopyButton(contextName: string, text: string, label: string): HTMLButtonElement {
+  const copy = button({ className: "query-oquery-inline-copy", label: `Copy ${contextName} ${label}`, title: `Copy ${label}`, iconName: "copy", iconSize: 14 });
   copy.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(sql);
+      await navigator.clipboard.writeText(text);
       copy.classList.add("copied");
       copy.title = "Copied";
       window.setTimeout(() => {
         copy.classList.remove("copied");
-        copy.title = "Copy SQL";
+        copy.title = `Copy ${label}`;
       }, 1500);
     } catch {
       copy.title = "Copy failed";
@@ -261,7 +263,8 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
       const onPageChange = context.locked ? undefined : options.onPageChange;
       head.append(buildPager(compact ? `${entry.result?.name ?? "Lookup"}` : options.contextName, page, pages, onPageChange));
     }
-    if (mode === "sql" && entry.sql) head.append(buildCopyButton(options.contextName, entry.sql));
+    const text = displayedTextOf(entry, mode);
+    if (mode !== "data" && text) head.append(buildCopyButton(options.contextName, text, TEXT_MODE_LABEL[mode]));
   }
   if (!compact && !editing) {
     const clear = button({ className: "query-oquery-inline-clear", label: `Clear ${options.contextName} result`, title: "Clear result", iconName: "close", iconSize: 16, onClick: () => options.onClear?.() });

@@ -127,7 +127,16 @@ export const loadInlineSql = createAsyncThunk(
     ),
 );
 
-// SQL is a pure function of the executed text, context, filters, and sorts, so a response matches its run by those values.
+// Fetched only when the user opens the OQuery view. It is the statement the grid posts for the same view, without paging.
+export const loadInlineOQuery = createAsyncThunk(
+  "playground/loadInlineOQuery",
+  async ({ source, statement, columnTypes }: { contextName: string; source: InlineSqlSource; statement: QueryStatementJson; columnTypes: Record<string, string> }) =>
+    dynamicQueryService.definitionToOQuery(
+      statementForSql(statement, { filters: source.columnFilters ?? {}, sorts: source.sorts ?? [], columnTypes }),
+    ),
+);
+
+// SQL and OQuery text are pure functions of the executed text, context, filters, and sorts, so a response matches its run by those values.
 // Object identity cannot be used here because Immer hands reducers draft proxies.
 function sameSqlSource(a: InlineSqlSource, b: InlineSqlSource): boolean {
   return a.text === b.text
@@ -276,6 +285,20 @@ const playgroundSlice = createSlice({
       .addCase(loadInlineSql.rejected, (state, action) => {
         const entry = state.inlineResults[action.meta.arg.contextName];
         if (entry?.sqlSource && sameSqlSource(entry.sqlSource, action.meta.arg.source)) entry.sqlLoading = false;
+      })
+      .addCase(loadInlineOQuery.pending, (state, action) => {
+        const entry = state.inlineResults[action.meta.arg.contextName];
+        if (entry?.sqlSource && sameSqlSource(entry.sqlSource, action.meta.arg.source)) entry.oqueryLoading = true;
+      })
+      .addCase(loadInlineOQuery.fulfilled, (state, action) => {
+        const entry = state.inlineResults[action.meta.arg.contextName];
+        if (!entry?.sqlSource || !sameSqlSource(entry.sqlSource, action.meta.arg.source)) return;
+        entry.oqueryText = action.payload;
+        entry.oqueryLoading = false;
+      })
+      .addCase(loadInlineOQuery.rejected, (state, action) => {
+        const entry = state.inlineResults[action.meta.arg.contextName];
+        if (entry?.sqlSource && sameSqlSource(entry.sqlSource, action.meta.arg.source)) entry.oqueryLoading = false;
       })
       .addCase(fetchSavedPlaygrounds.pending, (state) => {
         state.saved.status = "loading";

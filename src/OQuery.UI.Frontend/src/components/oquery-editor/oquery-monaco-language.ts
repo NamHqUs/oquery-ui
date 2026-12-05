@@ -1,5 +1,17 @@
 export const OQUERY_LANGUAGE_ID = "oquery";
 
+export type OQueryTokenRule = { token: string; foreground: string; fontStyle?: string };
+
+// Token colors of the OQuery editor theme. The result-grid text view reads the same rules, so its colors match the editor.
+export const OQUERY_TOKEN_RULES: OQueryTokenRule[] = [
+  { token: "comment", foreground: "687080", fontStyle: "italic" },
+  { token: "string", foreground: "fde68a" },
+  { token: "number", foreground: "f9a8d4" },
+  { token: "keyword", foreground: "c4b5fd" },
+  { token: "function", foreground: "86efac" },
+  { token: "operator", foreground: "94a3b8" },
+];
+
 export const OQUERY_KEYWORDS = [
   "select", "where", "order", "skip", "take", "join", "left", "inner", "right", "full", "on", "update",
   "distinct",

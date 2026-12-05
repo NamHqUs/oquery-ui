@@ -24,6 +24,7 @@ import {
   deletePlayground,
   fetchSavedPlaygrounds,
   INLINE_PAGE_SIZE,
+  loadInlineOQuery,
   loadInlineSql,
   requeryInlineResult,
   runQueryText,
@@ -861,6 +862,11 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     if (!projectId || !domainId || !entry?.sqlSource || !entry.statement || entry.sql !== null || entry.sqlLoading) return;
     dispatch(loadInlineSql({ contextName, projectId, domainId, source: entry.sqlSource, statement: entry.statement, columnTypes: columnTypesOf(entry.result) }));
   };
+  const requestInlineOQuery = (contextName: string) => {
+    const entry = inlineResults[contextName];
+    if (!entry?.sqlSource || !entry.statement || entry.oqueryText != null || entry.oqueryLoading) return;
+    dispatch(loadInlineOQuery({ contextName, source: entry.sqlSource, statement: entry.statement, columnTypes: columnTypesOf(entry.result) }));
+  };
   // Unsaved grid edits are discarded only after the user confirms in the app's message box.
   const confirmDiscardGridChanges = () => showMessageBox({
     eyebrow: "Unsaved changes",
@@ -1237,6 +1243,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onCancelInlineResult={cancelInlineResult}
           onPageChangeInlineResult={changeInlineResultPage}
           onRequestInlineSql={requestInlineSql}
+          onRequestInlineOQuery={requestInlineOQuery}
           onFilterInlineResult={changeInlineResultFilter}
           onSortInlineResult={changeInlineResultSort}
           onDownloadInlineCsv={downloadInlineCsv}

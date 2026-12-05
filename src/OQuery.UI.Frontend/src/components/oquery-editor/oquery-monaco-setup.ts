@@ -3,7 +3,7 @@ import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import type { FunctionDefinition } from "../function-definition/types";
 import type { OQueryCompletion, OQueryCompletionResult, OQueryCompletionKind } from "./oquery-completions";
 import { getOqueryFoldingRanges, toMonacoCompletionInsert } from "./oquery-monaco-adapters";
-import { OQUERY_LANGUAGE_CONFIGURATION, OQUERY_LANGUAGE_ID, getOqueryMonarchLanguage } from "./oquery-monaco-language";
+import { OQUERY_LANGUAGE_CONFIGURATION, OQUERY_LANGUAGE_ID, OQUERY_TOKEN_RULES, getOqueryMonarchLanguage } from "./oquery-monaco-language";
 
 export const OQUERY_THEME_ID = "oquery-dark";
 
@@ -94,12 +94,7 @@ function defineTheme() {
     base: "vs-dark",
     inherit: true,
     rules: [
-      { token: "comment", foreground: "687080", fontStyle: "italic" },
-      { token: "string", foreground: "fde68a" },
-      { token: "number", foreground: "f9a8d4" },
-      { token: "keyword", foreground: "c4b5fd" },
-      { token: "function", foreground: "86efac" },
-      { token: "operator", foreground: "94a3b8" },
+      ...OQUERY_TOKEN_RULES,
     ],
     colors: {
       "editor.background": "#0b1018",

@@ -55,7 +55,7 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 
 ### Toolbar (34px)
 
-`[Data | SQL]  Sellers  91 records            [Relations] [Filters 2] [Reset] [Sort 2]  ‹ Page [1] of 10 ›  [Cancel] [Copy] [×]`
+`[Data | SQL | OQuery]  Sellers  91 records            [Relations] [Filters 2] [Reset] [Sort 2]  ‹ Page [1] of 10 ›  [Cancel] [Copy] [×]`
 
 - The record count sits next to the title, and the pager has previous and next buttons around the page input.
 - The Filters button opens the Filters dropdown (see below). Its badge shows the number of active filters.

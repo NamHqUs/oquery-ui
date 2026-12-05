@@ -510,10 +510,18 @@ describe("result grid", () => {
     const view = buildInlineResultView({ contextName: "Sql", entry: { status: "succeeded", result: null, sql: "SELECT 1", error: "" }, mode: "sql", onModeChange: () => undefined });
     expect((view.node.querySelector(".query-oquery-inline-body") as HTMLElement).style.height).toBe(`${INLINE_ROW_HEIGHT + INLINE_SCROLLBAR_SPACE}px`);
   });
+
+  it("shows the OQuery text the grid posts in the OQuery view, and says so while it loads", () => {
+    const entry = { status: "succeeded" as const, result: null, sql: null, oqueryText: "Customers:\n  Id\n  Name", error: "" };
+    const view = buildInlineResultView({ contextName: "Customers", entry, mode: "oquery", onModeChange: () => undefined });
+    expect(view.node.querySelector(".query-oquery-inline-sql")!.textContent).toBe("Customers:\n  Id\n  Name");
+    const loading = buildInlineResultView({ contextName: "Customers", entry: { ...entry, oqueryText: null, oqueryLoading: true }, mode: "oquery", onModeChange: () => undefined });
+    expect(loading.node.querySelector(".query-oquery-inline-sql")!.textContent).toBe("Loading OQuery…");
+  });
 });
 
 describe("grid body height cap", () => {
-  const base = { variant: "full" as const, mode: "data" as const, collapsed: false, showTable: true, sqlLines: 0, rowCount: 20, showFilters: false, hasActions: false };
+  const base = { variant: "full" as const, mode: "data" as const, collapsed: false, showTable: true, textLines: 0, rowCount: 20, showFilters: false, hasActions: false };
 
   it("caps the body below the fitted height and keeps the full height for the splitter", () => {
     const fitted = computeGridLayout(base);

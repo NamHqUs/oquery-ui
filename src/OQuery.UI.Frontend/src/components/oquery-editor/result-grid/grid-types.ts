@@ -2,7 +2,7 @@ import type { GridSort, QueryResult, QueryStatementJson } from "../../../service
 import type { LookupTarget } from "../lookup-projection";
 import type { GroupedBuilder } from "./grouped-builder";
 
-// The OQuery text a run executed. Its SQL is generated only when the user opens the SQL view.
+// The OQuery text a run executed. Its SQL and OQuery views are generated only when the user opens them.
 export type InlineSqlSource = { text: string; context?: string; columnFilters?: Record<string, string>; sorts?: GridSort[] };
 
 // Inline results are keyed by OQuery context name and stay until cleared or replaced by another run of that context.
@@ -14,6 +14,9 @@ export type InlineQueryResult = {
   sql: string | null;
   sqlSource?: InlineSqlSource;
   sqlLoading?: boolean;
+  // The OQuery text the grid posts back for its view (the statement with filters and sorts, no paging).
+  oqueryText?: string | null;
+  oqueryLoading?: boolean;
   error: string;
   selectedQueryText?: string;
   // Set while a column edit reloads. The result then holds the new columns with blank rows, until the response replaces it.
@@ -21,7 +24,17 @@ export type InlineQueryResult = {
   requestId?: string;
 };
 
-export type InlineResultMode = "data" | "sql";
+export type InlineResultMode = "data" | "sql" | "oquery";
+export type InlineTextMode = Exclude<InlineResultMode, "data">;
+
+export const TEXT_MODE_LABEL: Record<InlineTextMode, string> = { sql: "SQL", oquery: "OQuery" };
+
+// The generated text a text view shows; null in the data view.
+export function displayedTextOf(entry: InlineQueryResult, mode: InlineResultMode): string | null {
+  if (mode === "sql") return entry.sql;
+  if (mode === "oquery") return entry.oqueryText ?? null;
+  return null;
+}
 // openRelations reopens the Relations popup on this view, when the grid has one. The editor calls it after a rebuild that kept the popup open.
 export type InlineResultView = { node: HTMLElement; height: number; mainHeight: number; fullMainHeight: number; openRelations?: () => void };
 

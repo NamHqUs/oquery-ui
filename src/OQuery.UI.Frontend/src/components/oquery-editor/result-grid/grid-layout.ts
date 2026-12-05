@@ -1,4 +1,6 @@
 // Geometry shared by the renderer, the CSS (through custom properties), and the Monaco view-zone height.
+import type { InlineResultMode } from "./grid-types";
+
 export const INLINE_ROW_HEIGHT = 26;
 export const INLINE_HEAD_HEIGHT = 34;
 export const INLINE_COMPACT_HEAD_HEIGHT = 30;
@@ -11,10 +13,11 @@ export const LOOKUP_PAGE_SIZE = 10;
 
 export type GridLayoutInput = {
   variant: "full" | "compact";
-  mode: "data" | "sql";
+  mode: InlineResultMode;
   collapsed: boolean;
   showTable: boolean;
-  sqlLines: number;
+  // Lines of the SQL or OQuery text a text view shows.
+  textLines: number;
   rowCount: number;
   showFilters: boolean;
   hasActions: boolean;
@@ -27,18 +30,18 @@ export type GridLayoutInput = {
 
 export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; fullMainHeight: number; footHeight: number; height: number; drawerTop: number };
 
-// The zone is as tall as its content so Data and SQL results do not create an internal vertical scroll.
+// The zone is as tall as its content so Data, SQL, and OQuery results do not create an internal vertical scroll.
 export function computeGridLayout(input: GridLayoutInput): GridLayout {
   const headHeight = input.variant === "compact" ? INLINE_COMPACT_HEAD_HEIGHT : INLINE_HEAD_HEIGHT;
   // Rows the body shows: the displayed rows, at least one. The body is as tall as its rows.
-  const bodyRows = input.mode === "sql"
-    ? Math.max(input.sqlLines, 1)
+  const bodyRows = input.mode !== "data"
+    ? Math.max(input.textLines, 1)
     : input.showTable ? Math.max(input.rowCount, 1) : 1;
-  // The SQL and grid bodies can scroll horizontally; the reserved space keeps that scrollbar from creating a vertical one.
+  // The text and grid bodies can scroll horizontally; the reserved space keeps that scrollbar from creating a vertical one.
   const bodyHeight = bodyRows * INLINE_ROW_HEIGHT
     + (input.showTable && input.mode === "data"
       ? (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE
-      : input.mode === "sql" ? INLINE_SCROLLBAR_SPACE : 0);
+      : input.mode !== "data" ? INLINE_SCROLLBAR_SPACE : 0);
   const drawer = input.drawerHeight ?? 0;
   // A lookup starts under the root column header, below the master row when the grid has one. A collapsed grid has no header.
   const drawerTop = input.collapsed ? 0 : (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT;

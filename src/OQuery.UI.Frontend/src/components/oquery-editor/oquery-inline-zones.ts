@@ -328,6 +328,7 @@ export class InlineResultZones {
       onModeChange: (nextMode) => {
         this.modes.set(contextName, nextMode);
         if (nextMode === "sql") props().onRequestInlineSql?.(contextName);
+        if (nextMode === "oquery") props().onRequestInlineOQuery?.(contextName);
         const cached = this.views.get(contextName);
         if (cached) cached.dirty = true;
         this.sync();

@@ -61,6 +61,8 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onDownloadInlineCsv?: (contextName: string) => void | Promise<void>;
   // Called when a result's SQL view is opened, so SQL is generated only on request.
   onRequestInlineSql?: (contextName: string) => void;
+  // Called when a result's OQuery view is opened, so the OQuery text the grid posts is generated only on request.
+  onRequestInlineOQuery?: (contextName: string) => void;
   onFilterInlineResult?: (contextName: string, filters: Record<string, string>) => void;
   onSortInlineResult?: (contextName: string, sorts: GridSort[]) => void;
   // Applies the lookup's checked choices to the context's statement model (not the text): unchecked columns are removed, checked ones are added after fkColumn.

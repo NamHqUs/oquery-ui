@@ -4,9 +4,11 @@ import { GridPopover } from "./grid-popover";
 import { openRelationPicker } from "./grid-relation-picker";
 import { gridState } from "./grid-state";
 import { buildActionBar } from "./grid-actions";
+import { highlightInto } from "./grid-highlight";
 import { buildGridBody, showsMasterRow } from "./grid-table";
 import { buildToolbar } from "./grid-toolbar";
 import type { InlineGridOptions, InlineResultView } from "./grid-types";
+import { displayedTextOf, TEXT_MODE_LABEL } from "./grid-types";
 import "./result-grid.css";
 
 // Cancel appears only if a load outlasts this, so a fast reload never flashes it.
@@ -84,7 +86,7 @@ function isolateFromEditor(node: HTMLElement, mode: string): void {
       : scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight);
     const overDrawer = !!target?.closest(".query-oquery-lookup-drawer");
     // Full pages scroll inside the capped grid; at its vertical edges, scrolling returns to the editor.
-    if (mode === "sql" || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey || canScroll || overDrawer) event.stopPropagation();
+    if (mode !== "data" || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey || canScroll || overDrawer) event.stopPropagation();
   }, { passive: true });
   for (const type of ["keydown", "keyup", "keypress", "pointerdown", "mousedown", "dragstart", "dragover", "drop"] as const) {
     node.addEventListener(type, (event) => event.stopPropagation());
@@ -119,8 +121,8 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     mode,
     collapsed,
     showTable,
-    // Generated SQL may end with a newline; it does not create another visible line.
-    sqlLines: (entry.sql ?? "").trimEnd().split("\n").length,
+    // Generated text may end with a newline; it does not create another visible line.
+    textLines: (displayedTextOf(entry, mode) ?? "").trimEnd().split("\n").length,
     rowCount: visibleRows,
     showFilters,
     hasActions,
@@ -164,12 +166,16 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     const main = el("div", "query-oquery-inline-main");
     main.style.height = `${layout.mainHeight}px`;
     if (!collapsed) {
-      if (mode === "sql") {
+      if (mode !== "data") {
         const body = el("div", "query-oquery-inline-body");
         body.style.height = `${layout.mainHeight}px`;
-        const sql = el("pre", entry.sql ? "query-oquery-inline-sql" : "query-oquery-inline-sql query-oquery-inline-message",
-          entry.sql ?? (entry.sqlLoading ? "Loading SQL…" : "SQL is not available for this context yet."));
-        body.append(sql);
+        const text = displayedTextOf(entry, mode);
+        const label = TEXT_MODE_LABEL[mode];
+        const loading = mode === "sql" ? entry.sqlLoading : entry.oqueryLoading;
+        const pre = el("pre", text ? "query-oquery-inline-sql" : "query-oquery-inline-sql query-oquery-inline-message",
+          text ?? (loading ? `Loading ${label}…` : `${label} is not available for this context yet.`));
+        if (text) highlightInto(pre, text, mode);
+        body.append(pre);
         main.append(body);
       } else if (!showTable) {
         const body = el("div", "query-oquery-inline-body");

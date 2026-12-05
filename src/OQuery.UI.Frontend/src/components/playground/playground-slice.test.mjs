@@ -15,7 +15,7 @@ registerHooks({
   },
 });
 
-const { default: reducer, runQueryText, requeryInlineResult, clearInlineResult, loadInlineSql } = await import("./playground-slice.ts");
+const { default: reducer, runQueryText, requeryInlineResult, clearInlineResult, loadInlineSql, loadInlineOQuery } = await import("./playground-slice.ts");
 
 const statement = { entity: "Managers" };
 
@@ -109,4 +109,23 @@ test("SQL is loaded on demand for the run that produced the grid, and a stale re
   const requeried = reducer(loaded, { type: requeryInlineResult.fulfilled.type, meta: requeryMeta, payload: result });
   const stale = reducer(requeried, { type: loadInlineSql.fulfilled.type, meta: loadMeta, payload: "SELECT stale" });
   assert.equal(stale.inlineResults.Managers.sql, null);
+});
+
+test("OQuery text is loaded on demand for the same view, and a response for a changed view is ignored", () => {
+  const result = { name: "Managers", columns: ["Id"], rows: [["1"]], totalRecords: 1 };
+  const runMeta = { arg: { text: "Managers", context: "Managers", projectId: "p1", domainId: "d1" } };
+  const ran = reducer(undefined, { type: runQueryText.fulfilled.type, meta: runMeta, payload: { kind: "query", statement, result } });
+  const loadMeta = { arg: { contextName: "Managers", source: ran.inlineResults.Managers.sqlSource, statement, columnTypes: {} } };
+  const loading = reducer(ran, { type: loadInlineOQuery.pending.type, meta: loadMeta });
+  assert.equal(loading.inlineResults.Managers.oqueryLoading, true);
+  const loaded = reducer(loading, { type: loadInlineOQuery.fulfilled.type, meta: loadMeta, payload: "Managers:\n  Id" });
+  assert.equal(loaded.inlineResults.Managers.oqueryText, "Managers:\n  Id");
+  assert.equal(loaded.inlineResults.Managers.oqueryLoading, false);
+
+  const requeryMeta = {
+    arg: { contextName: "Managers", text: "Managers", projectId: "p1", domainId: "d1", statement, view: { filters: { Id: "2" }, sorts: [], page: 1, pageSize: 10 } },
+  };
+  const requeried = reducer(loaded, { type: requeryInlineResult.fulfilled.type, meta: requeryMeta, payload: result });
+  const stale = reducer(requeried, { type: loadInlineOQuery.fulfilled.type, meta: loadMeta, payload: "Managers:\n  Stale" });
+  assert.equal(stale.inlineResults.Managers.oqueryText, undefined);
 });
