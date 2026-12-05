@@ -20,13 +20,9 @@ export type CollectionNode = { path: string; condition?: string; aggregates: Gri
 // `expression` is OQuery text; the server parses and validates it.
 export type ComputedColumn = { expression: string; alias: string; hidden?: boolean };
 
-// The entity whose rows a grouped statement reports: the child entity of the shallowest collapsed collection's parent. `lookup` is the
-// lookup from that entity back to the root entity, which reads the root columns once per grain row.
-export type GroupedGrain = { path: string; entity: string; lookup?: string };
-
 // `groupKeys` are output column names of the base statement; each one is copied from the base projection that produces it.
-// `grain` is set when the collapsed collections have a parent other than the root: the statement is then rooted at that parent.
-export type GroupedBuilder = { groupKeys: string[]; rootAggregates: GridAggregate[]; collections: CollectionNode[]; computed?: ComputedColumn[]; grain?: GroupedGrain };
+// Only shown root aggregates group the rows; a collapsed collection just replaces its columns with its count.
+export type GroupedBuilder = { groupKeys: string[]; rootAggregates: GridAggregate[]; collections: CollectionNode[]; computed?: ComputedColumn[] };
 
 // Builds one aggregate call: `Count(distinct Id)`, `Visits.CountIf(Status = <Completed>)`, or `Orders.SumIf(Total, Status = <Completed>)`.
 function aggregateExpression(prefix: string, aggregate: GridAggregate, condition?: string): string {
@@ -34,13 +30,6 @@ function aggregateExpression(prefix: string, aggregate: GridAggregate, condition
   const name = `${aggregate.fn}${condition ? "If" : ""}`;
   const args = [aggregate.field ? `${aggregate.distinct ? "distinct " : ""}${aggregate.field}` : null, condition ?? null];
   return `${prefix}${name}(${args.filter((part): part is string => part !== null).join(", ")})`;
-}
-
-// The count of the grain's collection (Orders.Count()) when the statement is rooted at the grain's row entity. A bare Count() would count
-// grain rows, so it is read back through the lookup to the root: Seller.Orders.Count() counts the root's orders, not one per grain row.
-function grainCountExpression(grain: GroupedGrain | undefined): string {
-  if (!grain?.lookup) throw new Error(`Counting ${grain?.path ?? "the grain"} needs a lookup from ${grain?.entity ?? "the grain"} to the root entity.`);
-  return `${grain.lookup}.${grain.path}.Count()`;
 }
 
 function expressionProjection(expression: string, alias: string | null): unknown {
@@ -69,7 +58,7 @@ export function groupedNamesOf(builder: GroupedBuilder, columns: string[]): stri
   if (!isGroupedBuilder(builder)) return columns;
   const wrapped = new Map<string, string>();
   for (const node of builder.collections) {
-    if (node.collapsed || node.path === builder.grain?.path) continue;
+    if (node.collapsed) continue;
     for (const detail of node.details) {
       wrapped.set(`${node.path}.${detail.field}`.toLowerCase(), detailAlias(node.path, detail.field, detail.numeric ? "Max" : "Count"));
     }
@@ -110,45 +99,6 @@ export function toggleCollapsedCollection(builder: GroupedBuilder, path: string,
   const next: CollectionNode = { ...node, collapsed, details };
   if (collapsed && countShown) next.count = true;
   return { ...builder, collections: builder.collections.map((candidate) => candidate === node ? next : candidate) };
-}
-
-function depthOf(path: string): number {
-  return path.split(".").length;
-}
-
-/**
- * The path whose rows a grouped statement reports: the parent of the shallowest collapsed collection (Orders for Orders.Items, "" for
- * the root). Undefined when nothing is collapsed. A collapse under the root leaves the statement's root as it is.
- */
-export function collapseGrainOf(builder: GroupedBuilder): string | undefined {
-  const collapsed = builder.collections.filter((node) => node.collapsed);
-  if (collapsed.length === 0) return undefined;
-  const shallowest = collapsed.reduce((least, node) => (depthOf(node.path) < depthOf(least.path) ? node : least));
-  const dot = shallowest.path.lastIndexOf(".");
-  return dot < 0 ? "" : shallowest.path.slice(0, dot);
-}
-
-// The path rewriter of a grain: a path under the grain loses its prefix (Orders.Status reads Status) and any other path is read
-// through the grain's lookup to the root (FirstName reads Seller.FirstName). The root itself is not rewritten.
-function rebaserFor(grain: GroupedGrain | undefined): (path: string) => string {
-  if (!grain) return (path) => path;
-  const prefix = `${grain.path.toLowerCase()}.`;
-  return (path) => {
-    if (path.toLowerCase().startsWith(prefix)) return path.slice(prefix.length);
-    if (!grain.lookup) throw new Error(`Collapsing ${grain.path} needs a lookup from ${grain.entity} to the root entity.`);
-    return `${grain.lookup}.${path}`;
-  };
-}
-
-// Rewrites every field reference in a filter or sort tree. A name that is a projection alias (Revenue) is kept, since the alias exists in the rewritten statement too.
-function rebaseReferences(value: unknown, rebase: (path: string) => string, aliases: Set<string>): unknown {
-  if (Array.isArray(value)) return value.map((item) => rebaseReferences(item, rebase, aliases));
-  if (value === null || typeof value !== "object") return value;
-  const object = value as Record<string, unknown>;
-  return Object.fromEntries(Object.entries(object).map(([key, item]) => {
-    if (key === "field" && object.kind === "field" && typeof item === "string" && !aliases.has(item)) return [key, rebase(item)];
-    return [key, rebaseReferences(item, rebase, aliases)];
-  }));
 }
 
 /** The names of the aggregate and computed columns a builder shows. */
@@ -253,61 +203,39 @@ export function rootColumnsOf(columns: string[], collectionPaths: string[], buil
  * statement a display column becomes an aggregate of the collection (Max for numbers, Count otherwise), so the parent grain
  * stays unchanged. The base filter (WHERE on root fields) and sorts are kept; the grid view is applied later as before.
  */
-// A builder is grouped when it has a shown root aggregate, or a collapsed collection whose rows are not kept by an expanded collection under it.
-// Those need one row per group, so display columns become aggregates. A collection aggregate alone (Orders.Items.Count(Id)) is one value per row,
-// so the rows and their plain columns stay as they are. A hidden custom field does not group the grid: it only keeps its definition.
+// Only a shown root aggregate groups the rows: display columns then become aggregates of their collection, one row per root row.
+// A collapsed collection never groups; it is one count per row. A hidden custom field does not group the grid.
 function isGroupedBuilder(builder: GroupedBuilder): boolean {
-  if (builder.rootAggregates.some((aggregate) => !aggregate.hidden)) return true;
-  return builder.collections.some((node) => node.collapsed) && !keepsRowsUnderCollapse(builder);
-}
-
-// An expanded collection under a collapsed parent keeps its own rows: the parent is then only a count per row, so nothing groups the rows.
-function keepsRowsUnderCollapse(builder: GroupedBuilder): boolean {
-  return builder.collections.some((node) => !node.collapsed && builder.collections.some((parent) => parent.collapsed && node.path.toLowerCase().startsWith(`${parent.path.toLowerCase()}.`)));
+  return builder.rootAggregates.some((aggregate) => !aggregate.hidden);
 }
 
 export function compileGroupedBuilder(base: QueryStatementJson, builder: GroupedBuilder): QueryStatementJson {
-  const grain = builder.grain;
-  if (grain && grain.path.includes(".")) throw new Error(`Collapsing ${grain.path} is not supported yet: collapse a top-level collection instead.`);
-  if (grain && !grain.entity) throw new Error(`Collapsing ${grain.path} needs its entity.`);
-  if (grain && (builder.rootAggregates.some((aggregate) => !aggregate.hidden) || (builder.computed ?? []).some((column) => !column.hidden)))
-    throw new Error(`Root aggregates and computed columns cannot be combined with collapsing ${grain.path} yet.`);
-  const rebase = rebaserFor(grain);
   const grouped = isGroupedBuilder(builder);
   const baseProjections = projectionsOf(base);
   const projections: unknown[] = builder.groupKeys.map((column) => {
     const projection = baseProjections.find((item) => projectionColumn(item) === column);
     if (projection === undefined) throw new Error(`Group key ${column} is not a column of the query.`);
-    if (!grain) return projection;
-    const field = (projection as { field?: { kind?: string; field?: string } }).field;
-    if (field?.kind !== "field" || typeof field.field !== "string") throw new Error(`Group key ${column} cannot be read from ${grain.path}.`);
-    return { field: { kind: "field", field: rebase(field.field) }, alias: column };
+    return projection;
   });
-  // A hidden custom field stays in the builder, so the grouping keeps its grain, but it is not projected.
+  // A hidden custom field stays in the builder, but it is not projected.
   for (const aggregate of builder.rootAggregates.filter((item) => !item.hidden))
     projections.push(expressionProjection(aggregateExpression("", aggregate, aggregate.condition), aggregate.alias));
   for (const column of (builder.computed ?? []).filter((item) => !item.hidden))
     projections.push(expressionProjection(column.expression, column.alias));
 
-  // An expanded collection under a collapsed parent keeps its rows (see keepsRowsUnderCollapse), so its columns stay plain.
   for (const node of builder.collections) {
-    const lower = node.path.toLowerCase();
-    const isGrain = grain !== undefined && lower === grain.path.toLowerCase();
     const countAlias = countAliasOf(node.path);
-    const isGrainCount = (item: GridAggregate) => isGrain && item.alias === countAlias && !item.field && !item.distinct && !item.condition;
-    if (isGrain && (node.condition || node.aggregates.some((item) => !isGrainCount(item))))
-      throw new Error(`${node.path} is the row of the collapsed collection, so it cannot take an aggregate or a filter.`);
-    const prefix = isGrain ? "" : `${rebase(node.path)}.`;
+    const prefix = `${node.path}.`;
     const hasLocalDetails = grouped && node.details.length > 0;
     if (node.condition && node.aggregates.length === 0 && !hasLocalDetails && !node.collapsed)
       throw new Error(`A filter on ${node.path} needs an aggregate on ${node.path} or a display column in a grouped query.`);
 
     // The count is one value per parent row. It comes last among the collection's columns, as it did before grouping.
-    const count: GridAggregate = { fn: "Count", alias: countAliasOf(node.path) };
+    const count: GridAggregate = { fn: "Count", alias: countAlias };
     // Aggregates follow the display columns, so a custom field added to a group ends that group.
     const pushAggregates = (): void => {
       for (const aggregate of node.aggregates.filter((item) => !item.hidden))
-        projections.push(expressionProjection(isGrainCount(aggregate) ? grainCountExpression(grain) : aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
+        projections.push(expressionProjection(aggregateExpression(prefix, aggregate, aggregate.condition ?? node.condition), aggregate.alias));
     };
     if (node.collapsed) {
       pushAggregates();
@@ -317,12 +245,6 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
     }
 
     for (const detail of node.details) {
-      // The grain's own columns are one value per grain row, so they are shown as they are.
-      if (isGrain) {
-        const column = `${node.path}.${detail.field}`;
-        projections.push({ field: { kind: "field", field: rebase(column) }, alias: column });
-        continue;
-      }
       if (!grouped) {
         projections.push(fieldProjection(`${prefix}${detail.field}`));
         continue;
@@ -332,29 +254,16 @@ export function compileGroupedBuilder(base: QueryStatementJson, builder: Grouped
       projections.push(expressionProjection(aggregateExpression(prefix, wrapped, node.condition), wrapped.alias));
     }
     pushAggregates();
-    if (node.count && !node.aggregates.some((item) => item.alias === countAlias)) projections.push(expressionProjection(isGrain ? grainCountExpression(grain) : aggregateExpression(prefix, count, node.condition), count.alias));
+    if (node.count && !node.aggregates.some((item) => item.alias === countAlias)) projections.push(expressionProjection(aggregateExpression(prefix, count, node.condition), count.alias));
   }
 
   const key = "projection" in base ? "projection" : "projections";
   const compiled = { ...base, [key]: projections };
   // A collection filter in WHERE joins its rows, so a root-grain grouping returns DISTINCT root rows. DISTINCT needs every
   // ORDER BY column in the select list, so the rows are ordered by the first group key unless the base has its own sorts.
-  if (!grain) {
-    if (!grouped) return compiled;
-    const [firstKey] = builder.groupKeys;
-    const sorts = Array.isArray(base.sorts) && base.sorts.length > 0 ? base.sorts : firstKey ? [{ field: { kind: "field", field: firstKey }, direction: 0 }] : base.sorts;
-    return { ...compiled, isDistinct: true, sorts };
-  }
-  // The base filter and sorts name root fields, so they are read through the grain too. A projection alias keeps its name.
-  const aliases = new Set(baseProjections.flatMap((item) => {
-    const projection = item as { field?: { field?: string } | null; alias?: string | null };
-    return projection.alias && projection.alias !== projection.field?.field ? [projection.alias] : [];
-  }));
-  return {
-    ...compiled,
-    entity: grain.entity,
-    filter: rebaseReferences(base.filter, rebase, aliases),
-    sorts: rebaseReferences(base.sorts, rebase, aliases),
-  } as QueryStatementJson;
+  if (!grouped) return compiled;
+  const [firstKey] = builder.groupKeys;
+  const sorts = Array.isArray(base.sorts) && base.sorts.length > 0 ? base.sorts : firstKey ? [{ field: { kind: "field", field: firstKey }, direction: 0 }] : base.sorts;
+  return { ...compiled, isDistinct: true, sorts };
 }
 

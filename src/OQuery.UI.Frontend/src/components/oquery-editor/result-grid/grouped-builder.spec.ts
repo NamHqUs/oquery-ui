@@ -62,7 +62,7 @@ describe("compileGroupedBuilder", () => {
     expect(projectionsOf(statement)[1]?.alias).toBe("LabResults.Count()");
   });
 
-  it("collapses a nested collection by rooting the statement at its parent, so the count is one row per parent row", () => {
+  it("collapses a nested collection to its count without rooting the statement elsewhere or grouping it", () => {
     const nestedBase = {
       entity: "Sellers",
       projections: [
@@ -81,19 +81,18 @@ describe("compileGroupedBuilder", () => {
         { path: "Orders", aggregates: [], details: [{ field: "Status", numeric: false }] },
         { path: "Orders.Items", aggregates: [], details: [{ field: "Quantity", numeric: true }], collapsed: true },
       ],
-      grain: { path: "Orders", entity: "Order", lookup: "Seller" },
     };
 
-    const statement = compileGroupedBuilder(nestedBase, builder) as unknown as { entity: string; filter: { left: { field: string } } };
+    const statement = compileGroupedBuilder(nestedBase, builder) as unknown as { entity: string; isDistinct?: boolean; filter: { left: { field: string } } };
 
-    expect(statement.entity).toBe("Order");
-    expect(texts(statement)).toEqual(["Seller.Id", "Seller.FirstName", "Status", "Items.Count()"]);
-    expect(projectionsOf(statement)[2]?.alias).toBe("Orders.Status");
+    expect(statement.entity).toBe("Sellers");
+    expect(texts(statement)).toEqual(["Id", "FirstName", "Orders.Status", "Orders.Items.Count()"]);
     expect(projectionsOf(statement)[3]?.alias).toBe("Orders.Items.Count()");
-    expect(statement.filter.left.field).toBe("Id");
+    expect(statement.isDistinct).toBeUndefined();
+    expect(statement.filter).toBe(nestedBase.filter);
   });
 
-  it("keeps the grain's visible Orders.Count() as the grid column when a nested collection is collapsed", () => {
+  it("keeps a visible Orders.Count() as the grid column when a nested collection is collapsed", () => {
     const nestedBase = {
       entity: "Sellers",
       projections: [
@@ -110,16 +109,14 @@ describe("compileGroupedBuilder", () => {
         { path: "Orders", aggregates: [], details: [{ field: "Id", numeric: false }], count: true },
         { path: "Orders.Items", aggregates: [], details: [{ field: "Quantity", numeric: true }], collapsed: true },
       ],
-      grain: { path: "Orders", entity: "Order", lookup: "Seller" },
     };
 
     const statement = compileGroupedBuilder(nestedBase, builder);
 
-    expect(projectionsOf(statement).map((item) => item.alias)).toEqual(["Id", "Orders.Id", "Orders.Count()", "Orders.Items.Count()"]);
-    expect(texts(statement)[2]).toBe("Seller.Orders.Count()");
+    expect(texts(statement)).toEqual(["Id", "Orders.Id", "Orders.Count()", "Orders.Items.Count()"]);
   });
 
-  it("lists a visible Orders.Count() aggregate once, and reads it through the lookup when it is the collapse grain", () => {
+  it("lists a visible Orders.Count() aggregate once, and keeps it as the count when a nested collection is collapsed", () => {
     const nestedBase = {
       entity: "Sellers",
       projections: [
@@ -140,11 +137,10 @@ describe("compileGroupedBuilder", () => {
     const collapsed: GroupedBuilder = {
       ...seeded,
       collections: [...seeded.collections, { path: "Orders.Items", aggregates: [], details: [{ field: "Quantity", numeric: true }], collapsed: true }],
-      grain: { path: "Orders", entity: "Order", lookup: "Seller" },
     };
     const statement = compileGroupedBuilder(nestedBase, collapsed);
-    expect(projectionsOf(statement).map((item) => item.alias)).toEqual(["Id", "Orders.Id", "Orders.Count()", "Orders.Items.Count()"]);
-    expect(texts(statement)[2]).toBe("Seller.Orders.Count()");
+    expect(texts(statement)).toEqual(["Id", "Orders.Id", "Orders.Count()", "Orders.Items.Count()"]);
+    expect(texts(statement)[2]).toBe("Orders.Count()");
   });
 
   it("keeps an expanded collection's rows when its parent is collapsed: the parent becomes a count and the child's columns stay plain", () => {
@@ -173,14 +169,31 @@ describe("compileGroupedBuilder", () => {
     expect((statement as { isDistinct?: boolean }).isDistinct).toBeUndefined();
   });
 
-  it("rejects a root column of a nested collapse when the grain has no lookup to the root", () => {
-    const builder: GroupedBuilder = {
-      groupKeys: ["Name"],
-      rootAggregates: [],
-      collections: [{ path: "Orders.Items", aggregates: [], details: [], collapsed: true }],
-      grain: { path: "Orders", entity: "Order" },
+  it("keeps an expanded nested collection's plain rows when a sibling root collection is collapsed to its count", () => {
+    const sellerBase = {
+      entity: "Sellers",
+      projections: [
+        { field: { kind: "field", field: "Id" }, alias: null },
+        { field: { kind: "field", field: "FirstName" }, alias: null },
+        { field: { kind: "field", field: "Orders.Id" }, alias: null },
+        { field: { kind: "field", field: "Orders.Items.Quantity" }, alias: null },
+        { field: { kind: "field", field: "Members.Id" }, alias: null },
+      ],
+      sorts: null,
     };
-    expect(() => compileGroupedBuilder(base, builder)).toThrow(/needs a lookup from Order/);
+    const builder: GroupedBuilder = {
+      groupKeys: ["Id", "FirstName"],
+      rootAggregates: [],
+      collections: [
+        { path: "Orders.Items", aggregates: [], details: [{ field: "Quantity", numeric: true }] },
+        { path: "Members", aggregates: [], details: [{ field: "Id", numeric: false }], collapsed: true },
+      ],
+    };
+
+    const statement = compileGroupedBuilder(sellerBase, builder);
+
+    expect(texts(statement)).toEqual(["Id", "FirstName", "Orders.Items.Quantity", "Members.Count()"]);
+    expect((statement as { isDistinct?: boolean }).isDistinct).toBeUndefined();
   });
 
   it("toggles a collection between collapsed and its flat columns, keeping those columns for expanding again", () => {

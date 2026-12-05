@@ -16,7 +16,7 @@ import {
   type InlineRowSelection,
 } from "./oquery-inline-result";
 import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
-import { collapseGrainOf, collectionOwnerOf, countAliasOf, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type DetailColumn, type GroupedBuilder } from "./result-grid/grouped-builder";
+import { collectionOwnerOf, countAliasOf, groupedBuilderOrNull, rootColumnsOf, toggleCollapsedCollection, type DetailColumn, type GroupedBuilder } from "./result-grid/grouped-builder";
 import { lookupExpression, lookupFilterColumn, lookupTargetForColumn, type InlineLookupColumnChanges, type LookupTarget } from "./lookup-projection";
 import { sourceColumnOf } from "./result-grid/grid-statement";
 import { buildLookupDrawer, buildLookupTitle, LOOKUP_PAGE_SIZE, type LookupLevel, type LookupRowsQuery } from "./lookup-drawer";
@@ -410,7 +410,16 @@ export class InlineResultZones {
       const parts = column.split(".");
       for (let count = 1; count < parts.length; count += 1) addCollection(parts.slice(0, count).join("."));
     }
-    const collections = [...collectionPaths.values()].map((path) => ({ path, fields: fieldsOf(path) }));
+    // Collections follow the order their columns have in the result, so a nested collection (Orders.Items) stays after its parent and
+    // before a root collection the query lists later (Members). The picker's root-first order would otherwise decide the grouped order.
+    const firstColumnOf = (path: string) => {
+      const prefix = `${path.toLowerCase()}.`;
+      const index = columns.findIndex((column) => column.toLowerCase().startsWith(prefix));
+      return index < 0 ? Number.POSITIVE_INFINITY : index;
+    };
+    const collections = [...collectionPaths.values()]
+      .sort((left, right) => firstColumnOf(left) - firstColumnOf(right))
+      .map((path) => ({ path, fields: fieldsOf(path) }));
     const paths = collections.map((collection) => collection.path);
     const resultColumns = () => this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
     // The flat columns of a collection, kept in its node so expanding restores them. Dotted columns through a lookup (Items.Product.Name)
@@ -456,7 +465,7 @@ export class InlineResultZones {
       // The root keys are fixed when grouping starts; a later edit keeps them, so aggregate aliases are never taken for keys.
       const currentColumns = this.host.getProps().inlineResults?.[contextName]?.result?.columns ?? [];
       const groupKeys = gridState(contextName).groupedBuilder?.groupKeys ?? rootColumnsOf(currentColumns, paths, null);
-      this.host.getProps().onGroupedBuilderChange?.(contextName, builder && { ...builder, groupKeys, grain: grainOf(builder) });
+      this.host.getProps().onGroupedBuilderChange?.(contextName, builder && { ...builder, groupKeys });
     };
     return {
       entityName: this.contextEntity(contextName) ?? "",

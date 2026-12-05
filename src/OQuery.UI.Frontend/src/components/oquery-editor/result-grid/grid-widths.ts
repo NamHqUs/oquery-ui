@@ -61,3 +61,24 @@ export function fittedColumnWidth(header: string, value: string, attachable = fa
   const headerChrome = HEADER_CHROME_PX + (attachable ? ATTACH_CHECK_PX : 0);
   return `max(${header} + ${headerChrome}px, ${value} + ${VALUE_CHROME_PX}px, ${minColumnWidthFor(attachable)}px)`;
 }
+
+// A collapsed master's header is its title plus the visibility and collapse icons, all in one master cell over a single count column.
+const MASTER_TITLE_FONT = "800 10px Manrope, system-ui, sans-serif";
+// Master cells pad 10px left and 8px right, plus a 1px border. Each icon is 20px, and each icon sits after a 4px gap.
+const MASTER_CHROME_PX = 19;
+const MASTER_ICON_PX = 20;
+const MASTER_ICON_GAP_PX = 4;
+// The master title is uppercase with .08em letter spacing at 10px.
+const MASTER_LETTER_SPACING_PX = 0.8;
+const MASTER_ICON_COUNT = 2;
+
+// The width a collapsed master's header needs so the title and its icons are not clipped, capped like a column label.
+export function collapsedMasterCssWidth(title: string): string {
+  const upper = title.toUpperCase();
+  const measured = measureTextPx(upper, MASTER_TITLE_FONT);
+  const titleCss = measured === null
+    ? `${upper.length * FALLBACK_CH_PER_CHAR}ch`
+    : `${Math.ceil(measured + upper.length * MASTER_LETTER_SPACING_PX)}px`;
+  const iconsPx = MASTER_ICON_COUNT * (MASTER_ICON_PX + MASTER_ICON_GAP_PX);
+  return `min(${titleCss}, ${INLINE_MAX_COLUMN_CHARS}ch) + ${MASTER_CHROME_PX + iconsPx}px`;
+}

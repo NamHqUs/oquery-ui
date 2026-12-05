@@ -25,6 +25,7 @@ import { nextGridSorts, setGridSort } from "./grid-sort";
 import { changeKey, type ActiveCell, type CellSelection, type GridUiState } from "./grid-state";
 import type { InlineAttachOptions, InlineCollectionMasters, InlineGridOptions, InlineRowSelection } from "./grid-types";
 import {
+  collapsedMasterCssWidth,
   fittedColumnWidth,
   headerCssWidth,
   minColumnWidthFor,
@@ -249,9 +250,13 @@ export function buildGridBody(context: TableContext): HTMLElement {
     const owner = options.collections && model.relation ? model.relation.name : null;
     return owner && model.name.toLowerCase().startsWith(`${owner.toLowerCase()}.`) ? model.name.slice(owner.length + 1) : model.name;
   };
+  const collapsedMasters = new Set(options.collections?.builder?.collections.filter((node) => node.collapsed).map((node) => node.path) ?? []);
   const widthParts = models.map((model) => {
     const dragged = state.resizedWidths.get(widthKey(model.name));
     if (dragged !== undefined) return `${dragged}px`;
+    // A collapsed master keeps only its count column, which must still span the master's title and icons.
+    const owner = ownerOf(model.name);
+    const masterFloor = owner !== undefined && collapsedMasters.has(owner) ? collapsedMasterCssWidth(owner) : null;
     let cached = state.automaticWidths.get(widthKey(model.name));
     if (!cached) {
       const values = rows.map((row, rowIndex) => {
@@ -262,7 +267,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
       // Blank placeholder rows give no widths, so they are not kept for the rows that follow.
       if (!options.entry.structurePending) state.automaticWidths.set(widthKey(model.name), cached);
     }
-    return fittedColumnWidth(headerCssWidth(labelOf(model)), cached.value, !!attach);
+    const fitted = fittedColumnWidth(headerCssWidth(labelOf(model)), cached.value, !!attach);
+    return masterFloor ? `max(${fitted}, ${masterFloor})` : fitted;
   });
   const headCells = new Map<string, HTMLElement>();
   const colgroup = el("colgroup");
