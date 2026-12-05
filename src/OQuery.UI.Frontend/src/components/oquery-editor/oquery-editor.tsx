@@ -54,6 +54,8 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   onExecuteSelectedText?: (text: string, contextName?: string) => void;
   onExecuteQuery?: () => void;
   onExecuteContext?: (contextName: string) => void;
+  // The grid's Reload: runs the context's current statement again, so its columns and grouping stay. Used instead of onExecuteContext for a grid.
+  onReloadInlineResult?: (contextName: string) => void;
   onCancelInlineResult?: (contextName: string) => void;
   onPageChangeInlineResult?: (contextName: string, page: number) => void;
   onDownloadInlineCsv?: (contextName: string) => void | Promise<void>;

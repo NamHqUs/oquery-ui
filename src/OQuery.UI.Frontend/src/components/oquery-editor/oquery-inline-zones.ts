@@ -324,7 +324,7 @@ export class InlineResultZones {
       collapsed,
       onClear: () => props().onClearInlineResult?.(contextName),
       maxBodyHeight: this.bodyHeights.get(contextName),
-      onReload: props().onExecuteContext || props().onExecuteSelectedText ? () => this.reloadResult(contextName) : undefined,
+      onReload: props().onReloadInlineResult || props().onExecuteContext || props().onExecuteSelectedText ? () => this.reloadResult(contextName) : undefined,
       onModeChange: (nextMode) => {
         this.modes.set(contextName, nextMode);
         if (nextMode === "sql") props().onRequestInlineSql?.(contextName);
@@ -836,8 +836,8 @@ export class InlineResultZones {
       });
   }
 
-  // Reload is a plain run of the same source: a text-selection run reruns its selection, otherwise the whole context runs.
-  // Filters, sorts, paging, selection, and pending edits are reset; unsaved edits ask first.
+  // Reload reruns the same source: a text-selection run reruns its selection, otherwise the grid's statement runs again, so its columns
+  // and grouping stay. Filters, sorts, paging, selection, and pending edits are reset; unsaved edits ask first.
   private async reloadResult(contextName: string): Promise<void> {
     if (hasInlineChanges(contextName)) {
       const confirm = this.host.getProps().confirmDiscardInlineChanges;
@@ -849,6 +849,7 @@ export class InlineResultZones {
     clearInlineChanges(contextName);
     forgetInlineScroll(contextName);
     if (selectedText !== undefined) props.onExecuteSelectedText?.(selectedText, contextName);
+    else if (props.onReloadInlineResult) props.onReloadInlineResult(contextName);
     else props.onExecuteContext?.(contextName);
   }
 

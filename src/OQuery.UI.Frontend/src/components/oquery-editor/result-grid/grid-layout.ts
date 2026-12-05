@@ -25,7 +25,7 @@ export type GridLayoutInput = {
   maxBodyHeight?: number;
 };
 
-export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; fullMainHeight: number; footHeight: number; height: number };
+export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; fullMainHeight: number; footHeight: number; height: number; drawerTop: number };
 
 // The zone is as tall as its content so Data and SQL results do not create an internal vertical scroll.
 export function computeGridLayout(input: GridLayoutInput): GridLayout {
@@ -40,8 +40,10 @@ export function computeGridLayout(input: GridLayoutInput): GridLayout {
       ? (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE
       : input.mode === "sql" ? INLINE_SCROLLBAR_SPACE : 0);
   const drawer = input.drawerHeight ?? 0;
+  // A lookup starts under the root column header, below the master row when the grid has one. A collapsed grid has no header.
+  const drawerTop = input.collapsed ? 0 : (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT;
   // A lookup overlays the rows from under the column header and covers the action bar below them. It never changes the main area or the bar's position.
-  const overlayBottom = drawer > 0 ? (input.collapsed ? drawer : INLINE_COLUMN_HEAD_HEIGHT + drawer) : 0;
+  const overlayBottom = drawer > 0 ? drawerTop + drawer : 0;
   const fullMainHeight = input.collapsed ? drawer : bodyHeight;
   // A cap never hides the lookup overlay, because the zone grows to the overlay's bottom below.
   const mainHeight = input.collapsed || input.maxBodyHeight === undefined
@@ -52,5 +54,5 @@ export function computeGridLayout(input: GridLayoutInput): GridLayout {
   const border = input.variant === "full" ? 2 : 0;
   // The zone grows only when the overlay reaches below the rows and the action bar.
   const contentHeight = Math.max(mainHeight + footHeight, overlayBottom);
-  return { headHeight, bodyHeight, mainHeight, fullMainHeight, footHeight, height: headHeight + contentHeight + border };
+  return { headHeight, bodyHeight, mainHeight, fullMainHeight, footHeight, height: headHeight + contentHeight + border, drawerTop };
 }

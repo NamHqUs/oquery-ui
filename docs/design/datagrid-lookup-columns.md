@@ -69,7 +69,7 @@ Dragging a result header onto another header moves that column. The grid does no
 ## Recursive lookups and the panel
 
 - Opening a foreign-key column's lookup creates a chain rooted at that column. From the deepest level, any non-key column that is itself a foreign key opens one more level, with no depth limit; the breadcrumb (`ManagerId › Manager › Manager`) shows the chain.
-- Breadcrumbs show the chain, for example `Lookup · SchoolId › School › District`. Clicking a crumb keeps the levels up to it, so the user can go back toward the root grid. Closing the panel drops the whole chain.
+- Breadcrumbs show the chain, for example `Lookup · SchoolId › School › District`. Clicking a crumb keeps the levels up to it, so the user can go back toward the root grid. Closing the panel drops the whole chain. The relation path uses the column header font, with no fill or bottom line.
 - Adding a column at any depth writes its full path, such as `School.District.Name`, into the root projection. Each Records grid header has a checkbox before its label. Ticking or unticking it only stages the choice: the root query does not change while the lookup is open. The action bar's **Attach (n)** button (the global `.button` with an icon) stays at the bottom of the lookup while it is open, beside Save and Delete; `n` is the staged change count and may be 0. It applies every staged change in one edit of the statement model (adds the checked columns, removes the unchecked attached ones), reloads the root grid once, and closes the lookup. The OQuery text is not changed. Closing the lookup discards staged choices. The column menu (Relation section) stages the same way, and Alt-click on a foreign-key header still opens a lookup.
 - Opening the same root column again closes its chain. Opening a different root column replaces it.
 - The lookup is an overlay of the result zone. It sits directly under the root grid's column header and covers the root filter row, rows, and action bar, full width. The action bar keeps its position under the overlay: the lookup never pushes it down. The zone grows only when the overlay is taller than the rows and action bar together. Wheel input over the overlay stays in the overlay and does not scroll the editor. While the root grid is collapsed (the fold control), the overlay takes the full zone height.
@@ -98,7 +98,8 @@ Columns from one master share one color, and the master header uses that color t
 - Root-entity columns have no color. Key columns are never treated as ref keys.
 - Colors come from a fixed palette in order of first appearance. Each header's tooltip also names its relation path, for example "SchoolId · from School".
 - Known limitation: a dotted ref key (`School.DistrictId`) belongs to its own path (`School`), not to the lookup it browses (`School.District`).
-- The color is shown only on the headers: a bottom bar and the column name text (and the master header text). Data cells keep the normal text color. It is set through the `--relation-color` custom property.
+- The color is shown on the headers as a tinted background and a bottom bar, and on the master header text. Column name text keeps the normal header color. Data cells keep the normal text color. It is set through the `--relation-color` custom property.
+- A lookup column's header (a foreign-key column, marked `is-lookup`) shows its name in the grid accent color, the same color its lookup cells use.
 
 ## Validation
 

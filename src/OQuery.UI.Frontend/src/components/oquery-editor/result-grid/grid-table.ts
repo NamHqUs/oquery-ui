@@ -521,6 +521,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
       th.classList.add("is-relation");
       th.style.setProperty("--relation-color", model.relation.color);
     }
+    // Same condition as the lookup cells, so a lookup header takes the font color those cells use.
+    if (target?.fkColumn) th.classList.add("is-lookup");
     if (alignOf(model.type) === "end") th.classList.add("is-num");
     if (lookup?.activeColumn === column) th.classList.add("is-lookup-active");
     if (appliedFilters[column]) th.classList.add("is-filtered");

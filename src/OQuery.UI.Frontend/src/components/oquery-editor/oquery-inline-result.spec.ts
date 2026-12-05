@@ -530,6 +530,13 @@ describe("grid body height cap", () => {
     expect(overlay.height).toBe(overlay.headHeight + 30 + 200 + 2);
   });
 
+  it("starts a lookup under the root column header, below the master row when there is one", () => {
+    expect(computeGridLayout({ ...base, drawerHeight: 200 }).drawerTop).toBe(30);
+    const withMaster = computeGridLayout({ ...base, masterHeight: 28, drawerHeight: 200, hasActions: true });
+    expect(withMaster.drawerTop).toBe(58);
+    expect(withMaster.height).toBe(withMaster.headHeight + 58 + 200 + 2);
+  });
+
   it("keeps the action bar in place when a lookup overlays it", () => {
     const plain = computeGridLayout({ ...base, hasActions: true });
     const covered = computeGridLayout({ ...base, hasActions: true, drawerHeight: 100 });

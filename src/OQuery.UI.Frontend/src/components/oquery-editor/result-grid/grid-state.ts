@@ -32,6 +32,8 @@ export class GridUiState {
   groupedBuilder: GroupedBuilder | null = null;
   groupedBase: QueryStatementJson | null = null;
   groupedOutput: string | null = null;
+  // The grid's column order while grouped, in the names the grouped statement shows. It keeps columns a collapse hides, so they come back in place.
+  groupedOrder: string[] | null = null;
 }
 
 // Grouping belongs to the statement it was applied to. When the context's statement is not the one grouping posted, the context ran again and grouping is dropped.
@@ -41,6 +43,7 @@ export function syncGroupedState(contextName: string, current: QueryStatementJso
   state.groupedBuilder = null;
   state.groupedBase = null;
   state.groupedOutput = null;
+  state.groupedOrder = null;
 }
 
 const states = new Map<string, GridUiState>();

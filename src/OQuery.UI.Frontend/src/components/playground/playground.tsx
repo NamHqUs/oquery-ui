@@ -14,7 +14,7 @@ import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-ed
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import { queryToCsv, type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
-import { aliasStatementProjection, attachStatementProjections, columnTypesOf, predictedColumnsOf, removeStatementProjection, renameViewColumns, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
+import { aliasStatementProjection, attachStatementProjections, columnTypesOf, predictedColumnsOf, projectionColumn, projectionsOf, removeStatementProjection, renameViewColumns, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
 import { aliasesOfBuilder, applyColumnChanges, compileGroupedBuilder, dropGroupedAliases, groupedNamesOf, renameGroupedColumn, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
 import type { RootState } from "../../store/store";
@@ -928,6 +928,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     });
   };
   const changeInlineResultPage = (contextName: string, page: number) => requeryInlineContext(contextName, gridViewOf(contextName, page));
+  // The grid's Reload runs its current statement again, so its columns and grouping stay. Filters and sorts reset, as the Reload tooltip says.
+  const reloadInlineResult = (contextName: string) => requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), filters: {}, sorts: [] });
   const changeInlineResultFilter = (contextName: string, filters: Record<string, string>) =>
     requeryInlineContext(contextName, { ...gridViewOf(contextName, 1), filters });
   const changeInlineResultSort = (contextName: string, sorts: GridSort[]) =>
@@ -1030,6 +1032,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       state.groupedBuilder = null;
       state.groupedBase = null;
       state.groupedOutput = null;
+      state.groupedOrder = null;
       requeryInlineStatement(contextName, base, viewOnColumns(gridViewOf(contextName, 1), base));
       return;
     }
@@ -1040,7 +1043,14 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify(error instanceof Error ? error.message : `Could not group the ${contextName} columns.`, "error");
       return;
     }
-    compiled = (order && reorderStatementProjections(compiled, groupedNamesOf(builder, order))) || compiled;
+    // The column order: the order the popup or a drag gave, else the order kept from the last rebuild (the grid's columns the first time).
+    // A column the rebuild does not show, such as a field hidden by a collapse, keeps its place in the kept order for when it comes back.
+    const explicit = order ? groupedNamesOf(builder, order) : null;
+    const remembered = state.groupedOrder ?? groupedNamesOf(builder, inlineResults[contextName]?.result?.columns ?? []);
+    const shown = new Set(projectionsOf(compiled).map(projectionColumn));
+    const ordered = (explicit ?? remembered).filter((column) => shown.has(column));
+    compiled = (ordered.length > 0 && reorderStatementProjections(compiled, ordered)) || compiled;
+    state.groupedOrder = explicit ? [...explicit, ...remembered.filter((column) => !explicit.includes(column))] : remembered;
     state.groupedBuilder = builder;
     state.groupedBase = base;
     state.groupedOutput = JSON.stringify(compiled);
@@ -1220,6 +1230,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           fontSize={12}
           onExecuteQuery={() => runEntry()}
           onExecuteContext={runContext}
+          onReloadInlineResult={reloadInlineResult}
           onExecuteSelectedText={(text, contextName) => runEntry(text, contextName)}
           inlineResults={inlineResults}
           onClearInlineResult={clearInlineResultWithConfirm}

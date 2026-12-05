@@ -706,8 +706,9 @@
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--relation-color) 75%, transparent);
 }
 
-.query-oquery-inline-body thead th.is-relation .query-oquery-inline-column-name {
-  color: var(--relation-color);
+/* A lookup column's header takes the font color its lookup cells use. */
+.query-oquery-inline-body thead th.is-lookup .query-oquery-inline-column-name {
+  color: var(--grid-accent);
 }
 
 .query-oquery-inline-body thead th.is-lookup-active {
