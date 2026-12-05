@@ -23,7 +23,7 @@ import { menuIconRow, menuItem, menuSection, type GridPopover } from "./grid-pop
 import { filterTextForCells } from "./grid-format";
 import { nextGridSorts, setGridSort } from "./grid-sort";
 import { changeKey, type ActiveCell, type CellSelection, type GridUiState } from "./grid-state";
-import type { InlineAttachOptions, InlineGridOptions, InlineRowSelection } from "./grid-types";
+import type { InlineAttachOptions, InlineCollectionMasters, InlineGridOptions, InlineRowSelection } from "./grid-types";
 import {
   fittedColumnWidth,
   headerCssWidth,
@@ -171,6 +171,13 @@ function trackAltKey(): void {
   window.addEventListener("keydown", (event) => setHeld(event.altKey), true);
   window.addEventListener("keyup", (event) => setHeld(event.altKey), true);
   window.addEventListener("blur", () => setHeld(false));
+}
+
+// The master row is shown only when a column belongs to a collection. Root-only grids (lookup columns included) have just the root master, so it is hidden.
+export function showsMasterRow(columns: string[], collections: InlineCollectionMasters | undefined): boolean {
+  if (!collections) return false;
+  const paths = collections.collections.map((collection) => collection.path);
+  return columns.some((column) => !!collectionOwnerOf(column, paths, collections.builder ?? null));
 }
 
 export function buildGridBody(context: TableContext): HTMLElement {
@@ -444,7 +451,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
         openRelationPicker(popover, picker, trigger, { expandOnly: owner ?? "" });
       }
       : undefined;
-    thead.append(buildMasterRow({
+    if (showsMasterRow(columns, masters)) thead.append(buildMasterRow({
       columns: shown,
       ownerOf,
       masters,

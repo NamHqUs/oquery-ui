@@ -4,7 +4,7 @@ import { GridPopover } from "./grid-popover";
 import { openRelationPicker } from "./grid-relation-picker";
 import { gridState } from "./grid-state";
 import { buildActionBar } from "./grid-actions";
-import { buildGridBody } from "./grid-table";
+import { buildGridBody, showsMasterRow } from "./grid-table";
 import { buildToolbar } from "./grid-toolbar";
 import type { InlineGridOptions, InlineResultView } from "./grid-types";
 import "./result-grid.css";
@@ -110,6 +110,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     : rows.length;
   const hasActions = mode === "data" && showTable
     && ((state.selection.size > 0 && !!options.onDeleteRows) || !!options.attachSelection);
+  const hasMasterRow = showTable && mode === "data" && showsMasterRow(entry.result?.columns ?? [], options.collections);
   const drawer = showTable ? options.drawer : undefined;
   // An open lookup locks the whole root grid; its inert state and dimming are applied by setInlineResultLoading and the CSS.
   const locked = !!drawer;
@@ -123,7 +124,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     rowCount: visibleRows,
     showFilters,
     hasActions,
-    masterHeight: options.collections && showTable && mode === "data" ? INLINE_MASTER_HEIGHT : 0,
+    masterHeight: hasMasterRow ? INLINE_MASTER_HEIGHT : 0,
     drawerHeight: drawer?.height,
     maxBodyHeight: options.maxBodyHeight,
   });
@@ -135,7 +136,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   node.style.setProperty("--inline-row-height", `${INLINE_ROW_HEIGHT}px`);
   node.style.setProperty("--inline-head-height", `${layout.headHeight}px`);
   node.style.setProperty("--inline-column-head-height", `${INLINE_COLUMN_HEAD_HEIGHT}px`);
-  node.style.setProperty("--inline-master-height", `${options.collections && showTable ? INLINE_MASTER_HEIGHT : 0}px`);
+  node.style.setProperty("--inline-master-height", `${hasMasterRow ? INLINE_MASTER_HEIGHT : 0}px`);
   node.style.setProperty("--inline-foot-height", `${INLINE_FOOT_HEIGHT}px`);
   node.style.height = `${layout.height}px`;
   if (variant === "full") isolateFromEditor(node, mode);

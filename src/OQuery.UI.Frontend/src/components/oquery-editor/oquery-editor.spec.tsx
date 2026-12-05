@@ -95,6 +95,19 @@ describe("inline grid column resize", () => {
     expect((view.node.querySelectorAll("col")[2] as HTMLElement).style.width).toBe("60px");
   });
 
+  it("hides the master row when every column belongs to the root, and shows it once a collection column is listed", () => {
+    const collections = { entityName: "Sellers", root: [], collections: [{ path: "Orders", fields: [] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
+    const rootEntry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id", "Department.Name"], rows: [["1", "Sales"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const withCollection: InlineQueryResult = { ...rootEntry, result: { columns: ["Id", "Orders.Status"], rows: [["1", "Completed"]], totalRecords: 1 } };
+    expect(grid("RootOnlyMaster", rootEntry, { collections }).node.querySelector(".query-oquery-inline-master-row")).toBeNull();
+    expect(grid("CollectionMaster", withCollection, { collections }).node.querySelector(".query-oquery-inline-master-row")).not.toBeNull();
+  });
+
   it("resizes every column of a master from its header grip, and fits them together on double-click", () => {
     const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };
     const masterEntry: InlineQueryResult = {
