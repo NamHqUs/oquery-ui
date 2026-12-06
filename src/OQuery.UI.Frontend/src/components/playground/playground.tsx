@@ -13,7 +13,7 @@ import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data
 import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
-import { queryToCsv, type GridSort, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
+import { queryToCsv, type GridSort, type OQueryDeleteSelectionJson, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
 import { aliasStatementProjection, attachStatementProjections, columnTypesOf, predictedColumnsOf, projectionColumn, projectionsOf, removeStatementProjection, renameViewColumns, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
 import { aliasesOfBuilder, applyColumnChanges, compileGroupedBuilder, dropGroupedAliases, groupedNamesOf, renameGroupedColumn, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
@@ -37,8 +37,9 @@ import {
 import { builtinFilterOperators } from "../oquery-editor/filter-operators";
 import CopilotThread from "./copilot-chat/copilot-thread";
 import type { HeaderAction } from "../shared/page-header/page-header-actions";
-import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange } from "../../services/result-grid-service";
+import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange, type ResultGridDeleteRow } from "../../services/result-grid-service";
 import type { InlineDeletePreviewState } from "../oquery-editor/result-grid/grid-delete-preview";
+import { offlineRecordsLoader } from "../oquery-editor/result-grid/grid-delete-records";
 import type { InlineRowSelection } from "../oquery-editor/oquery-inline-result";
 
 const ENTITY_ROW_HEIGHT = 28;
@@ -186,8 +187,7 @@ function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: { 
     </div>
   </div>;
 }
-
-// Double-click the tab title to rename it. Enter or blur commits; Escape cancels. An empty name keeps the old one.
+
 function PlaygroundTabButton({ tab, active, canClose, onSelect, onRename, onClose }: { tab: EditorTab; active: boolean; canClose: boolean; onSelect: () => void; onRename: (title: string) => void; onClose: () => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(tab.title);
@@ -745,8 +745,12 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   // The engine decides Query vs Update; the slice stores query results. Returns true when this handled the outcome.
   const settleRun = (action: { meta: { aborted?: boolean }; payload?: unknown }, text: string, contextName?: string): boolean => {
     if (action.meta.aborted) return true;
-    const payload = action.payload as { kind?: string; affectedRows?: number; code?: string; reasons?: string[] } | string | undefined;
+    const payload = action.payload as { kind?: string; affectedRows?: number; delete?: OQueryDeleteSelectionJson; code?: string; reasons?: string[] } | string | undefined;
     if (payload && typeof payload === "object" && "kind" in payload) {
+      if (payload.kind === "query" && payload.delete) {
+        void startTextDelete(contextName ?? payload.delete.entity, payload.delete);
+        return false;
+      }
       if (payload.kind !== "update") return false;
       const count = payload.affectedRows ?? 0;
       notify(`Updated ${count} row${count === 1 ? "" : "s"}.`, "success");
@@ -1073,7 +1077,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const rows = selected.map(({ keyValues }) => keyValues);
     try {
       const preview = await previewResultGridDelete(projectId, domainId, result.name, rows);
-      setDeletePreview({ contextName, entityName: result.name, rows, selectedCount: selected.length, entities: preview.entities, tree: preview.tree, totalRows: preview.totalRows, progress: "", onDeleted });
+      setDeletePreview({ contextName, entityName: result.name, rows, selectedCount: selected.length, entities: preview.entities, tree: preview.tree, totalRows: preview.totalRows, progress: "", onDeleted, loadRecords: offlineRecordsLoader(preview.entities, preview.tree) });
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }
@@ -1106,6 +1110,36 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     }
   };
   const cancelDeletePreview = () => setDeletePreview(null);
+  // A Delete text's rows are its result under `contextName`. Their delete is previewed there with the grid's cascade preview, and
+  // confirmed through the grid's delete. Without Cascade, a delete that would also remove related rows is refused, as the engine does.
+  const startTextDelete = async (contextName: string, selection: OQueryDeleteSelectionJson) => {
+    if (!projectId || !domainId) return;
+    const rows = selection.keyRows as ResultGridDeleteRow[];
+    if (rows.length === 0) {
+      notify("No rows match the Delete clause.", "error");
+      return;
+    }
+    const clearResult = () => {
+      clearInlineChanges(contextName);
+      dispatch(clearInlineResult(contextName));
+    };
+    try {
+      const preview = await previewResultGridDelete(projectId, domainId, selection.entity, rows);
+      if (!selection.cascade && preview.tree.some((node) => node.children.length > 0)) {
+        notify("This delete would also remove related rows. Add Cascade to the Delete clause to remove them.", "error");
+        return;
+      }
+      if (selection.confirm) {
+        const deleted = await deleteResultGridRows(projectId, domainId, selection.entity, rows);
+        notify(`Deleted ${deleted.deletedRows} record${deleted.deletedRows === 1 ? "" : "s"}.`, "success");
+        clearResult();
+        return;
+      }
+      setDeletePreview({ contextName, entityName: selection.entity, rows, selectedCount: rows.length, entities: preview.entities, tree: preview.tree, totalRows: preview.totalRows, progress: "", onDeleted: clearResult, loadRecords: offlineRecordsLoader(preview.entities, preview.tree) });
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Unable to preview the delete.", "error");
+    }
+  };
 
   return <div className="playground-shell">
       <PlaygroundHeading title={savedPlaygroundId ? headerTitleOf(playgroundName) || "Saved playground" : "Query playground"} dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onReload={reloadCurrent} onSave={savePlaygroundClick} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />

@@ -12,11 +12,13 @@ public sealed class ResultGridController(IResultGridService resultGridService) :
         => Ok(await resultGridService.UpdateAsync(request, cancellationToken));
 
     [HttpPost("delete/preview")]
-    public ActionResult<ResultGridDeletePreview> PreviewDelete([FromBody] ResultGridDeleteRequest request)
-        => Ok(resultGridService.PreviewDelete(request));
+    public ActionResult<DeleteResultPreview> PreviewDelete([FromBody] DeleteStament request) {
+        var result = resultGridService.PreviewDelete(request);      
+        return Ok(result);
+    }
 
     [HttpDelete("rows")]
-    public async Task<ActionResult<ResultGridDeleteResponse>> Delete(
-        [FromBody] ResultGridDeleteRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<DeleteResultResponse>> Delete(
+        [FromBody] DeleteStament request, CancellationToken cancellationToken)
         => Ok(await resultGridService.DeleteAsync(request, cancellationToken));
 }

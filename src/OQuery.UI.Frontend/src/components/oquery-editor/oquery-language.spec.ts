@@ -590,6 +590,13 @@ describe("oquery update clause", () => {
     assert.ok(labels.includes("Update"));
   });
 
+  test("offers the Delete keyword with the clause keywords", () => {
+    const text = "Sellers:\n  Id\nD";
+    const labels = getOQueryCompletions(text, text.length, ["Id"], [], ["Sellers"], [], "Sellers").items.map((item) => item.label);
+
+    assert.ok(labels.includes("Delete"));
+  });
+
   test("accepts Field = value assignments, including relation paths and angle-bracket text", () => {
     assert.equal(getOquerySyntaxError("Sellers:\nWhere Id = <1>\nUpdate\n  Members.Salary = 100\n  Name = <Ann>", [], [], [], "Sellers"), null);
   });
@@ -689,6 +696,12 @@ describe("oquery monaco adapters", () => {
     assert.match(functionRule[0].source, /\(AverageAll\|Avg\)/);
     assert.equal(language.tokenizer.root.some(([, token]) => token === "function"), true);
     assert.equal(getOqueryMonarchLanguage([]).tokenizer.root.some(([, token]) => token === "function"), false);
+  });
+
+  test("highlights the Delete options Cascade and Confirm as keywords", () => {
+    const language = getOqueryMonarchLanguage([]);
+    assert.ok(language.keywords.includes("cascade"));
+    assert.ok(language.keywords.includes("confirm"));
   });
 
   test("constant values in angle brackets are not tokenized as keywords or functions", () => {

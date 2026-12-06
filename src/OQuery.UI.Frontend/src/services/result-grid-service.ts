@@ -14,21 +14,30 @@ export type ResultGridDeleteRow = {
   [column: string]: string;
 };
 
-// One entity reached by the cascade. Rows are the records the confirmed delete will remove; NULL is null.
-export type ResultGridDeletePreviewEntity = {
+// One entity reached by the cascade, with the records the confirmed delete will remove and the entity's columns.
+export type ResultGridDeleteEntity = {
   entityName: string;
+  count: number;
   columns: string[];
-  rows: Record<string, string | null>[];
 };
 
-// One occurrence of a record in the cascade tree. Status: "new", "repeated", or "cycle".
+// One occurrence of a record in the cascade tree. `key` is the primary key by field name, and `values` holds every field of
+// the record as text, so the preview's records can be filtered and sorted in the browser.
+// Status: "new", "repeated", or "cycle".
 export type ResultGridDeleteNode = {
   id: string;
   entityName: string;
   relation: string | null;
+  key: Record<string, string | null>;
   values: Record<string, string | null>;
   status: "new" | "repeated" | "cycle";
   children: ResultGridDeleteNode[];
+};
+
+export type DeletePlan = {
+  entities: ResultGridDeleteEntity[];
+  totalRows: number;
+  tree: ResultGridDeleteNode[];
 };
 
 type ResultGridUpdateRow = {
@@ -55,7 +64,7 @@ export function previewResultGridDelete(
   domainId: string,
   entityName: string,
   rows: ResultGridDeleteRow[],
-): Promise<{ entities: ResultGridDeletePreviewEntity[]; totalRows: number; tree: ResultGridDeleteNode[] }> {
+): Promise<DeletePlan> {
   return requestJson(`${apiUrls.resultGrid.deletePreview}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

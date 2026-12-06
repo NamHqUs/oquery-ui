@@ -1,25 +1,29 @@
-import type { ResultGridDeleteNode, ResultGridDeletePreviewEntity } from "../../../services/result-grid-service";
+import type { ResultGridDeleteEntity, ResultGridDeleteNode } from "../../../services/result-grid-service";
 import { button, el } from "./grid-dom";
-import { mountCascadeDiagram, type CascadeDiagram } from "./grid-delete-diagram";
-import { buildCascadeData, buildCascadePaths, createCascadeDataState, type CascadeDataState } from "./grid-delete-data";
+import { deletedOnly, mountCascadeDiagram, type CascadeDiagram } from "./grid-delete-diagram";
+import { buildCascadeData, buildCascadePaths, createCascadeDataState, type CascadeDataState } from "./grid-delete-tree";
+import { type CascadeRecordsLoader } from "./grid-delete-records";
 import { INLINE_COLUMN_HEAD_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
 
 // The delete preview's state as the page holds it. The editor shows it under the root grid of `contextName`.
 export type InlineDeletePreviewState = {
   contextName: string;
   selectedCount: number;
-  entities: ResultGridDeletePreviewEntity[];
+  // The deleted-record count per entity.
+  entities: ResultGridDeleteEntity[];
   // The cascade as the server walked it: one root per selected row, with children along each relation.
   tree: ResultGridDeleteNode[];
   totalRows: number;
   // Set while the confirmed delete runs. The buttons are disabled and the text replaces the summary.
   progress: string;
+  // Reads one page of a path's records from the server, bound to the project and domain.
+  loadRecords: CascadeRecordsLoader;
 };
 
 export type InlineDeletePreview = { node: HTMLElement; height: number };
 
 export type InlineDeletePreviewOptions = InlineDeletePreviewState & {
-  // The height the user dragged the panel to. Undefined uses DELETE_PREVIEW_DEFAULT_HEIGHT.
+  // The height the splitter under the panel set. Undefined uses DELETE_PREVIEW_DEFAULT_HEIGHT.
   height?: number;
   diagram: CascadeDiagram;
   // Starts a drag of the top edge; the zone moves the boundary between the grid body and this panel.
@@ -29,34 +33,27 @@ export type InlineDeletePreviewOptions = InlineDeletePreviewState & {
 };
 
 export type CascadeView = "diagram" | "data";
+// "all" shows every domain entity; "deleted" shows only the entities with deleted records.
+export type CascadeDiagramMode = "all" | "deleted";
 
 export const DELETE_PREVIEW_DEFAULT_HEIGHT = 300;
 export const DELETE_PREVIEW_MIN_HEIGHT = 160;
-export const DELETE_PREVIEW_MAX_HEIGHT = 640;
-// The grid body keeps its column header and one row while the panel is dragged up.
+// The grid body keeps its column header and one row while the panel's top edge is dragged up.
 export const DELETE_PREVIEW_MIN_BODY_HEIGHT = INLINE_COLUMN_HEAD_HEIGHT + INLINE_ROW_HEIGHT;
 
+// The panel has no upper limit; the grid body's minimum height is what stops a drag of the top edge.
 export function clampDeletePreviewHeight(height: number): number {
-  return Math.round(Math.min(DELETE_PREVIEW_MAX_HEIGHT, Math.max(DELETE_PREVIEW_MIN_HEIGHT, height)));
-}
-
-// The top edge is the boundary between the grid body and the panel. Dragging it up by `dragUp` grows the panel and shrinks the
-// body by the same amount, so the edge follows the pointer. The body stays between its minimum and its full height, and the
-// panel between its limits; the drag stops where either reaches its limit.
-export function splitCascadeHeights(start: { preview: number; body: number; fullBody: number }, dragUp: number): { preview: number; body: number } {
-  const lower = Math.max(DELETE_PREVIEW_MIN_HEIGHT - start.preview, start.body - start.fullBody);
-  const upper = Math.min(DELETE_PREVIEW_MAX_HEIGHT - start.preview, start.body - DELETE_PREVIEW_MIN_BODY_HEIGHT);
-  const delta = Math.min(Math.max(dragUp, lower), Math.max(lower, upper));
-  return { preview: start.preview + delta, body: start.body - delta };
+  return Math.round(Math.max(DELETE_PREVIEW_MIN_HEIGHT, height));
 }
 
 // Shows the cascade under the root grid: a Diagram of the entities with their deleted-record counts, and a Data view
-// with the Relation Tree on the left and the records of the selected path on the right. A drag on the top edge resizes it.
-// The diagram and the view choice belong to one cascade (its tree), so a splitter drag keeps them while the zone rebuilds.
+// with the Relation Tree on the left and the records of the selected path on the right. The top edge moves the panel with
+// the grid body; the splitter under the panel sets its height.
+// The diagram, its mode, and the view choice belong to one cascade (its tree), so a splitter drag keeps them while the zone rebuilds.
 export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineDeletePreview {
   const { entities, progress } = options;
   const height = clampDeletePreviewHeight(options.height ?? DELETE_PREVIEW_DEFAULT_HEIGHT);
-  const session = sessionOf(options.tree, options.diagram);
+  const session = sessionOf(options.tree);
   const paths = buildCascadePaths(options.tree);
 
   const node = el("div", "query-oquery-inline-delete-preview");
@@ -76,24 +73,22 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
     session.view = view;
     for (const toggle of toggles) {
       const active = toggle.dataset.view === view;
-      toggle.classList.toggle("is-active", active);
-      toggle.setAttribute("aria-selected", String(active));
+      toggle.setAttribute("aria-pressed", String(active));
     }
-    body.replaceChildren(view === "diagram" ? diagramViewOf(session) : buildCascadeData(paths, entities, session.data));
+    body.replaceChildren(view === "diagram" ? diagramViewOf(session, options.diagram) : buildCascadeData(paths, session.data, options.loadRecords));
   };
   const toggles = (["diagram", "data"] as const).map((view) => {
     const toggle = button({
-      className: "query-oquery-inline-delete-view",
+      className: "query-oquery-inline-mode",
       label: view === "diagram" ? "Diagram view" : "Data view",
       text: view === "diagram" ? "Diagram" : "Data",
       onClick: () => showView(view),
     });
     toggle.dataset.view = view;
-    toggle.setAttribute("role", "tab");
     return toggle;
   });
-  const viewTabs = el("div", "query-oquery-inline-delete-views");
-  viewTabs.setAttribute("role", "tablist");
+  const viewTabs = el("div", "query-oquery-inline-delete-views query-oquery-inline-modes");
+  viewTabs.setAttribute("role", "group");
   viewTabs.setAttribute("aria-label", "Cascade view");
   viewTabs.append(...toggles);
   head.append(viewTabs);
@@ -107,23 +102,38 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   return { node, height };
 }
 
-type CascadeSession = { view: CascadeView; diagramHost?: HTMLElement; data: CascadeDataState };
+type CascadeSession = { view: CascadeView; mode: CascadeDiagramMode; diagramHosts: Partial<Record<CascadeDiagramMode, HTMLElement>>; data: CascadeDataState };
 const sessions = new WeakMap<object, CascadeSession>();
 
-function sessionOf(tree: ResultGridDeleteNode[], diagram: CascadeDiagram): CascadeSession {
+function sessionOf(tree: ResultGridDeleteNode[]): CascadeSession {
   let session = sessions.get(tree);
   if (!session) {
-    session = { view: "diagram", data: createCascadeDataState() };
+    session = { view: "diagram", mode: "all", diagramHosts: {}, data: createCascadeDataState() };
     sessions.set(tree, session);
   }
-  if (!session.diagramHost) session.diagramHost = mountCascadeDiagram(diagram);
   return session;
 }
 
-function diagramViewOf(session: CascadeSession): HTMLElement {
+// Each mode mounts its diagram once, so switching modes keeps the diagram's own layout state.
+function diagramViewOf(session: CascadeSession, diagram: CascadeDiagram): HTMLElement {
   const view = el("div", "query-oquery-inline-delete-canvas");
-  view.append(session.diagramHost!);
+  view.append(diagramHostOf(session, diagram));
   return view;
+}
+
+// The toggle swaps the host inside its own canvas, so it does not depend on which panel build is attached.
+function diagramHostOf(session: CascadeSession, diagram: CascadeDiagram): HTMLElement {
+  if (!session.diagramHosts[session.mode]) {
+    const deletedOnlyMode = session.mode === "deleted";
+    session.diagramHosts[session.mode] = mountCascadeDiagram(deletedOnlyMode ? deletedOnly(diagram) : diagram, {
+      deletedOnly: deletedOnlyMode,
+      onToggle: (anchor) => {
+        session.mode = deletedOnlyMode ? "all" : "deleted";
+        anchor.closest(".query-oquery-inline-delete-canvas")?.replaceChildren(diagramHostOf(session, diagram));
+      },
+    });
+  }
+  return session.diagramHosts[session.mode]!;
 }
 
 function splitterFor(onResizeStart: (event: PointerEvent) => void): HTMLElement {
@@ -138,3 +148,4 @@ function splitterFor(onResizeStart: (event: PointerEvent) => void): HTMLElement 
   });
   return splitter;
 }
+

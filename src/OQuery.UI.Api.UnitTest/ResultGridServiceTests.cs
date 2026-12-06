@@ -29,7 +29,7 @@ internal sealed class ResultGridServiceTests
                     new Dictionary<string, JsonElement?> { ["Name"] = JsonDocument.Parse("\"new2\"").RootElement },
                     new Dictionary<string, JsonElement?> { ["Id"] = JsonDocument.Parse("2").RootElement, ["Name"] = JsonDocument.Parse("\"old2\"").RootElement }),
             ]);
-        var delete = new ResultGridDeleteRequest(
+        var delete = new DeleteStament(
             "p", "d", "Users",
             [
                 new Dictionary<string, JsonElement?> { ["Id"] = value },
@@ -53,7 +53,7 @@ internal sealed class ResultGridServiceTests
 
         var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var update = JsonSerializer.Deserialize<ResultGridUpdateRequest>(updateJson, web);
-        var delete = JsonSerializer.Deserialize<ResultGridDeleteRequest>(deleteJson, web);
+        var delete = JsonSerializer.Deserialize<DeleteStament>(deleteJson, web);
 
         Assert.That(update!.Rows, Has.Count.EqualTo(1));
         Assert.That(update.Rows[0].Values["Name"]?.GetString(), Is.EqualTo("Eve1"));
@@ -70,8 +70,9 @@ internal sealed class ResultGridServiceTests
         var preview = service.PreviewDelete(CycleRootRequest());
 
         Assert.That(preview.Entities.Select(entity => entity.EntityName), Is.EqualTo(new[] { "Users", "Child" }));
-        Assert.That(preview.Entities[0].Rows.Select(row => row["Id"]), Is.EqualTo(new[] { "1" }));
-        Assert.That(preview.Entities[1].Rows.Select(row => row["Id"]), Is.EquivalentTo(new[] { "1", "3" }));
+        Assert.That(NewKeys(preview, "Users"), Is.EqualTo(new[] { "1" }));
+        Assert.That(NewKeys(preview, "Child"), Is.EquivalentTo(new[] { "1", "3" }));
+        Assert.That(preview.Entities.Select(entity => entity.Count), Is.EqualTo(new[] { 1, 2 }));
         Assert.That(preview.TotalRows, Is.EqualTo(3));
     }
 
@@ -100,11 +101,11 @@ internal sealed class ResultGridServiceTests
             """);
         var service = CreateService(CreateRelatedDomain(), connectionString: keeper.ConnectionString);
 
-        var preview = service.PreviewDelete(new ResultGridDeleteRequest(
+        var preview = service.PreviewDelete(new DeleteStament(
             "p", "d", "User",
             [new Dictionary<string, JsonElement?> { ["Id"] = Json("2") }]));
 
-        Assert.That(preview.Entities.Single().Rows.Select(row => row["Id"]), Is.EquivalentTo(new[] { "2", "3" }));
+        Assert.That(NewKeys(preview, "User"), Is.EquivalentTo(new[] { "2", "3" }));
     }
 
     [Test]
@@ -121,7 +122,7 @@ internal sealed class ResultGridServiceTests
             """);
         var service = CreateService(CreateDomain(cyclic: false), connectionString: keeper.ConnectionString);
 
-        var preview = service.PreviewDelete(new ResultGridDeleteRequest(
+        var preview = service.PreviewDelete(new DeleteStament(
             "p", "d", "Child",
             [new Dictionary<string, JsonElement?> { ["Id"] = Json("1") }]));
 
@@ -141,11 +142,11 @@ internal sealed class ResultGridServiceTests
             """);
         var service = CreateService(CreateRelatedDomain(), connectionString: keeper.ConnectionString);
 
-        var preview = service.PreviewDelete(new ResultGridDeleteRequest(
+        var preview = service.PreviewDelete(new DeleteStament(
             "p", "d", "User",
             [new Dictionary<string, JsonElement?> { ["Id"] = Json("2") }]));
 
-        Assert.That(preview.Entities.Single().Rows.Select(row => row["Id"]), Is.EquivalentTo(new[] { "2", "3", "4" }));
+        Assert.That(NewKeys(preview, "User"), Is.EquivalentTo(new[] { "2", "3", "4" }));
     }
 
     [Test]
@@ -160,7 +161,7 @@ internal sealed class ResultGridServiceTests
         Assert.That(root.Relation, Is.Null);
         Assert.That(root.Status, Is.EqualTo("new"));
         Assert.That(root.Children.Select(child => child.Relation), Is.EqualTo(new[] { "Children", "Children" }));
-        var child = root.Children.Single(item => item.Values["Id"] == "1");
+        var child = root.Children.Single(item => item.Key["Id"] == "1");
         var cycle = child.Children.Single();
         Assert.That(cycle.EntityName, Is.EqualTo("Users"));
         Assert.That(cycle.Relation, Is.EqualTo("Users"));
@@ -179,18 +180,28 @@ internal sealed class ResultGridServiceTests
             """);
         var service = CreateService(CreateRelatedDomain(), connectionString: keeper.ConnectionString);
 
-        var root = service.PreviewDelete(new ResultGridDeleteRequest(
+        var root = service.PreviewDelete(new DeleteStament(
             "p", "d", "User",
             [new Dictionary<string, JsonElement?> { ["Id"] = Json("2") }])).Tree.Single();
 
-        Assert.That(root.Values["Name"], Is.EqualTo("bob"));
+        Assert.That(root.Key["Id"], Is.EqualTo("2"));
         var report = root.Children.Single();
         Assert.That(report.Relation, Is.EqualTo("Members"));
-        Assert.That(report.Values["Name"], Is.EqualTo("cy"));
+        Assert.That(report.Key["Id"], Is.EqualTo("3"));
         Assert.That(report.Status, Is.EqualTo("new"));
     }
 
-    private static ResultGridDeleteRequest CycleRootRequest()
+    // The keys of the records the delete removes from one entity, read from the tree's new occurrences.
+    private static List<string?> NewKeys(DeleteResultPreview plan, string entityName)
+        => plan.Tree.SelectMany(Walk)
+            .Where(node => node.Status == "new" && node.EntityName == entityName)
+            .Select(node => node.Key["Id"])
+            .ToList();
+
+    private static IEnumerable<DeleteResultNode> Walk(DeleteResultNode node)
+        => new[] { node }.Concat(node.Children.SelectMany(Walk));
+
+    private static DeleteStament CycleRootRequest()
         => new("p", "d", "Users",
             [new Dictionary<string, JsonElement?> { ["Id"] = JsonDocument.Parse("1").RootElement }]);
 
@@ -228,7 +239,7 @@ internal sealed class ResultGridServiceTests
     public void PreviewDeleteRequiresDatabasePrimaryKeyColumns()
     {
         var service = CreateService(CreateDomain(cyclic: false));
-        var request = new ResultGridDeleteRequest(
+        var request = new DeleteStament(
             "p", "d", "Users",
             [new Dictionary<string, JsonElement?> { ["Name"] = JsonDocument.Parse("\"alice\"").RootElement }]);
 

@@ -16,7 +16,7 @@ import {
   type InlineRowSelection,
 } from "./oquery-inline-result";
 import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
-import { buildDeletePreview, splitCascadeHeights, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
+import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_MIN_BODY_HEIGHT, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
 import type { CascadeDiagram } from "./result-grid/grid-delete-diagram";
 import type { DomainRelation, MetadataEntity } from "../domains/domain-model";
 import { toDiagramRelationships, toDiagramTables } from "../domains/entity-diagram/diagram-model";
@@ -84,7 +84,7 @@ function newLookupLevel(target: LookupTarget, column: string, keyValue?: string 
 // The cascade's diagram: every entity of the domain, the relations between them, and each card's deleted-record count
 // (zero for entities the cascade does not reach).
 function cascadeDiagramOf(entities: MetadataEntity[], relations: DomainRelation[], state: InlineDeletePreviewState): CascadeDiagram {
-  const counts = new Map(state.entities.map((entity) => [entity.entityName, entity.rows.length]));
+  const counts = new Map(state.entities.map((entity) => [entity.entityName, entity.count]));
   return {
     tables: toDiagramTables(entities),
     relationships: toDiagramRelationships(entities, relations),
@@ -110,7 +110,7 @@ export class InlineResultZones {
   private readonly anchorIds = new Map<string, string>();
   // Body height caps set by the splitter, kept while the context has a result.
   private readonly bodyHeights = new Map<string, number>();
-  // Delete preview heights set by its splitter, kept while the context has a result.
+  // Delete preview heights set by the splitter under the panel, kept while the context has a result.
   private readonly previewHeights = new Map<string, number>();
   private zoneLayout = new Map<string, InlineZoneLayout>();
   private zoneContexts = new Map<string, string>();
@@ -296,20 +296,26 @@ export class InlineResultZones {
     return splitter;
   }
 
-  // Dragging moves the body's bottom edge. Dragging to the full height removes the cap, so the grid fits all rows again.
-  private startSplitterDrag(event: PointerEvent, contextName: string): void {
+  // The splitter under the grid body. With no cascade preview, it moves the body's bottom edge; dragging to the full height removes the cap.
+  // With a preview open, it sits under the panel and sets the panel's height, with no upper limit; the grid body does not move.
+  startSplitterDrag(event: PointerEvent, contextName: string): void {
     const started = this.views.get(contextName);
     if (event.button !== 0 || !started || started.collapsed || this.lookups.has(contextName)) return;
     event.preventDefault();
     const splitter = event.currentTarget as HTMLElement;
     splitter.setPointerCapture(event.pointerId);
     const startY = event.clientY;
+    const previewStart = started.view.previewHeight;
     const startMain = started.view.mainHeight;
     const fullMain = started.view.fullMainHeight;
     const onMove = (move: PointerEvent) => {
-      const next = Math.min(fullMain, Math.max(0, startMain + move.clientY - startY));
-      if (next >= fullMain) this.bodyHeights.delete(contextName);
-      else this.bodyHeights.set(contextName, Math.round(next));
+      if (previewStart !== undefined) {
+        this.previewHeights.set(contextName, clampDeletePreviewHeight(previewStart + move.clientY - startY));
+      } else {
+        const next = Math.min(fullMain, Math.max(0, startMain + move.clientY - startY));
+        if (next >= fullMain) this.bodyHeights.delete(contextName);
+        else this.bodyHeights.set(contextName, Math.round(next));
+      }
       // A rebuild replaces the view object, so the current one is marked, not the one captured at pointer-down.
       const current = this.views.get(contextName);
       if (current) current.dirty = true;
@@ -323,6 +329,34 @@ export class InlineResultZones {
     splitter.addEventListener("pointermove", onMove);
     splitter.addEventListener("pointerup", onUp);
     splitter.addEventListener("pointercancel", onUp);
+  }
+
+  // The top edge of the delete panel is the boundary between the grid body and the panel. The panel keeps its height: the edge
+  // moves the grid body, and the panel moves with it. Window listeners outlive this node, because the zone rebuilds the panel on every move.
+  private startPreviewEdgeDrag(event: PointerEvent, contextName: string): void {
+    const started = this.views.get(contextName);
+    if (event.button !== 0 || !started || started.collapsed || this.lookups.has(contextName)) return;
+    event.preventDefault();
+    const startY = event.clientY;
+    const startMain = started.view.mainHeight;
+    const fullMain = started.view.fullMainHeight;
+    const move = (current: PointerEvent) => {
+      const next = Math.min(fullMain, Math.max(DELETE_PREVIEW_MIN_BODY_HEIGHT, startMain + current.clientY - startY));
+      if (next >= fullMain) this.bodyHeights.delete(contextName);
+      else this.bodyHeights.set(contextName, Math.round(next));
+      // A rebuild replaces the view object, so the current one is marked, not the one captured at pointer-down.
+      const latest = this.views.get(contextName);
+      if (latest) latest.dirty = true;
+      this.sync();
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   }
 
   dispose(): void {
@@ -393,38 +427,10 @@ export class InlineResultZones {
       ...state,
       height: this.previewHeights.get(state.contextName),
       diagram: cascadeDiagramOf(domain.entities, domain.relations, state),
-      onResizeStart: (event) => this.startPreviewDrag(event, state.contextName),
+      onResizeStart: (event) => this.startPreviewEdgeDrag(event, state.contextName),
       onConfirm: () => this.host.getProps().onConfirmDeletePreview?.(),
       onCancel: () => this.host.getProps().onCancelDeletePreview?.(),
     });
-  }
-
-  // Dragging the top edge of the delete preview moves the boundary: the panel grows as the grid body shrinks, or the reverse.
-  // The body cap is kept while the drag runs, so the rows above the boundary stay in view.
-  private startPreviewDrag(event: PointerEvent, contextName: string): void {
-    const started = this.views.get(contextName);
-    const preview = started?.view.previewHeight;
-    if (event.button !== 0 || !started || preview === undefined || started.collapsed || this.lookups.has(contextName)) return;
-    const startY = event.clientY;
-    const start = { preview, body: started.view.mainHeight, fullBody: started.view.fullMainHeight };
-    // Window listeners outlive this node: the zone rebuilds the panel on every move, which replaces the splitter.
-    const move = (current: PointerEvent) => {
-      const next = splitCascadeHeights(start, startY - current.clientY);
-      this.previewHeights.set(contextName, next.preview);
-      if (next.body >= start.fullBody) this.bodyHeights.delete(contextName);
-      else this.bodyHeights.set(contextName, Math.round(next.body));
-      const cached = this.views.get(contextName);
-      if (cached) cached.dirty = true;
-      this.sync();
-    };
-    const end = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
   }
 
   private contextEntity(contextName: string): string | undefined {

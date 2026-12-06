@@ -934,32 +934,30 @@
   height: 36px;
 }
 
+/* The title stays on one line; the summary gives up its width first and is truncated when the panel is narrow. */
+.query-oquery-inline-delete-head > strong {
+  flex: none;
+  white-space: nowrap;
+}
+
 .query-oquery-inline-delete-summary {
+  min-width: 0;
+  overflow: hidden;
   color: var(--grid-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .query-oquery-inline-delete-views {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 2px;
   margin-left: auto;
 }
 
-.query-oquery-inline-result .query-oquery-inline-delete-view {
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--grid-muted);
-  font-family: var(--grid-ui-font);
-  font-size: 12px;
-}
-
-.query-oquery-inline-result .query-oquery-inline-delete-view.is-active {
-  border-color: var(--grid-border);
-  background: var(--grid-bg);
-  color: var(--grid-text);
+.query-oquery-inline-result .query-oquery-inline-delete-views .query-oquery-inline-mode {
+  padding: 0 14px !important;
 }
 
 .query-oquery-inline-delete-splitter {
@@ -996,6 +994,14 @@
 .query-oquery-inline-delete-diagram {
   position: absolute;
   inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The diagram section fills the panel so its canvas reaches the footer instead of stopping at its content height. */
+.query-oquery-inline-delete-diagram > .database-diagram {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .query-oquery-inline-delete-data {

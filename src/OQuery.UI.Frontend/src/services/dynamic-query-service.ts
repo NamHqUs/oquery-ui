@@ -50,7 +50,7 @@ export type QueryStatementJson = {
 
 export type UpdateStatementJson = Record<string, unknown>;
 
-type TableDataJson = {
+export type TableDataJson = {
   name: string;
   columns: string[];
   rows: (string | null)[][];
@@ -61,10 +61,19 @@ type TableDataJson = {
   columnTypes?: string[];
 };
 
-/** Result of running OQuery text. A query returns the statement the grid binds to and its data; an Update returns the parsed update to post. */
+export type OQueryDeleteSelectionJson = {
+  entity: string;
+  keyRows: Record<string, string | null>[];
+  cascade: boolean;
+  confirm: boolean;
+};
+
+/** Result of running OQuery text. A query returns the statement the grid binds to and its data; an Update returns the parsed update to post; a Delete returns the rows it selects, which the playground previews and deletes through the grid. */
 export type OQueryRunResponse =
   | { kind: "query"; statement: QueryStatementJson; data: TableDataJson }
-  | { kind: "update"; update: UpdateStatementJson };
+  | { kind: "update"; update: UpdateStatementJson }
+  | { kind: "delete"; statement: QueryStatementJson; data: TableDataJson; delete: OQueryDeleteSelectionJson };
+
 
 export type RunOptions = { context?: string; page?: number; pageSize?: number; signal?: AbortSignal };
 

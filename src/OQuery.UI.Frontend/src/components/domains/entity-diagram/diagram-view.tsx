@@ -132,10 +132,29 @@ function compactCardWidth(name, columns = [], expanded = false) {
   return Math.max(60, longestText * 7 + 41);
 }
 
+const CARD_NAME_FONT_SIZE = 12;
+const CARD_BADGE_FONT_SIZE = 11;
+// Header padding (10px left, 9px right), the gap before the badge, the badge's border and padding, and a border allowance.
+const COMPACT_CARD_CHROME = 19 + 4;
+const COMPACT_BADGE_GAP = 6;
+const COMPACT_BADGE_CHROME = 14;
+const COMPACT_BADGE_MIN_WIDTH = 18;
+let cardTextContext: CanvasRenderingContext2D | null | undefined;
+
+// Measures text in the card's font, so a card is sized from its real text before the layout is calculated.
+function measureCardText(text, fontSize) {
+  cardTextContext ??= document.createElement("canvas").getContext("2d");
+  if (!cardTextContext) return text.length * fontSize * 0.6;
+  cardTextContext.font = `${fontSize}px ${getComputedStyle(document.body).fontFamily}`;
+  return cardTextContext.measureText(text).width;
+}
+
 // A compact card holds its name and its count badge on one line, so the badge's width is reserved too.
 function compactCardWidthWithBadge(name, badge) {
-  if (badge === undefined) return compactCardWidth(name);
-  return compactCardWidth(name) + String(badge).length * 7 + 23;
+  const nameWidth = measureCardText(name, CARD_NAME_FONT_SIZE);
+  if (badge === undefined) return Math.max(60, Math.ceil(COMPACT_CARD_CHROME + nameWidth));
+  const badgeWidth = Math.max(COMPACT_BADGE_MIN_WIDTH, measureCardText(String(badge), CARD_BADGE_FONT_SIZE) + COMPACT_BADGE_CHROME);
+  return Math.max(60, Math.ceil(COMPACT_CARD_CHROME + nameWidth + COMPACT_BADGE_GAP + badgeWidth));
 }
 
 // Popup sections: a Fields title and list, then a Relations title and list. Each height count includes its title row.

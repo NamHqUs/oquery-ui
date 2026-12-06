@@ -28,7 +28,7 @@ public sealed class ResultGridService(
             throw new ResultGridValidationException("At least one projected cell is required.");
         // One OQuery Update per changed row. Each statement selects its row by key and relation keys; all statements share one transaction.
         var statements = request.Rows
-            .Select(row => OQueryTextParser.ParseUpdate(BuildUpdateText(context, row)))
+            .Select(row => QueryDefinitionOQueryParser.ParseUpdate(BuildUpdateText(context, row)))
             .ToList();
 
         try
@@ -48,25 +48,25 @@ public sealed class ResultGridService(
         return Task.FromResult(new ResultGridUpdateResponse(request.Rows.Count));
     }
 
-    public ResultGridDeletePreview PreviewDelete(ResultGridDeleteRequest request)
+    public DeleteResultPreview PreviewDelete(DeleteStament request)
     {
         using var connection = connectionService.CreateConnection();
         connection.Open();
         var plan = BuildCascadePlan(request, connection, null);
-        return new ResultGridDeletePreview(
-            plan.Entities.Select(entity => new ResultGridDeleteEntity(
+        return new DeleteResultPreview(
+            plan.Entities.Select(entity => new DeleteResultEntity(
                 entity.Entity.Name,
-                entity.Fields.Select(field => field.Name).ToList(),
-                entity.Rows.Select(row => ToDisplay(entity, row)).ToList())).ToList(),
+                entity.Rows.Count,
+                entity.Entity.Fields.Select(field => field.Name).ToList())).ToList(),
             plan.Entities.Sum(entity => entity.Rows.Count),
             plan.Roots.Select(ToTreeNode).ToList());
     }
 
-    private static ResultGridDeleteNode ToTreeNode(CascadeNode node)
-        => new(RecordKey(node.Entity, node.Row), node.Entity.Entity.Name, node.Relation, ToDisplay(node.Entity, node.Row), node.Status,
-            node.Children.Select(ToTreeNode).ToList());
+    private static DeleteResultNode ToTreeNode(CascadeNode node)
+        => new(RecordKey(node.Entity, node.Row), node.Entity.Entity.Name, node.Relation, ToKey(node.Entity, node.Row),
+            ToValues(node.Entity, node.Row), node.Status, node.Children.Select(ToTreeNode).ToList());
 
-    public async Task<ResultGridDeleteResponse> DeleteAsync(ResultGridDeleteRequest request, CancellationToken cancellationToken)
+    public async Task<DeleteResultResponse> DeleteAsync(DeleteStament request, CancellationToken cancellationToken)
     {
         using var connection = connectionService.CreateConnection();
         connection.Open();
@@ -87,7 +87,7 @@ public sealed class ResultGridService(
                 }
             transaction.Commit();
             logger.LogInformation("Deleted {DeletedRows} result-grid records for entity {EntityName}.", deleted, request.EntityName);
-            return new ResultGridDeleteResponse(deleted);
+            return new DeleteResultResponse(deleted);
         }
         catch
         {
@@ -242,7 +242,7 @@ public sealed class ResultGridService(
 
     // Reads the cascade from real rows. Each record is visited once, keyed by its primary key, so a relation cycle
     // terminates when no new record is found. Entities are returned root first; DeleteOrder lists children before parents.
-    private CascadePlan BuildCascadePlan(ResultGridDeleteRequest request, IDbConnection connection, IDbTransaction? transaction)
+    private CascadePlan BuildCascadePlan(DeleteStament request, IDbConnection connection, IDbTransaction? transaction)
     {
         var context = Resolve(request.ProjectId, request.DomainId, request.EntityName);
         if (request.Rows.Count == 0)
@@ -598,10 +598,18 @@ public sealed class ResultGridService(
         return parameter.ParameterName;
     }
 
-    private static IReadOnlyDictionary<string, string?> ToDisplay(CascadeEntity entity, CascadeRow row)
-        => entity.Fields.ToDictionary(field => field.Name,
-            field => row.Values[field.DbColumn] is { } value ? Convert.ToString(value, CultureInfo.InvariantCulture) : null,
-            StringComparer.OrdinalIgnoreCase);
+    // Every field of the record by field name, as text, so the client can filter and sort the preview without a request.
+    private static IReadOnlyDictionary<string, string?> ToValues(CascadeEntity entity, CascadeRow row)
+        => entity.Fields.ToDictionary(field => field.Name, field => row.Values.TryGetValue(field.DbColumn, out var value) && value is not null
+            ? Convert.ToString(value, CultureInfo.InvariantCulture)
+            : null, StringComparer.OrdinalIgnoreCase);
+
+    // The primary key by field name, so the client can read the record back through the entity's metadata.
+    private static IReadOnlyDictionary<string, string?> ToKey(CascadeEntity entity, CascadeRow row)
+        => entity.KeyColumns.Select((column, index) => new KeyValuePair<string, string?>(
+                entity.Fields.First(field => string.Equals(field.DbColumn, column, StringComparison.OrdinalIgnoreCase)).Name,
+                row.Key[index] is { } value ? Convert.ToString(value, CultureInfo.InvariantCulture) : null))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
 
     private static string RecordIdentity(IEnumerable<object?> values)
         => string.Join('\u001f', values.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)));

@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ResultGridDeleteNode } from "../../../services/result-grid-service";
-import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_DEFAULT_HEIGHT, DELETE_PREVIEW_MAX_HEIGHT, DELETE_PREVIEW_MIN_HEIGHT, splitCascadeHeights } from "./grid-delete-preview";
-import { buildCascadePaths, buildCascadeData, createCascadeDataState, visibleRecords } from "./grid-delete-data";
+import type { TableDataJson } from "../../../services/dynamic-query-service";
+import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_DEFAULT_HEIGHT, DELETE_PREVIEW_MIN_HEIGHT } from "./grid-delete-preview";
+import { buildCascadePaths, buildCascadeData, createCascadeDataState } from "./grid-delete-tree";
+import { offlineRecordsLoader } from "./grid-delete-records";
+import { deletedOnly } from "./grid-delete-diagram";
 
 // The Domain Diagram needs a browser layout engine; the preview only needs a node to place.
-vi.mock("./grid-delete-diagram", () => ({
+vi.mock("./grid-delete-diagram", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./grid-delete-diagram")>()),
   mountCascadeDiagram: () => {
     const host = document.createElement("div");
     host.className = "query-oquery-inline-delete-diagram";
@@ -12,18 +16,28 @@ vi.mock("./grid-delete-diagram", () => ({
   },
 }));
 
-const rowsOf = (count: number) => Array.from({ length: count }, (_, index) => ({ Id: String(index + 1), Name: `Item ${index + 1}` }));
+// The records come from the server one page at a time; a page holds the names it is given.
+const pageOf = (names: string[], totalRecords = names.length): TableDataJson => ({
+  name: "Items",
+  columns: ["Id", "Name"],
+  rows: names.map((name, index) => [String(index + 1), name]),
+  totalRecords,
+  page: 1,
+  pageSize: 10,
+});
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const entities = [
-  { entityName: "Items", columns: ["Id", "Name"], rows: rowsOf(3) },
-  { entityName: "OrderLines", columns: ["Id"], rows: [] },
+  { entityName: "Items", count: 2, columns: ["Id", "Name"] },
+  { entityName: "OrderLines", count: 1, columns: ["Id"] },
 ];
 
 const node = (overrides: Partial<ResultGridDeleteNode>): ResultGridDeleteNode => ({
   id: "x",
   entityName: "Items",
   relation: null,
-  values: { Id: "1" },
+  key: { Id: "1" },
+  values: {},
   status: "new",
   children: [],
   ...overrides,
@@ -35,8 +49,8 @@ const cascadeTree = (): ResultGridDeleteNode[] => [
   node({
     id: "Items:1",
     children: [
-      node({ id: "Items:2", relation: "Children", values: { Id: "2", Name: "Item 2" }, children: [node({ id: "OrderLines:9", entityName: "OrderLines", relation: "Lines", values: { Id: "9" } })] }),
-      node({ id: "Items:3", relation: "Children", values: { Id: "3", Name: "Item 3" }, status: "repeated" }),
+      node({ id: "Items:2", relation: "Children", key: { Id: "2" }, children: [node({ id: "OrderLines:9", entityName: "OrderLines", relation: "Lines", key: { Id: "9" } })] }),
+      node({ id: "Items:3", relation: "Children", key: { Id: "3" }, status: "repeated" }),
     ],
   }),
 ];
@@ -49,13 +63,14 @@ const options = (overrides: Partial<Parameters<typeof buildDeletePreview>[0]> = 
   totalRows: 3,
   progress: "",
   diagram: { tables: [], relationships: [], badges: {} },
+  loadRecords: vi.fn(async () => pageOf(["Item 2"])),
   onResizeStart: vi.fn(),
   onConfirm: vi.fn(),
   onCancel: vi.fn(),
   ...overrides,
 });
 
-const viewsOf = (node: HTMLElement) => [...node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-view")];
+const viewsOf = (node: HTMLElement) => [...node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-mode")];
 const buttonNamed = (node: HTMLElement, text: string) => [...node.querySelectorAll("button")].find((button) => button.textContent === text);
 
 describe("buildDeletePreview", () => {
@@ -63,11 +78,12 @@ describe("buildDeletePreview", () => {
     const { node } = buildDeletePreview(options());
     const views = viewsOf(node);
     expect(views.map((view) => view.textContent)).toEqual(["Diagram", "Data"]);
-    expect(views[0].getAttribute("aria-selected")).toBe("true");
+    expect(views[0].getAttribute("aria-pressed")).toBe("true");
     expect(node.querySelector(".query-oquery-inline-delete-diagram")).not.toBeNull();
 
     views[1].click();
-    expect(views[1].getAttribute("aria-selected")).toBe("true");
+    expect(views[1].getAttribute("aria-pressed")).toBe("true");
+    expect(views[0].getAttribute("aria-pressed")).toBe("false");
     expect(node.querySelector(".query-oquery-inline-delete-diagram")).toBeNull();
     const nodes = [...node.querySelectorAll(".query-oquery-inline-delete-node")].map((item) => item.textContent);
     expect(nodes).toEqual(["Items", "Children › Items", "Lines › OrderLines"]);
@@ -82,33 +98,20 @@ describe("buildDeletePreview", () => {
     expect(first.node.querySelector(".query-oquery-inline-delete-grid-meta")?.textContent).toBe("1 record to delete");
 
     const rebuilt = buildDeletePreview(callbacks);
-    expect(viewsOf(rebuilt.node)[1].getAttribute("aria-selected")).toBe("true");
+    expect(viewsOf(rebuilt.node)[1].getAttribute("aria-pressed")).toBe("true");
     expect(rebuilt.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("Lines › OrderLines");
   });
 
-  it("uses the requested height, clamped to the panel's limits", () => {
-    expect(buildDeletePreview(options()).height).toBe(DELETE_PREVIEW_DEFAULT_HEIGHT);
-    const { height, node } = buildDeletePreview(options({ height: 900 }));
-    expect(height).toBe(DELETE_PREVIEW_MAX_HEIGHT);
-    expect(node.style.height).toBe(`${DELETE_PREVIEW_MAX_HEIGHT}px`);
-    expect(clampDeletePreviewHeight(10)).toBe(DELETE_PREVIEW_MIN_HEIGHT);
-  });
-
-  it("starts the zone's drag from the top edge", () => {
+  it("uses the height the bottom splitter set, with a minimum and no upper limit, and starts the top-edge drag", () => {
     const callbacks = options();
-    const { node } = buildDeletePreview(callbacks);
+    expect(buildDeletePreview(callbacks).height).toBe(DELETE_PREVIEW_DEFAULT_HEIGHT);
+    const { height, node } = buildDeletePreview({ ...callbacks, height: 900 });
+    expect(height).toBe(900);
+    expect(node.style.height).toBe("900px");
+    expect(clampDeletePreviewHeight(10)).toBe(DELETE_PREVIEW_MIN_HEIGHT);
     const splitter = node.querySelector<HTMLElement>(".query-oquery-inline-delete-splitter")!;
     splitter.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: 500, button: 0 }));
     expect(callbacks.onResizeStart).toHaveBeenCalledTimes(1);
-  });
-
-  it("moves the boundary with the pointer: dragging up grows the panel and shrinks the grid body", () => {
-    expect(splitCascadeHeights({ preview: 300, body: 400, fullBody: 500 }, 100)).toEqual({ preview: 400, body: 300 });
-    expect(splitCascadeHeights({ preview: 300, body: 300, fullBody: 500 }, -100)).toEqual({ preview: 200, body: 400 });
-    // The body stops at its full height, and the panel at its minimum.
-    expect(splitCascadeHeights({ preview: 300, body: 450, fullBody: 500 }, -200)).toEqual({ preview: 250, body: 500 });
-    expect(splitCascadeHeights({ preview: 300, body: 400, fullBody: 500 }, 1000)).toEqual({ preview: DELETE_PREVIEW_MAX_HEIGHT, body: 60 });
-    expect(splitCascadeHeights({ preview: 200, body: 400, fullBody: 500 }, -1000)).toEqual({ preview: DELETE_PREVIEW_MIN_HEIGHT, body: 440 });
   });
 
   it("calls onConfirm and onCancel from their buttons", () => {
@@ -133,11 +136,11 @@ describe("buildCascadePaths", () => {
   it("nests each relation path once, and counts only the records this delete removes", () => {
     const [root] = buildCascadePaths(cascadeTree());
     expect(root.entityName).toBe("Items");
-    expect(root.rows).toEqual([{ Id: "1" }]);
+    expect(root.keys).toEqual([{ Id: "1" }]);
     // The repeated Items 3 is not counted again; Items 2 is the only new Children record.
     const [children] = root.children;
     expect(children.relation).toBe("Children");
-    expect(children.rows).toEqual([{ Id: "2", Name: "Item 2" }]);
+    expect(children.keys).toEqual([{ Id: "2" }]);
     expect(children.children[0].entityName).toBe("OrderLines");
   });
 
@@ -153,7 +156,7 @@ describe("buildCascadePaths", () => {
 describe("cascade Data view", () => {
   it("collapses a tree node and hides its children until it is expanded again", () => {
     const state = createCascadeDataState();
-    const view = buildCascadeData(buildCascadePaths(cascadeTree()), entities, state);
+    const view = buildCascadeData(buildCascadePaths(cascadeTree()), state, vi.fn(async () => pageOf(["Item 2"])));
     expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(3);
     view.querySelector<HTMLButtonElement>('[aria-label="Collapse Items"]')!.click();
     expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(1);
@@ -161,25 +164,85 @@ describe("cascade Data view", () => {
     expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(3);
   });
 
-  it("pages the records ten at a time by default", () => {
-    const many = Array.from({ length: 12 }, (_, index) => node({ id: `Items:${index + 10}`, relation: "Children", values: { Id: String(index + 10) } }));
+  it("loads the selected path one page at a time, from the server", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => node({ id: `Items:${index + 10}`, relation: "Children", key: { Id: String(index + 10) } }));
+    const records = vi.fn(async (_entity: string, _keys: unknown[], view: { page: number; pageSize: number }) => {
+      const first = (view.page - 1) * view.pageSize;
+      return pageOf(Array.from({ length: Math.min(view.pageSize, 12 - first) }, (_, index) => `Item ${first + index + 1}`), 12);
+    });
     const state = createCascadeDataState();
-    const view = buildCascadeData(buildCascadePaths([node({ children: many })]), entities, state);
+    const view = buildCascadeData(buildCascadePaths([node({ children: many })]), state, records);
     const rowsOnPage = () => view.querySelectorAll(".query-oquery-inline-delete-records tbody tr").length;
-    expect(rowsOnPage()).toBe(1);
+    await settle();
     const children = [...view.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1];
     children.click();
+    await settle();
+    expect(records).toHaveBeenLastCalledWith("Items", expect.arrayContaining([{ Id: "10" }]), expect.objectContaining({ page: 1, pageSize: 10 }));
     expect(rowsOnPage()).toBe(10);
     expect(view.querySelector(".query-oquery-inline-delete-pager-range")?.textContent).toBe("1–10 of 12");
     view.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!.click();
+    await settle();
     expect(rowsOnPage()).toBe(2);
     expect(view.querySelector(".query-oquery-inline-delete-pager-range")?.textContent).toBe("11–12 of 12");
   });
 
-  it("filters by text and sorts numbers as numbers, with NULL last", () => {
-    const rows = [{ Id: "10", Name: "Bob" }, { Id: "9", Name: null }, { Id: "2", Name: "alice" }];
-    expect(visibleRecords(rows, { filters: { Name: "AL" }, sort: null })).toEqual([{ Id: "2", Name: "alice" }]);
-    expect(visibleRecords(rows, { filters: {}, sort: { column: "Id", direction: "asc" } }).map((row) => row.Id)).toEqual(["2", "9", "10"]);
-    expect(visibleRecords(rows, { filters: {}, sort: { column: "Name", direction: "asc" } }).map((row) => row.Name)).toEqual(["alice", "Bob", null]);
+  it("sends the sort and the column filter with the request, and resets to the first page", async () => {
+    const records = vi.fn(async () => pageOf(["alice"]));
+    const state = createCascadeDataState();
+    const view = buildCascadeData(buildCascadePaths(cascadeTree()), state, records);
+    await settle();
+    view.querySelector<HTMLButtonElement>(".query-oquery-inline-delete-sort")!.click();
+    await settle();
+    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ sorts: [{ column: "Id", descending: false }], page: 1 }));
+    const filter = view.querySelector<HTMLInputElement>(".query-oquery-inline-delete-filter")!;
+    filter.value = "al";
+    filter.dispatchEvent(new Event("input"));
+    await settle();
+    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ filters: { Id: "al" }, page: 1 }));
+  });
+
+  it("does not request records for a path with no records to delete", async () => {
+    const records = vi.fn(async () => pageOf([]));
+    const view = buildCascadeData(buildCascadePaths([node({ children: [node({ id: "a", relation: "Children", key: { Id: "5" }, status: "repeated" })] })]), createCascadeDataState(), records);
+    await settle();
+    const children = [...view.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1];
+    children.click();
+    await settle();
+    expect(records).toHaveBeenCalledTimes(1);
+    expect(view.querySelector(".query-oquery-inline-delete-empty")?.textContent).toBe("No records.");
   });
 });
+
+describe("offlineRecordsLoader", () => {
+  it("filters, sorts, and pages a tree path's records from the preview without a request", async () => {
+    const tree = [node({
+      id: "Items:1",
+      children: [
+        node({ id: "Items:2", relation: "Children", key: { Id: "2" }, values: { Id: "2", Name: "Cy" } }),
+        node({ id: "Items:3", relation: "Children", key: { Id: "3" }, values: { Id: "3", Name: "al" } }),
+      ],
+    })];
+    const load = offlineRecordsLoader([{ entityName: "Items", count: 2, columns: ["Id", "Name"] }], tree);
+    const keys = [{ Id: "2" }, { Id: "3" }];
+
+    const sorted = await load("Items", keys, { filters: {}, sorts: [{ column: "Name", descending: false }], page: 1, pageSize: 10 });
+    expect(sorted.rows).toEqual([["3", "al"], ["2", "Cy"]]);
+
+    const filtered = await load("Items", keys, { filters: { Name: "C" }, sorts: [], page: 1, pageSize: 10 });
+    expect(filtered).toMatchObject({ totalRecords: 1, rows: [["2", "Cy"]] });
+  });
+});
+
+describe("deletedOnly", () => {
+  it("keeps the cards of entities with deleted records and the relations between them", () => {
+    const tables = [{ schema: "", name: "A", columns: [] }, { schema: "", name: "B", columns: [] }, { schema: "", name: "C", columns: [] }];
+    const relationships = [
+      { name: "AB", sourceSchema: "", sourceTable: "A", sourceColumns: [], targetSchema: "", targetTable: "B", targetColumns: [], isUnique: false },
+      { name: "BC", sourceSchema: "", sourceTable: "B", sourceColumns: [], targetSchema: "", targetTable: "C", targetColumns: [], isUnique: false },
+    ];
+    const diagram = deletedOnly({ tables, relationships, badges: { A: 2, B: 1, C: 0 } });
+    expect(diagram.tables.map((table) => table.name)).toEqual(["A", "B"]);
+    expect(diagram.relationships.map((relation) => relation.name)).toEqual(["AB"]);
+  });
+});
+

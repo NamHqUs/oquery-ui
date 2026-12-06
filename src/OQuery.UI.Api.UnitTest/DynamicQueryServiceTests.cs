@@ -17,6 +17,8 @@ internal sealed class DynamicQueryServiceTests
     private const string UpdateOneRowText = "Clients: Id, Name\n  Where Id = <1>\nUpdate\n  Name = <Alicia>";
     private const string UpdateManyRowsText = "Clients: Id, Name\nUpdate\n  Name = <Same>";
     private const string QueryOneRowText = "Clients: Id, Name\n  Where Id = <1>";
+    private const string DeleteOneRowText = "Clients:\n  Where Id = <1>\nDelete";
+    private const string DeleteOneRowConfirmedText = "Clients:\n  Where Id = <1>\nDelete Confirm";
 
     private string _databasePath = null!;
     private string _connectionString = null!;
@@ -76,6 +78,26 @@ internal sealed class DynamicQueryServiceTests
             Assert.That(result.Statement, Is.Not.Null);
             Assert.That(result.Update, Is.Null);
             Assert.That(result.Data!.Rows, Has.Length.EqualTo(1));
+        });
+        Assert.That(ReadNames(), Is.EqualTo(new[] { "Alice", "Bob", "Charlie" }));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task DeleteTextReturnsTheSelectedKeysAndChangesNothing(bool confirm)
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+        var text = confirm ? DeleteOneRowConfirmedText : DeleteOneRowText;
+
+        var result = await service.RunTextAsync(text, null, "PROJECT", "TEST_DOMAIN");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Kind, Is.EqualTo("delete"));
+            Assert.That(result.Data!.Rows, Has.Length.EqualTo(1));
+            Assert.That(result.Delete!.Entity, Is.EqualTo("Clients"));
+            Assert.That(result.Delete.Confirm, Is.EqualTo(confirm));
+            Assert.That(result.Delete.KeyRows.Select(row => row["Id"]), Is.EqualTo(new[] { "1" }));
         });
         Assert.That(ReadNames(), Is.EqualTo(new[] { "Alice", "Bob", "Charlie" }));
     }

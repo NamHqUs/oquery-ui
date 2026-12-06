@@ -34,7 +34,7 @@ function svgIcon(size: number, shapes: IconShape[], filled = false): SVGSVGEleme
 const ICONS = {
   filter: [["path", { d: "M3 5h18l-7 8.2V19l-4 2v-7.8L3 5z" }]],
   check: [["polyline", { points: "20 6 9 17 4 12" }]],
-  refresh: [["path", { d: "M23 4v6h-6" }], ["path", { d: "M20.49 15a9 9 0 1 1-2.12-9.36L23 10" }]],
+  refresh: [["path", { d: "M22 4v6h-6" }], ["path", { d: "M19.49 15a9 9 0 1 1-2.12-9.36L22 10" }]],
   close: [["line", { x1: "6", y1: "6", x2: "18", y2: "18" }], ["line", { x1: "18", y1: "6", x2: "6", y2: "18" }]],
   save: [["path", { d: "M5 3h12l4 4v13a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" }], ["path", { d: "M7 3v6h10V3M7 21v-8h10v8" }]],
   download: [["path", { d: "M12 4v12m0 0-5-5m5 5 5-5M5 20h14" }]],

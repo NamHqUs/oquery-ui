@@ -94,7 +94,9 @@ export const runQueryText = createAsyncThunk(
       }
       const relations = (getState() as RootState).metadata.relations;
       const statement = readableStatement(response.statement, (path) => isCollectionPath(response.statement.entity, path, relations));
-      return { kind: "query" as const, statement, result: toQueryResult(response.data) };
+      // A Delete text shows the rows it selects as its result; the playground previews their delete under the result.
+      const selection = response.kind === "delete" ? response.delete : undefined;
+      return { kind: "query" as const, statement, result: toQueryResult(response.data), delete: selection };
     } catch (error) {
       if (error instanceof dynamicQueryService.ConfirmationRequiredError)
         return rejectWithValue({ code: "confirmation_required", reasons: error.reasons, message: error.message });

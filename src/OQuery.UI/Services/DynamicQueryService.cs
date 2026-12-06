@@ -17,12 +17,12 @@ public sealed class DynamicQueryService(
     ILogger<DynamicQueryService> logger) : IDynamicQueryService
 {
     public string GetQueryRequestString(QueryStatement query)
-        => OQueryTextParser.Write(query);
+        => QueryDefinitionOQueryParser.Write(query);
 
     public QueryStatement ParseQueryRequestString(string text)
     {
         logger.LogInformation($"\n---\n{text}\n---");
-        return OQueryTextParser.Parse(text);
+        return QueryDefinitionOQueryParser.Parse(text);
     }
 
     public string GetSqlQueryString(QueryStatement query, string projectId, string domainId)
@@ -112,9 +112,11 @@ public sealed class DynamicQueryService(
         int? pageSize = null,
         CancellationToken cancellationToken = default)
     {
-        var parsed = OQueryTextParser.ParseText(text, contextName);
+        var parsed = QueryDefinitionOQueryParser.ParseText(text, contextName);
         if (parsed.Update is { } update)
             return OQueryRunResultDto.ForUpdate(update);
+        if (parsed.Delete is { } delete)
+            return await DeleteRunAsync(delete, page, pageSize, projectId, domainId, cancellationToken);
 
         var statement = QueryPaging.Apply(parsed.Query!, page, pageSize);
         var data = await ExecuteQueryAsync(statement, projectId, domainId, cancellationToken);
@@ -122,7 +124,7 @@ public sealed class DynamicQueryService(
     }
 
     public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null)
-        => GetSqlQueryString(ColumnSort.Apply(ColumnFilter.Apply(OQueryTextParser.Parse(text, contextName), columnFilters), sorts), projectId, domainId);
+        => GetSqlQueryString(ColumnSort.Apply(ColumnFilter.Apply(QueryDefinitionOQueryParser.Parse(text, contextName), columnFilters), sorts), projectId, domainId);
 
     public int ExecuteUpdate(UpdateStatement update, string projectId, string domainId, bool confirmMultipleRows = false)
     {
@@ -155,6 +157,53 @@ public sealed class DynamicQueryService(
 
         logger.LogInformation("Dynamic update batch affected {AffectedRows} rows in {Statements} statements.", counts.Sum(), counts.Count);
         return counts;
+    }
+
+    // Runs a Delete text's selection: the rows shown as a query (paged, for the editor's result), and every row it selects by
+    // primary key (for the delete). Nothing is removed here; the client previews and deletes through the result-grid delete.
+    private async Task<OQueryRunResultDto> DeleteRunAsync(
+        DeleteStatement delete,
+        int? page,
+        int? pageSize,
+        string projectId,
+        string domainId,
+        CancellationToken cancellationToken)
+    {
+        var query = new QueryStatement(delete.Entity)
+        {
+            Projections = delete.Projections,
+            Filter = delete.Filter,
+            Sorts = delete.Sorts,
+            Joins = delete.Joins,
+            Skip = delete.Skip,
+            Take = delete.Take,
+            Contexts = delete.Contexts
+        };
+        var statement = QueryPaging.Apply(query, page, pageSize);
+        var data = await ExecuteQueryAsync(statement, projectId, domainId, cancellationToken);
+
+        var provider = dbConnectionService.GetCurrentProvider();
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        var metadataProvider = CreateMetadataProvider(projectId, domainId, provider);
+        var entity = metadataProvider.GetEntity(delete.Entity);
+        // The engine's key rule: the schema's primary key, else an "Id" field.
+        var keyFields = PrimaryKeyLookup(metadataProvider)(entity)
+            ?? (metadataProvider.GetFields(entity).Any(field => string.Equals(field.Name, "Id", StringComparison.OrdinalIgnoreCase)) ? new[] { "Id" } : null)
+            ?? throw new InvalidOperationException($"Entity '{delete.Entity}' needs a primary key before its rows can be deleted.");
+
+        var keySelection = query with
+        {
+            Projections = keyFields.Select(field => new ProjectionDefinition(field)).ToList(),
+            Skip = delete.Skip,
+            Take = delete.Take
+        };
+        var keys = await ExecuteQueryAsync(keySelection, projectId, domainId, cancellationToken);
+        var keyRows = keys.Rows
+            .Select(row => keys.Columns.Zip(row).ToDictionary(pair => pair.First, pair => pair.Second))
+            .ToArray();
+
+        logger.LogInformation("Dynamic delete selected {KeyRows} rows of {Entity}.", keyRows.Length, delete.Entity);
+        return OQueryRunResultDto.ForDelete(statement, data, new DeleteSelectionDto(delete.Entity, keyRows, delete.Cascade, delete.Confirm));
     }
 
     // Primary keys are read from the loaded database schema; the engine's metadata does not carry them.

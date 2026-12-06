@@ -55,6 +55,7 @@ const clauseKeywords = [
   ["Skip", "Skip rows"] as const,
   ["Take", "Limit rows"] as const,
   ["Update", "Set fields on the rows Where selects"] as const,
+  ["Delete", "Remove the rows Where selects; add Confirm to delete"] as const,
   ["Join", "Inner join a context"] as const,
   ["Inner Join", "Join a context"] as const,
   ["Left Join", "Join a context"] as const,
