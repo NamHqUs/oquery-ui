@@ -1,6 +1,8 @@
 import type { TableDataJson } from "../../../services/dynamic-query-service";
 import type { ResultGridDeleteEntity, ResultGridDeleteNode } from "../../../services/result-grid-service";
+import type { MetadataEntity } from "../../domains/domain-model";
 import { el } from "./grid-dom";
+import { normalizedType, parseColumnFilter } from "./grid-format";
 import { type GridView } from "./grid-statement";
 
 export type CascadeKey = Record<string, string | null>;
@@ -66,10 +68,25 @@ export function cascadeHierarchyOf(tree: ResultGridDeleteNode[]): CascadeHierarc
   return hierarchy;
 }
 
-function matchesFilters(values: RecordValues, filters: GridView["filters"]): boolean {
+function matchesFilters(values: RecordValues, filters: GridView["filters"], columnTypes: Record<string, string>): boolean {
   return Object.entries(filters).every(([column, text]) => {
-    const needle = text.trim().toLowerCase();
-    return needle === "" || displayed(values[column]).toLowerCase().includes(needle);
+    const type = normalizedType(columnTypes[column]);
+    if (type !== "Number") {
+      const needle = text.trim().toLowerCase();
+      return needle === "" || displayed(values[column]).toLowerCase().includes(needle);
+    }
+
+    const { operator, operand } = parseColumnFilter(text);
+    const left = Number(values[column]);
+    const right = Number(operand);
+    if (values[column] === null || operand.trim() === "" || !Number.isFinite(left) || !Number.isFinite(right)) return false;
+    switch (operator === "LIKE" ? "=" : operator) {
+      case "=": return left === right;
+      case "<>": return left !== right;
+      case ">": return left > right;
+      case "<": return left < right;
+      default: return false;
+    }
   });
 }
 
@@ -94,8 +111,20 @@ function sortRecords(records: RecordValues[], sorts: GridView["sorts"]): RecordV
 
 // Loads the records from the preview, which already holds every record the cascade reached. Filter and sort run
 // in the browser, so a tree path needs no request; the rows are the top of the filtered, sorted records.
-export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: ResultGridDeleteNode[]): CascadeRecordsLoader {
+export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: ResultGridDeleteNode[], metadata: MetadataEntity[] = []): CascadeRecordsLoader {
   const columnsByEntity = new Map(entities.map((entity) => [entity.entityName, entity.columns]));
+  const metadataByEntity = new Map(metadata.map((entity) => [
+    entity.name.toLowerCase(),
+    new Map(entity.fields.map((field) => [field.name.toLowerCase(), normalizedType(field.dataType)])),
+  ]));
+  const columnTypesByEntity = new Map(entities.map((entity) => {
+    const fields = metadataByEntity.get(entity.entityName.toLowerCase());
+    return [entity.entityName, entity.columns.map((column) => fields?.get(column.toLowerCase()) ?? "String")];
+  }));
+  const columnTypeMaps = new Map([...columnTypesByEntity].map(([entityName, types]) => [
+    entityName,
+    Object.fromEntries((columnsByEntity.get(entityName) ?? []).map((column, index) => [column, types[index]!])),
+  ]));
   const recordsByEntity = new Map<string, Map<string, RecordValues>>();
   const collect = (node: ResultGridDeleteNode) => {
     const records = recordsByEntity.get(node.entityName) ?? new Map<string, RecordValues>();
@@ -107,9 +136,13 @@ export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: R
 
   return async (entityName, keys, view) => {
     const columns = columnsByEntity.get(entityName) ?? [];
+    const columnTypes = columnTypesByEntity.get(entityName) ?? columns.map(() => "String");
     const records = recordsByEntity.get(entityName);
-    const selected = keys.flatMap((key) => records?.get(keyIdentity(key)) ?? []);
-    const matching = sortRecords(selected.filter((values) => matchesFilters(values, view.filters)), view.sorts);
+    const selected = keys.flatMap((key): RecordValues[] => {
+      const record = records?.get(keyIdentity(key));
+      return record ? [record] : [];
+    });
+    const matching = sortRecords(selected.filter((values) => matchesFilters(values, view.filters, columnTypeMaps.get(entityName) ?? {})), view.sorts);
     const start = (view.page - 1) * view.pageSize;
     return {
       name: entityName,
@@ -118,6 +151,7 @@ export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: R
       totalRecords: matching.length,
       page: view.page,
       pageSize: view.pageSize,
+      columnTypes,
     };
   };
 }
@@ -167,7 +201,10 @@ export function recordsGrid(title: string, grid: RecordsGridState, actions: Reco
   const thead = el("thead");
   const headRow = el("tr");
   const filterRow = el("tr", "query-oquery-inline-delete-filter-row");
-  for (const column of columns) {
+  for (const [columnIndex, column] of columns.entries()) {
+    const type = normalizedType(result?.columnTypes?.[columnIndex]);
+    const numeric = type === "Number";
+    const existing = view.filters[column] ?? "";
     const direction = sort?.column === column ? (sort.descending ? "desc" : "asc") : null;
     const th = el("th");
     th.setAttribute("aria-sort", direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none");
@@ -186,18 +223,30 @@ export function recordsGrid(title: string, grid: RecordsGridState, actions: Reco
     const filterCell = el("th", "query-oquery-inline-delete-filter-cell");
     const input = el("input", "query-oquery-inline-delete-filter");
     input.type = "text";
-    input.value = view.filters[column] ?? "";
-    input.placeholder = "Filter";
+    input.value = existing;
+    input.placeholder = numeric ? "e.g. = 3" : "Contains";
     input.setAttribute("aria-label", `Filter ${column}`);
+    input.title = numeric
+      ? "Use >, <, !=, or = before a number. A value without an operator uses =."
+      : "Contains matching text.";
     input.dataset.focusKey = `${focusKey}:filter:${column}`;
-    input.addEventListener("input", () => {
-      if (input.value.trim() === "") delete view.filters[column];
-      else view.filters[column] = input.value;
-      view.page = 1;
-      onChange();
+    input.addEventListener("change", applyFilter);
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      applyFilter();
     });
     filterCell.append(input);
     filterRow.append(filterCell);
+
+    function applyFilter(): void {
+      const text = input.value.trim();
+      if (text === (view.filters[column] ?? "")) return;
+      if (text === "") delete view.filters[column];
+      else view.filters[column] = text;
+      view.page = 1;
+      onChange();
+    }
   }
   thead.append(headRow, filterRow);
 

@@ -3,7 +3,7 @@ import type { ResultGridDeleteNode } from "../../../services/result-grid-service
 import type { TableDataJson } from "../../../services/dynamic-query-service";
 import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_DEFAULT_HEIGHT, DELETE_PREVIEW_MIN_HEIGHT } from "./grid-delete-preview";
 import { buildCascadePaths, buildCascadeData, cascadeNodeLabel, clampCascadeTreeWidth, createCascadeDataState, CASCADE_TREE_MAX_WIDTH, CASCADE_TREE_MIN_WIDTH } from "./grid-delete-tree";
-import { cascadeHierarchyOf, offlineRecordsLoader } from "./grid-delete-records";
+import { cascadeHierarchyOf, offlineRecordsLoader, recordsGrid, createRecordsGridState } from "./grid-delete-records";
 import { deletedOnly } from "./grid-delete-diagram";
 
 // The Domain Diagram needs a browser layout engine; the preview only needs a node to place.
@@ -280,6 +280,9 @@ describe("cascade Data view", () => {
     filter.value = "al";
     filter.dispatchEvent(new Event("input"));
     await settle();
+    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ filters: {}, page: 1 }));
+    filter.dispatchEvent(new Event("change"));
+    await settle();
     expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ filters: { Id: "al" }, page: 1 }));
   });
 
@@ -345,6 +348,64 @@ describe("offlineRecordsLoader", () => {
 
     const filtered = await load("Items", keys, { filters: { Name: "C" }, sorts: [], page: 1, pageSize: 10 });
     expect(filtered).toMatchObject({ totalRecords: 1, rows: [["2", "Cy"]] });
+  });
+
+  it("uses domain column types for numeric operators and keeps other fields to contains", async () => {
+    const tree = [node({
+      id: "Items:1",
+      key: { Id: "1" },
+      values: { Id: "1", Name: "Alpha", Created: "2025-01-01", Active: "true" },
+      children: [
+        node({ id: "Items:2", relation: "Children", key: { Id: "2" }, values: { Id: "2", Name: "Beta", Created: "2025-02-01", Active: "false" } }),
+        node({ id: "Items:10", relation: "Children", key: { Id: "10" }, values: { Id: "10", Name: "Alpine", Created: "2025-03-01", Active: "true" } }),
+      ],
+    })];
+    const entities = [{ entityName: "Items", count: 3, columns: ["Id", "Name", "Created", "Active"] }];
+    const metadata = [{
+      name: "items",
+      fields: [
+        { name: "Id", dataType: "number" },
+        { name: "Name", dataType: "string" },
+        { name: "Created", dataType: "datetime" },
+        { name: "Active", dataType: "boolean" },
+      ],
+    }];
+    const load = offlineRecordsLoader(entities, tree, metadata);
+    const keys = [{ Id: "1" }, { Id: "2" }, { Id: "10" }];
+    const unfiltered = await load("Items", keys, { filters: {}, sorts: [], page: 1, pageSize: 10 });
+    expect(unfiltered.columnTypes).toEqual(["Number", "String", "Datetime", "Boolean"]);
+
+    const state = createRecordsGridState();
+    state.last = unfiltered;
+    const onChange = vi.fn();
+    const grid = recordsGrid("Items", state, { onChange, onToggle: vi.fn() }, "items");
+    const numberFilter = grid.querySelector<HTMLInputElement>('[aria-label="Filter Id"]')!;
+    expect(grid.querySelector("select")).toBeNull();
+    expect(numberFilter.placeholder).toBe("e.g. = 3");
+    expect(numberFilter.title).toContain("A value without an operator uses =.");
+    numberFilter.value = "> 2";
+    numberFilter.dispatchEvent(new Event("input"));
+    expect(state.view.filters.Id).toBeUndefined();
+    expect(onChange).not.toHaveBeenCalled();
+    numberFilter.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(state.view.filters.Id).toBe("> 2");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    numberFilter.value = "!= 2";
+    numberFilter.dispatchEvent(new Event("input"));
+    expect(state.view.filters.Id).toBe("> 2");
+    numberFilter.dispatchEvent(new Event("change"));
+    expect(state.view.filters.Id).toBe("!= 2");
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(grid.querySelector<HTMLInputElement>('[aria-label="Filter Name"]')?.placeholder).toBe("Contains");
+
+    const equalsDefault = await load("Items", keys, { filters: { Id: "2" }, sorts: [], page: 1, pageSize: 10 });
+    expect(equalsDefault.rows.map((row) => row[0])).toEqual(["2"]);
+    const greaterThan = await load("Items", keys, { filters: { Id: "> 2" }, sorts: [], page: 1, pageSize: 10 });
+    expect(greaterThan.rows).toEqual([["10", "Alpine", "2025-03-01", "true"]]);
+    const notEqual = await load("Items", keys, { filters: { Id: "!= 2" }, sorts: [], page: 1, pageSize: 10 });
+    expect(notEqual.rows.map((row) => row[0])).toEqual(["1", "10"]);
+    const contains = await load("Items", keys, { filters: { Active: "tru" }, sorts: [], page: 1, pageSize: 10 });
+    expect(contains.rows.map((row) => row[0])).toEqual(["1", "10"]);
   });
 });
 

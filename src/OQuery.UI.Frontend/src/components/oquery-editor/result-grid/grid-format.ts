@@ -3,7 +3,12 @@
 const DATETIME_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 
 export function normalizedType(type: string | undefined): "String" | "Number" | "Datetime" | "Boolean" {
-  return type === "Number" || type === "Datetime" || type === "Boolean" ? type : "String";
+  switch (type?.trim().toLowerCase()) {
+    case "number": return "Number";
+    case "datetime": return "Datetime";
+    case "boolean": return "Boolean";
+    default: return "String";
+  }
 }
 
 export function isDateTimeLocal(value: string): boolean {
