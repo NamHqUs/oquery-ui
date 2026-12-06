@@ -95,7 +95,7 @@ describe("buildDeletePreview", () => {
     viewsOf(first.node)[1].click();
     [...first.node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][2].click();
     expect(first.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
-    expect(first.node.querySelector(".query-oquery-inline-delete-grid-meta")?.textContent).toBe("1 record to delete");
+    expect(first.node.querySelector(".query-oquery-inline-delete-grid-meta")).toBeNull();
 
     const rebuilt = buildDeletePreview(callbacks);
     expect(viewsOf(rebuilt.node)[1].getAttribute("aria-pressed")).toBe("true");
@@ -176,6 +176,16 @@ describe("cascade Data view", () => {
     expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(1);
     view.querySelector<HTMLButtonElement>('[aria-label="Expand Items"]')!.click();
     expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(3);
+  });
+
+  it("shows the entity total on every relation path for diagram parity", () => {
+    const paths = buildCascadePaths([node({ children: [
+      node({ id: "children", relation: "Children", entityName: "Items", key: { Id: "2" } }),
+      node({ id: "lines", relation: "Lines", entityName: "Items", key: { Id: "3" } }),
+    ] })]);
+    const view = buildCascadeData(paths, createCascadeDataState(), vi.fn(async () => pageOf([])));
+    const counts = [...view.querySelectorAll(".query-oquery-inline-delete-node-count")].map((item) => item.textContent);
+    expect(counts).toEqual(["3", "3", "3"]);
   });
 
   it("loads the top 20 records of the selected path from the server, with no paging", async () => {

@@ -1144,7 +1144,7 @@
   flex: none;
   min-width: 0;
   height: 24px;
-  padding: 0 6px 0 2px;
+  padding: 0 6px 0 0 !important;
   border: none;
   border-radius: 3px;
   background: transparent;
@@ -1372,6 +1372,514 @@
 
 .query-oquery-inline-actions .button:disabled {
   cursor: not-allowed;
+}
+
+/* ---- Data view refresh -------------------------------------------------- */
+/* Keep the result grid quiet beside the editor while giving the data surface
+   enough contrast to feel like a deliberate workspace, not a log output. */
+.query-oquery-inline-result {
+  --grid-bg: #101725;
+  --grid-bg-alt: #131d2d;
+  --grid-surface: #182238;
+  --grid-header: #1d2942;
+  --grid-border: #293752;
+  --grid-border-strong: #405274;
+  --grid-text: #e4eaf5;
+  --grid-muted: #93a2bd;
+  --grid-faint: #62728f;
+  --grid-accent: #8eaaff;
+  --grid-accent-soft: rgba(142, 170, 255, .16);
+  --grid-hover: #22314d;
+  --grid-selected: #253b60;
+  border-color: #31415e;
+  border-radius: 9px;
+  background:
+    radial-gradient(circle at 8% 0, rgba(113, 141, 255, .08), transparent 28%),
+    var(--grid-bg);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .28), 0 0 0 1px rgba(255, 255, 255, .02);
+}
+
+.query-oquery-inline-head {
+  height: calc(var(--inline-head-height) + 2px);
+  padding: 0 10px;
+  gap: 9px;
+  background: linear-gradient(180deg, #1d2941, #172138);
+  border-bottom-color: #344563;
+}
+
+.query-oquery-inline-title {
+  color: #f6f8fd;
+  letter-spacing: .01em;
+}
+
+.query-oquery-inline-meta {
+  padding: 3px 8px;
+  background: rgba(142, 170, 255, .13);
+  color: #afc2ed;
+  font-weight: 700;
+}
+
+.query-oquery-inline-modes {
+  padding: 3px;
+  border-color: #344563;
+  border-radius: 7px;
+  background: #101827;
+}
+
+.query-oquery-inline-mode {
+  height: 23px;
+  min-width: 46px;
+  border-radius: 5px;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+.query-oquery-inline-mode[aria-pressed="true"] {
+  background: linear-gradient(180deg, #536fae, #405b94);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .22);
+}
+
+.query-oquery-inline-tool,
+.query-oquery-inline-copy,
+.query-oquery-inline-page-step {
+  border-radius: 6px;
+  transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease;
+}
+
+.query-oquery-inline-tool:hover:not(:disabled),
+.query-oquery-inline-copy:hover,
+.query-oquery-inline-page-step:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.query-oquery-inline-body {
+  background: linear-gradient(180deg, #111a2a, #101725);
+}
+
+.query-oquery-inline-body table {
+  min-width: 100%;
+}
+
+.query-oquery-inline-body th,
+.query-oquery-inline-body td {
+  border-bottom-color: rgba(55, 72, 103, .55);
+  border-right-color: rgba(45, 61, 88, .75);
+}
+
+.query-oquery-inline-body tbody tr {
+  transition: background .12s ease;
+}
+
+.query-oquery-inline-body tbody tr:hover td {
+  background: rgba(105, 139, 211, .09);
+}
+
+.query-oquery-inline-body tbody tr:nth-child(even) td {
+  background-color: rgba(255, 255, 255, .018);
+}
+
+.query-oquery-inline-body tbody tr:nth-child(even):hover td {
+  background-color: rgba(105, 139, 211, .09);
+}
+
+.query-oquery-inline-body thead th {
+  height: calc(var(--inline-column-head-height) + 2px);
+  background:
+    linear-gradient(180deg, rgba(143, 171, 255, .08), transparent 80%),
+    #1b2740;
+  color: #d3ddf0;
+  letter-spacing: .025em;
+}
+
+.query-oquery-inline-body thead tr.query-oquery-inline-filter-row th {
+  background: #172238;
+}
+
+.query-oquery-inline-body .query-oquery-inline-filter-input {
+  border-color: #344563;
+  border-radius: 5px;
+  background: #0f1726;
+}
+
+/* The cascade panel is a separate task surface: a warm warning rail, a
+   navigable relation tree, and a readable records table. */
+.query-oquery-inline-delete-preview {
+  border-top: 1px solid #5b4b36;
+  background:
+    linear-gradient(180deg, rgba(255, 188, 94, .055), transparent 34%),
+    #111827;
+  box-shadow: 0 -12px 26px rgba(0, 0, 0, .2);
+}
+
+.query-oquery-inline-delete-head {
+  height: calc(var(--inline-head-height) + 2px);
+  min-height: 0;
+  padding: 0 10px;
+  background: linear-gradient(180deg, #1d2941, #172138);
+  border-bottom: 1px solid #344563;
+}
+
+.query-oquery-inline-delete-head > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #f6f8fd;
+  letter-spacing: .02em;
+}
+
+.query-oquery-inline-delete-head > strong::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8eaaff;
+  box-shadow: 0 0 0 4px rgba(142, 170, 255, .12);
+  content: "";
+}
+
+.query-oquery-inline-delete-summary {
+  color: #b6b5b4;
+  font-size: 11px;
+}
+
+/* Use the same neutral segmented-control treatment as the root Data/SQL/OQuery switch. */
+.query-oquery-inline-delete-views {
+  padding: 3px;
+  border-color: #344563;
+  background: #101827;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-views .query-oquery-inline-mode {
+  min-width: 72px;
+  color: var(--grid-muted);
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-views .query-oquery-inline-mode:hover {
+  color: var(--grid-text);
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-views .query-oquery-inline-mode[aria-pressed="true"] {
+  background: linear-gradient(180deg, #536fae, #405b94);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .22);
+}
+
+.query-oquery-inline-delete-data {
+  background: #0f1725;
+}
+
+.query-oquery-inline-delete-tree {
+  padding: 10px 8px 12px;
+  background:
+    linear-gradient(180deg, rgba(77, 104, 160, .09), transparent 34%),
+    #121b2c;
+  border-right: 1px solid #2b3a56;
+  scrollbar-color: #425578 transparent;
+}
+
+.query-oquery-inline-delete-node-row {
+  min-height: 29px;
+  border-radius: 6px;
+  transition: background .12s ease;
+}
+
+.query-oquery-inline-delete-node-row:hover {
+  background: rgba(112, 145, 211, .1);
+}
+
+.query-oquery-inline-delete-node-row[aria-selected="true"] {
+  background: linear-gradient(90deg, rgba(103, 138, 211, .24), rgba(103, 138, 211, .08));
+  box-shadow: inset 2px 0 #8eacff;
+}
+
+.query-oquery-inline-delete-node-count {
+  border-radius: 10px;
+  background: rgba(228, 169, 65, .18);
+  color: #ffd98c;
+  font-weight: 700;
+}
+
+.query-oquery-inline-delete-records {
+  padding: 10px 12px 0;
+  background: #101827;
+}
+
+.query-oquery-inline-delete-grid-bar {
+  min-height: 28px;
+  padding: 0 2px 7px;
+}
+
+.query-oquery-inline-delete-grid-title {
+  color: #f1f4fb;
+  font-size: 12px;
+  letter-spacing: .01em;
+}
+
+.query-oquery-inline-delete-grid-meta,
+.query-oquery-inline-delete-pager-range {
+  color: #9aa8c2;
+  font-size: 11px;
+}
+
+.query-oquery-inline-delete-grid-scroll {
+  border: 0;
+  border-radius: 0;
+  background: #111a29;
+}
+
+.query-oquery-inline-delete-table th,
+.query-oquery-inline-delete-table td {
+  border-bottom-color: #293752;
+}
+
+.query-oquery-inline-delete-table thead th {
+  background: #1b2740;
+  color: #cbd6ea;
+}
+
+.query-oquery-inline-delete-table tbody tr:hover td {
+  background: rgba(112, 145, 211, .09);
+}
+
+.query-oquery-inline-delete-filter {
+  border-color: #334562;
+  border-radius: 4px;
+  background: #101827;
+}
+
+.query-oquery-inline-delete-foot {
+  height: 38px;
+  padding: 0 10px;
+  border-top: 1px solid #2c3850;
+  background: #151d2d;
+}
+
+.query-oquery-inline-delete-foot .button {
+  min-height: 28px;
+  height: 28px;
+  padding: 4px 10px !important;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.query-oquery-inline-delete-foot .button.danger {
+  border-color: #9d5054;
+  background: linear-gradient(180deg, #8b454b, #71373e);
+  box-shadow: 0 3px 9px rgba(112, 37, 44, .25);
+}
+
+/* The editor already provides the visual boundary for the result zone. */
+.query-oquery-inline-result {
+  border: 0;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .24);
+}
+
+/* Keep cell values lighter than the structural labels and headers. */
+.query-oquery-inline-body tbody td,
+.query-oquery-inline-delete-table tbody td {
+  font-weight: 350;
+}
+
+.query-oquery-inline-delete-table tbody td {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+}
+
+/* Match the candidate-count tags used by the Diagram cards. */
+.query-oquery-inline-delete-node-count {
+  border: 1px solid #71333d;
+  background: #43252c;
+  color: #ff9b9b;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.query-oquery-inline-delete-node-count.is-zero {
+  border-color: #3a404c;
+  background: #262b35;
+  color: #8b93a3;
+}
+
+@media (max-width: 720px) {
+  .query-oquery-inline-delete-head {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .query-oquery-inline-delete-summary {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .query-oquery-inline-delete-views {
+    margin-left: auto;
+  }
+
+  .query-oquery-inline-delete-tree {
+    width: 210px !important;
+  }
+}
+
+/* Compact relation tree: use a quiet guide instead of the heavy branching
+   rails, and draw the disclosure control as a small chevron. */
+.query-oquery-inline-delete-tree {
+  padding-right: 5px;
+  padding-left: 5px;
+}
+
+.query-oquery-inline-delete-guide {
+  width: 10px;
+}
+
+.query-oquery-inline-delete-guide.is-line::before,
+.query-oquery-inline-delete-guide.is-elbow::before {
+  left: 5px;
+  width: 2px;
+  background: #7189b0;
+  opacity: 1;
+  z-index: 1;
+}
+
+.query-oquery-inline-delete-guide.is-line,
+.query-oquery-inline-delete-guide.is-elbow {
+  border-left: 0;
+}
+
+/* Classic L/T tree connectors: a stem follows open siblings and an elbow
+   joins each node. This keeps the hierarchy readable without a boxed rail. */
+.query-oquery-inline-delete-guide.is-line::before,
+.query-oquery-inline-delete-guide.is-elbow::before,
+.query-oquery-inline-delete-guide.is-elbow::after {
+  pointer-events: none;
+}
+
+.query-oquery-inline-delete-guide.is-line::before {
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 1px;
+  background: #566984;
+}
+
+.query-oquery-inline-delete-guide.is-line {
+  background: linear-gradient(#566984, #566984) 5px 0 / 1px 100% no-repeat;
+}
+
+.query-oquery-inline-delete-guide.is-elbow::before {
+  top: -50%;
+  bottom: 50%;
+  left: 5px;
+  width: 1px;
+  background: #566984;
+}
+
+.query-oquery-inline-delete-guide.is-elbow {
+  background: linear-gradient(#566984, #566984) 5px 0 / 1px 50% no-repeat;
+}
+
+.query-oquery-inline-delete-guide.is-elbow.has-next::before {
+  bottom: 100%;
+}
+
+.query-oquery-inline-delete-guide.is-elbow.has-next {
+  background-size: 1px 100%;
+}
+
+/* Keep labels close to their connector while preserving a small click target
+   for disclosure controls. */
+.query-oquery-inline-delete-guide {
+  width: 12px;
+}
+
+.query-oquery-inline-delete-guide.is-line::before,
+.query-oquery-inline-delete-guide.is-elbow::before {
+  left: 6px;
+}
+
+.query-oquery-inline-delete-guide.is-line,
+.query-oquery-inline-delete-guide.is-elbow {
+  background-position-x: 6px;
+}
+
+.query-oquery-inline-delete-guide.is-elbow::after {
+  left: 6px;
+  width: 8px;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-twisty {
+  width: 16px;
+}
+
+.query-oquery-inline-delete-guide.is-elbow::after {
+  top: 50%;
+  left: 5px;
+  width: 7px;
+  height: 1px;
+  background: #566984;
+}
+
+/* Every child receives a vertical segment. The first segment reaches back
+   to the parent's center; later segments continue through the sibling rows. */
+.query-oquery-inline-delete-guide.is-elbow::before {
+  top: -50%;
+  bottom: 50%;
+}
+
+.query-oquery-inline-delete-guide.is-elbow.has-next::before {
+  bottom: 100%;
+  width: 2px;
+  background: #7189b0;
+  opacity: 1;
+}
+
+.query-oquery-inline-delete-guide.is-elbow::after {
+  top: 50%;
+  left: 5px;
+  width: 7px;
+  height: 2px;
+  background: #7189b0;
+  z-index: 1;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-twisty {
+  position: relative;
+  width: 17px;
+  height: 20px;
+  color: transparent;
+  font-size: 0;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-twisty:not(:disabled)::before {
+  position: absolute;
+  top: 6px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid #aebbd2;
+  border-bottom: 1.5px solid #aebbd2;
+  content: "";
+  transform: rotate(45deg);
+  transition: transform .14s ease, border-color .14s ease;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-twisty:not(:disabled):hover::before {
+  border-color: #dce7ff;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-twisty[aria-label^="Collapse"]::before {
+  top: 7px;
+  transform: rotate(45deg);
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-twisty[aria-label^="Expand"]::before {
+  top: 6px;
+  left: 5px;
+  transform: rotate(-45deg);
+}
+
+.query-oquery-inline-delete-node-row {
+  min-height: 27px;
 }
 
 .query-oquery-inline-result button:focus-visible,

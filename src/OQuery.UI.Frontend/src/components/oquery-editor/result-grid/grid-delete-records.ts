@@ -97,8 +97,8 @@ function nextSort(sort: GridView["sorts"][number] | undefined, column: string): 
   return [];
 }
 
-// The records of one tree path: a title, a filter row, the page of rows, and a pager. `keyCount` is the number the delete removes.
-export function recordsGrid(title: string, keyCount: number, grid: RecordsGridState, onChange: () => void, focusKey: string): HTMLElement {
+// The records of one tree path: a title, a filter row, the page of rows, and a pager.
+export function recordsGrid(title: string, grid: RecordsGridState, onChange: () => void, focusKey: string): HTMLElement {
   const result = grid.last;
   const columns = result?.columns ?? [];
   const total = result ? Math.max(0, result.totalRecords) : 0;
@@ -107,7 +107,6 @@ export function recordsGrid(title: string, keyCount: number, grid: RecordsGridSt
   const pages = Math.max(1, Math.ceil(total / view.pageSize));
   const first = (view.page - 1) * view.pageSize;
   const to = Math.min(first + view.pageSize, total);
-  const recordWord = (count: number) => `record${count === 1 ? "" : "s"}`;
   const sort = view.sorts[0];
 
   const wrap = el("div", "query-oquery-inline-delete-grid");
@@ -117,9 +116,6 @@ export function recordsGrid(title: string, keyCount: number, grid: RecordsGridSt
   bar.append(
     el("strong", "query-oquery-inline-delete-grid-title", title),
     el("span", "query-oquery-inline-delete-pager-range", range),
-    el("span", "query-oquery-inline-delete-grid-meta", filterCount > 0
-      ? `${total} of ${keyCount} ${recordWord(keyCount)} to delete`
-      : `${keyCount} ${recordWord(keyCount)} to delete`),
   );
 
   const scroller = el("div", "query-oquery-inline-delete-grid-scroll");

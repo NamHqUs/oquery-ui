@@ -95,8 +95,8 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   showView(session.view);
 
   const foot = el("div", "query-oquery-inline-delete-foot");
-  if (!progress) foot.append(button({ className: "button secondary", label: "Cancel", text: "Cancel", onClick: options.onCancel }));
-  foot.append(button({ className: "button danger", label: "Delete all", text: progress || "Delete all", disabled: Boolean(progress), onClick: options.onConfirm }));
+  if (!progress) foot.append(button({ className: "button secondary", label: "Cancel", text: "Cancel", iconName: "close", iconSize: 13, onClick: options.onCancel }));
+  foot.append(button({ className: "button danger", label: "Delete all", text: progress || "Delete all", iconName: "trash", iconSize: 13, disabled: Boolean(progress), onClick: options.onConfirm }));
 
   node.append(head, body, foot);
   return { node, height };

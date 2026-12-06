@@ -95,6 +95,14 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
   tree.setAttribute("aria-label", "Relation tree");
   tree.style.width = `${state.treeWidth}px`;
   const records = el("div", "query-oquery-inline-delete-records");
+  const entityCounts = new Map<string, number>();
+  const collectEntityCounts = (nodes: CascadePathNode[]) => {
+    for (const path of nodes) {
+      entityCounts.set(path.entityName, (entityCounts.get(path.entityName) ?? 0) + path.keys.length);
+      collectEntityCounts(path.children);
+    }
+  };
+  collectEntityCounts(paths);
 
   const renderTree = () => {
     const rows: HTMLElement[] = [];
@@ -142,7 +150,8 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
       label.textContent = labelText;
     }
     label.addEventListener("click", () => select(path.key));
-    const count = el("span", path.keys.length > 0 ? "query-oquery-inline-delete-node-count" : "query-oquery-inline-delete-node-count is-zero", String(path.keys.length));
+    const entityCount = entityCounts.get(path.entityName) ?? 0;
+    const count = el("span", entityCount > 0 ? "query-oquery-inline-delete-node-count" : "query-oquery-inline-delete-node-count is-zero", String(entityCount));
     row.append(twisty, label, count);
     return row;
   };
@@ -158,7 +167,7 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement : null;
     const focusKey = focused?.dataset.focusKey;
     const caret = focused?.selectionStart ?? null;
-    records.replaceChildren(recordsGrid(target.entityName, target.keys.length, grid, renderRecords, target.key));
+    records.replaceChildren(recordsGrid(target.entityName, grid, renderRecords, target.key));
     if (focusKey) restoreFocus(records, focusKey, caret);
   };
 
