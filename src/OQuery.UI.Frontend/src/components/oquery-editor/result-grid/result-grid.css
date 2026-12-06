@@ -131,6 +131,21 @@
   padding: 0 8px;
 }
 
+.query-oquery-inline-head-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.query-oquery-inline-head-main > .query-oquery-inline-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 /* A thin indeterminate bar along the toolbar signals a running query without moving any rows.
    It fades in only after 300ms of loading, so a fast sort or search never flashes it, and fades out when loading ends. */
 .query-oquery-inline-head::after {
@@ -2189,7 +2204,7 @@
 .query-oquery-inline-relation-split {
   display: grid;
   /* The left panel has a fixed width; the splitter column is 6px, and the Visible fields width comes from --relation-right-width. */
-  grid-template-columns: 280px 6px var(--relation-right-width, 260px);
+  grid-template-columns: 200px 6px var(--relation-right-width, 260px);
   grid-template-rows: minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;

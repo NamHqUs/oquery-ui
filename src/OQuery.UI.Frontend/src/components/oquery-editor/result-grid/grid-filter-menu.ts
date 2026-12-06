@@ -27,7 +27,7 @@ const LIST_OPERATORS = new Set(["IN", "NOT IN", "BETWEEN", "NOT BETWEEN"]);
 
 // The Filters dropdown. It edits a draft: rows write the draft as the user types, and Apply (or Enter) commits it.
 // Fields with a filter sort to the top; the rest keep grid order. A row whose list value cannot be read blocks Apply.
-export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, request: FilterMenuRequest): void {
+export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, request: FilterMenuRequest, options: { alignRight?: boolean; anchor?: HTMLElement } = {}): void {
   const draft: Record<string, string> = { ...request.applied };
   const invalid = new Set<string>();
 
@@ -188,6 +188,6 @@ export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, reque
   form.append(top, list, hint, footer);
   list.append(empty);
   sync();
-  popover.open(trigger, "Filters", [form], trigger, undefined, { header: false });
+  popover.open(trigger, "Filters", [form], options.anchor ?? trigger, undefined, { header: false, alignRight: options.alignRight });
   search.focus({ preventScroll: true });
 }

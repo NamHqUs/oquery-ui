@@ -481,7 +481,7 @@ describe("result grid", () => {
     expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).not.toContain("1 edit");
     expect(edited.node.querySelector(".query-oquery-inline-tools")?.textContent).toContain("Save (1)");
     expect(edited.node.querySelector('[aria-label="Filters"]')).toBeNull();
-    expect(edited.node.querySelector('[aria-label="Clear Grid result"]')).toBeNull();
+    expect(edited.node.querySelector('[aria-label="Clear Grid result"]')).not.toBeNull();
     button(edited.node, "Show changes only").click();
     const changedOnly = render();
     expect(button(changedOnly.node, "Show changes only").getAttribute("aria-pressed")).toBe("true");

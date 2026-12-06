@@ -20,7 +20,7 @@ function moveDraftSort(draft: GridSort[], column: string, toIndex: number): Grid
 
 // The menu edits a draft. The ascending and descending icons change only the draft; Clear all empties it; Apply commits it.
 // Sorted columns sit at the top in priority order and can be reordered by drag or Alt+ArrowUp/ArrowDown.
-export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields: GridField[], sorts: GridSort[], onSortChange: (sorts: GridSort[]) => void): void {
+export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields: GridField[], sorts: GridSort[], onSortChange: (sorts: GridSort[]) => void, options: { alignRight?: boolean; anchor?: HTMLElement } = {}): void {
   let draft = sorts;
   let dragging: string | null = null;
 
@@ -153,6 +153,6 @@ export function openSortMenu(popover: GridPopover, trigger: HTMLElement, fields:
   actions.append(clearAll, apply);
   const body = el("div", "query-oquery-inline-sort-menu");
   body.append(search, list, actions);
-  popover.open(trigger, "Sort columns", [body], trigger, undefined, { header: false });
+  popover.open(trigger, "Sort columns", [body], options.anchor ?? trigger, undefined, { header: false, alignRight: options.alignRight });
   search.focus({ preventScroll: true });
 }
