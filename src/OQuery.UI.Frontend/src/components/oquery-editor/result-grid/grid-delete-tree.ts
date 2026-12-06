@@ -1,7 +1,7 @@
 import type { ResultGridDeleteNode } from "../../../services/result-grid-service";
 import { columnTypesOf } from "./grid-statement";
 import { el } from "./grid-dom";
-import { createRecordsGridState, recordsGrid, type CascadeKey, type CascadeRecordsLoader, type RecordsGridState } from "./grid-delete-records";
+import { createRecordsGridState, recordsGrid, type CascadeHierarchy, type CascadeKey, type CascadeRecordsLoader, type RecordsGridState } from "./grid-delete-records";
 
 // One entity reached through one relation path, as the Relation Tree shows it. `keys` are the primary keys of the records this
 // path deletes; occurrences already deleted on another path (repeated, cycle) are not counted again.
@@ -9,9 +9,6 @@ export type CascadePathNode = {
   key: string;
   entityName: string;
   relation: string | null;
-  // A loop node is a stop node: it is reached again on its own path and has no children of its own.
-  loop: boolean;
-  loopCount: number;
   keys: CascadeKey[];
   children: CascadePathNode[];
 };
@@ -38,71 +35,58 @@ export function createCascadeDataState(): CascadeDataState {
 }
 
 // Groups the cascade tree by relation path: siblings with the same relation and entity share one node.
+// A record of an entity already on the path is a same-entity relation (e.g. Sellers → Members → Sellers). It is not a row of
+// its own: its new keys join the nearest path of that entity, and the Records grid shows it as a tree by its self-reference.
 export function buildCascadePaths(tree: ResultGridDeleteNode[]): CascadePathNode[] {
-  return groupCascadeNodes(tree, "", new Set<string>());
+  return groupCascadeNodes(tree, "", new Map<string, CascadePathNode>());
 }
 
-function groupCascadeNodes(nodes: ResultGridDeleteNode[], parentKey: string, ancestorEntities: Set<string>): CascadePathNode[] {
-  // A loop node is either the server's back-edge or a relation returning to an entity already on this path.
-  // Its relations are the parent's relations, so they join the parent's level instead of hanging below the loop.
-  const loopNodes = new Set<ResultGridDeleteNode>();
-  const loopDepths = new Map<ResultGridDeleteNode, number>();
-  const level = nodes.flatMap((node) => {
-    const isLoop = node.status === "cycle" || ancestorEntities.has(node.entityName);
-    if (!isLoop) return [node];
-    const stopNode = { ...node, children: [] };
-    loopNodes.add(stopNode);
-    loopDepths.set(stopNode, sameEntityDepth(node, node.entityName));
-    return [stopNode, ...node.children];
-  });
+function groupCascadeNodes(nodes: ResultGridDeleteNode[], parentKey: string, ancestors: Map<string, CascadePathNode>): CascadePathNode[] {
+  const level: ResultGridDeleteNode[] = [];
+  // A same-entity node contributes its new key to its owner; its children move up to this level.
+  const takeLevel = (node: ResultGridDeleteNode) => {
+    const owner = ancestors.get(node.entityName);
+    if (!owner) {
+      level.push(node);
+      return;
+    }
+    if (node.status === "new") owner.keys.push(node.key);
+    node.children.forEach(takeLevel);
+  };
+  nodes.forEach(takeLevel);
+
   const groups = new Map<string, ResultGridDeleteNode[]>();
   for (const node of level) {
-    const groupKey = `${loopNodes.has(node) || node.status === "cycle" ? "loop" : "path"}\u0000${node.relation ?? ""}\u0001${node.entityName}`;
+    const groupKey = `${node.relation ?? ""}\u0001${node.entityName}`;
     const members = groups.get(groupKey);
     if (members) members.push(node);
     else groups.set(groupKey, [node]);
   }
   return [...groups.values()].map((members) => {
-    const { entityName, relation, status } = members[0];
-    const loop = members.some((member) => loopNodes.has(member) || member.status === "cycle");
-    const key = `${parentKey}\u0002${loop ? "loop" : "path"}\u0000${relation ?? ""}\u0001${entityName}`;
-    const children: ResultGridDeleteNode[] = [];
-    for (const member of members) if (!loopNodes.has(member) && member.status !== "cycle") children.push(...member.children);
-    const childAncestors = new Set(ancestorEntities);
-    childAncestors.add(entityName);
-    return {
+    const { entityName, relation } = members[0];
+    const key = `${parentKey}\u0002${relation ?? ""}\u0001${entityName}`;
+    const path: CascadePathNode = {
       key,
       entityName,
       relation: relation ?? null,
-      loop,
-      loopCount: loop ? Math.max(...members.map((member) => loopDepths.get(member) ?? sameEntityDepth(member, entityName))) : 0,
       keys: members.filter((member) => member.status === "new").map((member) => member.key),
-      children: loop ? [] : groupCascadeNodes(children, key, childAncestors),
+      children: [],
     };
+    const childAncestors = new Map(ancestors);
+    childAncestors.set(entityName, path);
+    path.children = groupCascadeNodes(members.flatMap((member) => member.children), key, childAncestors);
+    return path;
   });
 }
 
-// Counts successful same-entity expansions, excluding the final empty lookup that ends the walk.
-function sameEntityDepth(node: ResultGridDeleteNode, entityName: string): number {
-  const childDepth = node.children
-    .filter((child) => child.entityName === entityName)
-    .map((child) => sameEntityDepth(child, entityName));
-  return 1 + (childDepth.length ? Math.max(...childDepth) : 0);
-}
-
-// The label is `Relation › Entity`. A relation named like its entity shows the relation alone, and a loop shows `Relation (LOOP)`.
-function loopSuffix(count: number): string {
-  return ` (LOOP ${count} ${count === 1 ? "time" : "times"})`;
-}
-
-export function cascadeNodeLabel(path: Pick<CascadePathNode, "entityName" | "relation" | "loop" | "loopCount">): string {
-  if (path.loop) return `${path.relation ?? path.entityName}${loopSuffix(path.loopCount)}`;
+// The label is `Relation › Entity`. A relation named like its entity shows the relation alone.
+export function cascadeNodeLabel(path: Pick<CascadePathNode, "entityName" | "relation">): string {
   if (!path.relation) return path.entityName;
   return path.relation === path.entityName ? path.relation : `${path.relation} › ${path.entityName}`;
 }
 
 // The Data view: a Relation Tree on the left, a splitter, and the records of the selected path on the right. The records are loaded page by page.
-export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataState, loadRecords: CascadeRecordsLoader): HTMLElement {
+export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataState, loadRecords: CascadeRecordsLoader, hierarchy: CascadeHierarchy = new Map()): HTMLElement {
   const view = el("div", "query-oquery-inline-delete-data");
   const tree = el("div", "query-oquery-inline-delete-tree");
   tree.setAttribute("role", "tree");
@@ -120,33 +104,57 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
 
   const renderTree = () => {
     const rows: HTMLElement[] = [];
-    // `trail` says, for each ancestor level, whether that ancestor has a later sibling; it decides the connector lines.
+    const leafCache = new Map<CascadePathNode, boolean>();
+    const hasVisibleLeaf = (path: CascadePathNode): boolean => {
+      const cached = leafCache.get(path);
+      if (cached !== undefined) return cached;
+      const visible = path.children.length === 0
+        || (!state.collapsed.has(path.key) && path.children.some(hasVisibleLeaf));
+      leafCache.set(path, visible);
+      return visible;
+    };
+    // `trail` says, for each ancestor level, whether its vertical connector continues through this subtree.
     const visit = (nodes: CascadePathNode[], depth: number, trail: boolean[]) => {
+      const leafAfter = new Array<boolean>(nodes.length);
+      let hasLeafAfter = false;
+      for (let index = nodes.length - 1; index >= 0; index -= 1) {
+        leafAfter[index] = hasLeafAfter;
+        if (hasVisibleLeaf(nodes[index]!)) hasLeafAfter = true;
+      }
       nodes.forEach((path, index) => {
-        const hasNext = index < nodes.length - 1;
-        rows.push(treeRow(path, depth, trail, hasNext));
-        if (!state.collapsed.has(path.key)) visit(path.children, depth + 1, [...trail, hasNext]);
+        const expanded = !state.collapsed.has(path.key);
+        const continues = leafAfter[index]!;
+        const hasLeafInBranch = hasVisibleLeaf(path) || leafAfter[index]!;
+        rows.push(treeRow(path, depth, trail, continues, hasLeafInBranch));
+        if (expanded) {
+          const nextTrail = [...trail];
+          if (depth > 0) nextTrail[depth - 1] = continues;
+          visit(path.children, depth + 1, nextTrail);
+        }
       });
     };
     visit(paths, 0, []);
     tree.replaceChildren(...rows);
   };
 
-  const treeRow = (path: CascadePathNode, depth: number, trail: boolean[], hasNext: boolean): HTMLElement => {
+  const treeRow = (path: CascadePathNode, depth: number, trail: boolean[], continues: boolean, hasLeafInBranch: boolean): HTMLElement => {
     const row = el("div", "query-oquery-inline-delete-node-row");
+    const hasChildren = path.children.length > 0;
+    row.classList.toggle("has-children", hasChildren);
+    row.classList.toggle("has-visible-leaf", hasLeafInBranch);
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-level", String(depth + 1));
     row.setAttribute("aria-selected", String(path.key === state.selected));
     const expanded = !state.collapsed.has(path.key);
     for (let level = 0; level < depth; level += 1) {
       const isElbow = level === depth - 1;
-      const guide = el("span", `query-oquery-inline-delete-guide${isElbow ? " is-elbow" : trail[level] ? " is-line" : ""}${isElbow && hasNext ? " has-next" : ""}`);
+      const guide = el("span", `query-oquery-inline-delete-guide${isElbow ? " is-elbow" : trail[level] ? " is-line" : ""}${isElbow && continues ? " continues" : ""}`);
       guide.setAttribute("aria-hidden", "true");
       row.append(guide);
     }
-    const twisty = el("button", "query-oquery-inline-delete-twisty", path.children.length > 0 ? (expanded ? "▾" : "▸") : "");
+    const twisty = el("button", "query-oquery-inline-delete-twisty", hasChildren ? (expanded ? "▾" : "▸") : "");
     twisty.type = "button";
-    twisty.disabled = path.children.length === 0;
+    twisty.disabled = !hasChildren;
     twisty.setAttribute("aria-label", `${expanded ? "Collapse" : "Expand"} ${path.entityName}`);
     twisty.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -155,16 +163,10 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
       renderTree();
     });
     const labelText = cascadeNodeLabel(path);
-    const label = el("button", path.loop ? "query-oquery-inline-delete-node is-loop" : "query-oquery-inline-delete-node");
+    const label = el("button", "query-oquery-inline-delete-node");
     label.type = "button";
     label.title = labelText;
-    if (path.loop) {
-      const suffix = loopSuffix(path.loopCount);
-      const base = labelText.slice(0, -suffix.length);
-      label.append(document.createTextNode(base), el("span", "query-oquery-inline-delete-loop-mark", suffix));
-    } else {
-      label.textContent = labelText;
-    }
+    label.textContent = labelText;
     row.addEventListener("click", (event) => {
       if (event.target instanceof Element && event.target.closest(".query-oquery-inline-delete-twisty")) return;
       select(path.key);
@@ -186,7 +188,8 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement : null;
     const focusKey = focused?.dataset.focusKey;
     const caret = focused?.selectionStart ?? null;
-    records.replaceChildren(recordsGrid(target.entityName, grid, renderRecords, target.key));
+    const actions = { onChange: renderRecords, onToggle: () => drawRecords(target, grid), hierarchy: hierarchy.get(target.entityName) };
+    records.replaceChildren(recordsGrid(target.entityName, grid, actions, target.key));
     if (focusKey) restoreFocus(records, focusKey, caret);
   };
 

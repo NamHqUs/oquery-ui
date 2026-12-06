@@ -1147,6 +1147,7 @@
   flex: none;
   min-width: 0;
   height: 24px;
+  margin-left: 4px;
   padding: 0 6px 0 0 !important;
   border: none;
   border-radius: 3px;
@@ -1159,17 +1160,35 @@
   cursor: pointer;
 }
 
-.query-oquery-inline-result .query-oquery-inline-delete-node.is-loop {
-  color: #f0b429;
-}
-
-.query-oquery-inline-delete-loop-mark {
-  color: #f59e0b;
-  font-weight: 600;
-}
-
 .query-oquery-inline-result .query-oquery-inline-delete-node-row[aria-selected="true"] .query-oquery-inline-delete-node {
   color: var(--grid-text);
+}
+
+.query-oquery-inline-delete-tree-twisty {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -3px;
+  margin-right: -1px;
+  padding: 0 !important;
+  border: none;
+  background: transparent;
+  color: var(--grid-muted);
+  font-family: inherit;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  text-align: center;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.query-oquery-inline-delete-tree-twisty:disabled {
+  cursor: default;
+}
+
+.query-oquery-inline-delete-tree-members {
+  color: var(--grid-muted);
 }
 
 .query-oquery-inline-delete-table {
@@ -1832,11 +1851,11 @@
   background: linear-gradient(#566984, #566984) 5px 0 / 1px 50% no-repeat;
 }
 
-.query-oquery-inline-delete-guide.is-elbow.has-next::before {
-  bottom: 100%;
+.query-oquery-inline-delete-guide.is-elbow.continues::before {
+  bottom: 0;
 }
 
-.query-oquery-inline-delete-guide.is-elbow.has-next {
+.query-oquery-inline-delete-guide.is-elbow.continues {
   background-size: 1px 100%;
 }
 
@@ -1848,12 +1867,12 @@
 
 .query-oquery-inline-delete-guide.is-line::before,
 .query-oquery-inline-delete-guide.is-elbow::before {
-  left: 6px;
+  left: 9px;
 }
 
 .query-oquery-inline-delete-guide.is-line,
 .query-oquery-inline-delete-guide.is-elbow {
-  background-position-x: 6px;
+  background-position-x: 9px;
 }
 
 .query-oquery-inline-delete-guide.is-elbow::after {
@@ -1880,8 +1899,8 @@
   bottom: 50%;
 }
 
-.query-oquery-inline-delete-guide.is-elbow.has-next::before {
-  bottom: 100%;
+.query-oquery-inline-delete-guide.is-elbow.continues::before {
+  bottom: 0;
   width: 2px;
   background: #7189b0;
   opacity: 1;
@@ -1889,46 +1908,75 @@
 
 .query-oquery-inline-delete-guide.is-elbow::after {
   top: 50%;
-  left: 5px;
-  width: 7px;
-  height: 2px;
+  left: 9px;
+  width: 12px;
+  height: 1px;
   background: #7189b0;
   z-index: 1;
 }
 
+.query-oquery-inline-delete-node-row.has-children > .query-oquery-inline-delete-guide.is-elbow::after {
+  display: none;
+}
+
+.query-oquery-inline-delete-node-row:not(.has-visible-leaf) > .query-oquery-inline-delete-guide.is-elbow {
+  background: none;
+}
+
+.query-oquery-inline-delete-node-row:not(.has-visible-leaf) > .query-oquery-inline-delete-guide.is-elbow::before {
+  display: none;
+}
+
 .query-oquery-inline-result .query-oquery-inline-delete-twisty {
   position: relative;
-  width: 17px;
-  height: 20px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0 !important;
+  gap: 0 !important;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: transparent;
-  font-size: 0;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  cursor: pointer;
+  transition: color .12s ease;
 }
 
 .query-oquery-inline-result .query-oquery-inline-delete-twisty:not(:disabled)::before {
   position: absolute;
-  top: 6px;
-  left: 4px;
+  top: 5px;
+  left: 5px;
   width: 6px;
   height: 6px;
-  border-right: 1.5px solid #aebbd2;
-  border-bottom: 1.5px solid #aebbd2;
+  border-right: 2px solid #c5d2e8;
+  border-bottom: 2px solid #c5d2e8;
   content: "";
   transform: rotate(45deg);
-  transition: transform .14s ease, border-color .14s ease;
+  transition: transform .12s ease, border-color .12s ease;
 }
 
 .query-oquery-inline-result .query-oquery-inline-delete-twisty:not(:disabled):hover::before {
-  border-color: #dce7ff;
+  border-color: #fff;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-twisty:not(:disabled):hover {
+  background: transparent;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-twisty:disabled {
+  background: transparent;
+  cursor: default;
 }
 
 .query-oquery-inline-result .query-oquery-inline-delete-twisty[aria-label^="Collapse"]::before {
-  top: 7px;
   transform: rotate(45deg);
 }
 
 .query-oquery-inline-result .query-oquery-inline-delete-twisty[aria-label^="Expand"]::before {
-  top: 6px;
-  left: 5px;
   transform: rotate(-45deg);
 }
 

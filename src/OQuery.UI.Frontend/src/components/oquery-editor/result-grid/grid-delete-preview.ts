@@ -2,7 +2,7 @@ import type { ResultGridDeleteEntity, ResultGridDeleteNode } from "../../../serv
 import { button, el } from "./grid-dom";
 import { deletedOnly, mountCascadeDiagram, type CascadeDiagram } from "./grid-delete-diagram";
 import { buildCascadeData, buildCascadePaths, createCascadeDataState, type CascadeDataState } from "./grid-delete-tree";
-import { type CascadeRecordsLoader } from "./grid-delete-records";
+import { type CascadeRecordsLoader, cascadeHierarchyOf } from "./grid-delete-records";
 import { INLINE_COLUMN_HEAD_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
 
 // The delete preview's state as the page holds it. The editor shows it under the root grid of `contextName`.
@@ -55,6 +55,7 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   const height = clampDeletePreviewHeight(options.height ?? DELETE_PREVIEW_DEFAULT_HEIGHT);
   const session = sessionOf(options.tree);
   const paths = buildCascadePaths(options.tree);
+  const hierarchy = cascadeHierarchyOf(options.tree);
 
   const node = el("div", "query-oquery-inline-delete-preview");
   node.setAttribute("role", "region");
@@ -76,7 +77,7 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
       const active = toggle.dataset.view === view;
       toggle.setAttribute("aria-pressed", String(active));
     }
-    body.replaceChildren(view === "diagram" ? diagramViewOf(session, options.diagram) : buildCascadeData(paths, session.data, options.loadRecords));
+    body.replaceChildren(view === "diagram" ? diagramViewOf(session, options.diagram) : buildCascadeData(paths, session.data, options.loadRecords, hierarchy));
   };
   const toggles = (["diagram", "data"] as const).map((view) => {
     const toggle = button({

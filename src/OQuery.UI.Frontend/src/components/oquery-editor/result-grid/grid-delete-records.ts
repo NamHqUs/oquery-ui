@@ -9,26 +9,61 @@ export type CascadeKey = Record<string, string | null>;
 export type CascadeRecordsLoader = (entityName: string, keys: CascadeKey[], view: GridView) => Promise<TableDataJson>;
 
 // The records grid's state for one tree path: the view it asks for, the last page it received, and the request in flight.
+// `collapsed` holds the record identities whose members are hidden in the tree view.
 export type RecordsGridState = {
   view: GridView;
   last: TableDataJson | null;
   loading: boolean;
   error: string;
   request: object | null;
+  collapsed: Set<string>;
 };
 
 // The records grid shows the top rows of a path. Filter and sort apply to the records the preview already holds.
 export const CASCADE_RECORD_LIMIT = 20;
 
 export function createRecordsGridState(): RecordsGridState {
-  return { view: { filters: {}, sorts: [], page: 1, pageSize: CASCADE_RECORD_LIMIT }, last: null, loading: false, error: "", request: null };
+  return { view: { filters: {}, sorts: [], page: 1, pageSize: CASCADE_RECORD_LIMIT }, last: null, loading: false, error: "", request: null, collapsed: new Set() };
 }
+
+// An entity's self-reference: a record the cascade reached through a same-entity relation names its parent record.
+export type CascadeEntityHierarchy = {
+  keyFields: string[];
+  // Record identity to the identity of the record it was reached from.
+  parentOf: Map<string, string>;
+  // Record identity to the number of records that name it as their parent.
+  memberCount: Map<string, number>;
+};
+export type CascadeHierarchy = Map<string, CascadeEntityHierarchy>;
 
 type RecordValues = Record<string, string | null>;
 
 // The key as one string, so a record is found by its key whatever the order of the key fields.
-function keyIdentity(key: CascadeKey): string {
+export function keyIdentity(key: CascadeKey): string {
   return Object.keys(key).sort().map((field) => `${field}=${key[field] === null ? "\u0000" : key[field]}`).join("\u001f");
+}
+
+// Walks the cascade tree and records, for each same-entity record, the parent it was reached from.
+export function cascadeHierarchyOf(tree: ResultGridDeleteNode[]): CascadeHierarchy {
+  const hierarchy: CascadeHierarchy = new Map();
+  const visit = (node: ResultGridDeleteNode, ancestors: Map<string, ResultGridDeleteNode>) => {
+    const parent = ancestors.get(node.entityName);
+    if (parent && node.status === "new") {
+      const entry = hierarchy.get(node.entityName) ?? { keyFields: Object.keys(node.key), parentOf: new Map(), memberCount: new Map() };
+      hierarchy.set(node.entityName, entry);
+      const child = keyIdentity(node.key);
+      const owner = keyIdentity(parent.key);
+      if (child !== owner) {
+        entry.parentOf.set(child, owner);
+        entry.memberCount.set(owner, (entry.memberCount.get(owner) ?? 0) + 1);
+      }
+    }
+    const next = new Map(ancestors);
+    next.set(node.entityName, node);
+    node.children.forEach((child) => visit(child, next));
+  };
+  tree.forEach((root) => visit(root, new Map()));
+  return hierarchy;
 }
 
 function matchesFilters(values: RecordValues, filters: GridView["filters"]): boolean {
@@ -97,8 +132,17 @@ function nextSort(sort: GridView["sorts"][number] | undefined, column: string): 
   return [];
 }
 
+export type RecordsGridActions = {
+  // Re-requests the page after a sort, filter, or page change.
+  onChange: () => void;
+  // Redraws the page already held, for a tree expand or collapse.
+  onToggle: () => void;
+  hierarchy?: CascadeEntityHierarchy;
+};
+
 // The records of one tree path: a title, a filter row, the page of rows, and a pager.
-export function recordsGrid(title: string, grid: RecordsGridState, onChange: () => void, focusKey: string): HTMLElement {
+export function recordsGrid(title: string, grid: RecordsGridState, actions: RecordsGridActions, focusKey: string): HTMLElement {
+  const { onChange } = actions;
   const result = grid.last;
   const columns = result?.columns ?? [];
   const total = result ? Math.max(0, result.totalRecords) : 0;
@@ -170,10 +214,15 @@ export function recordsGrid(title: string, grid: RecordsGridState, onChange: () 
     empty.append(cell);
     tbody.append(empty);
   } else if (result) {
-    for (const row of result.rows) {
-      const tr = el("tr");
-      columns.forEach((_, index) => tr.append(el("td", "", displayed(row[index]))));
-      tbody.append(tr);
+    const tree = actions.hierarchy && treeApplies(columns, actions.hierarchy) ? actions.hierarchy : null;
+    if (tree) {
+      tbody.append(...treeRowsOf(result, tree, grid, actions.onToggle));
+    } else {
+      for (const row of result.rows) {
+        const tr = el("tr");
+        columns.forEach((_, index) => tr.append(el("td", "", displayed(row[index]))));
+        tbody.append(tr);
+      }
     }
   }
   table.append(thead, tbody);
@@ -182,4 +231,76 @@ export function recordsGrid(title: string, grid: RecordsGridState, onChange: () 
 
   wrap.append(bar, scroller);
   return wrap;
+}
+
+// The tree applies when the entity has a self-reference and the key fields are among the columns.
+function treeApplies(columns: string[], hierarchy: CascadeEntityHierarchy): boolean {
+  return hierarchy.parentOf.size > 0 && hierarchy.keyFields.every((field) => columns.includes(field));
+}
+
+// Nests the page's rows under their parent records. A row whose parent is not on this page is a root of the tree.
+function treeRowsOf(result: TableDataJson, hierarchy: CascadeEntityHierarchy, grid: RecordsGridState, onToggle: () => void): HTMLElement[] {
+  const positions = hierarchy.keyFields.map((field) => result.columns.indexOf(field));
+  const ids = result.rows.map((row) => {
+    const key: CascadeKey = {};
+    hierarchy.keyFields.forEach((field, index) => {
+      key[field] = row[positions[index]] ?? null;
+    });
+    return keyIdentity(key);
+  });
+  const shown = new Set(ids);
+  const childrenOf = new Map<string, number[]>();
+  const roots: number[] = [];
+  ids.forEach((id, index) => {
+    const parent = hierarchy.parentOf.get(id);
+    if (parent === undefined || !shown.has(parent)) {
+      roots.push(index);
+      return;
+    }
+    const siblings = childrenOf.get(parent) ?? [];
+    siblings.push(index);
+    childrenOf.set(parent, siblings);
+  });
+
+  const rows: HTMLElement[] = [];
+  const visit = (index: number, depth: number) => {
+    const id = ids[index];
+    const children = childrenOf.get(id) ?? [];
+    const expanded = !grid.collapsed.has(id);
+    rows.push(treeRowOf(result.rows[index], result.columns, { depth, id, expanded, hasChildren: children.length > 0, members: hierarchy.memberCount.get(id) ?? 0 }, grid, onToggle));
+    if (expanded) children.forEach((child) => visit(child, depth + 1));
+  };
+  roots.forEach((index) => visit(index, 0));
+  return rows;
+}
+
+type TreeRowPosition = { depth: number; id: string; expanded: boolean; hasChildren: boolean; members: number };
+
+// The first column carries the expand toggle, indented by depth, and the count of the record's members in the cascade.
+function treeRowOf(row: (string | null)[], columns: string[], position: TreeRowPosition, grid: RecordsGridState, onToggle: () => void): HTMLElement {
+  const tr = el("tr", "query-oquery-inline-delete-tree-row");
+  columns.forEach((_, index) => {
+    const cell = el("td");
+    const value = displayed(row[index]);
+    if (index === 0) {
+      cell.style.paddingLeft = `${position.depth * 14 + 2}px`;
+      const twisty = el("button", "query-oquery-inline-delete-tree-twisty", position.hasChildren ? (position.expanded ? "▾" : "▸") : "");
+      twisty.type = "button";
+      twisty.disabled = !position.hasChildren;
+      twisty.setAttribute("aria-label", `${position.expanded ? "Collapse" : "Expand"} ${value}`);
+      twisty.addEventListener("click", () => {
+        if (grid.collapsed.has(position.id)) grid.collapsed.delete(position.id);
+        else grid.collapsed.add(position.id);
+        onToggle();
+      });
+      cell.append(twisty, document.createTextNode(value));
+      if (position.members > 0) {
+        cell.append(el("span", "query-oquery-inline-delete-tree-members", ` (${position.members} ${position.members === 1 ? "member" : "members"})`));
+      }
+    } else {
+      cell.textContent = value;
+    }
+    tr.append(cell);
+  });
+  return tr;
 }

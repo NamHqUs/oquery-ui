@@ -3,7 +3,7 @@ import type { ResultGridDeleteNode } from "../../../services/result-grid-service
 import type { TableDataJson } from "../../../services/dynamic-query-service";
 import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_DEFAULT_HEIGHT, DELETE_PREVIEW_MIN_HEIGHT } from "./grid-delete-preview";
 import { buildCascadePaths, buildCascadeData, cascadeNodeLabel, clampCascadeTreeWidth, createCascadeDataState, CASCADE_TREE_MAX_WIDTH, CASCADE_TREE_MIN_WIDTH } from "./grid-delete-tree";
-import { offlineRecordsLoader } from "./grid-delete-records";
+import { cascadeHierarchyOf, offlineRecordsLoader } from "./grid-delete-records";
 import { deletedOnly } from "./grid-delete-diagram";
 
 // The Domain Diagram needs a browser layout engine; the preview only needs a node to place.
@@ -86,14 +86,14 @@ describe("buildDeletePreview", () => {
     expect(views[0].getAttribute("aria-pressed")).toBe("false");
     expect(node.querySelector(".query-oquery-inline-delete-diagram")).toBeNull();
     const nodes = [...node.querySelectorAll(".query-oquery-inline-delete-node")].map((item) => item.textContent);
-    expect(nodes).toEqual(["Items", "Children (LOOP 1 time)", "Lines › OrderLines"]);
+    expect(nodes).toEqual(["Items", "Lines › OrderLines"]);
   });
 
   it("shows the records of the selected path, and keeps the selection when the panel is rebuilt", () => {
     const callbacks = options();
     const first = buildDeletePreview(callbacks);
     viewsOf(first.node)[1].click();
-    [...first.node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][2].click();
+    [...first.node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1].click();
     expect(first.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
     expect(first.node.querySelector(".query-oquery-inline-delete-grid-meta")).toBeNull();
 
@@ -141,68 +141,31 @@ describe("buildCascadePaths", () => {
   it("nests each relation path once, and counts only the records this delete removes", () => {
     const [root] = buildCascadePaths(cascadeTree());
     expect(root.entityName).toBe("Items");
-    expect(root.keys).toEqual([{ Id: "1" }]);
-    // The repeated Items 3 is not counted again; Items 2 is the only new Children record.
-    const [children] = root.children;
-    expect(children.relation).toBe("Children");
-    expect(children.keys).toEqual([{ Id: "2" }]);
-    expect(root.children[1].entityName).toBe("OrderLines");
+    // Items 2 is a same-entity record, so it joins the root's keys; the repeated Items 3 is not counted again.
+    expect(root.keys).toEqual([{ Id: "1" }, { Id: "2" }]);
+    expect(root.children.map((child) => child.entityName)).toEqual(["OrderLines"]);
+    expect(root.children[0].relation).toBe("Lines");
   });
 
   it("keeps siblings reached by different relations apart", () => {
     const paths = buildCascadePaths([node({ children: [
-      node({ id: "a", relation: "Children", entityName: "Items", values: { Id: "2" } }),
-      node({ id: "b", relation: "Lines", entityName: "Items", values: { Id: "3" } }),
+      node({ id: "a", relation: "Children", entityName: "OrderLines", values: { Id: "2" } }),
+      node({ id: "b", relation: "Lines", entityName: "OrderLines", values: { Id: "3" } }),
     ] })]);
     expect(paths[0].children.map((child) => child.relation)).toEqual(["Children", "Lines"]);
   });
 
-  it("marks a repeated ancestor entity as a loop even when the record is new", () => {
-    const [root] = buildCascadePaths([node({ entityName: "Sellers", children: [
+  it("merges a same-entity relation into the nearest path of its entity, and keeps its children", () => {
+    const [root] = buildCascadePaths([node({ entityName: "Sellers", key: { Id: "1" }, children: [
       node({ id: "members", relation: "Members", entityName: "Sellers", key: { Id: "2" }, children: [
         node({ id: "reviews", relation: "Reviews", entityName: "Reviews", key: { Id: "9" } }),
       ] }),
     ] })]);
-    const [loop, reviews] = root.children;
-    expect(cascadeNodeLabel(loop)).toBe("Members (LOOP 1 time)");
-    expect(loop.loop).toBe(true);
-    expect(loop.keys).toEqual([{ Id: "2" }]);
-    expect(loop.children).toEqual([]);
-    expect(cascadeNodeLabel(reviews)).toBe("Reviews");
-  });
-
-  it("counts hierarchy levels instead of sibling records", () => {
-    const [root] = buildCascadePaths([node({ entityName: "Sellers", children: [
-      ...Array.from({ length: 7 }, (_, index) => node({
-        id: `member-${index}`,
-        relation: "Members",
-        entityName: "Sellers",
-        key: { Id: String(index + 23) },
-      })),
-    ] })]);
-
-    expect(cascadeNodeLabel(root.children[0]!)).toBe("Members (LOOP 1 time)");
-  });
-
-  it("counts deeper same-entity levels but not the terminating empty lookup", () => {
-    const [root] = buildCascadePaths([node({ entityName: "Sellers", children: [
-      node({
-        id: "member-23",
-        relation: "Members",
-        entityName: "Sellers",
-        key: { Id: "23" },
-        children: [node({
-          id: "member-30",
-          relation: "Members",
-          entityName: "Sellers",
-          key: { Id: "30" },
-        })],
-      }),
-    ] })]);
-
-    expect(cascadeNodeLabel(root.children[0]!)).toBe("Members (LOOP 2 times)");
+    expect(root.keys).toEqual([{ Id: "1" }, { Id: "2" }]);
+    expect(root.children.map((child) => cascadeNodeLabel(child))).toEqual(["Reviews"]);
   });
 });
+
 
 describe("cascade Data view", () => {
   it("selects a relation path when clicking anywhere on its row", async () => {
@@ -210,36 +173,85 @@ describe("cascade Data view", () => {
     const view = buildCascadeData(buildCascadePaths(cascadeTree()), state, vi.fn(async () => pageOf(["Item 2"])));
     const rows = view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row");
 
-    rows[2]!.click();
+    rows[1]!.click();
     await settle();
 
     const selectedRows = view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row");
-    expect(selectedRows[2]!.getAttribute("aria-selected")).toBe("true");
+    expect(selectedRows[1]!.getAttribute("aria-selected")).toBe("true");
     expect(view.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
   });
 
   it("collapses a tree node and hides its children until it is expanded again", () => {
     const state = createCascadeDataState();
     const view = buildCascadeData(buildCascadePaths(cascadeTree()), state, vi.fn(async () => pageOf(["Item 2"])));
-    expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(3);
+    expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(2);
     view.querySelector<HTMLButtonElement>('[aria-label="Collapse Items"]')!.click();
     expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(1);
     view.querySelector<HTMLButtonElement>('[aria-label="Expand Items"]')!.click();
-    expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(3);
+    expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(2);
+  });
+
+  it("continues sibling stems through nested descendants and stops without later siblings", () => {
+    const tree = [node({
+      id: "Departments:1",
+      entityName: "Departments",
+      children: [node({
+        id: "Sellers:1",
+        entityName: "Sellers",
+        relation: "Sellers",
+        children: [
+          node({
+            id: "Orders:1",
+            entityName: "Orders",
+            relation: "Orders",
+            children: [node({ id: "Items:1", entityName: "Items", relation: "Items" })],
+          }),
+          node({ id: "Reviews:1", entityName: "Reviews", relation: "Reviews" }),
+        ],
+      })],
+    })];
+    const view = buildCascadeData(buildCascadePaths(tree), createCascadeDataState(), vi.fn(async () => pageOf([])));
+    const rows = [...view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row")];
+    const rowNamed = (name: string) => rows.find((row) => row.querySelector(".query-oquery-inline-delete-node")?.textContent === name)!;
+    const departmentGuide = rowNamed("Sellers").querySelector(".query-oquery-inline-delete-guide.is-elbow");
+    const sellerGuide = rowNamed("Orders").querySelector(".query-oquery-inline-delete-guide.is-elbow");
+    const nestedSellerGuide = [...rowNamed("Items").querySelectorAll<HTMLElement>(".query-oquery-inline-delete-guide")][1];
+
+    expect(departmentGuide?.classList.contains("continues")).toBe(false);
+    expect(sellerGuide?.classList.contains("continues")).toBe(true);
+    expect(nestedSellerGuide?.classList.contains("is-line")).toBe(true);
+  });
+
+  it("omits a vertical guide for a collapsed branch with no visible leaf", () => {
+    const tree = [node({
+      id: "Root:1",
+      entityName: "Root",
+      children: [node({
+        id: "Child:1",
+        entityName: "Child",
+        relation: "Children",
+        children: [node({ id: "Leaf:1", entityName: "Leaf", relation: "Children" })],
+      })],
+    })];
+    const view = buildCascadeData(buildCascadePaths(tree), createCascadeDataState(), vi.fn(async () => pageOf([])));
+    view.querySelector<HTMLButtonElement>('[aria-label="Collapse Child"]')!.click();
+
+    const childRow = [...view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row")][1]!;
+    expect(childRow.classList.contains("has-visible-leaf")).toBe(false);
   });
 
   it("shows the entity total on every relation path for diagram parity", () => {
     const paths = buildCascadePaths([node({ children: [
-      node({ id: "children", relation: "Children", entityName: "Items", key: { Id: "2" } }),
-      node({ id: "lines", relation: "Lines", entityName: "Items", key: { Id: "3" } }),
+      node({ id: "children", relation: "Children", entityName: "OrderLines", key: { Id: "2" } }),
+      node({ id: "lines", relation: "Lines", entityName: "OrderLines", key: { Id: "3" } }),
     ] })]);
     const view = buildCascadeData(paths, createCascadeDataState(), vi.fn(async () => pageOf([])));
     const counts = [...view.querySelectorAll(".query-oquery-inline-delete-node-count")].map((item) => item.textContent);
-    expect(counts).toEqual(["3", "3", "3"]);
+    expect(counts).toEqual(["1", "2", "2"]);
   });
 
   it("loads the top 20 records of the selected path from the server, with no paging", async () => {
-    const many = Array.from({ length: 25 }, (_, index) => node({ id: `Items:${index + 10}`, relation: "Children", key: { Id: String(index + 10) } }));
+    const many = Array.from({ length: 25 }, (_, index) => node({ id: `Items:${index + 10}`, entityName: "Lines", relation: "Children", key: { Id: String(index + 10) } }));
     const records = vi.fn(async (_entity: string, _keys: unknown[], view: { page: number; pageSize: number }) => {
       const first = (view.page - 1) * view.pageSize;
       return pageOf(Array.from({ length: Math.min(view.pageSize, 25 - first) }, (_, index) => `Item ${first + index + 1}`), 25);
@@ -250,7 +262,7 @@ describe("cascade Data view", () => {
     const children = [...view.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1];
     children.click();
     await settle();
-    expect(records).toHaveBeenLastCalledWith("Items", expect.arrayContaining([{ Id: "10" }]), expect.objectContaining({ page: 1, pageSize: 20 }));
+    expect(records).toHaveBeenLastCalledWith("Lines", expect.arrayContaining([{ Id: "10" }]), expect.objectContaining({ page: 1, pageSize: 20 }));
     expect(view.querySelectorAll(".query-oquery-inline-delete-records tbody tr")).toHaveLength(20);
     expect(view.querySelector(".query-oquery-inline-delete-pager-range")?.textContent).toBe("Showing top 20 of 25");
     expect(view.querySelector('[aria-label="Next page"]')).toBeNull();
@@ -273,13 +285,46 @@ describe("cascade Data view", () => {
 
   it("does not request records for a path with no records to delete", async () => {
     const records = vi.fn(async () => pageOf([]));
-    const view = buildCascadeData(buildCascadePaths([node({ children: [node({ id: "a", relation: "Children", key: { Id: "5" }, status: "repeated" })] })]), createCascadeDataState(), records);
+    const view = buildCascadeData(buildCascadePaths([node({ children: [node({ id: "a", entityName: "Lines", relation: "Children", key: { Id: "5" }, status: "repeated" })] })]), createCascadeDataState(), records);
     await settle();
     const children = [...view.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1];
     children.click();
     await settle();
     expect(records).toHaveBeenCalledTimes(1);
     expect(view.querySelector(".query-oquery-inline-delete-empty")?.textContent).toBe("No records.");
+  });
+});
+
+describe("self-reference tree in the records grid", () => {
+  // Ann (1) has members Bo (2) and Cy (3); Bo has member Di (4). Sellers reach each other through Members.
+  const sellers = (id: string, name: string, children: ResultGridDeleteNode[] = []) =>
+    node({ id: `Sellers:${id}`, entityName: "Sellers", relation: "Members", key: { Id: id }, values: { Id: id, Name: name }, children });
+  const tree = (): ResultGridDeleteNode[] => [
+    node({ id: "Sellers:1", entityName: "Sellers", relation: null, key: { Id: "1" }, values: { Id: "1", Name: "Ann" }, children: [
+      sellers("2", "Bo", [sellers("4", "Di")]),
+      sellers("3", "Cy"),
+    ] }),
+  ];
+  const sellerEntities = [{ entityName: "Sellers", count: 4, columns: ["Name", "Id"] }];
+  const rowNames = (view: HTMLElement) => [...view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-tree-row td:first-child")]
+    .map((cell) => cell.textContent?.replace(/[▾▸]/g, "").trim());
+
+  it("nests the records under their parent by the self-reference, with member counts", async () => {
+    const source = tree();
+    const view = buildCascadeData(buildCascadePaths(source), createCascadeDataState(), offlineRecordsLoader(sellerEntities, source), cascadeHierarchyOf(source));
+    await settle();
+    expect(rowNames(view)).toEqual(["Ann (2 members)", "Bo (1 member)", "Di", "Cy"]);
+    expect(view.querySelectorAll(".query-oquery-inline-delete-records .query-oquery-inline-delete-filter")).toHaveLength(2);
+  });
+
+  it("hides a parent's members when its toggle collapses the row", async () => {
+    const source = tree();
+    const view = buildCascadeData(buildCascadePaths(source), createCascadeDataState(), offlineRecordsLoader(sellerEntities, source), cascadeHierarchyOf(source));
+    await settle();
+    view.querySelector<HTMLButtonElement>('.query-oquery-inline-delete-records [aria-label="Collapse Bo"]')!.click();
+    expect(rowNames(view)).toEqual(["Ann (2 members)", "Bo (1 member)", "Cy"]);
+    view.querySelector<HTMLButtonElement>('.query-oquery-inline-delete-records [aria-label="Collapse Ann"]')!.click();
+    expect(rowNames(view)).toEqual(["Ann (2 members)"]);
   });
 });
 
