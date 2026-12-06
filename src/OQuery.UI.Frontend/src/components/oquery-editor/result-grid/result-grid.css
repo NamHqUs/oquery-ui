@@ -113,6 +113,7 @@
 .query-oquery-inline-head {
   position: relative;
   display: flex;
+  container-type: inline-size;
   flex: none;
   align-items: center;
   gap: 8px;
@@ -233,9 +234,32 @@
   gap: 2px;
 }
 
+.query-oquery-inline-toolbar-overflow {
+  display: none;
+}
+
+.query-oquery-inline-toolbar-overflow.is-visible {
+  display: inline-flex;
+}
+
+.query-oquery-inline-overflow-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  gap: 2px;
+}
+
+.query-oquery-inline-overflow-csv.is-collapsed,
+.query-oquery-inline-overflow-copy.is-collapsed,
+.query-oquery-inline-overflow-sort.is-collapsed,
+.query-oquery-inline-overflow-filter.is-collapsed {
+  display: none !important;
+}
+
 .query-oquery-inline-tool,
 .query-oquery-inline-copy,
-.query-oquery-inline-page-step {
+.query-oquery-inline-page-step,
+.query-oquery-inline-toolbar-overflow {
   position: relative;
   display: inline-flex;
   align-items: center;

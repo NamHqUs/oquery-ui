@@ -4,6 +4,7 @@ import { button, el } from "./grid-dom";
 import { openFilterMenu } from "./grid-filter-menu";
 import type { GridPopover } from "./grid-popover";
 import { openSortMenu, type GridField } from "./grid-sort-menu";
+import { menuItem } from "./grid-popover";
 import { openRelationPicker } from "./grid-relation-picker";
 import type { GridUiState } from "./grid-state";
 import type { InlineGridOptions, InlineQueryResult, InlineRelationPicker, InlineResultMode } from "./grid-types";
@@ -148,6 +149,7 @@ function copyTable(entry: InlineQueryResult): Promise<void> {
 function buildTools(context: ToolbarContext): HTMLElement {
   const { options, state, popover, sorts, filterCount, showFilters, locked } = context;
   const tools = el("div", "query-oquery-inline-tools");
+  const overflowCandidates: { key: "csv" | "copy" | "sort" | "filter"; button: HTMLButtonElement }[] = [];
   if (!context.showTable || context.mode !== "data") return tools;
   if (options.onReload) {
     tools.append(button({ className: "query-oquery-inline-tool", label: "Reload data", text: "Reload", title: "Reload data and reset filters, sorts, and selection", iconName: "refresh", iconSize: 13, disabled: locked, onClick: () => options.onReload?.() }));
@@ -176,7 +178,13 @@ function buildTools(context: ToolbarContext): HTMLElement {
       copy.title = "Copy failed";
     }
   });
-  if (options.variant !== "compact") tools.append(copy, buildCsvButton(options, locked));
+  if (options.variant !== "compact") {
+    const csv = buildCsvButton(options, locked);
+    csv.classList.add("query-oquery-inline-overflow-csv");
+    copy.classList.add("query-oquery-inline-overflow-copy");
+    tools.append(copy, csv);
+    overflowCandidates.push({ key: "csv", button: csv }, { key: "copy", button: copy });
+  }
   if (options.relationPicker) {
     const relationButton = button({
       className: "query-oquery-inline-tool query-oquery-inline-relations-button",
@@ -233,15 +241,17 @@ function buildTools(context: ToolbarContext): HTMLElement {
       disabled: locked,
       onClick: () => openSortMenu(popover, sortButton, fields, sorts, onSortChange),
     });
+    sortButton.classList.add("query-oquery-inline-overflow-sort");
     if (sorts.length) sortButton.append(el("span", "query-oquery-inline-tool-badge", String(sorts.length)));
     tools.append(sortButton);
+    overflowCandidates.push({ key: "sort", button: sortButton });
   }
   if (options.onDeleteRows && state.selection.size > 0) {
     const count = state.selection.size;
     tools.prepend(button({
       className: "query-oquery-inline-tool",
-      label: `Delete (${count})`,
-      text: `Delete (${count})`,
+      label: `Explore Relations (${count})`,
+      text: `Explore Relations (${count})`,
       title: `Explore relations of the ${count} selected ${count === 1 ? "row" : "rows"}`,
       iconName: "explore-data",
       iconSize: 13,
@@ -249,7 +259,56 @@ function buildTools(context: ToolbarContext): HTMLElement {
       onClick: () => options.onDeleteRows?.([...state.selection.values()]),
     }));
   }
+  const filtersButton = tools.querySelector<HTMLButtonElement>(".query-oquery-inline-tool[aria-label='Filters']");
+  if (filtersButton) {
+    filtersButton.classList.add("query-oquery-inline-overflow-filter");
+    overflowCandidates.push({ key: "filter", button: filtersButton });
+  }
+  if (overflowCandidates.length) {
+    const overflowButton = button({
+      className: "query-oquery-inline-toolbar-overflow",
+      label: "More toolbar actions",
+      title: "More toolbar actions",
+      iconName: "more",
+      iconSize: 14,
+      onClick: () => {
+        if (popover.isOpen) {
+          popover.close();
+          return;
+        }
+        const rows = overflowCandidates.filter(({ button: source }) => source.classList.contains("is-collapsed")).map(({ key, button: source }) => {
+          const row = menuItem(popover, source.getAttribute("aria-label") ?? key, () => source.click(), { icon: key === "csv" ? "download" : key === "copy" ? "copy" : key === "sort" ? "sort" : "filter" });
+          return row;
+        });
+        const menu = el("div", "query-oquery-inline-overflow-menu");
+        menu.append(...rows);
+        popover.open(overflowButton, "More toolbar actions", [menu], overflowButton, undefined, { header: false });
+      },
+    });
+    overflowButton.setAttribute("aria-haspopup", "menu");
+    tools.append(overflowButton);
+  }
   return tools;
+}
+
+function installToolbarOverflow(head: HTMLElement): void {
+  const candidates = [...head.querySelectorAll<HTMLButtonElement>("[class*='query-oquery-inline-overflow-']")]
+    .filter((button) => !button.classList.contains("query-oquery-inline-toolbar-overflow"));
+  const overflow = head.querySelector<HTMLButtonElement>(".query-oquery-inline-toolbar-overflow");
+  if (!overflow || candidates.length === 0) return;
+  const priority = ["query-oquery-inline-overflow-csv", "query-oquery-inline-overflow-copy", "query-oquery-inline-overflow-sort", "query-oquery-inline-overflow-filter"];
+  const sync = () => {
+    candidates.forEach((button) => button.classList.remove("is-collapsed"));
+    overflow.classList.remove("is-visible");
+    if (head.scrollWidth <= head.clientWidth) return;
+    overflow.classList.add("is-visible");
+    for (const className of priority) {
+      head.querySelector<HTMLButtonElement>(`.${className}`)?.classList.add("is-collapsed");
+      if (head.scrollWidth <= head.clientWidth) break;
+    }
+  };
+  new ResizeObserver(sync).observe(head);
+  sync();
 }
 
 
@@ -285,11 +344,12 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
     if (mode !== "data" && text) head.append(buildCopyButton(options.contextName, text, TEXT_MODE_LABEL[mode]));
   }
   if (!compact && !editing) {
-    const clear = button({ className: "query-oquery-inline-clear", label: `Clear ${options.contextName} result`, text: "Clear", title: "Clear result", iconName: "close", iconSize: 16, onClick: () => options.onClear?.() });
+    const clear = button({ className: "query-oquery-inline-clear", label: `Clear ${options.contextName} result`, title: "Clear result", iconName: "close", iconSize: 16, onClick: () => options.onClear?.() });
     head.append(clear);
   } else if (options.titleBar) {
     head.append(button({ className: "query-oquery-inline-close", label: "Close lookup", text: "Close", title: "Close lookup", iconName: "close", iconSize: 14, onClick: options.titleBar.onClose }));
   }
+  installToolbarOverflow(head);
   return head;
 }
 
