@@ -7,11 +7,15 @@ import { type GridView } from "./grid-statement";
 
 export type CascadeKey = Record<string, string | null>;
 
+// The relation a tree path was reached through: the collection `relation` on `parentEntity` (as the server names it).
+export type CascadeRelation = { parentEntity: string | null; relation: string | null };
+
 // Returns one page of an entity's records whose primary keys are in `keys`, filtered, sorted, and paged by `view`.
-export type CascadeRecordsLoader = ((entityName: string, keys: CascadeKey[], view: GridView) => Promise<TableDataJson>) & {
+export type CascadeRecordsLoader = ((entityName: string, keys: CascadeKey[], view: GridView, relation?: CascadeRelation | null) => Promise<TableDataJson>) & {
   filterTree?: (filtersByEntity: ReadonlyMap<string, GridView["filters"]>) => ResultGridDeleteNode[];
-  lookupColumnsFor?: (entityName: string) => ReadonlySet<string>;
+  lookupColumnsFor?: (entityName: string, relation?: CascadeRelation | null) => ReadonlySet<string>;
 };
+
 
 // The records grid's state for one tree path: the view it asks for, the last page it received, and the request in flight.
 // `collapsed` holds the record identities whose members are hidden in the tree view.
@@ -116,13 +120,23 @@ function orderedRecordColumns(columns: string[], keys: CascadeKey[], lookupColum
   const firstKey = keys[0];
   if (!firstKey) return columns;
   const keyNames = new Set(Object.keys(firstKey).map((column) => column.toLowerCase()));
-  const primaryKeys = columns.filter((column) => keyNames.has(column.toLowerCase()));
+  const primaryKeyIndex = columns.findIndex((column) => keyNames.has(column.toLowerCase()));
+  if (primaryKeyIndex < 0) return columns;
   const references = columns.filter((column) =>
     lookupColumns.has(column.toLowerCase()) && !keyNames.has(column.toLowerCase()));
-  const remainder = columns.filter((column) =>
-    !keyNames.has(column.toLowerCase()) && !lookupColumns.has(column.toLowerCase()));
-  return [...primaryKeys, ...references, ...remainder];
+  if (references.length === 0) return columns;
+  const nonReferences = columns.filter((column) => !lookupColumns.has(column.toLowerCase()));
+  const insertAt = nonReferences.findIndex((column) => keyNames.has(column.toLowerCase())) + 1;
+  return [...nonReferences.slice(0, insertAt), ...references, ...nonReferences.slice(insertAt)];
 }
+
+// Identifies the lookup columns of one entity reached through one collection of its parent. The same child entity can be
+// reached through several collections with the same name, so the parent entity is part of the key.
+function relationKeyOf(entityName: string, relation?: CascadeRelation | null): string {
+  if (!relation?.parentEntity || !relation.relation) return "";
+  return `${relation.parentEntity.toLowerCase()}\u0001${relation.relation.toLowerCase()}\u0001${entityName.toLowerCase()}`;
+}
+
 
 // Loads the records from the preview, which already holds every record the cascade reached. Filter and sort run
 // in the browser, so a tree path needs no request; the rows are the top of the filtered, sorted records.
@@ -145,12 +159,36 @@ export function offlineRecordsLoader(
     entityName,
     Object.fromEntries((columnsByEntity.get(entityName) ?? []).map((column, index) => [column, types[index]!])),
   ]));
-  const lookupColumnsByEntity = new Map<string, Set<string>>();
+  const lookupColumnsByRelation = new Map<string, Set<string>>();
+  // A same-entity record is reached through a self-relation's collection (Sellers → Members → Sellers). Its foreign key
+  // (ManagerId) then names the parent record, so that foreign key is a lookup column of every path of the entity.
+  const selfRelationKeys = new Set<string>();
+  const markSelfRelations = (node: ResultGridDeleteNode, parentEntity: string | null) => {
+    if (parentEntity === node.entityName && node.relation) {
+      selfRelationKeys.add(relationKeyOf(node.entityName, { parentEntity, relation: node.relation }));
+    }
+    node.children.forEach((child) => markSelfRelations(child, node.entityName));
+  };
+  tree.forEach((root) => markSelfRelations(root, null));
+  const selfLookupByEntity = new Map<string, Set<string>>();
+  // The child side of an oriented relation holds the foreign key; the parent side names the collection the cascade follows.
   for (const relation of relations.map(orientRelation)) {
-    const lookupColumns = lookupColumnsByEntity.get(relation.sourceEntity.toLowerCase()) ?? new Set<string>();
+    const childEntity = relation.sourceEntity.toLowerCase();
+    const relationKey = relationKeyOf(relation.sourceEntity, { parentEntity: relation.targetEntity, relation: relation.targetRelationName });
+    const lookupColumns = lookupColumnsByRelation.get(relationKey) ?? new Set<string>();
     relation.sourceFields.forEach((field) => lookupColumns.add(field.toLowerCase()));
-    lookupColumnsByEntity.set(relation.sourceEntity.toLowerCase(), lookupColumns);
+    lookupColumnsByRelation.set(relationKey, lookupColumns);
+    if (selfRelationKeys.has(relationKey)) {
+      const selfColumns = selfLookupByEntity.get(childEntity) ?? new Set<string>();
+      relation.sourceFields.forEach((field) => selfColumns.add(field.toLowerCase()));
+      selfLookupByEntity.set(childEntity, selfColumns);
+    }
   }
+  const lookupColumnsOf = (entityName: string, relation?: CascadeRelation | null): ReadonlySet<string> => new Set([
+    ...(lookupColumnsByRelation.get(relationKeyOf(entityName, relation)) ?? []),
+    ...(selfLookupByEntity.get(entityName.toLowerCase()) ?? []),
+  ]);
+
   const recordsByEntity = new Map<string, Map<string, RecordValues>>();
   const collect = (node: ResultGridDeleteNode) => {
     const records = recordsByEntity.get(node.entityName) ?? new Map<string, RecordValues>();
@@ -160,9 +198,9 @@ export function offlineRecordsLoader(
   };
   tree.forEach(collect);
 
-  const load: CascadeRecordsLoader = async (entityName, keys, view) => {
+  const load: CascadeRecordsLoader = async (entityName, keys, view, relation) => {
     const sourceColumns = columnsByEntity.get(entityName) ?? [];
-    const lookupColumns = lookupColumnsByEntity.get(entityName.toLowerCase()) ?? new Set<string>();
+    const lookupColumns = lookupColumnsOf(entityName, relation);
     const columns = orderedRecordColumns(sourceColumns, keys, lookupColumns);
     const sourceColumnTypes = columnTypesByEntity.get(entityName) ?? sourceColumns.map(() => "String");
     const columnTypes = columns.map((column) => sourceColumnTypes[sourceColumns.indexOf(column)] ?? "String");
@@ -183,7 +221,7 @@ export function offlineRecordsLoader(
       columnTypes,
     };
   };
-  load.lookupColumnsFor = (entityName) => lookupColumnsByEntity.get(entityName.toLowerCase()) ?? new Set();
+  load.lookupColumnsFor = lookupColumnsOf;
   load.filterTree = (filtersByEntity) => {
     const activeFilters = new Map(
       [...filtersByEntity]

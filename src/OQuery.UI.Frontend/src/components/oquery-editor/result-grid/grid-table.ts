@@ -458,8 +458,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       filterEditor.prepend(icon("filter", 14), el("span", "query-oquery-inline-menu-label", "Filter"));
       sections.push(menuSection("Filter", filterEditor));
     }
-    const subtitle = [model.type, model.isKey ? "key" : null, model.relation ? `from ${model.relation.name}` : null].filter(Boolean).join(" · ");
-    popover.open(trigger, model.name, sections, anchor, subtitle, { headerAction: removeAction });
+    popover.open(trigger, model.name, sections, anchor, undefined, { headerAction: removeAction });
   };
 
   const thead = el("thead");

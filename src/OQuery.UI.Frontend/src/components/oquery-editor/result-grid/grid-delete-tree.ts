@@ -1,7 +1,7 @@
 import type { ResultGridDeleteNode } from "../../../services/result-grid-service";
 import { columnTypesOf } from "./grid-statement";
 import { el } from "./grid-dom";
-import { cascadeHierarchyOf, createRecordsGridState, recordsGrid, type CascadeHierarchy, type CascadeKey, type CascadeRecordsLoader, type RecordsGridState } from "./grid-delete-records";
+import { cascadeHierarchyOf, createRecordsGridState, recordsGrid, type CascadeHierarchy, type CascadeKey, type CascadeRecordsLoader, type CascadeRelation, type RecordsGridState } from "./grid-delete-records";
 import type { GridView } from "./grid-statement";
 
 // One entity reached through one relation path, as the Relation Tree shows it. `keys` are the primary keys of the records this
@@ -9,7 +9,9 @@ import type { GridView } from "./grid-statement";
 export type CascadePathNode = {
   key: string;
   entityName: string;
+  // The collection on `parentEntity` that the cascade followed to reach `entityName`.
   relation: string | null;
+  parentEntity: string | null;
   keys: CascadeKey[];
   children: CascadePathNode[];
 };
@@ -37,14 +39,24 @@ export function createCascadeDataState(): CascadeDataState {
   return { selected: null, filtersByEntity: new Map(), collapsed: new Set(), treeWidth: CASCADE_TREE_DEFAULT_WIDTH, records: new Map() };
 }
 
+// The collection the cascade followed to reach a path, as the records loader names it.
+function cascadeRelationOf(path: Pick<CascadePathNode, "parentEntity" | "relation">): CascadeRelation {
+  return { parentEntity: path.parentEntity, relation: path.relation };
+}
+
 // Groups the cascade tree by relation path: siblings with the same relation and entity share one node.
 // A record of an entity already on the path is a same-entity relation (e.g. Sellers → Members → Sellers). It is not a row of
 // its own: its new keys join the nearest path of that entity, and the Records grid shows it as a tree by its self-reference.
 export function buildCascadePaths(tree: ResultGridDeleteNode[]): CascadePathNode[] {
-  return groupCascadeNodes(tree, "", new Map<string, CascadePathNode>());
+  return groupCascadeNodes(tree, "", new Map<string, CascadePathNode>(), null);
 }
 
-function groupCascadeNodes(nodes: ResultGridDeleteNode[], parentKey: string, ancestors: Map<string, CascadePathNode>): CascadePathNode[] {
+function groupCascadeNodes(
+  nodes: ResultGridDeleteNode[],
+  parentKey: string,
+  ancestors: Map<string, CascadePathNode>,
+  parentEntity: string | null,
+): CascadePathNode[] {
   const level: ResultGridDeleteNode[] = [];
   // A same-entity node contributes its new key to its owner; its children move up to this level.
   const takeLevel = (node: ResultGridDeleteNode) => {
@@ -72,12 +84,13 @@ function groupCascadeNodes(nodes: ResultGridDeleteNode[], parentKey: string, anc
       key,
       entityName,
       relation: relation ?? null,
+      parentEntity,
       keys: members.filter((member) => member.status === "new").map((member) => member.key),
       children: [],
     };
     const childAncestors = new Map(ancestors);
     childAncestors.set(entityName, path);
-    path.children = groupCascadeNodes(members.flatMap((member) => member.children), key, childAncestors);
+    path.children = groupCascadeNodes(members.flatMap((member) => member.children), key, childAncestors, entityName);
     return path;
   });
 }
@@ -209,7 +222,7 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
       onChange: () => changeView(target, grid),
       onToggle: () => drawRecords(target, grid),
       hierarchy: visibleHierarchy.get(target.entityName),
-      lookupColumns: loadRecords.lookupColumnsFor?.(target.entityName),
+      lookupColumns: loadRecords.lookupColumnsFor?.(target.entityName, cascadeRelationOf(target)),
     };
     records.replaceChildren(recordsGrid(target.entityName, grid, actions, target.key));
     if (focusKey) restoreFocus(records, focusKey, caret);
@@ -251,7 +264,7 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     }
     grid.loading = true;
     drawRecords(target, grid);
-    loadRecords(target.entityName, target.keys, grid.view).then(
+    loadRecords(target.entityName, target.keys, grid.view, cascadeRelationOf(target)).then(
       (result) => {
         if (grid.request !== request) return;
         grid.last = result;

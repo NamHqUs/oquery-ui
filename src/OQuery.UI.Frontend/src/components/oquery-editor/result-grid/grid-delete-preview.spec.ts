@@ -262,7 +262,7 @@ describe("cascade Data view", () => {
     const children = [...view.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1];
     children.click();
     await settle();
-    expect(records).toHaveBeenLastCalledWith("Lines", expect.arrayContaining([{ Id: "10" }]), expect.objectContaining({ page: 1, pageSize: 20 }));
+    expect(records).toHaveBeenLastCalledWith("Lines", expect.arrayContaining([{ Id: "10" }]), expect.objectContaining({ page: 1, pageSize: 20 }), { parentEntity: "Items", relation: "Children" });
     expect(view.querySelectorAll(".query-oquery-inline-delete-records tbody tr")).toHaveLength(20);
     expect(view.querySelector(".query-oquery-inline-delete-pager-range")?.textContent).toBe("Showing top 20 of 25");
     expect(view.querySelector('[aria-label="Next page"]')).toBeNull();
@@ -275,15 +275,15 @@ describe("cascade Data view", () => {
     await settle();
     view.querySelector<HTMLButtonElement>(".query-oquery-inline-delete-sort")!.click();
     await settle();
-    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ sorts: [{ column: "Id", descending: false }], page: 1 }));
+    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ sorts: [{ column: "Id", descending: false }], page: 1 }), { parentEntity: null, relation: null });
     const filter = view.querySelector<HTMLInputElement>(".query-oquery-inline-delete-filter")!;
     filter.value = "al";
     filter.dispatchEvent(new Event("input"));
     await settle();
-    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ filters: {}, page: 1 }));
+    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ filters: {}, page: 1 }), { parentEntity: null, relation: null });
     filter.dispatchEvent(new Event("change"));
     await settle();
-    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ filters: { Id: "al" }, page: 1 }));
+    expect(records).toHaveBeenLastCalledWith("Items", expect.any(Array), expect.objectContaining({ filters: { Id: "al" }, page: 1 }), { parentEntity: null, relation: null });
   });
 
   it("does not request records for a path with no records to delete", async () => {
@@ -416,6 +416,7 @@ describe("offlineRecordsLoader", () => {
     const tree = [node({
       id: "Orders:8",
       entityName: "Orders",
+      relation: "Seller",
       key: { Id: "8" },
       values: { Id: "8", Name: "Order 8", SellerId: "2" },
     })];
@@ -434,44 +435,96 @@ describe("offlineRecordsLoader", () => {
       relations,
     );
 
-    const result = await load("Orders", [{ Id: "8" }], { filters: {}, sorts: [], page: 1, pageSize: 10 });
+    const result = await load("Orders", [{ Id: "8" }], { filters: {}, sorts: [], page: 1, pageSize: 10 }, { parentEntity: "Sellers", relation: "Orders" });
 
     expect(result.columns).toEqual(["Id", "SellerId", "Name"]);
     expect(result.rows).toEqual([["8", "2", "Order 8"]]);
   });
 
-  it("colors lookup foreign-key columns in the offline records grid", async () => {
+  it("moves a self-lookup column after the primary key when the cascade reaches members through it", async () => {
     const tree = [node({
-      id: "Orders:8",
-      entityName: "Orders",
-      key: { Id: "8" },
-      values: { Id: "8", SellerId: "2" },
+      id: "Sellers:1",
+      entityName: "Sellers",
+      relation: null,
+      key: { Id: "1" },
+      values: { Id: "1", Name: "Ann", ManagerId: null },
+      children: [node({
+        id: "Sellers:2",
+        entityName: "Sellers",
+        relation: "Members",
+        key: { Id: "2" },
+        values: { Id: "2", Name: "Bo", ManagerId: "1" },
+      })],
     })];
     const relations = [{
       sourceEntity: "Sellers",
-      sourceRelationName: "Orders",
-      sourceFields: ["Id"],
-      targetEntity: "Orders",
-      targetRelationName: "Seller",
-      targetFields: ["SellerId"],
+      sourceRelationName: "Manager",
+      sourceFields: ["ManagerId"],
+      targetEntity: "Sellers",
+      targetRelationName: "Members",
+      targetFields: ["Id"],
     }];
     const load = offlineRecordsLoader(
-      [{ entityName: "Orders", count: 1, columns: ["Id", "SellerId"] }],
+      [{ entityName: "Sellers", count: 2, columns: ["Id", "Name", "ManagerId"] }],
       tree,
       [],
       relations,
     );
-    const view = buildCascadeData(buildCascadePaths(tree), createCascadeDataState(), load);
+
+    const result = await load("Sellers", [{ Id: "1" }, { Id: "2" }], { filters: {}, sorts: [], page: 1, pageSize: 10 }, { parentEntity: null, relation: null });
+
+    expect(result.columns).toEqual(["Id", "ManagerId", "Name"]);
+    expect(result.rows).toEqual([["1", null, "Ann"], ["2", "1", "Bo"]]);
+  });
+
+  it("highlights the foreign key of the cascade relation in the offline records grid", async () => {
+    const tree = [node({
+      id: "Departments:4",
+      entityName: "Departments",
+      relation: null,
+      key: { Id: "4" },
+      values: { Id: "4" },
+      children: [node({
+        id: "Sellers:2",
+        entityName: "Sellers",
+        relation: "Sellers",
+        key: { Id: "2" },
+        values: { Id: "2", Name: "Ann", OfficeId: "7", DepartmentId: "4" },
+      })],
+    })];
+    const relations = [{
+      sourceEntity: "Departments",
+      sourceRelationName: "Sellers",
+      sourceFields: ["Id"],
+      targetEntity: "Sellers",
+      targetRelationName: "Department",
+      targetFields: ["DepartmentId"],
+    }, {
+      sourceEntity: "Offices",
+      sourceRelationName: "Sellers",
+      sourceFields: ["Id"],
+      targetEntity: "Sellers",
+      targetRelationName: "Office",
+      targetFields: ["OfficeId"],
+    }];
+    const load = offlineRecordsLoader(
+      [{ entityName: "Sellers", count: 1, columns: ["Id", "Name", "OfficeId", "DepartmentId"] }],
+      tree,
+      [],
+      relations,
+    );
+    const state = createCascadeDataState();
+    state.selected = buildCascadePaths(tree)[0]!.children[0]!.key;
+    const view = buildCascadeData(buildCascadePaths(tree), state, load);
     await settle();
 
     const headers = [...view.querySelectorAll(".query-oquery-inline-delete-table thead tr:first-child th")];
-    const filters = [...view.querySelectorAll(".query-oquery-inline-delete-filter-row th")];
     const cells = [...view.querySelectorAll(".query-oquery-inline-delete-table tbody td")];
-    expect(headers[0].classList.contains("is-lookup")).toBe(false);
-    expect(headers[1].classList.contains("is-lookup")).toBe(true);
-    expect(filters[1].classList.contains("is-lookup")).toBe(true);
-    expect(cells[1].classList.contains("is-lookup-cell")).toBe(true);
+    expect(headers.map((header) => header.textContent)).toEqual(["Id", "DepartmentId", "Name", "OfficeId"]);
+    expect(headers.map((header) => header.classList.contains("is-lookup"))).toEqual([false, true, false, false]);
+    expect(cells.map((cell) => cell.classList.contains("is-lookup-cell"))).toEqual([false, true, false, false]);
   });
+
 
   it("filters, sorts, and pages a tree path's records from the preview without a request", async () => {
     const tree = [node({

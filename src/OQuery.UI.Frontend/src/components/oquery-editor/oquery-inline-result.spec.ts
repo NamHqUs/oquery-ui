@@ -328,6 +328,7 @@ describe("result grid", () => {
     const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
     header(node, "Id").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
+    expect(menu.querySelector(".query-oquery-inline-popover-subtitle")).toBeNull();
     const operator = menu.querySelector<HTMLButtonElement>(".query-oquery-inline-filter-operator")!;
     expect(operator.textContent).toBe("=");
     operator.click();
