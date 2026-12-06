@@ -8,7 +8,9 @@ import { type GridView } from "./grid-statement";
 export type CascadeKey = Record<string, string | null>;
 
 // Returns one page of an entity's records whose primary keys are in `keys`, filtered, sorted, and paged by `view`.
-export type CascadeRecordsLoader = (entityName: string, keys: CascadeKey[], view: GridView) => Promise<TableDataJson>;
+export type CascadeRecordsLoader = ((entityName: string, keys: CascadeKey[], view: GridView) => Promise<TableDataJson>) & {
+  filterTree?: (filtersByEntity: ReadonlyMap<string, GridView["filters"]>) => ResultGridDeleteNode[];
+};
 
 // The records grid's state for one tree path: the view it asks for, the last page it received, and the request in flight.
 // `collapsed` holds the record identities whose members are hidden in the tree view.
@@ -134,7 +136,7 @@ export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: R
   };
   tree.forEach(collect);
 
-  return async (entityName, keys, view) => {
+  const load: CascadeRecordsLoader = async (entityName, keys, view) => {
     const columns = columnsByEntity.get(entityName) ?? [];
     const columnTypes = columnTypesByEntity.get(entityName) ?? columns.map(() => "String");
     const records = recordsByEntity.get(entityName);
@@ -154,6 +156,36 @@ export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: R
       columnTypes,
     };
   };
+  load.filterTree = (filtersByEntity) => {
+    const activeFilters = new Map(
+      [...filtersByEntity]
+        .filter(([, filters]) => Object.values(filters).some((text) => text.trim() !== ""))
+        .map(([entityName, filters]) => [entityName.toLowerCase(), filters]),
+    );
+    if (activeFilters.size === 0) return tree;
+
+    const filterNodes = (nodes: ResultGridDeleteNode[], inheritedMatch: boolean): { nodes: ResultGridDeleteNode[]; containsMatch: boolean } => {
+      let containsMatch = false;
+      const filtered = nodes.map((node) => {
+        const filters = activeFilters.get(node.entityName.toLowerCase());
+        const hasEntityFilter = Boolean(filters);
+        const matches = hasEntityFilter
+          ? matchesFilters(node.values, filters!, columnTypeMaps.get(node.entityName) ?? {})
+          : inheritedMatch;
+        const children = filterNodes(node.children, matches);
+        const retained = matches || children.containsMatch;
+        containsMatch ||= matches || children.containsMatch;
+        return {
+          ...node,
+          status: !retained && node.status === "new" ? "repeated" : node.status,
+          children: children.nodes,
+        };
+      });
+      return { nodes: filtered, containsMatch };
+    };
+    return filterNodes(tree, false).nodes;
+  };
+  return load;
 }
 
 function displayed(value: string | null | undefined): string {

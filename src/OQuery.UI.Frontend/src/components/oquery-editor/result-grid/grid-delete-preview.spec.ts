@@ -331,6 +331,83 @@ describe("self-reference tree in the records grid", () => {
   });
 });
 
+describe("offline cascade filter recalculation", () => {
+  it("keeps matches with their ancestors and descendants, and combines filters across entity paths", async () => {
+    const source = [node({
+      id: "Sellers:1",
+      entityName: "Sellers",
+      key: { Id: "1" },
+      values: { Id: "1" },
+      children: [
+        node({
+          id: "Sellers:2",
+          entityName: "Sellers",
+          relation: "Members",
+          key: { Id: "2" },
+          values: { Id: "2" },
+          children: [
+            node({ id: "Orders:2", entityName: "Orders", relation: "Orders", key: { Id: "2" }, values: { Id: "2" } }),
+            node({ id: "Orders:3", entityName: "Orders", relation: "Orders", key: { Id: "3" }, values: { Id: "3" } }),
+          ],
+        }),
+        node({
+          id: "Sellers:3",
+          entityName: "Sellers",
+          relation: "Members",
+          key: { Id: "3" },
+          values: { Id: "3" },
+          children: [node({ id: "Orders:4", entityName: "Orders", relation: "Orders", key: { Id: "4" }, values: { Id: "4" } })],
+        }),
+      ],
+    })];
+    const entities = [
+      { entityName: "Sellers", count: 3, columns: ["Id"] },
+      { entityName: "Orders", count: 3, columns: ["Id"] },
+    ];
+    const load = offlineRecordsLoader(entities, source);
+    const state = createCascadeDataState();
+    const view = buildCascadeData(buildCascadePaths(source), state, load, cascadeHierarchyOf(source));
+    await settle();
+
+    const pathNamed = (name: string) => [...view.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")]
+      .find((button) => button.textContent === name)!;
+    pathNamed("Orders").click();
+    await settle();
+    const orderFilter = view.querySelector<HTMLInputElement>('[aria-label="Filter Id"]')!;
+    orderFilter.value = "2";
+    orderFilter.dispatchEvent(new Event("change"));
+    await settle();
+
+    expect(view.querySelectorAll(".query-oquery-inline-delete-node-count")).toHaveLength(2);
+    expect([...view.querySelectorAll(".query-oquery-inline-delete-node-count")].map((item) => item.textContent)).toEqual(["2", "1"]);
+    expect(view.querySelectorAll(".query-oquery-inline-delete-records tbody tr")).toHaveLength(1);
+    expect(view.querySelector(".query-oquery-inline-delete-records tbody tr")?.textContent).toBe("2");
+
+    pathNamed("Sellers").click();
+    await settle();
+    const sellerFilter = view.querySelector<HTMLInputElement>('[aria-label="Filter Id"]')!;
+    sellerFilter.value = "2";
+    sellerFilter.dispatchEvent(new Event("change"));
+    await settle();
+    expect(view.querySelector(".query-oquery-inline-delete-records tbody tr")?.textContent).toBe("2");
+
+    pathNamed("Orders").click();
+    await settle();
+    expect(view.querySelector(".query-oquery-inline-delete-records tbody tr")?.textContent).toBe("2");
+    expect(view.querySelectorAll(".query-oquery-inline-delete-node-count")).toHaveLength(2);
+    expect(state.filtersByEntity.get("Orders")).toEqual({ Id: "2" });
+    expect(state.filtersByEntity.get("Sellers")).toEqual({ Id: "2" });
+
+    const orderFilterAgain = view.querySelector<HTMLInputElement>('[aria-label="Filter Id"]')!;
+    orderFilterAgain.value = "99";
+    orderFilterAgain.dispatchEvent(new Event("change"));
+    await settle();
+    expect(view.querySelector<HTMLInputElement>('[aria-label="Filter Id"]')?.value).toBe("99");
+    expect(view.querySelector(".query-oquery-inline-delete-empty")?.textContent).toBe("No records match the filters.");
+    expect([...view.querySelectorAll(".query-oquery-inline-delete-node-count")].map((item) => item.textContent)).toEqual(["2", "0"]);
+  });
+});
+
 describe("offlineRecordsLoader", () => {
   it("filters, sorts, and pages a tree path's records from the preview without a request", async () => {
     const tree = [node({

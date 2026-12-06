@@ -1,7 +1,8 @@
 import type { ResultGridDeleteNode } from "../../../services/result-grid-service";
 import { columnTypesOf } from "./grid-statement";
 import { el } from "./grid-dom";
-import { createRecordsGridState, recordsGrid, type CascadeHierarchy, type CascadeKey, type CascadeRecordsLoader, type RecordsGridState } from "./grid-delete-records";
+import { cascadeHierarchyOf, createRecordsGridState, recordsGrid, type CascadeHierarchy, type CascadeKey, type CascadeRecordsLoader, type RecordsGridState } from "./grid-delete-records";
+import type { GridView } from "./grid-statement";
 
 // One entity reached through one relation path, as the Relation Tree shows it. `keys` are the primary keys of the records this
 // path deletes; occurrences already deleted on another path (repeated, cycle) are not counted again.
@@ -15,6 +16,8 @@ export type CascadePathNode = {
 
 export type CascadeDataState = {
   selected: string | null;
+  // Committed filters apply to every occurrence of the entity throughout the cascade.
+  filtersByEntity: Map<string, GridView["filters"]>;
   // Tree nodes the user collapsed. Every node starts expanded.
   collapsed: Set<string>;
   // The Relation Tree's width in px, set by the splitter between the tree and the records.
@@ -31,7 +34,7 @@ export function clampCascadeTreeWidth(width: number): number {
 }
 
 export function createCascadeDataState(): CascadeDataState {
-  return { selected: null, collapsed: new Set(), treeWidth: CASCADE_TREE_DEFAULT_WIDTH, records: new Map() };
+  return { selected: null, filtersByEntity: new Map(), collapsed: new Set(), treeWidth: CASCADE_TREE_DEFAULT_WIDTH, records: new Map() };
 }
 
 // Groups the cascade tree by relation path: siblings with the same relation and entity share one node.
@@ -87,6 +90,8 @@ export function cascadeNodeLabel(path: Pick<CascadePathNode, "entityName" | "rel
 
 // The Data view: a Relation Tree on the left, a splitter, and the records of the selected path on the right. The records are loaded page by page.
 export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataState, loadRecords: CascadeRecordsLoader, hierarchy: CascadeHierarchy = new Map()): HTMLElement {
+  let visiblePaths = paths;
+  let visibleHierarchy = hierarchy;
   const view = el("div", "query-oquery-inline-delete-data");
   const tree = el("div", "query-oquery-inline-delete-tree");
   tree.setAttribute("role", "tree");
@@ -100,9 +105,9 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
       collectEntityCounts(path.children);
     }
   };
-  collectEntityCounts(paths);
-
   const renderTree = () => {
+    entityCounts.clear();
+    collectEntityCounts(visiblePaths);
     const rows: HTMLElement[] = [];
     const leafCache = new Map<CascadePathNode, boolean>();
     const hasVisibleLeaf = (path: CascadePathNode): boolean => {
@@ -133,7 +138,7 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
         }
       });
     };
-    visit(paths, 0, []);
+    visit(visiblePaths, 0, []);
     tree.replaceChildren(...rows);
   };
 
@@ -188,23 +193,40 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement : null;
     const focusKey = focused?.dataset.focusKey;
     const caret = focused?.selectionStart ?? null;
-    const actions = { onChange: renderRecords, onToggle: () => drawRecords(target, grid), hierarchy: hierarchy.get(target.entityName) };
+    const actions = { onChange: () => changeView(target, grid), onToggle: () => drawRecords(target, grid), hierarchy: visibleHierarchy.get(target.entityName) };
     records.replaceChildren(recordsGrid(target.entityName, grid, actions, target.key));
     if (focusKey) restoreFocus(records, focusKey, caret);
   };
 
+  const changeView = (target: CascadePathNode, grid: RecordsGridState) => {
+    const filters = { ...grid.view.filters };
+    const previous = state.filtersByEntity.get(target.entityName) ?? {};
+    const filtersChanged = JSON.stringify(previous) !== JSON.stringify(filters);
+    state.filtersByEntity.set(target.entityName, filters);
+    if (filtersChanged && loadRecords.filterTree) {
+      const filteredTree = loadRecords.filterTree(state.filtersByEntity);
+      visiblePaths = buildCascadePaths(filteredTree);
+      visibleHierarchy = cascadeHierarchyOf(filteredTree);
+      renderTree();
+    }
+    renderRecords();
+  };
+
   const renderRecords = () => {
-    const target = findPath(paths, state.selected) ?? paths[0];
+    const target = findPath(visiblePaths, state.selected) ?? visiblePaths[0];
     if (!target) {
       records.replaceChildren(el("p", "query-oquery-inline-delete-empty", "No records."));
       return;
     }
     const grid = recordsStateOf(state, target.key);
+    const filters = state.filtersByEntity.get(target.entityName);
+    if (filters) grid.view.filters = { ...filters };
+    else state.filtersByEntity.set(target.entityName, { ...grid.view.filters });
     // A path with no new records has nothing to load; the other paths load the view the user asked for.
     const request = {};
     grid.request = request;
     grid.error = "";
-    if (target.keys.length === 0) {
+    if (target.keys.length === 0 && !loadRecords.filterTree) {
       grid.last = null;
       grid.loading = false;
       drawRecords(target, grid);
