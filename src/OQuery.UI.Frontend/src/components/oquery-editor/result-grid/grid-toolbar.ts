@@ -43,7 +43,7 @@ export function pageCountOf(entry: InlineQueryResult): number {
   return Math.max(1, Math.ceil(entry.result.totalRecords / size));
 }
 
-// Page [n] of N with previous/next buttons. The page input accepts any positive page; the server clamps past the end.
+// A page input with previous/next buttons. The input accepts any positive page; the server clamps past the end.
 export function buildPager(name: string, page: number, pages: number, onPageChange: ((page: number) => void) | undefined): HTMLElement {
   const pager = el("div", "query-oquery-inline-pager");
   pager.setAttribute("role", "group");
@@ -75,7 +75,7 @@ export function buildPager(name: string, page: number, pages: number, onPageChan
     commit();
   });
   input.addEventListener("focus", () => input.select());
-  pager.append(previous, el("span", "query-oquery-inline-pager-label", "Page"), input, el("span", "query-oquery-inline-pager-label", `of ${pages}`), next);
+  pager.append(input, el("span", "query-oquery-inline-pager-separator", "/"), el("span", "query-oquery-inline-pager-label", String(pages)), previous, next);
   return pager;
 }
 

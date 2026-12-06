@@ -301,11 +301,21 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   color: var(--grid-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.query-oquery-inline-pager .query-oquery-inline-page-step {
+  min-width: 20px;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.query-oquery-inline-pager-separator {
+  color: var(--grid-muted);
 }
 
 .query-oquery-inline-page-input {

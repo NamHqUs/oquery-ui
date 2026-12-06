@@ -248,7 +248,11 @@ describe("result grid", () => {
     const paged = { ...entry, result: { ...entry.result!, rows: [["1"]], totalRecords: 51, page: 2, pageSize: 25 } };
     const { node } = render(paged, actions);
     const pager = node.querySelector(".query-oquery-inline-pager")!;
-    expect(pager.textContent).toContain("of 3");
+    expect(pager.querySelector<HTMLInputElement>(".query-oquery-inline-page-input")?.value).toBe("2");
+    expect(pager.querySelector(".query-oquery-inline-pager-separator")?.textContent).toBe("/");
+    expect(pager.querySelector(".query-oquery-inline-pager-separator")?.nextSibling?.textContent).toBe("3");
+    expect(pager.firstElementChild).toBe(pager.querySelector(".query-oquery-inline-page-input"));
+    expect(pager.lastElementChild).toBe(button(pager, "Next page"));
     button(pager, "Previous page").click();
     button(pager, "Next page").click();
     const input = pager.querySelector<HTMLInputElement>(".query-oquery-inline-page-input")!;
@@ -257,6 +261,16 @@ describe("result grid", () => {
     input.dispatchEvent(new Event("change"));
     expect(actions.page.mock.calls).toEqual([[1], [3], [4]]);
     expect(render().node.querySelector(".query-oquery-inline-pager")).toBeNull();
+  });
+
+  it("uses page over total-page notation in compact grids", () => {
+    const paged = { ...entry, result: { ...entry.result!, rows: [["1"]], totalRecords: 51, page: 2, pageSize: 25 } };
+    const { node } = render(paged, callbacks(), { variant: "compact" });
+    const pager = node.querySelector(".query-oquery-inline-pager")!;
+
+    expect(pager.querySelector<HTMLInputElement>(".query-oquery-inline-page-input")?.value).toBe("2");
+    expect(pager.querySelector(".query-oquery-inline-pager-separator")?.textContent).toBe("/");
+    expect(pager.querySelector(".query-oquery-inline-pager-separator")?.nextSibling?.textContent).toBe("3");
   });
 
   it("opens a lookup with Alt-click without sorting, and has no lookup button in the header", () => {
