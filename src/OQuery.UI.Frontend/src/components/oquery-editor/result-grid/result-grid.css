@@ -1748,6 +1748,12 @@
   color: #8b93a3;
 }
 
+/* Hovering a path highlights every path that shows the same entity's records. */
+.query-oquery-inline-delete-node-row.is-linked {
+  background: rgba(228, 169, 65, .14);
+  box-shadow: inset 2px 0 #e4a941;
+}
+
 .query-oquery-inline-delete-filter-indicator {
   flex: none;
   margin-right: 6px;

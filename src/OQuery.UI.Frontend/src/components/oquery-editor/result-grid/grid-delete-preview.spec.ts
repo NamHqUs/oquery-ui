@@ -240,14 +240,26 @@ describe("cascade Data view", () => {
     expect(childRow.classList.contains("has-visible-leaf")).toBe(false);
   });
 
-  it("shows the entity total on every relation path for diagram parity", () => {
+  it("shows the entity total on every path of a group, with a tooltip and a group highlight on hover", () => {
     const paths = buildCascadePaths([node({ children: [
       node({ id: "children", relation: "Children", entityName: "OrderLines", key: { Id: "2" } }),
-      node({ id: "lines", relation: "Lines", entityName: "OrderLines", key: { Id: "3" } }),
+      node({ id: "lines", relation: "Lines", entityName: "OrderLines", key: { Id: "2" }, status: "repeated" }),
     ] })]);
     const view = buildCascadeData(paths, createCascadeDataState(), vi.fn(async () => pageOf([])));
+    const rows = [...view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row")];
     const counts = [...view.querySelectorAll(".query-oquery-inline-delete-node-count")].map((item) => item.textContent);
-    expect(counts).toEqual(["1", "2", "2"]);
+    expect(counts).toEqual(["1", "1", "1"]);
+
+    const first = rows[1]!;
+    const repeated = rows[2]!;
+    expect(repeated.title).toBe("Same records also under: Items › Children › OrderLines");
+    expect(first.title).toBe("Same records also under: Items › Lines › OrderLines");
+
+    repeated.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(first.classList.contains("is-linked")).toBe(true);
+    expect(repeated.classList.contains("is-linked")).toBe(true);
+    repeated.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(first.classList.contains("is-linked")).toBe(false);
   });
 
   it("loads the top 20 records of the selected path from the server, with no paging", async () => {

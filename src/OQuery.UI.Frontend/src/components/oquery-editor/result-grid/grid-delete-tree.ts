@@ -1,7 +1,7 @@
 import type { ResultGridDeleteNode } from "../../../services/result-grid-service";
 import { columnTypesOf } from "./grid-statement";
 import { el } from "./grid-dom";
-import { cascadeHierarchyOf, createRecordsGridState, recordsGrid, type CascadeHierarchy, type CascadeKey, type CascadeRecordsLoader, type CascadeRelation, type RecordsGridState } from "./grid-delete-records";
+import { cascadeHierarchyOf, createRecordsGridState, keyIdentity, recordsGrid, type CascadeHierarchy, type CascadeKey, type CascadeRecordsLoader, type CascadeRelation, type RecordsGridState } from "./grid-delete-records";
 import type { GridView } from "./grid-statement";
 
 // One entity reached through one relation path, as the Relation Tree shows it. `keys` are the primary keys of the records this
@@ -12,6 +12,8 @@ export type CascadePathNode = {
   // The collection on `parentEntity` that the cascade followed to reach `entityName`.
   relation: string | null;
   parentEntity: string | null;
+  // The path from the root to this node, e.g. `Sellers › Visits › Claims`.
+  breadcrumb: string;
   keys: CascadeKey[];
   children: CascadePathNode[];
 };
@@ -48,7 +50,7 @@ function cascadeRelationOf(path: Pick<CascadePathNode, "parentEntity" | "relatio
 // A record of an entity already on the path is a same-entity relation (e.g. Sellers → Members → Sellers). It is not a row of
 // its own: its new keys join the nearest path of that entity, and the Records grid shows it as a tree by its self-reference.
 export function buildCascadePaths(tree: ResultGridDeleteNode[]): CascadePathNode[] {
-  return groupCascadeNodes(tree, "", new Map<string, CascadePathNode>(), null);
+  return groupCascadeNodes(tree, "", new Map<string, CascadePathNode>(), null, "");
 }
 
 function groupCascadeNodes(
@@ -56,6 +58,7 @@ function groupCascadeNodes(
   parentKey: string,
   ancestors: Map<string, CascadePathNode>,
   parentEntity: string | null,
+  parentBreadcrumb: string,
 ): CascadePathNode[] {
   const level: ResultGridDeleteNode[] = [];
   // A same-entity node contributes its new key to its owner; its children move up to this level.
@@ -80,17 +83,20 @@ function groupCascadeNodes(
   return [...groups.values()].map((members) => {
     const { entityName, relation } = members[0];
     const key = `${parentKey}\u0002${relation ?? ""}\u0001${entityName}`;
+    const label = cascadeNodeLabel({ entityName, relation: relation ?? null });
+    const breadcrumb = parentBreadcrumb ? `${parentBreadcrumb} › ${label}` : label;
     const path: CascadePathNode = {
       key,
       entityName,
       relation: relation ?? null,
       parentEntity,
+      breadcrumb,
       keys: members.filter((member) => member.status === "new").map((member) => member.key),
       children: [],
     };
     const childAncestors = new Map(ancestors);
     childAncestors.set(entityName, path);
-    path.children = groupCascadeNodes(members.flatMap((member) => member.children), key, childAncestors, entityName);
+    path.children = groupCascadeNodes(members.flatMap((member) => member.children), key, childAncestors, entityName, breadcrumb);
     return path;
   });
 }
@@ -99,6 +105,32 @@ function groupCascadeNodes(
 export function cascadeNodeLabel(path: Pick<CascadePathNode, "entityName" | "relation">): string {
   if (!path.relation) return path.entityName;
   return path.relation === path.entityName ? path.relation : `${path.relation} › ${path.entityName}`;
+}
+
+// Each record is new on exactly one path, so the paths of one entity together hold all of its records and share one total.
+function pathsByEntity(paths: CascadePathNode[]): Map<string, CascadePathNode[]> {
+  const groups = new Map<string, CascadePathNode[]>();
+  const visit = (nodes: CascadePathNode[]) => nodes.forEach((path) => {
+    const group = groups.get(path.entityName) ?? [];
+    group.push(path);
+    groups.set(path.entityName, group);
+    visit(path.children);
+  });
+  visit(paths);
+  return groups;
+}
+
+// The records of an entity, across every path that reaches it. Each record appears once, so the count is the entity total.
+function recordKeysOf(group: CascadePathNode[]): CascadeKey[] {
+  const seen = new Map<string, CascadeKey>();
+  for (const path of group) for (const key of path.keys) seen.set(keyIdentity(key), key);
+  return [...seen.values()];
+}
+
+// Names the other paths that show the same entity's records, so the user can find the rest of the group.
+function groupTooltip(path: CascadePathNode, group: CascadePathNode[]): string {
+  const others = group.filter((other) => other !== path).map((other) => other.breadcrumb);
+  return others.length > 0 ? `Same records also under: ${others.join(", ")}` : "";
 }
 
 // The Data view: a Relation Tree on the left, a splitter, and the records of the selected path on the right. The records are loaded page by page.
@@ -111,16 +143,10 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
   tree.setAttribute("aria-label", "Relation tree");
   tree.style.width = `${state.treeWidth}px`;
   const records = el("div", "query-oquery-inline-delete-records");
-  const entityCounts = new Map<string, number>();
-  const collectEntityCounts = (nodes: CascadePathNode[]) => {
-    for (const path of nodes) {
-      entityCounts.set(path.entityName, (entityCounts.get(path.entityName) ?? 0) + path.keys.length);
-      collectEntityCounts(path.children);
-    }
-  };
+  // Rebuilt with every render, so the groups follow the filtered tree.
+  let groups = pathsByEntity(visiblePaths);
   const renderTree = () => {
-    entityCounts.clear();
-    collectEntityCounts(visiblePaths);
+    groups = pathsByEntity(visiblePaths);
     const rows: HTMLElement[] = [];
     const leafCache = new Map<CascadePathNode, boolean>();
     const hasVisibleLeaf = (path: CascadePathNode): boolean => {
@@ -160,6 +186,10 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     const hasChildren = path.children.length > 0;
     row.classList.toggle("has-children", hasChildren);
     row.classList.toggle("has-visible-leaf", hasLeafInBranch);
+    row.dataset.entityName = path.entityName;
+    // Hovering a path highlights every path that shows the same entity's records.
+    row.addEventListener("mouseenter", () => setGroupHighlight(path, true));
+    row.addEventListener("mouseleave", () => setGroupHighlight(path, false));
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-level", String(depth + 1));
     row.setAttribute("aria-selected", String(path.key === state.selected));
@@ -199,12 +229,24 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
       filterIndicator.setAttribute("aria-label", `${activeFilterCount} active ${activeFilterCount === 1 ? "filter" : "filters"}`);
       filterIndicator.title = `${activeFilterCount} active ${activeFilterCount === 1 ? "filter" : "filters"}`;
     }
-    const entityCount = entityCounts.get(path.entityName) ?? 0;
-    const count = el("span", entityCount > 0 ? "query-oquery-inline-delete-node-count" : "query-oquery-inline-delete-node-count is-zero", String(entityCount));
+    const group = groups.get(path.entityName) ?? [path];
+    const count = el("span", "query-oquery-inline-delete-node-count", String(recordKeysOf(group).length));
+    const tooltip = groupTooltip(path, group);
+    if (tooltip) {
+      row.title = tooltip;
+      count.title = tooltip;
+    }
     row.append(twisty, label);
     if (filterIndicator) row.append(filterIndicator);
     row.append(count);
     return row;
+  };
+
+  // Highlights every row of the same entity, so the user sees the whole group that shares these records.
+  const setGroupHighlight = (path: CascadePathNode, on: boolean) => {
+    for (const row of tree.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row")) {
+      if (row.dataset.entityName === path.entityName) row.classList.toggle("is-linked", on);
+    }
   };
 
   const select = (key: string) => {
@@ -252,11 +294,12 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     const filters = state.filtersByEntity.get(target.entityName);
     if (filters) grid.view.filters = { ...filters };
     else state.filtersByEntity.set(target.entityName, { ...grid.view.filters });
-    // A path with no new records has nothing to load; the other paths load the view the user asked for.
+    // Every path that shows this entity loads the same full record set, so a repeated path never shows 0 when clicked.
+    const keys = recordKeysOf(groups.get(target.entityName) ?? [target]);
     const request = {};
     grid.request = request;
     grid.error = "";
-    if (target.keys.length === 0 && !loadRecords.filterTree) {
+    if (keys.length === 0 && !loadRecords.filterTree) {
       grid.last = null;
       grid.loading = false;
       drawRecords(target, grid);
@@ -264,7 +307,7 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     }
     grid.loading = true;
     drawRecords(target, grid);
-    loadRecords(target.entityName, target.keys, grid.view, cascadeRelationOf(target)).then(
+    loadRecords(target.entityName, keys, grid.view, cascadeRelationOf(target)).then(
       (result) => {
         if (grid.request !== request) return;
         grid.last = result;
