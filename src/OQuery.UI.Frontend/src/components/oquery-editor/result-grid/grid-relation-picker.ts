@@ -590,23 +590,24 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   // A group heading names the root entity or the relation path its fields come from. Its buttons collapse or remove the group.
   const groupHeading = (group: string, entries: Entry[]): HTMLElement => {
     const heading = el("div", "query-oquery-inline-relation-group-heading");
+    const isRootGroup = group === "" || sameColumn(group, picker.entityName);
     const collapse = button({
       className: "button ghost query-oquery-inline-relation-group-collapse",
-      label: `Collapse ${group === "" ? picker.entityName : group}`,
+      label: `${collapsedGroups.has(group) ? "Expand" : "Collapse"} ${isRootGroup ? picker.entityName : group}`,
       iconName: "chevron-down",
       iconSize: 12,
     });
     const chevron = icon("chevron-down", 12);
     chevron.classList.add("query-oquery-inline-relation-group-chevron");
     const name = el("span", "query-oquery-inline-relation-group-name");
-    if (group !== "") {
+    if (!isRootGroup) {
       const isCollection = picker.masters?.collections.some((collection) => collection.path.toLowerCase() === group.toLowerCase()) ?? false;
       name.append(cardinalityBadge(isCollection ? "MANY" : "ONE"));
     }
-    name.append(el("span", undefined, group === "" ? picker.entityName : group));
+    name.append(el("span", undefined, isRootGroup ? picker.entityName : group));
     collapse.replaceChildren(chevron);
     heading.append(collapse, name);
-    if (group !== "") {
+    if (!isRootGroup) {
       heading.append(button({
         className: "button ghost query-oquery-inline-relation-group-remove",
         label: `Remove all fields from ${group}`,
