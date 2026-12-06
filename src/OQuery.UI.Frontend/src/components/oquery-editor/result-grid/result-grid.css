@@ -2220,7 +2220,7 @@
 .query-oquery-inline-relation-crumbs {
   padding-bottom: 6px;
   margin-bottom: 6px;
-  border-bottom: 1px solid #252f45;
+  border-bottom: 0;
 }
 
 .query-oquery-inline-relation-section-head {
@@ -2764,7 +2764,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   border: 1px solid transparent;
   border-radius: 2px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--crumb-color, #7aa2ff) 26%, transparent), color-mix(in srgb, var(--crumb-color, #7aa2ff) 6%, transparent));
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--crumb-color, #7aa2ff) 80%, transparent);
+  box-shadow: none;
   font: inherit;
   list-style: none;
   cursor: pointer;
