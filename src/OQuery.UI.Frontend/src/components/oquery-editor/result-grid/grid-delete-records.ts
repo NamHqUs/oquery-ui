@@ -17,11 +17,11 @@ export type RecordsGridState = {
   request: object | null;
 };
 
-export const CASCADE_PAGE_SIZES = [10, 25, 50, 100];
-const DEFAULT_PAGE_SIZE = 10;
+// The records grid shows the top rows of a path. Filter and sort apply to the records the preview already holds.
+export const CASCADE_RECORD_LIMIT = 20;
 
 export function createRecordsGridState(): RecordsGridState {
-  return { view: { filters: {}, sorts: [], page: 1, pageSize: DEFAULT_PAGE_SIZE }, last: null, loading: false, error: "", request: null };
+  return { view: { filters: {}, sorts: [], page: 1, pageSize: CASCADE_RECORD_LIMIT }, last: null, loading: false, error: "", request: null };
 }
 
 type RecordValues = Record<string, string | null>;
@@ -57,8 +57,8 @@ function sortRecords(records: RecordValues[], sorts: GridView["sorts"]): RecordV
   });
 }
 
-// Loads the records from the preview, which already holds every record the cascade reached. Filter, sort, and paging run
-// in the browser, so a tree path needs no request.
+// Loads the records from the preview, which already holds every record the cascade reached. Filter and sort run
+// in the browser, so a tree path needs no request; the rows are the top of the filtered, sorted records.
 export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: ResultGridDeleteNode[]): CascadeRecordsLoader {
   const columnsByEntity = new Map(entities.map((entity) => [entity.entityName, entity.columns]));
   const recordsByEntity = new Map<string, Map<string, RecordValues>>();
@@ -112,8 +112,11 @@ export function recordsGrid(title: string, keyCount: number, grid: RecordsGridSt
 
   const wrap = el("div", "query-oquery-inline-delete-grid");
   const bar = el("div", "query-oquery-inline-delete-grid-bar");
+  const shown = result ? result.rows.length : 0;
+  const range = grid.loading && result ? "Loading…" : total > shown ? `Showing top ${shown} of ${total}` : `Showing ${shown} of ${total}`;
   bar.append(
     el("strong", "query-oquery-inline-delete-grid-title", title),
+    el("span", "query-oquery-inline-delete-pager-range", range),
     el("span", "query-oquery-inline-delete-grid-meta", filterCount > 0
       ? `${total} of ${keyCount} ${recordWord(keyCount)} to delete`
       : `${keyCount} ${recordWord(keyCount)} to delete`),
@@ -180,51 +183,7 @@ export function recordsGrid(title: string, keyCount: number, grid: RecordsGridSt
   table.append(thead, tbody);
   scroller.append(table);
 
-  const footer = el("div", "query-oquery-inline-delete-pager");
-  const range = grid.loading && result ? "Loading…" : `${total === 0 ? 0 : first + 1}–${to} of ${total}`;
-  footer.append(el("span", "query-oquery-inline-delete-pager-range", range));
-  const controls = el("div", "query-oquery-inline-delete-pager-controls");
-  const go = (page: number) => {
-    view.page = page;
-    onChange();
-  };
-  const previous = el("button", "query-oquery-inline-delete-pager-step", "‹");
-  previous.type = "button";
-  previous.setAttribute("aria-label", "Previous page");
-  previous.disabled = view.page <= 1;
-  previous.addEventListener("click", () => go(view.page - 1));
-  const next = el("button", "query-oquery-inline-delete-pager-step", "›");
-  next.type = "button";
-  next.setAttribute("aria-label", "Next page");
-  next.disabled = view.page >= pages;
-  next.addEventListener("click", () => go(view.page + 1));
-  const pageInput = el("input", "query-oquery-inline-delete-pager-input");
-  pageInput.type = "text";
-  pageInput.inputMode = "numeric";
-  pageInput.value = String(view.page);
-  pageInput.setAttribute("aria-label", "Page");
-  pageInput.dataset.focusKey = `${focusKey}:page`;
-  pageInput.addEventListener("change", () => {
-    const target = Number(pageInput.value);
-    if (Number.isInteger(target) && target >= 1 && target <= pages) go(target);
-    else pageInput.value = String(view.page);
-  });
-  const sizeSelect = el("select", "query-oquery-inline-delete-pager-size");
-  sizeSelect.setAttribute("aria-label", "Rows per page");
-  for (const size of CASCADE_PAGE_SIZES) {
-    const option = el("option", "", String(size));
-    option.value = String(size);
-    option.selected = size === view.pageSize;
-    sizeSelect.append(option);
-  }
-  sizeSelect.addEventListener("change", () => {
-    view.pageSize = Number(sizeSelect.value);
-    view.page = 1;
-    onChange();
-  });
-  controls.append(previous, el("span", "", "Page"), pageInput, el("span", "", `of ${pages}`), next, sizeSelect);
-  footer.append(controls);
 
-  wrap.append(bar, scroller, footer);
+  wrap.append(bar, scroller);
   return wrap;
 }

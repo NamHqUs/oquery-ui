@@ -65,7 +65,7 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   const totalText = `${options.totalRows} record${options.totalRows === 1 ? "" : "s"} across ${entities.length} table${entities.length === 1 ? "" : "s"}`;
   const selectedText = `${options.selectedCount} selected row${options.selectedCount === 1 ? "" : "s"}`;
   const head = el("div", "query-oquery-inline-delete-head");
-  head.append(el("strong", "", "Review cascade delete"), el("span", "query-oquery-inline-delete-summary", progress || `This will delete ${totalText}, starting from ${selectedText}.`));
+  head.append(el("strong", "", "Deletion Plan"), el("span", "query-oquery-inline-delete-summary", progress || `This will delete ${totalText}, starting from ${selectedText}.`));
   head.append(el("span", "query-oquery-inline-spacer"));
 
   const body = el("div", "query-oquery-inline-delete-body");

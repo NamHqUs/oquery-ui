@@ -1005,31 +1005,97 @@
 }
 
 .query-oquery-inline-delete-data {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  display: flex;
+  flex-direction: row;
+  min-width: 0;
+  min-height: 0;
 }
 
+/* The tree's width is set by the splitter; a row wider than the tree scrolls it horizontally. */
 .query-oquery-inline-delete-tree {
+  flex: none;
+  max-width: 100%;
   overflow: auto;
   min-height: 0;
   padding: 4px 0;
   box-sizing: border-box;
-  border-right: 1px solid var(--grid-border);
+  background: var(--grid-bg);
+}
+
+.query-oquery-inline-delete-tree-splitter {
+  position: relative;
+  flex: none;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  z-index: 2;
+}
+
+.query-oquery-inline-delete-tree-splitter::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--grid-border);
+  content: "";
+}
+
+.query-oquery-inline-delete-tree-splitter:hover::after,
+.query-oquery-inline-delete-tree-splitter:focus-visible::after {
+  background: var(--grid-border-strong);
+}
+
+.query-oquery-inline-delete-tree-splitter:focus-visible {
+  outline: 0;
 }
 
 .query-oquery-inline-delete-records {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
+  background: var(--grid-bg);
+}
+
+/* Connector lines: an ancestor draws a full-height line while it has later siblings; a child draws an elbow to its label. */
+.query-oquery-inline-delete-guide {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 100%;
+}
+
+.query-oquery-inline-delete-guide.is-line::before,
+.query-oquery-inline-delete-guide.is-elbow.has-next::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 8px;
+  width: 1px;
+  background: var(--grid-border-strong);
+  content: "";
+}
+
+.query-oquery-inline-delete-guide.is-elbow::after {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  width: 7px;
+  height: 1px;
+  background: var(--grid-border-strong);
+  content: "";
 }
 
 .query-oquery-inline-delete-node-row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   height: 24px;
+  min-width: max-content;
   padding-right: 8px;
   box-sizing: border-box;
 }
@@ -1040,14 +1106,14 @@
 
 .query-oquery-inline-result .query-oquery-inline-delete-twisty {
   flex: none;
-  width: 14px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--grid-muted);
-  font-size: 11px;
-  line-height: 18px;
+  font-size: 15px;
+  line-height: 20px;
   text-align: center;
   cursor: pointer;
 }
@@ -1075,10 +1141,10 @@
 }
 
 .query-oquery-inline-result .query-oquery-inline-delete-node {
-  flex: 1 1 auto;
+  flex: none;
   min-width: 0;
   height: 24px;
-  padding: 0 6px;
+  padding: 0 6px 0 2px;
   border: none;
   border-radius: 3px;
   background: transparent;
@@ -1087,9 +1153,16 @@
   font-size: 12px;
   text-align: left;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
+}
+
+.query-oquery-inline-result .query-oquery-inline-delete-node.is-loop {
+  color: #f0b429;
+}
+
+.query-oquery-inline-delete-loop-mark {
+  color: #f59e0b;
+  font-weight: 600;
 }
 
 .query-oquery-inline-result .query-oquery-inline-delete-node-row[aria-selected="true"] .query-oquery-inline-delete-node {
@@ -1207,61 +1280,9 @@
   overflow: auto;
 }
 
-.query-oquery-inline-delete-pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 30px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  border-top: 1px solid var(--grid-border);
+.query-oquery-inline-delete-pager-range {
   color: var(--grid-muted);
-  font-size: 11px;
-}
-
-.query-oquery-inline-delete-pager-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.query-oquery-inline-delete-pager-step {
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 1px solid var(--grid-border);
-  border-radius: 3px;
-  background: transparent;
-  color: var(--grid-text);
-  cursor: pointer;
-}
-
-.query-oquery-inline-delete-pager-step:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.query-oquery-inline-delete-pager-input {
-  box-sizing: border-box;
-  width: 36px;
-  height: 22px;
-  padding: 0 4px;
-  border: 1px solid var(--grid-border);
-  border-radius: 3px;
-  background: var(--grid-bg);
-  color: var(--grid-text);
-  font: 11px var(--grid-ui-font);
-  text-align: center;
-}
-
-.query-oquery-inline-delete-pager-size {
-  height: 22px;
-  border: 1px solid var(--grid-border);
-  border-radius: 3px;
-  background: var(--grid-bg);
-  color: var(--grid-text);
-  font: 11px var(--grid-ui-font);
+  white-space: nowrap;
 }
 
 .query-oquery-inline-delete-empty {

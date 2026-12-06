@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ResultGridDeleteNode } from "../../../services/result-grid-service";
 import type { TableDataJson } from "../../../services/dynamic-query-service";
 import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_DEFAULT_HEIGHT, DELETE_PREVIEW_MIN_HEIGHT } from "./grid-delete-preview";
-import { buildCascadePaths, buildCascadeData, createCascadeDataState } from "./grid-delete-tree";
+import { buildCascadePaths, buildCascadeData, cascadeNodeLabel, clampCascadeTreeWidth, createCascadeDataState, CASCADE_TREE_MAX_WIDTH, CASCADE_TREE_MIN_WIDTH } from "./grid-delete-tree";
 import { offlineRecordsLoader } from "./grid-delete-records";
 import { deletedOnly } from "./grid-delete-diagram";
 
@@ -94,12 +94,12 @@ describe("buildDeletePreview", () => {
     const first = buildDeletePreview(callbacks);
     viewsOf(first.node)[1].click();
     [...first.node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][2].click();
-    expect(first.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("Lines › OrderLines");
+    expect(first.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
     expect(first.node.querySelector(".query-oquery-inline-delete-grid-meta")?.textContent).toBe("1 record to delete");
 
     const rebuilt = buildDeletePreview(callbacks);
     expect(viewsOf(rebuilt.node)[1].getAttribute("aria-pressed")).toBe("true");
-    expect(rebuilt.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("Lines › OrderLines");
+    expect(rebuilt.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
   });
 
   it("uses the height the bottom splitter set, with a minimum and no upper limit, and starts the top-edge drag", () => {
@@ -164,26 +164,22 @@ describe("cascade Data view", () => {
     expect(view.querySelectorAll(".query-oquery-inline-delete-node")).toHaveLength(3);
   });
 
-  it("loads the selected path one page at a time, from the server", async () => {
-    const many = Array.from({ length: 12 }, (_, index) => node({ id: `Items:${index + 10}`, relation: "Children", key: { Id: String(index + 10) } }));
+  it("loads the top 20 records of the selected path from the server, with no paging", async () => {
+    const many = Array.from({ length: 25 }, (_, index) => node({ id: `Items:${index + 10}`, relation: "Children", key: { Id: String(index + 10) } }));
     const records = vi.fn(async (_entity: string, _keys: unknown[], view: { page: number; pageSize: number }) => {
       const first = (view.page - 1) * view.pageSize;
-      return pageOf(Array.from({ length: Math.min(view.pageSize, 12 - first) }, (_, index) => `Item ${first + index + 1}`), 12);
+      return pageOf(Array.from({ length: Math.min(view.pageSize, 25 - first) }, (_, index) => `Item ${first + index + 1}`), 25);
     });
     const state = createCascadeDataState();
     const view = buildCascadeData(buildCascadePaths([node({ children: many })]), state, records);
-    const rowsOnPage = () => view.querySelectorAll(".query-oquery-inline-delete-records tbody tr").length;
     await settle();
     const children = [...view.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1];
     children.click();
     await settle();
-    expect(records).toHaveBeenLastCalledWith("Items", expect.arrayContaining([{ Id: "10" }]), expect.objectContaining({ page: 1, pageSize: 10 }));
-    expect(rowsOnPage()).toBe(10);
-    expect(view.querySelector(".query-oquery-inline-delete-pager-range")?.textContent).toBe("1–10 of 12");
-    view.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!.click();
-    await settle();
-    expect(rowsOnPage()).toBe(2);
-    expect(view.querySelector(".query-oquery-inline-delete-pager-range")?.textContent).toBe("11–12 of 12");
+    expect(records).toHaveBeenLastCalledWith("Items", expect.arrayContaining([{ Id: "10" }]), expect.objectContaining({ page: 1, pageSize: 20 }));
+    expect(view.querySelectorAll(".query-oquery-inline-delete-records tbody tr")).toHaveLength(20);
+    expect(view.querySelector(".query-oquery-inline-delete-pager-range")?.textContent).toBe("Showing top 20 of 25");
+    expect(view.querySelector('[aria-label="Next page"]')).toBeNull();
   });
 
   it("sends the sort and the column filter with the request, and resets to the first page", async () => {
