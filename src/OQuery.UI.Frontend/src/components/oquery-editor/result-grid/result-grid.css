@@ -1095,9 +1095,11 @@
   align-items: center;
   gap: 0;
   height: 24px;
+  width: max-content;
   min-width: max-content;
   padding-right: 8px;
   box-sizing: border-box;
+  cursor: pointer;
 }
 
 .query-oquery-inline-delete-node-row[aria-selected="true"] {
@@ -1593,6 +1595,7 @@
 }
 
 .query-oquery-inline-delete-node-row {
+  min-width: 100%;
   min-height: 29px;
   border-radius: 6px;
   transition: background .12s ease;

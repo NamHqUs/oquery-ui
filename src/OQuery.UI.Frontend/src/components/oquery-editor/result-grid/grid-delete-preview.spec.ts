@@ -200,6 +200,19 @@ describe("buildCascadePaths", () => {
 });
 
 describe("cascade Data view", () => {
+  it("selects a relation path when clicking anywhere on its row", async () => {
+    const state = createCascadeDataState();
+    const view = buildCascadeData(buildCascadePaths(cascadeTree()), state, vi.fn(async () => pageOf(["Item 2"])));
+    const rows = view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row");
+
+    rows[2]!.click();
+    await settle();
+
+    const selectedRows = view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row");
+    expect(selectedRows[2]!.getAttribute("aria-selected")).toBe("true");
+    expect(view.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
+  });
+
   it("collapses a tree node and hides its children until it is expanded again", () => {
     const state = createCascadeDataState();
     const view = buildCascadeData(buildCascadePaths(cascadeTree()), state, vi.fn(async () => pageOf(["Item 2"])));

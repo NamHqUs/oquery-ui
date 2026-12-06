@@ -148,7 +148,8 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     twisty.type = "button";
     twisty.disabled = path.children.length === 0;
     twisty.setAttribute("aria-label", `${expanded ? "Collapse" : "Expand"} ${path.entityName}`);
-    twisty.addEventListener("click", () => {
+    twisty.addEventListener("click", (event) => {
+      event.stopPropagation();
       if (state.collapsed.has(path.key)) state.collapsed.delete(path.key);
       else state.collapsed.add(path.key);
       renderTree();
@@ -164,7 +165,10 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     } else {
       label.textContent = labelText;
     }
-    label.addEventListener("click", () => select(path.key));
+    row.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest(".query-oquery-inline-delete-twisty")) return;
+      select(path.key);
+    });
     const entityCount = entityCounts.get(path.entityName) ?? 0;
     const count = el("span", entityCount > 0 ? "query-oquery-inline-delete-node-count" : "query-oquery-inline-delete-node-count is-zero", String(entityCount));
     row.append(twisty, label, count);
