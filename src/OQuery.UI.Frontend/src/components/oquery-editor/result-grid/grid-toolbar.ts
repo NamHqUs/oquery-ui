@@ -149,7 +149,10 @@ function copyTable(entry: InlineQueryResult): Promise<void> {
 function buildTools(context: ToolbarContext): HTMLElement {
   const { options, state, popover, sorts, filterCount, showFilters, locked } = context;
   const tools = el("div", "query-oquery-inline-tools");
-  const overflowCandidates: { key: "csv" | "copy" | "sort" | "filter"; button: HTMLButtonElement }[] = [];
+  type OverflowEntry = { key: "csv" | "copy" | "sort" | "filter"; button: HTMLButtonElement };
+  // Copy and CSV always live in the overflow menu; sort and filter move there only when the toolbar is too narrow.
+  const menuOnly: OverflowEntry[] = [];
+  const overflowCandidates: OverflowEntry[] = [];
   let overflowAnchor: HTMLElement | null = null;
   if (!context.showTable || context.mode !== "data") return tools;
   if (options.onReload) {
@@ -180,11 +183,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
     }
   });
   if (options.variant !== "compact") {
-    const csv = buildCsvButton(options, locked);
-    csv.classList.add("query-oquery-inline-overflow-csv");
-    copy.classList.add("query-oquery-inline-overflow-copy");
-    tools.append(copy, csv);
-    overflowCandidates.push({ key: "csv", button: csv }, { key: "copy", button: copy });
+    menuOnly.push({ key: "copy", button: copy }, { key: "csv", button: buildCsvButton(options, locked) });
   }
   if (options.relationPicker) {
     const relationButton = button({
@@ -265,7 +264,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
     filtersButton.classList.add("query-oquery-inline-overflow-filter");
     overflowCandidates.push({ key: "filter", button: filtersButton });
   }
-  if (overflowCandidates.length) {
+  if (menuOnly.length || overflowCandidates.length) {
     const overflowButton = button({
       className: "query-oquery-inline-toolbar-overflow",
       label: "More toolbar actions",
@@ -277,12 +276,13 @@ function buildTools(context: ToolbarContext): HTMLElement {
           popover.close();
           return;
         }
-        const rows = overflowCandidates.filter(({ button: source }) => source.classList.contains("is-collapsed")).map(({ key, button: source }) => {
+        const collapsed = overflowCandidates.filter(({ button: source }) => source.classList.contains("is-collapsed"));
+        const rows = [...menuOnly, ...collapsed].map(({ key, button: source }) => {
           const row = menuItem(popover, source.getAttribute("aria-label") ?? key, () => {
             overflowAnchor = overflowButton;
             source.click();
             overflowAnchor = null;
-          }, { icon: key === "csv" ? "download" : key === "copy" ? "copy" : key === "sort" ? "sort" : "filter" });
+          }, { icon: key === "csv" ? "download" : key === "copy" ? "copy" : key === "sort" ? "sort" : "filter", disabled: source.disabled });
           return row;
         });
         const menu = el("div", "query-oquery-inline-overflow-menu");
@@ -297,17 +297,13 @@ function buildTools(context: ToolbarContext): HTMLElement {
 }
 
 function installToolbarOverflow(head: HTMLElement): void {
-  const candidates = [...head.querySelectorAll<HTMLButtonElement>("[class*='query-oquery-inline-overflow-']")]
-    .filter((button) => !button.classList.contains("query-oquery-inline-toolbar-overflow"));
-  const overflow = head.querySelector<HTMLButtonElement>(".query-oquery-inline-toolbar-overflow");
+  const candidates = [...head.querySelectorAll<HTMLButtonElement>("[class*='query-oquery-inline-overflow-']")];
   const main = head.querySelector<HTMLElement>(":scope > .query-oquery-inline-head-main") ?? head;
-  if (!overflow || candidates.length === 0) return;
-  const priority = ["query-oquery-inline-overflow-csv", "query-oquery-inline-overflow-copy", "query-oquery-inline-overflow-sort", "query-oquery-inline-overflow-filter"];
+  if (candidates.length === 0) return;
+  const priority = ["query-oquery-inline-overflow-sort", "query-oquery-inline-overflow-filter"];
   const sync = () => {
     candidates.forEach((button) => button.classList.remove("is-collapsed"));
-    overflow.classList.remove("is-visible");
     if (main.scrollWidth <= main.clientWidth) return;
-    overflow.classList.add("is-visible");
     for (const className of priority) {
       head.querySelector<HTMLButtonElement>(`.${className}`)?.classList.add("is-collapsed");
       if (main.scrollWidth <= main.clientWidth) break;
