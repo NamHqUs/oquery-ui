@@ -1504,7 +1504,7 @@
 /* The cascade panel is a separate task surface: a warm warning rail, a
    navigable relation tree, and a readable records table. */
 .query-oquery-inline-delete-preview {
-  border-top: 1px solid #5b4b36;
+  border-top: 2px solid #344563;
   background:
     linear-gradient(180deg, rgba(255, 188, 94, .055), transparent 34%),
     #111827;
