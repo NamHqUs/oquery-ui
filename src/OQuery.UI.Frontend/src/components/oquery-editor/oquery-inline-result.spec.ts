@@ -128,12 +128,12 @@ describe("result grid", () => {
     expect(expanded.actions.filter).toHaveBeenCalledWith({ Name: "LIKE Alice" });
     expect(expanded.actions.filter).toHaveBeenCalledTimes(1);
     const filtered = { ...entry, sqlSource: { text: "User: *", columnFilters: { Name: "LIKE Alice" } } };
-    const hidden = render(filtered);
-    button(hidden.node, "Filters").click();
-    button(hidden.node, "Show search bar").click();
+    const hiddenFiltered = render(filtered);
+    button(hiddenFiltered.node, "Filters").click();
+    button(hiddenFiltered.node, "Show search bar").click();
     expect(render(filtered).node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
-    expect(button(hidden.node, "Filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
-    expect(header(hidden.node, "Name").querySelector(".query-oquery-inline-filter-dot")).not.toBeNull();
+    expect(button(hiddenFiltered.node, "Filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
+    expect(header(hiddenFiltered.node, "Name").querySelector(".query-oquery-inline-filter-dot")).not.toBeNull();
     const clearing = render(filtered);
     button(clearing.node, "Filters").click();
     button(clearing.node, "Clear all filters").click();
@@ -367,6 +367,21 @@ describe("result grid", () => {
     dropOn("Name", "SchoolId");
     expect(actions.reorder).toHaveBeenLastCalledWith(["Id", "Name", "SchoolId", "IsMale", "Birthday"]);
     expect(actions.sort).not.toHaveBeenCalled();
+  });
+
+  it("allows column reordering when a result row omits trailing cells", () => {
+    const shortRow: InlineQueryResult = {
+      status: "succeeded", sql: null, error: "",
+      result: { name: "Grid", columns: ["Id", "Name"], rows: [["1"]], totalRecords: 1 },
+    };
+    const { node, actions } = render(shortRow);
+    expect(cell(node, 0, "Name").textContent).toBe("NULL");
+
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: { getData: () => "Id" } });
+    header(node, "Name").dispatchEvent(drop);
+
+    expect(actions.reorder).toHaveBeenCalledWith(["Name", "Id"]);
   });
 
   it("keeps the automatic width when the splitter is only clicked", () => {

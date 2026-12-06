@@ -226,7 +226,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (declared !== "String") return declared;
     const values = rows
       .map((row) => row[index])
-      .filter((value): value is string => value !== null && value.trim() !== "");
+      .filter((value): value is string => typeof value === "string" && value.trim() !== "");
     return values.length > 0 && values.every((value) => Number.isFinite(Number(value))) ? "Number" : declared;
   };
   // Columns are shown master by master, so each master has one header. Result indexes are kept for reading row values.
