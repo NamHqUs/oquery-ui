@@ -412,6 +412,67 @@ describe("offline cascade filter recalculation", () => {
 });
 
 describe("offlineRecordsLoader", () => {
+  it("places lookup columns after the primary key", async () => {
+    const tree = [node({
+      id: "Orders:8",
+      entityName: "Orders",
+      key: { Id: "8" },
+      values: { Id: "8", Name: "Order 8", SellerId: "2" },
+    })];
+    const relations = [{
+      sourceEntity: "Sellers",
+      sourceRelationName: "Orders",
+      sourceFields: ["Id"],
+      targetEntity: "Orders",
+      targetRelationName: "Seller",
+      targetFields: ["SellerId"],
+    }];
+    const load = offlineRecordsLoader(
+      [{ entityName: "Orders", count: 1, columns: ["Id", "Name", "SellerId"] }],
+      tree,
+      [],
+      relations,
+    );
+
+    const result = await load("Orders", [{ Id: "8" }], { filters: {}, sorts: [], page: 1, pageSize: 10 });
+
+    expect(result.columns).toEqual(["Id", "SellerId", "Name"]);
+    expect(result.rows).toEqual([["8", "2", "Order 8"]]);
+  });
+
+  it("colors lookup foreign-key columns in the offline records grid", async () => {
+    const tree = [node({
+      id: "Orders:8",
+      entityName: "Orders",
+      key: { Id: "8" },
+      values: { Id: "8", SellerId: "2" },
+    })];
+    const relations = [{
+      sourceEntity: "Sellers",
+      sourceRelationName: "Orders",
+      sourceFields: ["Id"],
+      targetEntity: "Orders",
+      targetRelationName: "Seller",
+      targetFields: ["SellerId"],
+    }];
+    const load = offlineRecordsLoader(
+      [{ entityName: "Orders", count: 1, columns: ["Id", "SellerId"] }],
+      tree,
+      [],
+      relations,
+    );
+    const view = buildCascadeData(buildCascadePaths(tree), createCascadeDataState(), load);
+    await settle();
+
+    const headers = [...view.querySelectorAll(".query-oquery-inline-delete-table thead tr:first-child th")];
+    const filters = [...view.querySelectorAll(".query-oquery-inline-delete-filter-row th")];
+    const cells = [...view.querySelectorAll(".query-oquery-inline-delete-table tbody td")];
+    expect(headers[0].classList.contains("is-lookup")).toBe(false);
+    expect(headers[1].classList.contains("is-lookup")).toBe(true);
+    expect(filters[1].classList.contains("is-lookup")).toBe(true);
+    expect(cells[1].classList.contains("is-lookup-cell")).toBe(true);
+  });
+
   it("filters, sorts, and pages a tree path's records from the preview without a request", async () => {
     const tree = [node({
       id: "Items:1",

@@ -1,6 +1,6 @@
 import type { TableDataJson } from "../../../services/dynamic-query-service";
 import type { ResultGridDeleteEntity, ResultGridDeleteNode } from "../../../services/result-grid-service";
-import type { MetadataEntity } from "../../domains/domain-model";
+import { orientRelation, type DomainRelation, type MetadataEntity } from "../../domains/domain-model";
 import { el } from "./grid-dom";
 import { normalizedType, parseColumnFilter } from "./grid-format";
 import { type GridView } from "./grid-statement";
@@ -10,6 +10,7 @@ export type CascadeKey = Record<string, string | null>;
 // Returns one page of an entity's records whose primary keys are in `keys`, filtered, sorted, and paged by `view`.
 export type CascadeRecordsLoader = ((entityName: string, keys: CascadeKey[], view: GridView) => Promise<TableDataJson>) & {
   filterTree?: (filtersByEntity: ReadonlyMap<string, GridView["filters"]>) => ResultGridDeleteNode[];
+  lookupColumnsFor?: (entityName: string) => ReadonlySet<string>;
 };
 
 // The records grid's state for one tree path: the view it asks for, the last page it received, and the request in flight.
@@ -111,9 +112,26 @@ function sortRecords(records: RecordValues[], sorts: GridView["sorts"]): RecordV
   });
 }
 
+function orderedRecordColumns(columns: string[], keys: CascadeKey[], lookupColumns: ReadonlySet<string>): string[] {
+  const firstKey = keys[0];
+  if (!firstKey) return columns;
+  const keyNames = new Set(Object.keys(firstKey).map((column) => column.toLowerCase()));
+  const primaryKeys = columns.filter((column) => keyNames.has(column.toLowerCase()));
+  const references = columns.filter((column) =>
+    lookupColumns.has(column.toLowerCase()) && !keyNames.has(column.toLowerCase()));
+  const remainder = columns.filter((column) =>
+    !keyNames.has(column.toLowerCase()) && !lookupColumns.has(column.toLowerCase()));
+  return [...primaryKeys, ...references, ...remainder];
+}
+
 // Loads the records from the preview, which already holds every record the cascade reached. Filter and sort run
 // in the browser, so a tree path needs no request; the rows are the top of the filtered, sorted records.
-export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: ResultGridDeleteNode[], metadata: MetadataEntity[] = []): CascadeRecordsLoader {
+export function offlineRecordsLoader(
+  entities: ResultGridDeleteEntity[],
+  tree: ResultGridDeleteNode[],
+  metadata: MetadataEntity[] = [],
+  relations: DomainRelation[] = [],
+): CascadeRecordsLoader {
   const columnsByEntity = new Map(entities.map((entity) => [entity.entityName, entity.columns]));
   const metadataByEntity = new Map(metadata.map((entity) => [
     entity.name.toLowerCase(),
@@ -127,6 +145,12 @@ export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: R
     entityName,
     Object.fromEntries((columnsByEntity.get(entityName) ?? []).map((column, index) => [column, types[index]!])),
   ]));
+  const lookupColumnsByEntity = new Map<string, Set<string>>();
+  for (const relation of relations.map(orientRelation)) {
+    const lookupColumns = lookupColumnsByEntity.get(relation.sourceEntity.toLowerCase()) ?? new Set<string>();
+    relation.sourceFields.forEach((field) => lookupColumns.add(field.toLowerCase()));
+    lookupColumnsByEntity.set(relation.sourceEntity.toLowerCase(), lookupColumns);
+  }
   const recordsByEntity = new Map<string, Map<string, RecordValues>>();
   const collect = (node: ResultGridDeleteNode) => {
     const records = recordsByEntity.get(node.entityName) ?? new Map<string, RecordValues>();
@@ -137,8 +161,11 @@ export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: R
   tree.forEach(collect);
 
   const load: CascadeRecordsLoader = async (entityName, keys, view) => {
-    const columns = columnsByEntity.get(entityName) ?? [];
-    const columnTypes = columnTypesByEntity.get(entityName) ?? columns.map(() => "String");
+    const sourceColumns = columnsByEntity.get(entityName) ?? [];
+    const lookupColumns = lookupColumnsByEntity.get(entityName.toLowerCase()) ?? new Set<string>();
+    const columns = orderedRecordColumns(sourceColumns, keys, lookupColumns);
+    const sourceColumnTypes = columnTypesByEntity.get(entityName) ?? sourceColumns.map(() => "String");
+    const columnTypes = columns.map((column) => sourceColumnTypes[sourceColumns.indexOf(column)] ?? "String");
     const records = recordsByEntity.get(entityName);
     const selected = keys.flatMap((key): RecordValues[] => {
       const record = records?.get(keyIdentity(key));
@@ -156,6 +183,7 @@ export function offlineRecordsLoader(entities: ResultGridDeleteEntity[], tree: R
       columnTypes,
     };
   };
+  load.lookupColumnsFor = (entityName) => lookupColumnsByEntity.get(entityName.toLowerCase()) ?? new Set();
   load.filterTree = (filtersByEntity) => {
     const activeFilters = new Map(
       [...filtersByEntity]
@@ -204,6 +232,7 @@ export type RecordsGridActions = {
   // Redraws the page already held, for a tree expand or collapse.
   onToggle: () => void;
   hierarchy?: CascadeEntityHierarchy;
+  lookupColumns?: ReadonlySet<string>;
 };
 
 // The records of one tree path: a title, a filter row, the page of rows, and a pager.
@@ -236,9 +265,11 @@ export function recordsGrid(title: string, grid: RecordsGridState, actions: Reco
   for (const [columnIndex, column] of columns.entries()) {
     const type = normalizedType(result?.columnTypes?.[columnIndex]);
     const numeric = type === "Number";
+    const lookup = actions.lookupColumns?.has(column.toLowerCase()) ?? false;
     const existing = view.filters[column] ?? "";
     const direction = sort?.column === column ? (sort.descending ? "desc" : "asc") : null;
     const th = el("th");
+    if (lookup) th.classList.add("is-lookup");
     th.setAttribute("aria-sort", direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none");
     const sortButton = el("button", "query-oquery-inline-delete-sort");
     sortButton.type = "button";
@@ -253,6 +284,7 @@ export function recordsGrid(title: string, grid: RecordsGridState, actions: Reco
     headRow.append(th);
 
     const filterCell = el("th", "query-oquery-inline-delete-filter-cell");
+    if (lookup) filterCell.classList.add("is-lookup");
     const input = el("input", "query-oquery-inline-delete-filter");
     input.type = "text";
     input.value = existing;
@@ -297,11 +329,14 @@ export function recordsGrid(title: string, grid: RecordsGridState, actions: Reco
   } else if (result) {
     const tree = actions.hierarchy && treeApplies(columns, actions.hierarchy) ? actions.hierarchy : null;
     if (tree) {
-      tbody.append(...treeRowsOf(result, tree, grid, actions.onToggle));
+      tbody.append(...treeRowsOf(result, tree, grid, actions.onToggle, actions.lookupColumns));
     } else {
       for (const row of result.rows) {
         const tr = el("tr");
-        columns.forEach((_, index) => tr.append(el("td", "", displayed(row[index]))));
+        columns.forEach((column, index) => {
+          const lookup = actions.lookupColumns?.has(column.toLowerCase()) ?? false;
+          tr.append(el("td", lookup ? "is-lookup-cell" : "", displayed(row[index])));
+        });
         tbody.append(tr);
       }
     }
@@ -320,7 +355,13 @@ function treeApplies(columns: string[], hierarchy: CascadeEntityHierarchy): bool
 }
 
 // Nests the page's rows under their parent records. A row whose parent is not on this page is a root of the tree.
-function treeRowsOf(result: TableDataJson, hierarchy: CascadeEntityHierarchy, grid: RecordsGridState, onToggle: () => void): HTMLElement[] {
+function treeRowsOf(
+  result: TableDataJson,
+  hierarchy: CascadeEntityHierarchy,
+  grid: RecordsGridState,
+  onToggle: () => void,
+  lookupColumns?: ReadonlySet<string>,
+): HTMLElement[] {
   const positions = hierarchy.keyFields.map((field) => result.columns.indexOf(field));
   const ids = result.rows.map((row) => {
     const key: CascadeKey = {};
@@ -348,7 +389,7 @@ function treeRowsOf(result: TableDataJson, hierarchy: CascadeEntityHierarchy, gr
     const id = ids[index];
     const children = childrenOf.get(id) ?? [];
     const expanded = !grid.collapsed.has(id);
-    rows.push(treeRowOf(result.rows[index], result.columns, { depth, id, expanded, hasChildren: children.length > 0, members: hierarchy.memberCount.get(id) ?? 0 }, grid, onToggle));
+    rows.push(treeRowOf(result.rows[index], result.columns, { depth, id, expanded, hasChildren: children.length > 0, members: hierarchy.memberCount.get(id) ?? 0 }, grid, onToggle, lookupColumns));
     if (expanded) children.forEach((child) => visit(child, depth + 1));
   };
   roots.forEach((index) => visit(index, 0));
@@ -358,10 +399,17 @@ function treeRowsOf(result: TableDataJson, hierarchy: CascadeEntityHierarchy, gr
 type TreeRowPosition = { depth: number; id: string; expanded: boolean; hasChildren: boolean; members: number };
 
 // The first column carries the expand toggle, indented by depth, and the count of the record's members in the cascade.
-function treeRowOf(row: (string | null)[], columns: string[], position: TreeRowPosition, grid: RecordsGridState, onToggle: () => void): HTMLElement {
+function treeRowOf(
+  row: (string | null)[],
+  columns: string[],
+  position: TreeRowPosition,
+  grid: RecordsGridState,
+  onToggle: () => void,
+  lookupColumns?: ReadonlySet<string>,
+): HTMLElement {
   const tr = el("tr", "query-oquery-inline-delete-tree-row");
   columns.forEach((_, index) => {
-    const cell = el("td");
+    const cell = el("td", lookupColumns?.has(columns[index]!.toLowerCase()) ? "is-lookup-cell" : "");
     const value = displayed(row[index]);
     if (index === 0) {
       cell.style.paddingLeft = `${position.depth * 14 + 2}px`;

@@ -205,7 +205,12 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement : null;
     const focusKey = focused?.dataset.focusKey;
     const caret = focused?.selectionStart ?? null;
-    const actions = { onChange: () => changeView(target, grid), onToggle: () => drawRecords(target, grid), hierarchy: visibleHierarchy.get(target.entityName) };
+    const actions = {
+      onChange: () => changeView(target, grid),
+      onToggle: () => drawRecords(target, grid),
+      hierarchy: visibleHierarchy.get(target.entityName),
+      lookupColumns: loadRecords.lookupColumnsFor?.(target.entityName),
+    };
     records.replaceChildren(recordsGrid(target.entityName, grid, actions, target.key));
     if (focusKey) restoreFocus(records, focusKey, caret);
   };

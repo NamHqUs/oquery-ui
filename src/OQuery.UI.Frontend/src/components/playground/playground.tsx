@@ -1077,7 +1077,18 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const rows = selected.map(({ keyValues }) => keyValues);
     try {
       const preview = await previewResultGridDelete(projectId, domainId, result.name, rows);
-      setDeletePreview({ contextName, entityName: result.name, rows, selectedCount: selected.length, entities: preview.entities, tree: preview.tree, totalRows: preview.totalRows, progress: "", onDeleted, loadRecords: offlineRecordsLoader(preview.entities, preview.tree, metadata) });
+      setDeletePreview({
+        contextName,
+        entityName: result.name,
+        rows,
+        selectedCount: selected.length,
+        entities: preview.entities,
+        tree: preview.tree,
+        totalRows: preview.totalRows,
+        progress: "",
+        onDeleted,
+        loadRecords: offlineRecordsLoader(preview.entities, preview.tree, metadata, metadataRelations),
+      });
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }
@@ -1135,7 +1146,18 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         clearResult();
         return;
       }
-      setDeletePreview({ contextName, entityName: selection.entity, rows, selectedCount: rows.length, entities: preview.entities, tree: preview.tree, totalRows: preview.totalRows, progress: "", onDeleted: clearResult, loadRecords: offlineRecordsLoader(preview.entities, preview.tree, metadata) });
+      setDeletePreview({
+        contextName,
+        entityName: selection.entity,
+        rows,
+        selectedCount: rows.length,
+        entities: preview.entities,
+        tree: preview.tree,
+        totalRows: preview.totalRows,
+        progress: "",
+        onDeleted: clearResult,
+        loadRecords: offlineRecordsLoader(preview.entities, preview.tree, metadata, metadataRelations),
+      });
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to preview the delete.", "error");
     }

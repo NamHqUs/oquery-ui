@@ -1223,6 +1223,16 @@
   font-weight: 600;
 }
 
+.query-oquery-inline-delete-table thead th.is-lookup {
+  color: var(--grid-accent);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--grid-accent) 72%, transparent);
+}
+
+.query-oquery-inline-delete-table tbody td.is-lookup-cell {
+  color: var(--grid-accent);
+  background: color-mix(in srgb, var(--grid-accent) 5%, transparent);
+}
+
 .query-oquery-inline-delete-table thead tr.query-oquery-inline-delete-filter-row th {
   top: 26px;
   height: 28px;
