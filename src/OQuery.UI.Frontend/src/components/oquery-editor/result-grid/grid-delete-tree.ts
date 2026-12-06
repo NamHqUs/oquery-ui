@@ -176,9 +176,21 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
       if (event.target instanceof Element && event.target.closest(".query-oquery-inline-delete-twisty")) return;
       select(path.key);
     });
+    const activeFilterCount = Object.values(state.filtersByEntity.get(path.entityName) ?? {})
+      .filter((text) => text.trim() !== "").length;
+    const filterIndicator = activeFilterCount > 0
+      ? el("span", "query-oquery-inline-delete-filter-indicator", `${activeFilterCount} ${activeFilterCount === 1 ? "filter" : "filters"}`)
+      : null;
+    if (filterIndicator) {
+      filterIndicator.setAttribute("role", "img");
+      filterIndicator.setAttribute("aria-label", `${activeFilterCount} active ${activeFilterCount === 1 ? "filter" : "filters"}`);
+      filterIndicator.title = `${activeFilterCount} active ${activeFilterCount === 1 ? "filter" : "filters"}`;
+    }
     const entityCount = entityCounts.get(path.entityName) ?? 0;
     const count = el("span", entityCount > 0 ? "query-oquery-inline-delete-node-count" : "query-oquery-inline-delete-node-count is-zero", String(entityCount));
-    row.append(twisty, label, count);
+    row.append(twisty, label);
+    if (filterIndicator) row.append(filterIndicator);
+    row.append(count);
     return row;
   };
 

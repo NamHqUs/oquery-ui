@@ -1738,6 +1738,18 @@
   color: #8b93a3;
 }
 
+.query-oquery-inline-delete-filter-indicator {
+  flex: none;
+  margin-right: 6px;
+  padding: 0 5px;
+  border: 1px solid #435b88;
+  border-radius: 8px;
+  background: #202e47;
+  color: #b7ccff;
+  font-size: 10px;
+  line-height: 14px;
+}
+
 /* Keep right-panel records below both sticky header rows while scrolling. */
 .query-oquery-inline-delete-table tbody {
   position: relative;

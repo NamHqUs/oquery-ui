@@ -380,6 +380,8 @@ describe("offline cascade filter recalculation", () => {
 
     expect(view.querySelectorAll(".query-oquery-inline-delete-node-count")).toHaveLength(2);
     expect([...view.querySelectorAll(".query-oquery-inline-delete-node-count")].map((item) => item.textContent)).toEqual(["2", "1"]);
+    expect([...view.querySelectorAll(".query-oquery-inline-delete-filter-indicator")].map((item) => item.textContent)).toEqual(["1 filter"]);
+    expect(view.querySelector(".query-oquery-inline-delete-filter-indicator")?.getAttribute("aria-label")).toBe("1 active filter");
     expect(view.querySelectorAll(".query-oquery-inline-delete-records tbody tr")).toHaveLength(1);
     expect(view.querySelector(".query-oquery-inline-delete-records tbody tr")?.textContent).toBe("2");
 
@@ -395,6 +397,7 @@ describe("offline cascade filter recalculation", () => {
     await settle();
     expect(view.querySelector(".query-oquery-inline-delete-records tbody tr")?.textContent).toBe("2");
     expect(view.querySelectorAll(".query-oquery-inline-delete-node-count")).toHaveLength(2);
+    expect([...view.querySelectorAll(".query-oquery-inline-delete-filter-indicator")].map((item) => item.textContent)).toEqual(["1 filter", "1 filter"]);
     expect(state.filtersByEntity.get("Orders")).toEqual({ Id: "2" });
     expect(state.filtersByEntity.get("Sellers")).toEqual({ Id: "2" });
 
