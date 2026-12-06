@@ -86,7 +86,7 @@ describe("buildDeletePreview", () => {
     expect(views[0].getAttribute("aria-pressed")).toBe("false");
     expect(node.querySelector(".query-oquery-inline-delete-diagram")).toBeNull();
     const nodes = [...node.querySelectorAll(".query-oquery-inline-delete-node")].map((item) => item.textContent);
-    expect(nodes).toEqual(["Items", "Children › Items", "Lines › OrderLines"]);
+    expect(nodes).toEqual(["Items", "Children (LOOP)", "Lines › OrderLines"]);
   });
 
   it("shows the records of the selected path, and keeps the selection when the panel is rebuilt", () => {
@@ -141,7 +141,7 @@ describe("buildCascadePaths", () => {
     const [children] = root.children;
     expect(children.relation).toBe("Children");
     expect(children.keys).toEqual([{ Id: "2" }]);
-    expect(children.children[0].entityName).toBe("OrderLines");
+    expect(root.children[1].entityName).toBe("OrderLines");
   });
 
   it("keeps siblings reached by different relations apart", () => {
@@ -150,6 +150,20 @@ describe("buildCascadePaths", () => {
       node({ id: "b", relation: "Lines", entityName: "Items", values: { Id: "3" } }),
     ] })]);
     expect(paths[0].children.map((child) => child.relation)).toEqual(["Children", "Lines"]);
+  });
+
+  it("marks a repeated ancestor entity as a loop even when the record is new", () => {
+    const [root] = buildCascadePaths([node({ entityName: "Sellers", children: [
+      node({ id: "members", relation: "Members", entityName: "Sellers", key: { Id: "2" }, children: [
+        node({ id: "reviews", relation: "Reviews", entityName: "Reviews", key: { Id: "9" } }),
+      ] }),
+    ] })]);
+    const [loop, reviews] = root.children;
+    expect(cascadeNodeLabel(loop)).toBe("Members (LOOP)");
+    expect(loop.loop).toBe(true);
+    expect(loop.keys).toEqual([{ Id: "2" }]);
+    expect(loop.children).toEqual([]);
+    expect(cascadeNodeLabel(reviews)).toBe("Reviews");
   });
 });
 

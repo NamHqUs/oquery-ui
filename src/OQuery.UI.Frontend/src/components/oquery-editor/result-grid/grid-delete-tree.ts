@@ -38,31 +38,42 @@ export function createCascadeDataState(): CascadeDataState {
 
 // Groups the cascade tree by relation path: siblings with the same relation and entity share one node.
 export function buildCascadePaths(tree: ResultGridDeleteNode[]): CascadePathNode[] {
-  return groupCascadeNodes(tree, "");
+  return groupCascadeNodes(tree, "", new Set<string>());
 }
 
-function groupCascadeNodes(nodes: ResultGridDeleteNode[], parentKey: string): CascadePathNode[] {
-  // A loop node's relations are the parent's relations, so they join the parent's level instead of hanging below the loop.
-  const level = nodes.flatMap((node) => (node.status === "cycle" ? [{ ...node, children: [] }, ...node.children] : [node]));
+function groupCascadeNodes(nodes: ResultGridDeleteNode[], parentKey: string, ancestorEntities: Set<string>): CascadePathNode[] {
+  // A loop node is either the server's back-edge or a relation returning to an entity already on this path.
+  // Its relations are the parent's relations, so they join the parent's level instead of hanging below the loop.
+  const loopNodes = new Set<ResultGridDeleteNode>();
+  const level = nodes.flatMap((node) => {
+    const isLoop = node.status === "cycle" || ancestorEntities.has(node.entityName);
+    if (!isLoop) return [node];
+    const stopNode = { ...node, children: [] };
+    loopNodes.add(stopNode);
+    return [stopNode, ...node.children];
+  });
   const groups = new Map<string, ResultGridDeleteNode[]>();
   for (const node of level) {
-    const groupKey = `${node.status === "cycle" ? "loop" : "path"}\u0000${node.relation ?? ""}\u0001${node.entityName}`;
+    const groupKey = `${loopNodes.has(node) || node.status === "cycle" ? "loop" : "path"}\u0000${node.relation ?? ""}\u0001${node.entityName}`;
     const members = groups.get(groupKey);
     if (members) members.push(node);
     else groups.set(groupKey, [node]);
   }
   return [...groups.values()].map((members) => {
     const { entityName, relation, status } = members[0];
-    const key = `${parentKey}\u0002${status === "cycle" ? "loop" : "path"}\u0000${relation ?? ""}\u0001${entityName}`;
+    const loop = members.some((member) => loopNodes.has(member) || member.status === "cycle");
+    const key = `${parentKey}\u0002${loop ? "loop" : "path"}\u0000${relation ?? ""}\u0001${entityName}`;
     const children: ResultGridDeleteNode[] = [];
-    for (const member of members) children.push(...member.children);
+    for (const member of members) if (!loopNodes.has(member) && member.status !== "cycle") children.push(...member.children);
+    const childAncestors = new Set(ancestorEntities);
+    childAncestors.add(entityName);
     return {
       key,
       entityName,
       relation: relation ?? null,
-      loop: status === "cycle",
+      loop,
       keys: members.filter((member) => member.status === "new").map((member) => member.key),
-      children: groupCascadeNodes(children, key),
+      children: loop ? [] : groupCascadeNodes(children, key, childAncestors),
     };
   });
 }

@@ -1173,7 +1173,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: inherit;
 }
 
 .query-oquery-inline-delete-table th,

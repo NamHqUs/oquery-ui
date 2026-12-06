@@ -15,6 +15,7 @@ Design: [result-grid-redesign.md](../design/result-grid-redesign.md#delete-previ
 | Label rule | `cascadeNodeLabel`: `Relation › Entity`; when the entity equals the relation, only `Relation`. |
 | Loop node | Server `cycle` nodes are grouped separately (`loop` flag) and labeled `Relation (LOOP)` in amber. They are leaves. Any children move to the parent level. The delete count is kept. |
 | Records: no paging, top 20 with offline filter and sort | `CASCADE_RECORD_LIMIT = 20`; pager controls removed; the section title bar reads `Showing top 20 of N` (or `Showing N of M`). |
+| Data grid cell font size | Delete-preview table cells inherit the result container's data-cell font size, keeping them equal to the root grid cells. |
 
 ## Developer notes
 
