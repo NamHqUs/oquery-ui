@@ -252,7 +252,8 @@
   font-weight: 600;
 }
 
-.query-oquery-inline-tool:has(.query-oquery-inline-button-text) {
+.query-oquery-inline-tool:has(.query-oquery-inline-button-text),
+.query-oquery-inline-copy:has(.query-oquery-inline-button-text) {
   padding: 0 7px !important;
 }
 

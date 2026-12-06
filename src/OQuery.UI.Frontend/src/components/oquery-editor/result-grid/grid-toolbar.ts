@@ -95,7 +95,7 @@ function buildModeToggle(contextName: string, mode: InlineResultMode, onModeChan
 
 // Copies the generated text of a text view (SQL or OQuery).
 function buildCopyButton(contextName: string, text: string, label: string): HTMLButtonElement {
-  const copy = button({ className: "query-oquery-inline-copy", label: `Copy ${contextName} ${label}`, title: `Copy ${label}`, iconName: "copy", iconSize: 14 });
+  const copy = button({ className: "query-oquery-inline-copy", label: `Copy ${contextName} ${label}`, text: "Copy", title: `Copy ${label}`, iconName: "copy", iconSize: 14 });
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -116,6 +116,7 @@ function buildCsvButton(options: InlineGridOptions, locked: boolean): HTMLButton
   const download = button({
     className: "query-oquery-inline-tool",
     label: "Download CSV",
+    text: "CSV",
     title: "Download the entire table as CSV",
     iconName: "download",
     iconSize: 13,
@@ -149,13 +150,14 @@ function buildTools(context: ToolbarContext): HTMLElement {
   const tools = el("div", "query-oquery-inline-tools");
   if (!context.showTable || context.mode !== "data") return tools;
   if (options.onReload) {
-    tools.append(button({ className: "query-oquery-inline-tool", label: "Reload data", title: "Reload data and reset filters, sorts, and selection", iconName: "refresh", iconSize: 13, disabled: locked, onClick: () => options.onReload?.() }));
+    tools.append(button({ className: "query-oquery-inline-tool", label: "Reload data", text: "Reload", title: "Reload data and reset filters, sorts, and selection", iconName: "refresh", iconSize: 13, disabled: locked, onClick: () => options.onReload?.() }));
   }
   const result = options.entry.result;
   if (!result) return tools;
   const copy = button({
     className: "query-oquery-inline-tool",
     label: "Copy table",
+    text: "Copy",
     title: "Copy current page, including headers",
     iconName: "copy",
     iconSize: 13,
@@ -179,6 +181,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
     const relationButton = button({
       className: "query-oquery-inline-tool query-oquery-inline-relations-button",
       label: "Fields visibility",
+      text: "Fields",
       title: "Fields visibility",
       iconName: "eye",
       iconSize: 13,
@@ -197,6 +200,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
     const filters = button({
       className: "query-oquery-inline-tool",
       label: "Filters",
+      text: "Filters",
       title: filterCount ? `Filters (${filterCount} active)` : "Filters",
       iconName: "filter",
       iconSize: 13,
@@ -221,6 +225,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
     const sortButton = button({
       className: "query-oquery-inline-tool",
       label: "Sort columns",
+      text: "Sort",
       title: sorts.length ? `Sort columns (${sorts.length} active)` : "Sort columns",
       iconName: "sort",
       iconSize: 13,
@@ -236,6 +241,7 @@ function buildTools(context: ToolbarContext): HTMLElement {
     tools.prepend(button({
       className: "query-oquery-inline-tool",
       label: `Delete (${count})`,
+      text: `Delete (${count})`,
       title: `Explore relations of the ${count} selected ${count === 1 ? "row" : "rows"}`,
       iconName: "explore-data",
       iconSize: 13,
@@ -279,10 +285,10 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
     if (mode !== "data" && text) head.append(buildCopyButton(options.contextName, text, TEXT_MODE_LABEL[mode]));
   }
   if (!compact && !editing) {
-    const clear = button({ className: "query-oquery-inline-clear", label: `Clear ${options.contextName} result`, title: "Clear result", iconName: "close", iconSize: 16, onClick: () => options.onClear?.() });
+    const clear = button({ className: "query-oquery-inline-clear", label: `Clear ${options.contextName} result`, text: "Clear", title: "Clear result", iconName: "close", iconSize: 16, onClick: () => options.onClear?.() });
     head.append(clear);
   } else if (options.titleBar) {
-    head.append(button({ className: "query-oquery-inline-close", label: "Close lookup", title: "Close lookup", iconName: "close", iconSize: 14, onClick: options.titleBar.onClose }));
+    head.append(button({ className: "query-oquery-inline-close", label: "Close lookup", text: "Close", title: "Close lookup", iconName: "close", iconSize: 14, onClick: options.titleBar.onClose }));
   }
   return head;
 }
