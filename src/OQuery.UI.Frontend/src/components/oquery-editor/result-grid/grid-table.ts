@@ -221,6 +221,14 @@ export function buildGridBody(context: TableContext): HTMLElement {
   };
   const masterPaths = options.collections?.collections.map((collection) => collection.path) ?? [];
   const ownerOf: OwnerOf = (column) => masterOwnerOf(options.collections, column);
+  const typeOf = (index: number): ReturnType<typeof normalizedType> => {
+    const declared = normalizedType(result.columnTypes?.[index]);
+    if (declared !== "String") return declared;
+    const values = rows
+      .map((row) => row[index])
+      .filter((value): value is string => value !== null && value.trim() !== "");
+    return values.length > 0 && values.every((value) => Number.isFinite(Number(value))) ? "Number" : declared;
+  };
   // Columns are shown master by master, so each master has one header. Result indexes are kept for reading row values.
   const shown = columnsByMaster(columns, ownerOf);
   const models: ColumnModel[] = shown.map((name) => {
@@ -240,7 +248,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       const relationPath = dot > 0 ? expression.slice(0, dot) : target?.path.join(".") ?? null;
       if (relationPath) relation = { name: relationPath, color: colorFor(relationPath) };
     }
-    return { name, index, type: normalizedType(result.columnTypes?.[index]), isKey, target, relation };
+    return { name, index, type: typeOf(index), isKey, target, relation };
   });
   const drawerColor = models.find((model) => model.name === options.drawer?.rootColumn)?.relation?.color;
   if (drawerColor) options.drawer!.node.style.setProperty("--lookup-color", drawerColor);
