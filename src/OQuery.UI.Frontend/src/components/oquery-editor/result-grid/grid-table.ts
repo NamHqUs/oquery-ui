@@ -2,26 +2,22 @@ import type { GridSort } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
 import { buildMasterRow, columnsByMaster, moveWithinMaster, type OwnerOf } from "./grid-master";
 import { openRelationPicker } from "./grid-relation-picker";
-import { button, el, icon, sortIndicator } from "./grid-dom";
+import { button, el, sortIndicator } from "./grid-dom";
 import { collectionOwnerOf } from "./grouped-builder";
 import {
   alignOf,
-  defaultOperatorFor,
   describeColumnFilter,
   displayValue,
   editValueOf,
-  formatColumnFilter,
+  filterTextForCells,
   isDateTimeLocal,
   normalizedType,
-  operatorsFor,
-  parseColumnFilter,
   withDefaultOperator,
 } from "./grid-format";
 import { openFilterMenu } from "./grid-filter-menu";
 import { filterFieldOf } from "./grid-statement";
-import { menuIconRow, menuItem, menuSection, type GridPopover } from "./grid-popover";
-import { filterTextForCells } from "./grid-format";
-import { nextGridSorts, setGridSort } from "./grid-sort";
+import type { GridPopover } from "./grid-popover";
+import { nextGridSorts } from "./grid-sort";
 import { changeKey, type ActiveCell, type CellSelection, type GridUiState } from "./grid-state";
 import type { InlineAttachOptions, InlineCollectionMasters, InlineGridOptions, InlineRowSelection } from "./grid-types";
 import {
@@ -330,137 +326,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
     startColumnResize(event, table, state, members, grip, minWidth);
   };
 
-  const buildFilterEditor = (model: ColumnModel): HTMLElement => {
-    const form = el("form", "query-oquery-inline-filter-menu");
-    const existing = appliedFilters[model.name] ?? "";
-    const parsed = existing ? parseColumnFilter(existing) : { operator: defaultOperatorFor(model.type), operand: "" };
-    const available = operatorsFor(model.type);
-    // The operator shows its short symbol; a click opens the full list of operators.
-    let operator = available.some((option) => option.symbol === parsed.operator) ? parsed.operator : available[0]!.symbol;
-    const operatorList = el("ul", "query-oquery-inline-filter-operator-list");
-    operatorList.setAttribute("role", "listbox");
-    operatorList.hidden = true;
-    const choices: { symbol: string; node: HTMLButtonElement }[] = [];
-    const operatorButton = button({
-      className: "button ghost query-oquery-inline-filter-operator",
-      label: `Filter operator for ${model.name}`,
-      text: available.find((option) => option.symbol === operator)!.short,
-      onClick: () => {
-        operatorList.hidden = !operatorList.hidden;
-        operatorButton.setAttribute("aria-expanded", String(!operatorList.hidden));
-        if (!operatorList.hidden) placeOperatorList();
-      },
-    });
-    operatorButton.setAttribute("aria-haspopup", "listbox");
-    operatorButton.setAttribute("aria-expanded", "false");
-    // The list is fixed to the viewport, so the popover's scroll area never clips it. It opens above the trigger when there is no room below.
-    const placeOperatorList = () => {
-      const rect = operatorButton.getBoundingClientRect();
-      const gap = 2;
-      const below = window.innerHeight - rect.bottom - gap >= operatorList.offsetHeight;
-      operatorList.style.left = `${rect.left}px`;
-      operatorList.style.top = `${below ? rect.bottom + gap : Math.max(8, rect.top - gap - operatorList.offsetHeight)}px`;
-    };
-    const operatorText = operatorButton.querySelector(".query-oquery-inline-button-text")!;
-    for (const option of available) {
-      const symbolic = /^[<>=]/.test(option.symbol);
-      const node = button({
-        className: "button ghost query-oquery-inline-filter-operator-option",
-        label: option.label,
-        text: option.label,
-        onClick: () => {
-          operator = option.symbol;
-          operatorText.textContent = option.short;
-          operatorList.hidden = true;
-          operatorButton.setAttribute("aria-expanded", "false");
-          for (const choice of choices) choice.node.setAttribute("aria-pressed", String(choice.symbol === operator));
-          syncValueState();
-          value.focus({ preventScroll: true });
-        },
-      });
-      if (symbolic) {
-        node.append(el("span", "query-oquery-inline-filter-operator-symbol", option.symbol));
-      }
-      choices.push({ symbol: option.symbol, node });
-      const item = el("li");
-      item.append(node);
-      operatorList.append(item);
-    }
-    const value = el("input", "query-oquery-inline-filter-value");
-    value.type = "text";
-    value.value = parsed.operand;
-    value.setAttribute("aria-label", `Filter value for ${model.name}`);
-    const syncValueState = () => {
-      const needsValue = available.find((option) => option.symbol === operator)?.needsValue ?? true;
-      value.disabled = !needsValue;
-      value.placeholder = needsValue ? (model.type === "Boolean" ? "true or false" : "Value") : "No value needed";
-    };
-    syncValueState();
-    const apply = (text: string) => {
-      popover.close();
-      const next = { ...appliedFilters };
-      if (text) next[model.name] = text;
-      else delete next[model.name];
-      options.onFilterChange?.(next);
-    };
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      apply(formatColumnFilter(operator, value.value));
-    });
-    const applyButton = button({ className: "button primary query-oquery-inline-filter-apply", label: "Apply filter", text: "Apply", iconName: "check", iconSize: 12 });
-    applyButton.type = "submit";
-    form.append(operatorButton, operatorList, value, applyButton);
-    return form;
-  };
-
-  const openColumnMenu = (model: ColumnModel, trigger: HTMLElement, anchor: HTMLElement) => {
-    const sections: HTMLElement[] = [];
-    let removeAction: HTMLButtonElement | undefined;
-    const position = sorts.findIndex((sort) => sort.column === model.name);
-    const onSortChange = options.onSortChange;
-    if (model.target && lookup) {
-      const target = model.target;
-      sections.push(menuItem(popover, `Open ${target.refEntity} lookup...`, () => lookup.onOpen(model.name, target, undefined, model.relation?.color), { hint: "Alt + Click", icon: "lookup" }));
-    }
-    if (attach) {
-      const expression = attach.expressionFor(model.name);
-      const attached = attach.isAttached(expression);
-      sections.push(menuItem(popover, attached ? `Remove ${expression} from query` : `Add ${expression} to query`, () => attach.onToggle(expression, attached), { icon: attached ? "remove" : "plus" }));
-    }
-    if (options.onRemoveColumn) {
-      const remove = options.onRemoveColumn;
-      removeAction = button({
-        className: "button danger query-oquery-inline-popover-remove",
-        label: "Remove from query",
-        text: "Remove",
-        iconName: "remove",
-        iconSize: 12,
-        onClick: () => {
-          popover.close();
-          remove(model.name);
-        },
-      });
-    }
-    if (onSortChange) {
-      const sortActions: Parameters<typeof menuIconRow>[1] = [
-        { label: "Sort ascending", icon: "sort-asc", active: sorts[position]?.descending === false, action: () => onSortChange(setGridSort(sorts, model.name, false, true)) },
-        { label: "Sort descending", icon: "sort-desc", active: sorts[position]?.descending === true, action: () => onSortChange(setGridSort(sorts, model.name, true, true)) },
-        { label: `Remove ${model.name} from sorting`, icon: "remove", danger: true, action: () => {
-          if (position >= 0) onSortChange(sorts.filter((sort) => sort.column !== model.name));
-        } },
-      ];
-      const sortRow = menuIconRow(popover, sortActions);
-      sortRow.prepend(icon("sort", 14), el("span", "query-oquery-inline-menu-label", "Sort"));
-      sections.push(menuSection("Sort", sortRow));
-    }
-    if (options.onFilterChange) {
-      const filterEditor = buildFilterEditor(model);
-      filterEditor.prepend(icon("filter", 14), el("span", "query-oquery-inline-menu-label", "Filter"));
-      sections.push(menuSection("Filter", filterEditor));
-    }
-    popover.open(trigger, model.name, sections, anchor, undefined, { headerAction: removeAction });
-  };
-
   const thead = el("thead");
   if (options.collections) {
     const masters = options.collections;
@@ -571,13 +436,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
       options.onSortChange(nextGridSorts(context.currentSorts(), column, event.shiftKey));
     });
     if (options.onSortChange && !locked) th.classList.add("is-sortable");
-
-    th.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (locked) return;
-      openColumnMenu(model, th, th);
-    });
 
     const grip = el("span", "query-oquery-inline-col-resize");
     grip.title = "Drag to resize · double-click to fit";

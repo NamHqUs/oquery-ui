@@ -177,7 +177,9 @@ export class InlineResultZones {
     // to the visible width. Otherwise its right edge and body scrollbar are clipped by the editor.
     const layout = editor.getLayoutInfo();
     const marginRight = layout.verticalScrollbarWidth;
-    const nodeWidth = Math.max(0, layout.contentWidth - marginRight);
+    // The result starts at the line-number column, so the host bleeds left over the gutter by that distance.
+    const bleed = Math.max(0, layout.contentLeft - layout.lineNumbersLeft);
+    const nodeWidth = Math.max(0, layout.contentWidth - marginRight) + bleed;
     for (const block of getOqueryContextBlocks(model.getValue())) {
       if (anchored.has(block.contextName)) continue;
       anchored.add(block.contextName);
@@ -223,6 +225,7 @@ export class InlineResultZones {
       }
       cached.view.node.style.marginRight = `${marginRight}px`;
       cached.view.node.style.width = `${nodeWidth}px`;
+      cached.host.style.marginLeft = `${-bleed}px`;
       // A new result starts under its block; afterwards only Enter and Ctrl+Enter move the anchor.
       const lineCount = model.getLineCount();
       const storedAnchor = this.getAnchorLine(contextName);
@@ -413,7 +416,6 @@ export class InlineResultZones {
       relationPicker: picker && { ...picker, masters },
       collections: masters,
       onColumnReorder: isSelectedText ? undefined : (columns) => props().onReorderInlineColumns?.(contextName, columns),
-      onRemoveColumn: isSelectedText ? undefined : (column) => props().onRemoveInlineColumn?.(contextName, column),
       drawer: this.lookupDrawerFor(contextName),
       deletePreview: previewState && this.deletePreviewFor(previewState),
       currentSorts: () => props().inlineResults?.[contextName]?.sqlSource?.sorts ?? [],

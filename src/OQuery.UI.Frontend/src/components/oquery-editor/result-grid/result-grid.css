@@ -36,6 +36,16 @@
   z-index: 1;
 }
 
+/* The result host bleeds over the line-number gutter (see oquery-inline-zones.ts), so Monaco's clipping containers must not cut it at the text column. */
+.query-oquery-monaco-host .lines-content {
+  overflow: visible !important;
+  contain: none !important;
+}
+
+.query-oquery-monaco-host .monaco-scrollable-element {
+  overflow: visible !important;
+}
+
 .query-oquery-inline-result:focus {
   outline: 0;
 }
@@ -541,6 +551,52 @@
   vertical-align: middle;
   accent-color: var(--grid-accent);
   cursor: pointer;
+}
+
+/* Row and select-all checkboxes: borderless tiles with a drawn tick (or dash when partly selected). The inputs stay for keyboard and screen readers. */
+.query-oquery-inline-row-select,
+.query-oquery-inline-select-all {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: none;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, .08);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 10px 10px;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color .12s ease;
+}
+
+.query-oquery-inline-row-select:hover,
+.query-oquery-inline-select-all:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, .16);
+}
+
+.query-oquery-inline-row-select:checked,
+.query-oquery-inline-select-all:checked,
+.query-oquery-inline-select-all:indeterminate {
+  background-color: var(--grid-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.query-oquery-inline-select-all:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.query-oquery-inline-select-all:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.query-oquery-inline-row-select:focus-visible,
+.query-oquery-inline-select-all:focus-visible {
+  outline: 2px solid var(--grid-accent);
+  outline-offset: 1px;
 }
 
 .query-oquery-inline-th-content {

@@ -17,7 +17,7 @@ const entry: InlineQueryResult = {
 
 const callbacks = () => ({
   clear: vi.fn(), mode: vi.fn(), cancel: vi.fn(), page: vi.fn(), save: vi.fn(),
-  discard: vi.fn(), delete: vi.fn(), filter: vi.fn(), sort: vi.fn(), lookup: vi.fn(), reorder: vi.fn(), remove: vi.fn(),
+  discard: vi.fn(), delete: vi.fn(), filter: vi.fn(), sort: vi.fn(), lookup: vi.fn(), reorder: vi.fn(),
 });
 
 function render(source = entry, actions = callbacks(), extra: Partial<InlineGridOptions> = {}) {
@@ -35,7 +35,6 @@ function render(source = entry, actions = callbacks(), extra: Partial<InlineGrid
     onSortChange: actions.sort,
     lookup: { targetFor: (column) => (column === "SchoolId" || column === "School.Name" ? school : null), onOpen: actions.lookup, onClose: vi.fn() },
     onColumnReorder: actions.reorder,
-    onRemoveColumn: actions.remove,
     ...extra,
   });
   document.body.replaceChildren(view.node);
@@ -324,50 +323,6 @@ describe("result grid", () => {
     expect(header(node, "ManagerId").style.getPropertyValue("--relation-color")).toBe("#fbbf24");
     expect(header(node, "Manager.Name").style.getPropertyValue("--relation-color")).toBe("#fbbf24");
     expect(header(node, "Manager.Department.Name").style.getPropertyValue("--relation-color")).toBe("#34d399");
-  });
-
-  it("hints Alt + Click on the relation lookup menu item", () => {
-    const { node } = render({
-      status: "succeeded", sql: null, error: "",
-      result: { name: "Employee", columns: ["ManagerId"], rows: [["2"]], totalRecords: 1, keyColumns: ["Id"] },
-    }, callbacks(), {
-      lookup: { targetFor: () => ({ relationName: "Manager", refEntity: "Employee", path: ["Manager"] }), onOpen: vi.fn(), onClose: vi.fn() },
-    });
-    header(node, "ManagerId").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-    const item = [...node.querySelectorAll<HTMLElement>(".query-oquery-inline-menu-item")].find((el) => el.textContent?.includes("Open Employee lookup"));
-    expect(item?.querySelector(".query-oquery-inline-menu-hint")?.textContent).toBe("Alt + Click");
-  });
-
-  it("offers sort, typed filter, and column actions from the column menu", () => {
-    const { node, actions } = render({ ...entry, sqlSource: { text: "User: *", sorts: [{ column: "Name", descending: false }] } });
-    header(node, "Id").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
-    expect(menu.querySelector(".query-oquery-inline-popover-subtitle")).toBeNull();
-    const operator = menu.querySelector<HTMLButtonElement>(".query-oquery-inline-filter-operator")!;
-    expect(operator.textContent).toBe("=");
-    operator.click();
-    const operatorLabels = Array.from(menu.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-filter-operator-option")).map((item) => item.getAttribute("aria-label"));
-    expect(operatorLabels).not.toContain("Contains");
-    button(menu, "Greater than").click();
-    expect(operator.textContent).toBe(">");
-    menu.querySelector<HTMLInputElement>(".query-oquery-inline-filter-value")!.value = "5";
-    menu.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(actions.filter).toHaveBeenCalledWith({ Id: "> 5" });
-    button(menu, "Sort ascending").click();
-    expect(actions.sort).toHaveBeenCalledWith([{ column: "Name", descending: false }, { column: "Id", descending: false }]);
-    expect(menu.textContent).not.toContain("Move left");
-    expect(menu.textContent).not.toContain("Move right");
-    button(menu, "Remove from query").click();
-    expect(actions.remove).toHaveBeenCalledWith("Id");
-  });
-
-  it("offers no reorder or removal for a selection-only result", () => {
-    const { node } = render(entry, callbacks(), { onColumnReorder: undefined, onRemoveColumn: undefined });
-    header(node, "Name").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-    const menu = node.querySelector<HTMLElement>(".query-oquery-inline-popover")!;
-    expect(menu.textContent).not.toContain("Move left");
-    expect(menu.textContent).not.toContain("Remove from query");
-    expect(header(node, "Name").draggable).toBe(false);
   });
 
   it("moves dragged headers to the target position in either direction without sorting", () => {

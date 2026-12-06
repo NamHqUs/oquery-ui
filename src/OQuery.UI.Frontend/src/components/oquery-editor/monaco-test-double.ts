@@ -163,7 +163,7 @@ class FakeEditor {
   private zoneCount = 0;
 
   getLayoutInfo() {
-    return { verticalScrollbarWidth: 14, contentWidth: 600 };
+    return { verticalScrollbarWidth: 14, contentWidth: 600, contentLeft: 0, lineNumbersLeft: 0 };
   }
 
   getContentHeight() {

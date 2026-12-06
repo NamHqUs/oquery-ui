@@ -152,7 +152,6 @@ export type InlineGridOptions = {
   onFilterChange?: (filters: Record<string, string>) => void;
   onSortChange?: (sorts: GridSort[]) => void;
   onColumnReorder?: (columns: string[]) => void;
-  onRemoveColumn?: (column: string) => void;
   // A compact grid's title bar: its lead (a lookup's breadcrumb) comes first and its close control last.
   titleBar?: { lead: HTMLElement; onClose: () => void };
   // A lookup's staged column choices. While any are pending, the action bar offers the button that attaches them to the root query.
