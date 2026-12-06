@@ -33,7 +33,7 @@ export type InlineDeletePreviewOptions = InlineDeletePreviewState & {
 };
 
 export type CascadeView = "diagram" | "data";
-// "all" shows every domain entity; "deleted" shows only the entities with deleted records.
+// "deleted" shows only the entities with deleted records (the default); "all" shows every domain entity.
 export type CascadeDiagramMode = "all" | "deleted";
 
 export const DELETE_PREVIEW_DEFAULT_HEIGHT = 300;
@@ -108,7 +108,7 @@ const sessions = new WeakMap<object, CascadeSession>();
 function sessionOf(tree: ResultGridDeleteNode[]): CascadeSession {
   let session = sessions.get(tree);
   if (!session) {
-    session = { view: "diagram", mode: "all", diagramHosts: {}, data: createCascadeDataState() };
+    session = { view: "diagram", mode: "deleted", diagramHosts: {}, data: createCascadeDataState() };
     sessions.set(tree, session);
   }
   return session;

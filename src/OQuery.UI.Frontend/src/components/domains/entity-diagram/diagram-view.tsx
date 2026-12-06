@@ -132,10 +132,10 @@ function compactCardWidth(name, columns = [], expanded = false) {
   return Math.max(60, longestText * 7 + 41);
 }
 
-const CARD_NAME_FONT_SIZE = 12;
+const CARD_NAME_FONT_SIZE = 11;
 const CARD_BADGE_FONT_SIZE = 11;
-// Header padding (10px left, 9px right), the gap before the badge, the badge's border and padding, and a border allowance.
-const COMPACT_CARD_CHROME = 19 + 4;
+// Header padding (9px left, 9px right). The card has no border.
+const COMPACT_CARD_CHROME = 9 + 9;
 const COMPACT_BADGE_GAP = 6;
 const COMPACT_BADGE_CHROME = 14;
 const COMPACT_BADGE_MIN_WIDTH = 18;
