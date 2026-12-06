@@ -123,7 +123,7 @@ export function buildMasterRow(options: {
       const toggle = button({
         className: "button ghost query-oquery-inline-master-collapse",
         label: collapsed ? `Expand ${owner}` : `Collapse ${owner} to one row per parent`,
-        iconName: collapsed ? "plus" : "remove",
+        iconName: collapsed ? "chevron-down" : "chevron-up",
         iconSize: 12,
         onClick: () => masters.onToggleCollapse(owner),
       });

@@ -587,10 +587,15 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     return menu;
   };
 
-  // A group heading names the root entity or the relation path its fields come from. It is a button that collapses its rows.
-  const groupHeading = (group: string): HTMLButtonElement => {
-    const heading = el("button", "query-oquery-inline-relation-group-heading");
-    heading.type = "button";
+  // A group heading names the root entity or the relation path its fields come from. Its buttons collapse or remove the group.
+  const groupHeading = (group: string, entries: Entry[]): HTMLElement => {
+    const heading = el("div", "query-oquery-inline-relation-group-heading");
+    const collapse = button({
+      className: "button ghost query-oquery-inline-relation-group-collapse",
+      label: `Collapse ${group === "" ? picker.entityName : group}`,
+      iconName: "chevron-down",
+      iconSize: 12,
+    });
     const chevron = icon("chevron-down", 12);
     chevron.classList.add("query-oquery-inline-relation-group-chevron");
     const name = el("span", "query-oquery-inline-relation-group-name");
@@ -599,14 +604,33 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       name.append(cardinalityBadge(isCollection ? "MANY" : "ONE"));
     }
     name.append(el("span", undefined, group === "" ? picker.entityName : group));
-    heading.append(chevron, name);
+    collapse.replaceChildren(chevron);
+    heading.append(collapse, name);
+    if (group !== "") {
+      heading.append(button({
+        className: "button ghost query-oquery-inline-relation-group-remove",
+        label: `Remove all fields from ${group}`,
+        iconName: "close",
+        iconSize: 12,
+        onClick: (event) => {
+          event.stopPropagation();
+          for (const entry of entries) setChecked(entry.label, false);
+          render();
+        },
+      }));
+    }
     return heading;
   };
   // Shows or hides a group's rows and its heading's state from the collapsed set.
-  const applyGroupState = (heading: HTMLButtonElement, entries: Entry[], group: string): void => {
+  const applyGroupState = (heading: HTMLElement, entries: Entry[], group: string): void => {
     const collapsed = collapsedGroups.has(group);
     heading.classList.toggle("is-collapsed", collapsed);
     heading.setAttribute("aria-expanded", String(!collapsed));
+    const collapse = heading.querySelector<HTMLButtonElement>(".query-oquery-inline-relation-group-collapse");
+    if (collapse) {
+      collapse.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} ${group === "" ? picker.entityName : group}`);
+      collapse.title = collapse.getAttribute("aria-label")!;
+    }
     for (const entry of entries) entry.element.hidden = collapsed;
   };
   // Collapses every group but `group`, so the popup shows only the master it was opened from.
@@ -622,8 +646,8 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       groups.set(group, [...(groups.get(group) ?? []), entry]);
     }
     return [...groups].flatMap(([group, entries]) => {
-      const heading = groupHeading(group);
-      heading.addEventListener("click", () => {
+      const heading = groupHeading(group, entries);
+      heading.querySelector<HTMLButtonElement>(".query-oquery-inline-relation-group-collapse")!.addEventListener("click", () => {
         if (collapsedGroups.has(group)) collapsedGroups.delete(group);
         else collapsedGroups.add(group);
         applyGroupState(heading, entries, group);
@@ -663,13 +687,12 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   let customPane: HTMLElement | null = null;
   const addCustom = button({
     className: "button query-oquery-inline-relation-add-custom",
-    label: "Add custom field",
+    label: `Add custom field to ${picker.entityName}`,
     text: "Add custom field",
     iconName: "plus",
     iconSize: 12,
     onClick: () => showCustomEditor(),
   });
-  fieldsSection.append(addCustom);
   function showCustomEditor(alias?: string): void {
     if (!customPane || !customEditor) return;
     customPane.hidden = false;
@@ -690,7 +713,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
   const searchRow = el("div", "query-oquery-inline-relation-search-row");
   searchRow.append(icon("search", 13), search);
   const fieldsPane = el("div", "query-oquery-inline-relation-pane");
-  fieldsPane.append(searchRow, fieldsSection);
+  fieldsPane.append(searchRow, fieldsSection, addCustom);
   const leftPanel = el("div", "query-oquery-inline-relation-panel is-available-panel");
   leftPanel.append(crumbs);
   if (customEditor) {

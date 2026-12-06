@@ -57,6 +57,7 @@
   --grid-changed: #3a3220;
   --grid-changed-edge: #e4a941;
   --grid-danger: #ff8d8d;
+  --grid-remove: #8792a8;
   --grid-ui-font: Manrope, system-ui, sans-serif;
   --grid-data-font: "Cascadia Mono", Consolas, ui-monospace, monospace;
   position: relative;
@@ -2295,6 +2296,11 @@
   scrollbar-width: thin;
 }
 
+.query-oquery-inline-relation-pane > .query-oquery-inline-relation-fields {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .query-oquery-inline-relation-add-custom {
   display: flex;
   align-items: center;
@@ -2408,14 +2414,52 @@
   text-align: left;
 }
 
+.query-oquery-inline-relation-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 6px 4px;
+  color: #8ea6d8;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+.query-oquery-inline-relation-group-collapse,
+.query-oquery-inline-relation-group-remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0 !important;
+  border: 0;
+  background: none;
+  color: #7485a5;
+  cursor: pointer;
+}
+
+.query-oquery-inline-relation-group-remove {
+  margin-left: auto;
+  color: var(--grid-remove) !important;
+  opacity: 1;
+}
+
+.query-oquery-inline-relation-group-remove:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
 .query-oquery-inline-relation-group-heading:focus-visible {
   outline: 1px solid #8ea6d8;
   outline-offset: 1px;
 }
 
-.query-oquery-inline-relation-group-chevron {
+.query-oquery-inline-relation-group-collapse .query-oquery-inline-relation-group-chevron {
   flex: none;
-  color: #7485a5;
   transition: transform .15s ease;
 }
 
@@ -2536,7 +2580,7 @@
 }
 
 .query-oquery-inline-relation-row.is-shown:hover .query-oquery-inline-relation-action {
-  color: var(--grid-danger);
+  color: var(--grid-remove);
 }
 
 .query-oquery-inline-relation-row .query-oquery-inline-relation-name {
@@ -2571,6 +2615,16 @@
 .query-oquery-inline-relation-row.is-shown {
   gap: 4px;
   cursor: default;
+}
+
+.query-oquery-inline-relation-row.is-shown .query-oquery-inline-relation-action {
+  opacity: 1;
+  pointer-events: auto;
+  color: var(--grid-remove);
+}
+
+.query-oquery-inline-relation-row.is-shown .query-oquery-inline-relation-action:hover {
+  transform: scale(1.1);
 }
 
 .query-oquery-inline-relation-label {
