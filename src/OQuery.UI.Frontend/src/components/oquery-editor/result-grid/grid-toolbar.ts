@@ -233,11 +233,11 @@ function buildTools(context: ToolbarContext): HTMLElement {
   }
   if (options.onDeleteRows && state.selection.size > 0) {
     const count = state.selection.size;
-    tools.append(button({
-      className: "query-oquery-inline-tool is-danger",
+    tools.prepend(button({
+      className: "query-oquery-inline-tool",
       label: `Delete (${count})`,
-      title: `Delete the ${count} selected ${count === 1 ? "row" : "rows"} and the records that cascade from them`,
-      iconName: "trash",
+      title: `Explore relations of the ${count} selected ${count === 1 ? "row" : "rows"}`,
+      iconName: "explore-data",
       iconSize: 13,
       disabled: locked,
       onClick: () => options.onDeleteRows?.([...state.selection.values()]),

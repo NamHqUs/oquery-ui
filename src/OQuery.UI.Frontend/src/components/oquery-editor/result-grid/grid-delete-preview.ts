@@ -67,7 +67,7 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   const tableCount = entities.filter((entity) => entity.count > 0).length;
   const totalText = `${options.totalRows} record${options.totalRows === 1 ? "" : "s"} · ${tableCount} table${tableCount === 1 ? "" : "s"}`;
   const head = el("div", "query-oquery-inline-delete-head");
-  head.append(el("strong", "", "Deletion Plan"), el("span", "query-oquery-inline-delete-summary", progress || totalText));
+  head.append(el("strong", "", "Explore Relations"), el("span", "query-oquery-inline-delete-summary", progress || totalText));
   head.append(el("span", "query-oquery-inline-spacer"));
 
   const body = el("div", "query-oquery-inline-delete-body");

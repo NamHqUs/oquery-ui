@@ -52,6 +52,7 @@ const paths = {
   "logical-and": <path d="m5 18 7-12 7 12" />,
   "logical-or": <path d="m5 6 7 12 7-12" />,
   search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></>,
+  "explore-data": <><rect x="3" y="4" width="13" height="11" rx="2" /><path d="M3 9h13M8 9v6m5-6v6" /><circle cx="17.5" cy="16.5" r="3.5" /><path d="m20 19 2 2" /></>,
   download: <><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14" /></>,
   reset: <><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5" /><path d="M4 4v4.5h4.5" /></>,
   chevron: <path d="m9 18 6-6-6-6" />,
