@@ -1316,7 +1316,10 @@
   z-index: 1;
   background: var(--grid-surface);
   color: var(--grid-muted);
-  font-weight: 600;
+  font-family: var(--grid-ui-font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .025em;
 }
 
 .query-oquery-inline-delete-table thead th.is-lookup {
@@ -1826,7 +1829,7 @@
 
 .query-oquery-inline-delete-table tbody td {
   font-family: "Segoe UI", system-ui, sans-serif;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Match the candidate-count tags used by the Diagram cards. */
