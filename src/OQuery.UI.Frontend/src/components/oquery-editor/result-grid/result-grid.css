@@ -1699,6 +1699,40 @@
   color: #8b93a3;
 }
 
+/* Keep right-panel records below both sticky header rows while scrolling. */
+.query-oquery-inline-delete-table tbody {
+  position: relative;
+  z-index: 0;
+}
+
+.query-oquery-inline-delete-table tbody td {
+  position: relative;
+  z-index: 0;
+}
+
+.query-oquery-inline-delete-table thead {
+  position: static;
+  z-index: auto;
+}
+
+.query-oquery-inline-delete-table thead th {
+  position: sticky !important;
+  top: 0;
+  z-index: 3;
+  background: #1b2740;
+  box-shadow: 0 1px 0 #344563;
+  transform: translateZ(0);
+}
+
+.query-oquery-inline-delete-table thead tr.query-oquery-inline-delete-filter-row th {
+  position: sticky !important;
+  top: 28px !important;
+  z-index: 4;
+  background: #172238;
+  box-shadow: 0 1px 0 #344563;
+  transform: translateZ(0);
+}
+
 @media (max-width: 720px) {
   .query-oquery-inline-delete-head {
     flex-wrap: wrap;
