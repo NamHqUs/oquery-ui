@@ -1536,6 +1536,22 @@
   content: "";
 }
 
+.query-oquery-inline-delete-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.query-oquery-inline-delete-actions .button {
+  min-height: 28px;
+  height: 28px;
+  padding: 4px 10px !important;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
 .query-oquery-inline-delete-summary {
   color: #b6b5b4;
   font-size: 11px;

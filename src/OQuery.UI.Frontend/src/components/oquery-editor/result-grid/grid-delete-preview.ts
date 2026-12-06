@@ -62,10 +62,9 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   node.style.height = `${height}px`;
   node.append(splitterFor(options.onResizeStart));
 
-  const totalText = `${options.totalRows} record${options.totalRows === 1 ? "" : "s"} across ${entities.length} table${entities.length === 1 ? "" : "s"}`;
-  const selectedText = `${options.selectedCount} selected row${options.selectedCount === 1 ? "" : "s"}`;
+  const totalText = `${options.totalRows} record${options.totalRows === 1 ? "" : "s"} · ${entities.length} table${entities.length === 1 ? "" : "s"}`;
   const head = el("div", "query-oquery-inline-delete-head");
-  head.append(el("strong", "", "Deletion Plan"), el("span", "query-oquery-inline-delete-summary", progress || `This will delete ${totalText}, starting from ${selectedText}.`));
+  head.append(el("strong", "", "Deletion Plan"), el("span", "query-oquery-inline-delete-summary", progress || totalText));
   head.append(el("span", "query-oquery-inline-spacer"));
 
   const body = el("div", "query-oquery-inline-delete-body");
@@ -91,14 +90,15 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   viewTabs.setAttribute("role", "group");
   viewTabs.setAttribute("aria-label", "Cascade view");
   viewTabs.append(...toggles);
-  head.append(viewTabs);
+  head.prepend(viewTabs);
   showView(session.view);
 
-  const foot = el("div", "query-oquery-inline-delete-foot");
-  if (!progress) foot.append(button({ className: "button secondary", label: "Cancel", text: "Cancel", iconName: "close", iconSize: 13, onClick: options.onCancel }));
-  foot.append(button({ className: "button danger", label: "Delete all", text: progress || "Delete all", iconName: "trash", iconSize: 13, disabled: Boolean(progress), onClick: options.onConfirm }));
+  const actions = el("div", "query-oquery-inline-delete-actions");
+  if (!progress) actions.append(button({ className: "button secondary", label: "Cancel", text: "Cancel", iconName: "close", iconSize: 13, onClick: options.onCancel }));
+  actions.append(button({ className: "button danger", label: "Delete all", text: progress || "Delete all", iconName: "trash", iconSize: 13, disabled: Boolean(progress), onClick: options.onConfirm }));
+  head.append(actions);
 
-  node.append(head, body, foot);
+  node.append(head, body);
   return { node, height };
 }
 

@@ -86,7 +86,7 @@ describe("buildDeletePreview", () => {
     expect(views[0].getAttribute("aria-pressed")).toBe("false");
     expect(node.querySelector(".query-oquery-inline-delete-diagram")).toBeNull();
     const nodes = [...node.querySelectorAll(".query-oquery-inline-delete-node")].map((item) => item.textContent);
-    expect(nodes).toEqual(["Items", "Children (LOOP)", "Lines › OrderLines"]);
+    expect(nodes).toEqual(["Items", "Children (LOOP 1 time)", "Lines › OrderLines"]);
   });
 
   it("shows the records of the selected path, and keeps the selection when the panel is rebuilt", () => {
@@ -159,11 +159,43 @@ describe("buildCascadePaths", () => {
       ] }),
     ] })]);
     const [loop, reviews] = root.children;
-    expect(cascadeNodeLabel(loop)).toBe("Members (LOOP)");
+    expect(cascadeNodeLabel(loop)).toBe("Members (LOOP 1 time)");
     expect(loop.loop).toBe(true);
     expect(loop.keys).toEqual([{ Id: "2" }]);
     expect(loop.children).toEqual([]);
     expect(cascadeNodeLabel(reviews)).toBe("Reviews");
+  });
+
+  it("counts hierarchy levels instead of sibling records", () => {
+    const [root] = buildCascadePaths([node({ entityName: "Sellers", children: [
+      ...Array.from({ length: 7 }, (_, index) => node({
+        id: `member-${index}`,
+        relation: "Members",
+        entityName: "Sellers",
+        key: { Id: String(index + 23) },
+      })),
+    ] })]);
+
+    expect(cascadeNodeLabel(root.children[0]!)).toBe("Members (LOOP 1 time)");
+  });
+
+  it("counts deeper same-entity levels but not the terminating empty lookup", () => {
+    const [root] = buildCascadePaths([node({ entityName: "Sellers", children: [
+      node({
+        id: "member-23",
+        relation: "Members",
+        entityName: "Sellers",
+        key: { Id: "23" },
+        children: [node({
+          id: "member-30",
+          relation: "Members",
+          entityName: "Sellers",
+          key: { Id: "30" },
+        })],
+      }),
+    ] })]);
+
+    expect(cascadeNodeLabel(root.children[0]!)).toBe("Members (LOOP 2 times)");
   });
 });
 

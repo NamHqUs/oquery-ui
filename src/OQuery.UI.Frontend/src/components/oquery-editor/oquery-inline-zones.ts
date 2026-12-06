@@ -16,7 +16,7 @@ import {
   type InlineRowSelection,
 } from "./oquery-inline-result";
 import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
-import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_MIN_BODY_HEIGHT, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
+import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_MIN_BODY_HEIGHT, DELETE_PREVIEW_MIN_HEIGHT, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
 import type { CascadeDiagram } from "./result-grid/grid-delete-diagram";
 import type { DomainRelation, MetadataEntity } from "../domains/domain-model";
 import { toDiagramRelationships, toDiagramTables } from "../domains/entity-diagram/diagram-model";
@@ -331,8 +331,8 @@ export class InlineResultZones {
     splitter.addEventListener("pointercancel", onUp);
   }
 
-  // The top edge of the delete panel is the boundary between the grid body and the panel. The panel keeps its height: the edge
-  // moves the grid body, and the panel moves with it. Window listeners outlive this node, because the zone rebuilds the panel on every move.
+  // The top edge of the delete panel resizes the two areas in opposite directions.
+  // Their combined height stays fixed, so the bottom of the delete panel does not move.
   private startPreviewEdgeDrag(event: PointerEvent, contextName: string): void {
     const started = this.views.get(contextName);
     if (event.button !== 0 || !started || started.collapsed || this.lookups.has(contextName)) return;
@@ -340,10 +340,15 @@ export class InlineResultZones {
     const startY = event.clientY;
     const startMain = started.view.mainHeight;
     const fullMain = started.view.fullMainHeight;
+    const startPreview = started.view.previewHeight ?? 0;
+    const totalHeight = startMain + startPreview;
     const move = (current: PointerEvent) => {
-      const next = Math.min(fullMain, Math.max(DELETE_PREVIEW_MIN_BODY_HEIGHT, startMain + current.clientY - startY));
-      if (next >= fullMain) this.bodyHeights.delete(contextName);
-      else this.bodyHeights.set(contextName, Math.round(next));
+      const maxMain = Math.min(fullMain, totalHeight - DELETE_PREVIEW_MIN_HEIGHT);
+      const nextMain = Math.min(maxMain, Math.max(DELETE_PREVIEW_MIN_BODY_HEIGHT, startMain + current.clientY - startY));
+      const nextPreview = totalHeight - nextMain;
+      if (nextMain >= fullMain) this.bodyHeights.delete(contextName);
+      else this.bodyHeights.set(contextName, Math.round(nextMain));
+      this.previewHeights.set(contextName, clampDeletePreviewHeight(nextPreview));
       // A rebuild replaces the view object, so the current one is marked, not the one captured at pointer-down.
       const latest = this.views.get(contextName);
       if (latest) latest.dirty = true;

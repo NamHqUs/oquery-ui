@@ -11,6 +11,7 @@ export type CascadePathNode = {
   relation: string | null;
   // A loop node is a stop node: it is reached again on its own path and has no children of its own.
   loop: boolean;
+  loopCount: number;
   keys: CascadeKey[];
   children: CascadePathNode[];
 };
@@ -45,11 +46,13 @@ function groupCascadeNodes(nodes: ResultGridDeleteNode[], parentKey: string, anc
   // A loop node is either the server's back-edge or a relation returning to an entity already on this path.
   // Its relations are the parent's relations, so they join the parent's level instead of hanging below the loop.
   const loopNodes = new Set<ResultGridDeleteNode>();
+  const loopDepths = new Map<ResultGridDeleteNode, number>();
   const level = nodes.flatMap((node) => {
     const isLoop = node.status === "cycle" || ancestorEntities.has(node.entityName);
     if (!isLoop) return [node];
     const stopNode = { ...node, children: [] };
     loopNodes.add(stopNode);
+    loopDepths.set(stopNode, sameEntityDepth(node, node.entityName));
     return [stopNode, ...node.children];
   });
   const groups = new Map<string, ResultGridDeleteNode[]>();
@@ -72,17 +75,28 @@ function groupCascadeNodes(nodes: ResultGridDeleteNode[], parentKey: string, anc
       entityName,
       relation: relation ?? null,
       loop,
+      loopCount: loop ? Math.max(...members.map((member) => loopDepths.get(member) ?? sameEntityDepth(member, entityName))) : 0,
       keys: members.filter((member) => member.status === "new").map((member) => member.key),
       children: loop ? [] : groupCascadeNodes(children, key, childAncestors),
     };
   });
 }
 
-// The label is `Relation › Entity`. A relation named like its entity shows the relation alone, and a loop shows `Relation (LOOP)`.
-const LOOP_SUFFIX = " (LOOP)";
+// Counts successful same-entity expansions, excluding the final empty lookup that ends the walk.
+function sameEntityDepth(node: ResultGridDeleteNode, entityName: string): number {
+  const childDepth = node.children
+    .filter((child) => child.entityName === entityName)
+    .map((child) => sameEntityDepth(child, entityName));
+  return 1 + (childDepth.length ? Math.max(...childDepth) : 0);
+}
 
-export function cascadeNodeLabel(path: Pick<CascadePathNode, "entityName" | "relation" | "loop">): string {
-  if (path.loop) return `${path.relation ?? path.entityName}${LOOP_SUFFIX}`;
+// The label is `Relation › Entity`. A relation named like its entity shows the relation alone, and a loop shows `Relation (LOOP)`.
+function loopSuffix(count: number): string {
+  return ` (LOOP ${count} ${count === 1 ? "time" : "times"})`;
+}
+
+export function cascadeNodeLabel(path: Pick<CascadePathNode, "entityName" | "relation" | "loop" | "loopCount">): string {
+  if (path.loop) return `${path.relation ?? path.entityName}${loopSuffix(path.loopCount)}`;
   if (!path.relation) return path.entityName;
   return path.relation === path.entityName ? path.relation : `${path.relation} › ${path.entityName}`;
 }
@@ -144,8 +158,9 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
     label.type = "button";
     label.title = labelText;
     if (path.loop) {
-      const base = labelText.slice(0, -LOOP_SUFFIX.length);
-      label.append(document.createTextNode(base), el("span", "query-oquery-inline-delete-loop-mark", LOOP_SUFFIX));
+      const suffix = loopSuffix(path.loopCount);
+      const base = labelText.slice(0, -suffix.length);
+      label.append(document.createTextNode(base), el("span", "query-oquery-inline-delete-loop-mark", suffix));
     } else {
       label.textContent = labelText;
     }
