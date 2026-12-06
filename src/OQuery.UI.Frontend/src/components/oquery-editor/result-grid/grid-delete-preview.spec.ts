@@ -130,6 +130,11 @@ describe("buildDeletePreview", () => {
     expect(confirm?.disabled).toBe(true);
     expect(node.querySelector(".query-oquery-inline-delete-summary")?.textContent).toBe("Deleting selected records…");
   });
+
+  it("counts only the tables with records to delete in the plan summary", () => {
+    const { node } = buildDeletePreview(options({ entities: [...entities, { entityName: "Empty", count: 0, columns: ["Id"] }] }));
+    expect(node.querySelector(".query-oquery-inline-delete-summary")?.textContent).toBe("3 records · 2 tables");
+  });
 });
 
 describe("buildCascadePaths", () => {

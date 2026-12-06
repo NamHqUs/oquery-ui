@@ -62,7 +62,9 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   node.style.height = `${height}px`;
   node.append(splitterFor(options.onResizeStart));
 
-  const totalText = `${options.totalRows} record${options.totalRows === 1 ? "" : "s"} · ${entities.length} table${entities.length === 1 ? "" : "s"}`;
+  // The cascade reaches entities with no records to delete too; only tables with records count, as in the "Deleted only" diagram.
+  const tableCount = entities.filter((entity) => entity.count > 0).length;
+  const totalText = `${options.totalRows} record${options.totalRows === 1 ? "" : "s"} · ${tableCount} table${tableCount === 1 ? "" : "s"}`;
   const head = el("div", "query-oquery-inline-delete-head");
   head.append(el("strong", "", "Deletion Plan"), el("span", "query-oquery-inline-delete-summary", progress || totalText));
   head.append(el("span", "query-oquery-inline-spacer"));
