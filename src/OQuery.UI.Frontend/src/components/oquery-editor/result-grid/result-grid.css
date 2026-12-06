@@ -3591,6 +3591,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 }
 
 .query-oquery-inline-master-title {
+  flex: 1 1 auto;
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -3609,6 +3610,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   display: flex;
   align-items: center;
   gap: 4px;
+  width: 100%;
   min-width: 0;
 }
 
@@ -3633,6 +3635,10 @@ button.query-oquery-inline-relation-custom-edit > svg {
 }
 
 .query-oquery-inline-master .button.query-oquery-inline-master-visibility {
+  margin-left: 0;
+}
+
+.query-oquery-inline-master .button.query-oquery-inline-master-collapse {
   margin-left: auto;
 }
 

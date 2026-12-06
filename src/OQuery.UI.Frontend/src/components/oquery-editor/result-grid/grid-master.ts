@@ -105,15 +105,13 @@ export function buildMasterRow(options: {
       grip.addEventListener("click", (event) => event.stopPropagation());
       cell.append(grip);
     }
-    if (options.onVisibility) {
+    if (options.onVisibility && !collapsed) {
       const onVisibility = options.onVisibility;
       const visibility = button({
         className: "button ghost query-oquery-inline-master-visibility",
         label: `Column visibility for ${isRoot ? masters.entityName : owner}`,
         iconName: "eye",
         iconSize: 12,
-        disabled: collapsed,
-        title: collapsed ? "Expand the collection to change its columns" : undefined,
         onClick: (event) => onVisibility(owner, event.currentTarget as HTMLElement),
       });
       visibility.addEventListener("mousedown", (event) => event.stopPropagation());
