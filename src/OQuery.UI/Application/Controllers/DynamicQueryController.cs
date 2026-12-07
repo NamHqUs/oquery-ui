@@ -68,7 +68,7 @@ public sealed class DynamicQueryController(
         [FromQuery] string domainId,
         CancellationToken cancellationToken)
     {
-        var result = await dynamicQueryService.ExecuteQueryAsync(query with { Take = null, Skip = null }, projectId, domainId, cancellationToken);
+        var result = await dynamicQueryService.ExecuteQueryAsync(query.WithFinalPaging(null, null), projectId, domainId, cancellationToken);
         static string Cell(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
         var lines = new List<string> { string.Join(",", result.Columns.Select(Cell)) };
         lines.AddRange(result.Rows.Select(row => string.Join(",", row.Select(Cell))));

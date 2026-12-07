@@ -69,7 +69,7 @@ public sealed class DynamicQueryService(
        
         logger.LogInformation("Dynamic query returned {TotalRecords} total records.", result.TotalRecords);
 
-        var resultEntity = metadataProvider.GetEntity(preparedQuery.Entity);
+        var resultEntity = metadataProvider.GetEntity(ResolveResultEntityName(preparedQuery));
         var resultTable = databaseService.GetDatabaseSchema().Tables
             .FirstOrDefault(table => string.Equals(table.Name, resultEntity.DbTable, StringComparison.OrdinalIgnoreCase)
                 && (string.IsNullOrWhiteSpace(resultEntity.DbSchema)
@@ -279,12 +279,27 @@ public sealed class DynamicQueryService(
             .ToArray());
     }
 
+    // A context root (such as a Select stage) has no metadata entity of its own; its rows come from the entity it reads.
+    private static string ResolveResultEntityName(QueryStatement query)
+    {
+        var entityName = query.Entity;
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (query.Contexts is { } contexts
+            && contexts.TryGetValue(entityName, out var context)
+            && visited.Add(entityName))
+            entityName = context.Entity;
+        return entityName;
+    }
+
     private static void ValidateQueryEntities(
         QueryStatement query,
         MetadataProvider metadataProvider,
         string domainId)
     {
         var entities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var contextNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (query.Contexts is not null)
+            contextNames.UnionWith(query.Contexts.Keys);
         var pending = new Queue<QueryStatementBase>([query]);
         while (pending.Count > 0)
         {
@@ -292,16 +307,18 @@ public sealed class DynamicQueryService(
             if (!entities.Add(current.Entity))
                 continue;
 
-            try
-            {
-                metadataProvider.GetEntity(current.Entity);
-            }
-            catch (EntityNotFoundException)
-            {
-                throw new ArgumentException(
-                    $"Entity [{current.Entity}] does not exist in domain [{domainId}].",
-                    nameof(query));
-            }
+            // A Select stage's source is a context of the query, not a metadata entity.
+            if (!contextNames.Contains(current.Entity))
+                try
+                {
+                    metadataProvider.GetEntity(current.Entity);
+                }
+                catch (EntityNotFoundException)
+                {
+                    throw new ArgumentException(
+                        $"Entity [{current.Entity}] does not exist in domain [{domainId}].",
+                        nameof(query));
+                }
 
             if (current is QueryStatement { Contexts: { } contexts })
                 foreach (var context in contexts.Values)
@@ -373,6 +390,10 @@ public sealed class DynamicQueryService(
             Sorts = query.Sorts,
             Skip = query.Skip,
             Take = query.Take,
+            Stages = query.Stages?.Select(stage => stage with
+            {
+                Filter = stage.Filter is null ? null : PrepareGroup(stage.Filter)
+            }).ToList(),
             Contexts = query.Contexts?.ToDictionary(
                 context => context.Key,
                 context => PrepareContext(context.Value)),

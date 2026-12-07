@@ -118,6 +118,21 @@ internal sealed class DynamicQueryServiceTests
         });
     }
 
+    [TestCase("Clients: Id, Name\n  Take 5\n  Select Id, Name\n  Where Id > <1>")]
+    [TestCase("Clients: Id, Name\n  Select Id, Name\n  Where Id > <1>")]
+    public async Task SelectStagesRunThroughTheUiAndReturnTheirRows(string text)
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+
+        var result = await service.RunTextAsync(text, null, "PROJECT", "TEST_DOMAIN");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Kind, Is.EqualTo("query"));
+            Assert.That(result.Data!.Rows, Has.Length.EqualTo(2));
+        });
+    }
+
     [Test]
     public async Task UpdateWithoutConfirmationChangesNothing()
     {

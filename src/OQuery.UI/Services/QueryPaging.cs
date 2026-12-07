@@ -10,6 +10,6 @@ public static class QueryPaging
 
         var size = pageSize is > 0 and <= 500 ? pageSize.Value : 20;
         var number = page is > 0 ? page.Value : 1;
-        return query with { Take = size, Skip = (number - 1) * size };
+        return query.WithFinalPaging(skip: (number - 1) * size, take: size);
     }
 }
