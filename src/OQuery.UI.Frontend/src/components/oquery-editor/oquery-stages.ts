@@ -3,11 +3,11 @@
 export const identifier = String.raw`(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_]*)`;
 export const headerPattern = new RegExp(String.raw`^\s*(?:(${identifier})\s+is\s+)?(${identifier})\s*:(.*)$`, "i");
 const joinPattern = new RegExp(String.raw`^\s*(?:(?:inner|left|right|full)\s+)?join\s+(${identifier})(?:\s+(?!on\b)(${identifier}))?`, "i");
-const clausePattern = /^\s*(where|orderby|order\s+by|skip|take|update|delete)(?![A-Za-z0-9_])/i;
+const clausePattern = /^\s*(where|orderby|order\s+by|skip|take|update|delete|insert)(?![A-Za-z0-9_])/i;
 const onLinePattern = /^\s*on\b/i;
 const selectLinePattern = /^\s*select(?:\s|$)/i;
 
-export type OQueryStageKeyword = "join" | "where" | "orderby" | "skip" | "take" | "update" | "delete";
+export type OQueryStageKeyword = "join" | "where" | "orderby" | "skip" | "take" | "update" | "delete" | "insert";
 
 export type OQueryStageClause = { keyword: OQueryStageKeyword; line: number };
 

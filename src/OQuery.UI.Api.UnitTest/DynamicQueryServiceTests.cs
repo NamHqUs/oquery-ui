@@ -103,6 +103,21 @@ internal sealed class DynamicQueryServiceTests
     }
 
     [Test]
+    public async Task InsertTextRunsAndReturnsGeneratedKeys()
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+
+        var result = await service.RunTextAsync("Clients: Name\n  Insert\n    'Dana'\n    'Erin'", null, "PROJECT", "TEST_DOMAIN");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Kind, Is.EqualTo("insert"));
+            Assert.That(result.Insert!.Ids, Has.Count.EqualTo(2));
+        });
+        Assert.That(ReadNames(), Is.EqualTo(new[] { "Alice", "Bob", "Charlie", "Dana", "Erin" }));
+    }
+
+    [Test]
     public async Task RunAppliesPagingToTheStatementAndData()
     {
         var service = CreateService(new SqliteDbConnectionService(_connectionString));

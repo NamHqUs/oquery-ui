@@ -88,6 +88,8 @@ export const runQueryText = createAsyncThunk(
   async ({ text, projectId, domainId, context, page = 1, pageSize = INLINE_PAGE_SIZE, confirmMultipleRows = false }: RunArgs, { rejectWithValue, signal, getState }) => {
     try {
       const response = await dynamicQueryService.runOQueryText(text, projectId, domainId, { context, page, pageSize, signal });
+      if (response.kind === "insert")
+        return { kind: "update" as const, affectedRows: response.insert.ids.length };
       if (response.kind === "update") {
         const affectedRows = await dynamicQueryService.executeUpdateStatement(response.update, projectId, domainId, confirmMultipleRows);
         return { kind: "update" as const, affectedRows };

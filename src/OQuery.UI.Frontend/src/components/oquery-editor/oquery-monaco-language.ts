@@ -14,7 +14,7 @@ export const OQUERY_TOKEN_RULES: OQueryTokenRule[] = [
 
 export const OQUERY_KEYWORDS = [
   "select", "where", "orderby", "skip", "take", "join", "left", "inner", "right", "full", "on", "update", "delete",
-    "cascade", "confirm", "distinct",
+      "insert", "cascade", "confirm", "distinct",
   "asc", "desc", "and", "or", "is", "in", "between", "not", "like",
   "null", "true", "false",
 ];

@@ -47,6 +47,7 @@ type CompletionContext =
   | "on"
   | "value"
   | "assignment"
+  | "insertRow"
   | "clause";
 
 const clauseKeywords = [
@@ -57,6 +58,7 @@ const clauseKeywords = [
   ["Take", "Limit rows"] as const,
   ["Update", "Set fields on the rows Where selects"] as const,
   ["Delete", "Remove the rows Where selects; add Confirm to delete"] as const,
+  ["Insert", "Add rows; the header lists the fields"] as const,
   ["Join", "Inner join a context"] as const,
   ["Inner Join", "Join a context"] as const,
   ["Left Join", "Join a context"] as const,
@@ -66,7 +68,7 @@ const clauseKeywords = [
 ];
 
 const stageJoinKeywords = new Set(["Join", "Inner Join", "Left Join", "Right Join", "Full Join", "On"]);
-const stageWriteKeywords = new Set(["Update", "Delete"]);
+const stageWriteKeywords = new Set(["Update", "Delete", "Insert"]);
 
 const expressionKeywords = [
   ["And", "Combine conditions"] as const,
@@ -302,7 +304,7 @@ function getCompletionContext(lineBeforeCursor: string, text: string, position: 
     -1,
   );
   const lastClauseIndex = previousLines.reduce(
-    (index, line, lineIndex) => /^\s*(?:where|order|skip|take|join|(?:inner|left|right|full)\s+join)\b/i.test(line)
+    (index, line, lineIndex) => /^\s*(?:where|order|skip|take|join|insert|(?:inner|left|right|full)\s+join)\b/i.test(line)
       ? lineIndex
       : index,
     -1,
@@ -319,6 +321,7 @@ function getCompletionContext(lineBeforeCursor: string, text: string, position: 
 
   if (!text.trim()) return "document";
   if (isUpdateAssignmentLine(previousLines, lineBeforeCursor)) return "assignment";
+  if (isInsertRowLine(previousLines, lineBeforeCursor)) return "insertRow";
   if (/^on(?:\s+|$)/i.test(trimmed) || /\bjoin\s+\S+\s+on(?:\s+|$)/i.test(lower)) return "on";
   if (/\b(?:join|(?:inner|left|right|full)\s+join)(?:\s+|$)/i.test(trimmed)) return "join";
   if (/^where(?:\s+|$)/i.test(trimmed)) {
@@ -412,6 +415,19 @@ function isProjectionDistinctPosition(lineBeforeCursor: string) {
     : lineBeforeCursor.replace(/^\s*select\b/i, ""))
     .trim();
   return projection.length === 0 || /^d/i.test(projection);
+}
+
+// Indented lines under an Insert line are rows of values, not expressions or field names.
+function isInsertRowLine(previousLines: string[], lineBeforeCursor: string) {
+  if (!/^\s/.test(lineBeforeCursor)) return false;
+  for (let index = previousLines.length - 1; index >= 0; index--) {
+    const line = previousLines[index]!;
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (/^insert\s*$/i.test(trimmed)) return true;
+    if (!/^\s/.test(line) || /^(?:where|orderby|order\s+by|skip|take|join|select|update|delete)\b/i.test(trimmed)) return false;
+  }
+  return false;
 }
 
 // Indented lines under a bare Update line are assignments: they name target fields, not expressions.
@@ -685,6 +701,9 @@ export function getOQueryCompletions(
     entities.forEach((entity) => addCandidate(candidates, entity, "Join target", "entity", 0));
     dynamic.contexts.forEach((name) => addCandidate(candidates, name, "Dynamic context", "context", 1));
     addCandidate(candidates, "On", "Join condition", "keyword", 2, "On ");
+  } else if (context === "insertRow") {
+    addCandidate(candidates, "''", "Text value in single quotes", "value", 0, "''", 1);
+    addKeywords(candidates, expressionKeywords.filter(([label]) => ["Null", "True", "False"].includes(label)));
   } else if (context === "value") {
     addCandidate(candidates, "<value>", "Value in angle brackets", "value", 0, "<value>", 1);
     addKeywords(candidates, expressionKeywords.filter(([label]) => ["Null", "True", "False"].includes(label)));

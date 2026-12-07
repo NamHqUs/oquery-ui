@@ -117,10 +117,23 @@ public sealed class DynamicQueryService(
             return OQueryRunResultDto.ForUpdate(update);
         if (parsed.Delete is { } delete)
             return await DeleteRunAsync(delete, page, pageSize, projectId, domainId, cancellationToken);
+        if (parsed.Insert is { } insert)
+            return OQueryRunResultDto.ForInsert(ExecuteInsert(insert, projectId, domainId));
 
         var statement = QueryPaging.Apply(parsed.Query!, page, pageSize);
         var data = await ExecuteQueryAsync(statement, projectId, domainId, cancellationToken);
         return OQueryRunResultDto.Query(statement, data);
+    }
+
+    // An insert runs in one transaction inside the engine; the returned keys are the generated Id of each row.
+    private InsertResult ExecuteInsert(InsertStatement insert, string projectId, string domainId)
+    {
+        using var connection = dbConnectionService.CreateConnection();
+        var (_, _, engine) = CreateEngine(connection, projectId, domainId);
+        var result = engine.Insert(insert);
+
+        logger.LogInformation("Dynamic insert wrote {RowCount} rows.", result.Ids.Count);
+        return result;
     }
 
     public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null)
@@ -220,10 +233,15 @@ public sealed class DynamicQueryService(
                 return null;
 
             var fields = metadataProvider.GetFields(entity);
-            var keyFields = keyColumns
-                .Select(column => fields.FirstOrDefault(field => string.Equals(field.DbColumn ?? field.Name, column, StringComparison.OrdinalIgnoreCase))?.Name)
-                .ToArray();
-            return keyFields.Any(name => name is null) ? null : keyFields!;
+            var keyFields = new List<string>(keyColumns.Length);
+            foreach (var column in keyColumns)
+            {
+                var fieldName = fields.FirstOrDefault(field => string.Equals(field.DbColumn ?? field.Name, column, StringComparison.OrdinalIgnoreCase))?.Name;
+                if (fieldName is null)
+                    return null;
+                keyFields.Add(fieldName);
+            }
+            return keyFields;
         };
     }
 

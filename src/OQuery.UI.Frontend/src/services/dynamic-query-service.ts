@@ -68,11 +68,12 @@ export type OQueryDeleteSelectionJson = {
   confirm: boolean;
 };
 
-/** Result of running OQuery text. A query returns the statement the grid binds to and its data; an Update returns the parsed update to post; a Delete returns the rows it selects, which the playground previews and deletes through the grid. */
+/** Result of running OQuery text. A query returns the statement the grid binds to and its data; an Update returns the parsed update to post; a Delete returns the rows it selects, which the playground previews and deletes through the grid; an Insert is executed and returns the generated keys of its rows. */
 export type OQueryRunResponse =
   | { kind: "query"; statement: QueryStatementJson; data: TableDataJson }
   | { kind: "update"; update: UpdateStatementJson }
-  | { kind: "delete"; statement: QueryStatementJson; data: TableDataJson; delete: OQueryDeleteSelectionJson };
+  | { kind: "delete"; statement: QueryStatementJson; data: TableDataJson; delete: OQueryDeleteSelectionJson }
+  | { kind: "insert"; insert: { ids: Record<string, unknown>[] } };
 
 
 export type RunOptions = { context?: string; page?: number; pageSize?: number; signal?: AbortSignal };

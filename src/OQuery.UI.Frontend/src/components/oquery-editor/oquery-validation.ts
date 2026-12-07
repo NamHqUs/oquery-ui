@@ -1,6 +1,6 @@
 import type { FunctionDefinition } from "../function-definition/types";
 import type { FilterOperatorDefinition } from "./filter-operators";
-import { splitOqueryStages } from "./oquery-stages";
+import { splitOqueryStages, splitProjection } from "./oquery-stages";
 import {
   getFunctionApplicabilityError,
   isInsideAggregateCall,
@@ -39,13 +39,15 @@ export function getOquerySyntaxError(
   return getOqueryFilterSyntaxError(text, filterOperators)
     ?? getOqueryDistinctSyntaxError(text, functionDefinitions)
     ?? getOqueryUpdateSyntaxError(text)
+    ?? getOqueryInsertSyntaxError(text)
     ?? getOqueryStageSyntaxError(text)
     ?? getOqueryExpressionSyntaxError(text, functionDefinitions, suggestionEntities, rootEntityName);
 }
 
-// Mirrors the server's stage rules: Join only in the first Select stage, Update and Delete only in the final one.
+// Mirrors the server's stage rules: Join only in the first Select stage, Update, Delete and Insert only in the final one.
 function getOqueryStageSyntaxError(text: string): string | null {
   const lines = text.split(/\r?\n/);
+  const writeLabels: Partial<Record<string, string>> = { update: "Update", delete: "Delete", insert: "Insert" };
   for (const block of splitOqueryStages(lines)) {
     const last = block.stages.length - 1;
     for (const [index, stage] of block.stages.entries()) {
@@ -53,8 +55,9 @@ function getOqueryStageSyntaxError(text: string): string | null {
         const column = (lines[clause.line]!.search(/\S/)) + 1;
         if (index > 0 && clause.keyword === "join")
           return `Line ${clause.line + 1}, column ${column}: Join is allowed only in the first Select stage. Move it above the first Select.`;
-        if (index < last && (clause.keyword === "update" || clause.keyword === "delete"))
-          return `Line ${clause.line + 1}, column ${column}: ${clause.keyword === "update" ? "Update" : "Delete"} applies to the final Select stage only.`;
+        const writeLabel = writeLabels[clause.keyword];
+        if (index < last && writeLabel)
+          return `Line ${clause.line + 1}, column ${column}: ${writeLabel} applies to the final Select stage only.`;
       }
     }
   }
@@ -83,6 +86,70 @@ function getOqueryUpdateSyntaxError(text: string): string | null {
       return `Line ${index + 1}, column 1: Update needs at least one assignment, e.g. "Name = <value>".`;
   }
   return null;
+}
+
+// Mirrors the server's Insert parser: the header lists fields, and each indented line is one row of values.
+function getOqueryInsertSyntaxError(text: string): string | null {
+  const lines = text.split(/\r?\n/);
+  for (const [index, rawLine] of lines.entries()) {
+    if (!/^insert\s*$/i.test(rawLine.trim())) continue;
+    const fieldCount = getHeaderFieldCount(lines, index);
+    let rows = 0;
+    for (let next = index + 1; next < lines.length; next++) {
+      const line = stripOqueryComment(lines[next]!);
+      if (!line.trim()) continue;
+      if (!/^\s/.test(line) || /^(?:select|where|orderby|order\s+by|skip|take|join|(?:inner|left|right|full)\s+join|update|delete|insert)\b/i.test(line.trim())) break;
+      const values = splitInsertValues(line.trim());
+      if (fieldCount !== null && values.length !== fieldCount)
+        return `Line ${next + 1}, column 1: Insert row has ${values.length} values, but the header lists ${fieldCount} fields.`;
+      const invalid = values.find((value) => !/^(?:'(?:[^']|'')*'|null|true|false|-?\d+(?:\.\d+)?)$/i.test(value));
+      if (invalid !== undefined)
+        return `Line ${next + 1}, column ${line.indexOf(invalid) + 1}: text values in Insert must use single quotes, e.g. 'abc'.`;
+      rows++;
+    }
+    if (rows === 0)
+      return `Line ${index + 1}, column 1: Insert needs at least one row of values.`;
+  }
+  return null;
+}
+
+function getHeaderFieldCount(lines: string[], insertLine: number): number | null {
+  for (let index = insertLine - 1; index >= 0; index--) {
+    const line = lines[index]!;
+    if (!line.trim() || /^\s/.test(line)) continue;
+    const colon = line.indexOf(":");
+    return colon < 0 ? null : splitProjection(line.slice(colon + 1)).length;
+  }
+  return null;
+}
+
+// Splits one Insert row at commas outside single quotes. A doubled quote toggles twice, so it stays inside the text.
+function splitInsertValues(line: string): string[] {
+  const values: string[] = [];
+  let quoted = false;
+  let start = 0;
+  for (let index = 0; index < line.length; index++) {
+    if (line[index] === "'") quoted = !quoted;
+    else if (line[index] === "," && !quoted) {
+      values.push(line.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  values.push(line.slice(start).trim());
+  return values;
+}
+
+// Drops a # comment that is outside quotes.
+function stripOqueryComment(line: string): string {
+  let quote: string | null = null;
+  for (let index = 0; index < line.length; index++) {
+    const character = line[index]!;
+    if (quote) {
+      if (character === quote) quote = null;
+    } else if (character === "'" || character === "\"") quote = character;
+    else if (character === "#") return line.slice(0, index);
+  }
+  return line;
 }
 
 function getOqueryDistinctSyntaxError(

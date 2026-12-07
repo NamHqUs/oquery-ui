@@ -609,6 +609,29 @@ describe("oquery update clause", () => {
   test("rejects an Update block with no assignments", () => {
     assert.match(getOquerySyntaxError("Sellers:\nWhere Id = <1>\nUpdate\n", [], [], [], "Sellers") ?? "", /at least one assignment/);
   });
+
+  test("accepts Insert rows with single-quoted text that contains commas", () => {
+    const text = "User: Manager.Name, Name, Age\n  Insert\n    'Charlie', 'Json, Smith', 34\n    'Eve', 'Tom, ''Smith''', null";
+    assert.equal(getOquerySyntaxError(text, [], [], [], "User"), null);
+  });
+
+  test("rejects an Insert row whose value count differs from the header", () => {
+    assert.match(
+      getOquerySyntaxError("User: Name, Age\n  Insert\n    'Ann'", [], [], [], "User") ?? "",
+      /has 1 values, but the header lists 2 fields/,
+    );
+  });
+
+  test("rejects unquoted text in an Insert row", () => {
+    assert.match(getOquerySyntaxError("User: Name\n  Insert\n    Ann", [], [], [], "User") ?? "", /single quotes/);
+  });
+
+  test("rejects Insert before a later Select stage", () => {
+    assert.match(
+      getOquerySyntaxError("User: Name\n  Insert\n    'Ann'\n  Select Name", [], [], [], "User") ?? "",
+      /Insert applies to the final Select stage only/,
+    );
+  });
 });
 
 describe("oquery folding", () => {
@@ -925,9 +948,19 @@ describe("oquery select stages", () => {
     expect(labelsAt("Sellers: Id\n  Select Id\n  ")).not.toContain("Join");
   });
 
-  it("offers Update and Delete only in the final stage", () => {
+  it("offers Update, Delete and Insert only in the final stage", () => {
     expect(labelsAt("Sellers: Id\n  Select Id\n  ")).toContain("Update");
+    expect(labelsAt("Sellers: Id\n  Select Id\n  ")).toContain("Insert");
     expect(labelsAt("Sellers: Id\n  \n  Select Id", "Sellers: Id\n  ".length)).not.toContain("Update");
+    expect(labelsAt("Sellers: Id\n  \n  Select Id", "Sellers: Id\n  ".length)).not.toContain("Insert");
+  });
+
+  it("offers value suggestions, not fields, on Insert row lines", () => {
+    const labels = labelsAt("Sellers: Id\n  Insert\n    ");
+    expect(labels).toContain("''");
+    expect(labels).toContain("Null");
+    expect(labels).not.toContain("<value>");
+    expect(labels).not.toContain("Id");
   });
 
   it("reports a Join in a later stage as a syntax error", () => {

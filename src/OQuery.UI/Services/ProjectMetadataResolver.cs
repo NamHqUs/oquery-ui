@@ -32,8 +32,11 @@ public static class ProjectMetadataResolver
             relation.TargetEntity, relation.TargetFields, relation.TargetRelationName)));
 
         foreach (var entity in built.Values)
-            if (entity.Relations!.Select(relation => relation.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entity.Relations.Count)
+        {
+            var relations = entity.Relations!;
+            if (relations.Select(relation => relation.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != relations.Count)
                 throw new ArgumentException($"Entity '{entity.Name}' has duplicate relation names.", nameof(domain));
+        }
 
         return domain.Entities.Select(entity => built[entity.Name]).ToArray();
     }
