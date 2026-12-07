@@ -1455,6 +1455,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--grid-border-strong) transparent;
 }
 
 .query-oquery-inline-delete-empty {
