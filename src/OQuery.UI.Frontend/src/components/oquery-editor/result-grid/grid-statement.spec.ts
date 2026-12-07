@@ -251,7 +251,7 @@ describe("grid statement model", () => {
   });
 
   it("names every collection a projection reaches, including through a function", () => {
-    const projection = { field: { kind: "function", function: "Round", arguments: [{ kind: "function", function: "Employees.PerformanceReviews.AvgIf", arguments: [{ kind: "field", field: "Rating" }] }, { kind: "constant", value: 2 }] }, alias: "AverageRating" };
+    const projection = { field: { kind: "function", function: "Round", arguments: [{ kind: "function", function: "Employees.PerformanceReviews.Avg", arguments: [{ kind: "field", field: "Rating" }] }, { kind: "constant", value: 2 }] }, alias: "AverageRating" };
 
     expect(relationPrefixesOf(projection)).toEqual(["Employees", "Employees.PerformanceReviews"]);
   });

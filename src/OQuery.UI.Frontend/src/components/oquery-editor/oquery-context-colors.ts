@@ -7,7 +7,7 @@ export type OQueryContextKey = {
 // Keys that structure an OQuery document. They are never context names, even when followed by a colon.
 const structuralKeys = new Set([
   "entity", "contexts", "relations", "refcontext", "projection", "projections", "filter", "where", "select",
-  "sort", "sorts", "order", "orderby", "take", "skip", "joins", "join", "update", "delete", "distinct",
+  "sort", "sorts", "orderby", "take", "skip", "joins", "join", "update", "delete", "distinct",
 ]);
 
 // When knownEntityNames is given, only entity names that exist in the current domain are marked as table keys.

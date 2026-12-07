@@ -8,7 +8,7 @@ export default function ContextsContent() {
           Id, Name,
           RevenueByMonth.Month | Month,
           RevenueByMonth.Revenue | Revenue
-  Order Revenue DESC
+  OrderBy Revenue DESC
   Take 20
 
 RevenueByMonth is InvoiceLines: ProductId,

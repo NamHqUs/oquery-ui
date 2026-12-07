@@ -13,7 +13,7 @@ export const OQUERY_TOKEN_RULES: OQueryTokenRule[] = [
 ];
 
 export const OQUERY_KEYWORDS = [
-  "select", "where", "order", "skip", "take", "join", "left", "inner", "right", "full", "on", "update", "delete",
+  "select", "where", "orderby", "skip", "take", "join", "left", "inner", "right", "full", "on", "update", "delete",
     "cascade", "confirm", "distinct",
   "asc", "desc", "and", "or", "is", "in", "between", "not", "like",
   "null", "true", "false",
@@ -61,6 +61,8 @@ export function getOqueryMonarchLanguage(functionNames: string[]) {
         // A constant value such as <Order by> is plain text until its closing '>'.
         [/<(?![=>])(?=[^>\n]*>)/, { token: "", next: "@constant" }],
         [/\b\d+(?:\.\d+)?\b/, "number"],
+        // "Order By" is the same clause keyword as "OrderBy".
+        [/\border\s+by\b/i, "keyword"],
         ...functionRule,
         [/[A-Za-z_]\w*/, { cases: { "@keywords": "keyword", "@default": "identifier" } }],
         [/[()[\]{}]/, "@brackets"],

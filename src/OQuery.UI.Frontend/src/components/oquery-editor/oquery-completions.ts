@@ -1,4 +1,5 @@
 import type { FunctionDefinition } from "../function-definition/types";
+import { headerPattern, identifier, splitOqueryStages, stageOutputsAt, unquote } from "./oquery-stages";
 
 export type OQueryCompletionKind =
   | "entity"
@@ -51,7 +52,7 @@ type CompletionContext =
 const clauseKeywords = [
   ["Select", "Start the projection"] as const,
   ["Where", "Filter rows"] as const,
-  ["Order", "Sort results"] as const,
+  ["OrderBy", "Sort results"] as const,
   ["Skip", "Skip rows"] as const,
   ["Take", "Limit rows"] as const,
   ["Update", "Set fields on the rows Where selects"] as const,
@@ -63,6 +64,9 @@ const clauseKeywords = [
   ["Full Join", "Join a context"] as const,
   ["On", "Join condition"] as const,
 ];
+
+const stageJoinKeywords = new Set(["Join", "Inner Join", "Left Join", "Right Join", "Full Join", "On"]);
+const stageWriteKeywords = new Set(["Update", "Delete"]);
 
 const expressionKeywords = [
   ["And", "Combine conditions"] as const,
@@ -140,23 +144,8 @@ function addFunctionCandidate(candidates: Candidate[], definition: FunctionDefin
 }
 
 // A name is an unquoted identifier or a quoted name such as "User Context".
-const identifier = String.raw`(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_]*)`;
 const headerStartPattern = new RegExp(String.raw`^\s*(?:${identifier}\s+is\s+)?${identifier}\s*:`, "i");
-const headerPattern = new RegExp(String.raw`^\s*(?:(${identifier})\s+is\s+)?(${identifier})\s*:(.*)$`, "i");
-const joinPattern = new RegExp(String.raw`^\s*(?:(?:inner|left|right|full)\s+)?join\s+(${identifier})(?:\s+(?!on\b)(${identifier}))?`, "i");
-const clausePattern = /^\s*(?:where|order|skip|take)\b/i;
-const onLinePattern = /^\s*on\b/i;
 const selectLinePattern = /^\s*select(?:\s|$)/i;
-
-type ParsedBlock = {
-  name: string;
-  sourceName: string;
-  declared: boolean;
-  headerLine: number;
-  joins: Map<string, string>;
-  outputs: string[];
-  aliases: string[];
-};
 
 type ScopeNode =
   | { type: "entity"; entity: OQuerySuggestionEntity; collection: boolean }
@@ -171,125 +160,10 @@ type Scope = {
   aliases: string[];
   // True when the block header names neither an entity nor a declared context in this domain.
   unresolvedSource: boolean;
+  // The cursor's stage is the block's first or last stage. Join is allowed only in the first; Update and Delete only in the last.
+  firstStage: boolean;
+  lastStage: boolean;
 };
-
-function unquote(name: string) {
-  return name.startsWith("\"") ? name.slice(1, -1) : name;
-}
-
-function isIncompleteExpression(text: string) {
-  return /(?:[+\-*/%&|=<>!]|\b(?:and|or|as|not|like|in|is))\s*$/i.test(text);
-}
-
-// A join stays open until its condition is complete. A top-level comma closes it.
-function isJoinOpen(trimmed: string, hasOn: boolean) {
-  if (/,\s*$/.test(trimmed)) return false;
-  return !hasOn || /(?:\b(?:and|or|on)|[=<>!+\-*/%&|(])\s*$/i.test(trimmed);
-}
-
-// Splits projection text on top-level commas and line breaks. Commas inside calls are not separators.
-function splitProjection(source: string) {
-  const items: string[] = [];
-  let current = "";
-  let depth = 0;
-  for (const character of source) {
-    if (character === "(" || character === "[") depth++;
-    else if ((character === ")" || character === "]") && depth > 0) depth--;
-    if (depth === 0 && (character === "," || (character === "\n" && !isIncompleteExpression(current)))) {
-      items.push(current);
-      current = "";
-    } else {
-      current += character;
-    }
-  }
-  items.push(current);
-  return items.map((item) => item.trim()).filter(Boolean);
-}
-
-// Returns the column name an item exposes, and whether that name is an explicit alias.
-function projectionOutput(item: string): { name: string; explicitAlias: boolean } | null {
-  const asAlias = new RegExp(String.raw`^(.*\S)\s+as\s+(${identifier})$`, "i").exec(item);
-  if (asAlias) return { name: unquote(asAlias[2]!), explicitAlias: true };
-  const spacedAlias = new RegExp(String.raw`^(.*\S)\s+(${identifier})$`).exec(item);
-  if (spacedAlias && !isIncompleteExpression(spacedAlias[1]!) && !/[,(]\s*$/.test(spacedAlias[1]!)) {
-    return { name: unquote(spacedAlias[2]!), explicitAlias: true };
-  }
-  return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(item) ? { name: item, explicitAlias: false } : null;
-}
-
-// Splits the document into blocks. Each block starts at a header and owns the lines until the next header.
-// The excluded line (the cursor line) is ignored so a half-typed line does not create aliases or joins.
-function parseBlocks(lines: string[], excludedLine: number): ParsedBlock[] {
-  const blocks: ParsedBlock[] = [];
-  let block: ParsedBlock | null = null;
-  let projectionLines: string[] = [];
-  let projectionEnded = false;
-  let openJoin: { hasOn: boolean } | null = null;
-
-  const closeBlock = () => {
-    if (!block) return;
-    for (const item of splitProjection(projectionLines.join("\n"))) {
-      const output = projectionOutput(item);
-      if (!output) continue;
-      if (!block.outputs.includes(output.name)) block.outputs.push(output.name);
-      if (output.explicitAlias && !block.aliases.includes(output.name)) block.aliases.push(output.name);
-    }
-    blocks.push(block);
-  };
-
-  lines.forEach((line, index) => {
-    if (index === excludedLine) return;
-    const trimmed = line.trim();
-    const header = headerPattern.exec(line);
-    if (header) {
-      closeBlock();
-      const declared = header[1] !== undefined;
-      block = {
-        name: unquote(declared ? header[1]! : header[2]!),
-        sourceName: unquote(header[2]!),
-        declared,
-        headerLine: index,
-        joins: new Map(),
-        outputs: [],
-        aliases: [],
-      };
-      projectionLines = [header[3]!];
-      projectionEnded = false;
-      openJoin = null;
-      return;
-    }
-    if (!block || !trimmed) return;
-
-    const join = joinPattern.exec(line);
-    if (join) {
-      const alias = unquote(join[2] ?? join[1]!);
-      block.joins.set(alias, unquote(join[1]!));
-      const hasOn = onLinePattern.test(line.slice(join[0].length));
-      openJoin = isJoinOpen(trimmed, hasOn) ? { hasOn } : null;
-      return;
-    }
-    if (clausePattern.test(line)) {
-      openJoin = null;
-      projectionEnded = true;
-      return;
-    }
-    if (selectLinePattern.test(line)) {
-      // Select starts the projection; any text after it is the first projection line.
-      openJoin = null;
-      projectionEnded = false;
-      projectionLines = [line.replace(/^\s*select\b/i, "")];
-      return;
-    }
-    if (openJoin || onLinePattern.test(line)) {
-      const hasOn = (openJoin?.hasOn ?? false) || onLinePattern.test(line);
-      openJoin = isJoinOpen(trimmed, hasOn) ? { hasOn } : null;
-      return;
-    }
-    if (!projectionEnded) projectionLines.push(line);
-  });
-  closeBlock();
-  return blocks;
-}
 
 function analyzeScope(
   text: string,
@@ -299,30 +173,54 @@ function analyzeScope(
   fallbackFields: string[],
 ): Scope {
   const cursorLine = text.slice(0, position).split(/\r?\n/).length - 1;
-  const blocks = parseBlocks(text.split(/\r?\n/), cursorLine);
+  const blocks = splitOqueryStages(text.split(/\r?\n/), cursorLine);
   const declared = new Map<string, string[]>();
   for (const block of blocks) {
-    if (block.declared) declared.set(block.name, block.outputs);
+    if (block.declared) declared.set(block.name, stageOutputsAt(block.stages, block.stages.length - 1, []) ?? []);
   }
   const cursorBlock = [...blocks].reverse().find((block) => block.headerLine < cursorLine) ?? null;
   const cursorLineStart = text.lastIndexOf("\n", Math.max(0, position - 1)) + 1;
   const currentHeader = headerPattern.exec(text.slice(cursorLineStart, position));
+  // The stage that holds the cursor is the last one that starts at or above it. A header being typed is always stage 1.
+  const stageIndex = currentHeader || !cursorBlock
+    ? 0
+    : cursorBlock.stages.reduce((index, stage, candidate) => stage.startLine <= cursorLine ? candidate : index, 0);
+  const stage = cursorBlock?.stages[stageIndex];
   const sourceName = currentHeader ? unquote(currentHeader[2]!) : cursorBlock?.sourceName ?? rootEntityName;
   const scope: Scope = {
     root: { type: "context", fields: fallbackFields, collection: false },
     entities,
     declared,
-    joins: cursorBlock?.joins ?? new Map(),
-    aliases: cursorBlock?.aliases ?? [],
+    joins: stage?.joins ?? new Map(),
+    aliases: stage?.aliases ?? [],
     unresolvedSource: false,
+    firstStage: stageIndex === 0,
+    lastStage: !cursorBlock || stageIndex === cursorBlock.stages.length - 1,
   };
   const resolvedRoot = sourceNode(scope, sourceName, false);
   scope.unresolvedSource = entities.length > 0 && resolvedRoot === null && (currentHeader !== null || cursorBlock !== null);
-  scope.root = resolvedRoot ?? { type: "context", fields: fallbackFields, collection: false };
+  const sourceFields = resolvedRoot ? nodeFields(resolvedRoot) : fallbackFields;
+  // A later stage reads the outputs of the stage before it. When no stage names explicit outputs, it reads the source itself.
+  const previousOutputs = stageIndex > 0 && cursorBlock
+    ? stageOutputsAt(cursorBlock.stages, stageIndex - 1, null)
+    : null;
+  scope.root = previousOutputs
+    ? { type: "context", fields: previousOutputs, collection: false }
+    : resolvedRoot ?? { type: "context", fields: sourceFields, collection: false };
   return scope;
 }
 
-// A source is an entity, or a context declared earlier in the document.
+function nodeFields(node: ScopeNode): string[] {
+  if (node.type === "entity") return node.entity.fields;
+  if (node.type === "context") return node.fields;
+  return [];
+}
+
+// Clause keywords the cursor's stage accepts: Join only in the first stage, Update and Delete only in the last.
+function clauseKeywordsFor(scope: Scope) {
+  return clauseKeywords.filter(([label]) =>
+    (scope.firstStage || !stageJoinKeywords.has(label)) && (scope.lastStage || !stageWriteKeywords.has(label)));
+}
 function sourceNode(scope: Scope, name: string, collection: boolean): ScopeNode | null {
   const entity = scope.entities.find((candidate) => candidate.name === name);
   if (entity) return { type: "entity", entity, collection };
@@ -426,7 +324,7 @@ function getCompletionContext(lineBeforeCursor: string, text: string, position: 
   if (/^where(?:\s+|$)/i.test(trimmed)) {
     return /(?:=|!=|>=|<=|>|<)\s*$/.test(lineBeforeCursor) ? "value" : "where";
   }
-  if (/^order(?:\s+|$)/i.test(trimmed)) return "order";
+  if (/^orderby(?:\s+|$)|^order\s+by(?:\s+|$)/i.test(trimmed)) return "order";
   if (/^select\s/i.test(trimmed)) return "projection";
   if (isContextDeclaration && !/:\s*/.test(trimmed)) return "header";
   if ((isProjectionParagraph || isAfterJoin) && isIndented && !lineBeforeCursor.includes(":")) return "projection";
@@ -474,7 +372,7 @@ function getRelationPath(sourceBeforeCursor: string) {
 }
 
 // Parentheses reset at each line break, so an unclosed call on an earlier projection line does not leak forward.
-// Grouping parentheses such as "(CountIf(...) * 100.0 / Count(Id))" are not calls, so they never count as aggregate calls.
+// Grouping parentheses such as "(Sum(Rating) * 100.0 / Count(Id))" are not calls, so they never count as aggregate calls.
 export function isInsideAggregateCall(sourceBeforeCursor: string, isAggregateName: (name: string) => boolean) {
   const openStack: boolean[] = [];
   let previousSignificant = "";
@@ -504,7 +402,7 @@ function isImmediateDotPosition(lineBeforeCursor: string) {
 
 function isAggregateDistinctPosition(sourceBeforeCursor: string) {
   const lineBeforeCursor = sourceBeforeCursor.slice(sourceBeforeCursor.lastIndexOf("\n") + 1);
-  return /(?:^|[\s,(:])[A-Za-z_][A-Za-z0-9_.]*\s*\(\s*$/i.test(lineBeforeCursor);
+  return /(?:^|[\s,(:.])[A-Za-z_][A-Za-z0-9_.]*\s*\(\s*$/i.test(lineBeforeCursor);
 }
 
 function isProjectionDistinctPosition(lineBeforeCursor: string) {
@@ -560,7 +458,23 @@ export type FunctionReceiver =
   | { kind: "collection"; path: string }
   | { kind: "scalar"; path: string; dataType: string }
   | { kind: "expression" }
+  | { kind: "filtered" }
   | { kind: "unresolved"; path: string };
+
+// Aggregates that may follow a Where(...) chain, such as Members.Where(p).Count().
+const filteredAggregateNames = new Set(["count", "sum", "avg", "min", "max"]);
+
+// True when the text ends with a Where(...) call, such as "Members.Where(Age > <30>)".
+function endsWithWhereCall(sourceBeforeDot: string) {
+  const text = sourceBeforeDot.trimEnd();
+  if (!text.endsWith(")")) return false;
+  let depth = 0;
+  for (let index = text.length - 1; index >= 0; index -= 1) {
+    if (text[index] === ")") depth += 1;
+    else if (text[index] === "(" && --depth === 0) return /(?:^|[^A-Za-z0-9_])Where$/i.test(text.slice(0, index));
+  }
+  return false;
+}
 
 // Shared by completions and syntax checking so both apply the same function rules.
 export function resolveFunctionReceiver(
@@ -571,8 +485,12 @@ export function resolveFunctionReceiver(
 ): FunctionReceiver {
   const sourceBeforePosition = text.slice(0, position);
   const lineBeforePosition = sourceBeforePosition.slice(sourceBeforePosition.lastIndexOf("\n") + 1);
-  // A parenthesized group or call result, such as "(CountIf(...) * 100).", is a computed numeric receiver.
-  if (/\)\s*\.[A-Za-z_]*$/.test(lineBeforePosition)) return { kind: "expression" };
+  // A parenthesized group or call result, such as "(Sum(Rating) * 100).", is a computed numeric receiver.
+  if (/\)\s*\.[A-Za-z_]*$/.test(lineBeforePosition)) {
+    return endsWithWhereCall(sourceBeforePosition.replace(/\.[A-Za-z_]*$/, ""))
+      ? { kind: "filtered" }
+      : { kind: "expression" };
+  }
   if (!isImmediateDotPosition(lineBeforePosition)) return { kind: "root" };
 
   const path = getRelationPath(sourceBeforePosition);
@@ -637,6 +555,10 @@ export function getFunctionApplicabilityError(
     }
     case "unresolved":
       return `${name} cannot be applied to ${receiver.path || "this receiver"}: its receiver is not a known field or collection.`;
+    case "filtered":
+      return filteredAggregateNames.has(name.toLocaleLowerCase())
+        ? null
+        : `${name} cannot be applied to a Where(...) filter: only Count, Sum, Avg, Min, and Max aggregate a filtered collection.`;
   }
 }
 
@@ -707,7 +629,7 @@ export function getOQueryCompletions(
   const candidates: Candidate[] = [];
   const functionReceiver = resolveFunctionReceiver(text, safePosition, rootEntityName, suggestionEntities);
   const isAggregateDistinct = isAggregateDistinctPosition(text.slice(0, safePosition));
-  const hasFunctionReceiver = functionReceiver.kind === "scalar" || functionReceiver.kind === "expression";
+  const hasFunctionReceiver = functionReceiver.kind === "scalar" || functionReceiver.kind === "expression" || functionReceiver.kind === "filtered";
   const isInsideCall = isInsideAggregateCall(text.slice(0, safePosition), (name) =>
     functionDefinitions.some((definition) => definition.isAggregate && definition.name.toLocaleLowerCase() === name.toLocaleLowerCase()));
   const isApplicable = (definition: FunctionDefinition) =>
@@ -729,7 +651,7 @@ export function getOQueryCompletions(
     if (!relationPath) {
       dynamic.contexts.forEach((name) => addCandidate(candidates, name, "Declared context", "context", 1));
       dynamic.joinAliases.forEach((alias) => addCandidate(candidates, alias, "Join alias", "context", 1));
-      if (isNewLine && context !== "assignment") addKeywords(candidates, clauseKeywords, 2);
+      if (isNewLine && context !== "assignment") addKeywords(candidates, clauseKeywordsFor(scope), 2);
       dynamic.aliases.forEach((alias) => addCandidate(candidates, alias, "Alias from this query", "alias", 4));
     }
   }
@@ -747,17 +669,19 @@ export function getOQueryCompletions(
     functionDefinitions
       .filter(isApplicable)
       .forEach((definition) => addFunctionCandidate(candidates, definition, 3));
+    if (context === "projection" && functionReceiver.kind === "collection")
+      addCandidate(candidates, "Where", "Filter the collection, then aggregate", "keyword", 2, "Where(", 6);
     if (context === "projection" &&
         (isAggregateDistinct || isProjectionDistinctPosition(lineBeforeCursor)))
       addKeywords(candidates, expressionKeywords.filter(([label]) => label === "Distinct"), 4);
   } else if (context === "clause") {
-    addKeywords(candidates, clauseKeywords);
+    addKeywords(candidates, clauseKeywordsFor(scope));
   } else if (!relationPath && (context === "where" || context === "on")) {
     addKeywords(candidates, expressionKeywords);
     operators.forEach(([label, detail]) => addCandidate(candidates, label, detail, "operator", 5, `${label} `));
   } else if (!relationPath && context === "order") {
     addKeywords(candidates, expressionKeywords.filter(([label]) => label === "Asc" || label === "Desc"));
-  } else if (context === "join") {
+  } else if (context === "join" && scope.firstStage) {
     entities.forEach((entity) => addCandidate(candidates, entity, "Join target", "entity", 0));
     dynamic.contexts.forEach((name) => addCandidate(candidates, name, "Dynamic context", "context", 1));
     addCandidate(candidates, "On", "Join condition", "keyword", 2, "On ");

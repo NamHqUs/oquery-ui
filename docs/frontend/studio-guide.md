@@ -100,7 +100,7 @@ npm run dev
 
 ## Projection condition arguments
 
-Opening a calculation such as `CountIf(IsAbnormal = <true>)` displays its
+Opening a calculation such as `Where(IsAbnormal = <true>).Count()` displays its
 condition argument as a labeled, read-only condition instead of a function
 selector. Applying the calculation preserves the structured condition,
 including its operand types and nested groups.
@@ -141,6 +141,32 @@ history. Leading indentation and blank lines are preserved.
 Bound documents normalize CRLF and CR line endings to LF, matching native
 textarea offsets. This prevents the first comment after loading Windows text
 from adding indentation or deleting characters from the next context.
+
+### Select stages in the editor
+
+A block with several `Select` lines is one context made of stages (see
+[OQUERY-SYNTAX.md](../../oquery/OQUERY-SYNTAX.md#select-stages)). The header
+projection, or the first `Select`, is stage 1. Each later `Select` line starts
+the next stage. The editor splits each block into stages in one pass over its
+lines, then works out the stage that holds the cursor.
+
+- **Completions:** in a later stage, `Where`, `OrderBy`, and `Select` suggest
+  the previous stage's outputs (its projected names and aliases), not the root
+  entity's fields. A stage that projects `*` or nothing passes through the
+  outputs of the stage before it, or the root fields for the first stage. Aliases
+  come from the current stage only.
+- **Join:** suggested and accepted only in the first stage.
+- **Update and Delete:** suggested only in the final stage.
+- **Highlighting:** an identifier in a later stage that names an output of the
+  previous stage gets the stage-reference color, so it is clear where the name
+  comes from.
+- **Syntax check:** stage rules are checked per block. A later-stage `Join`, or
+  an `Update` or `Delete` before the final stage, is an error at its line.
+  Whether a name exists in the previous stage is left to the server compile.
+
+Cost: splitting is linear in the number of lines. Scope is built only for the
+cursor's stage, and each stage's outputs are computed once from its own
+projection, so a keystroke does not re-run the stage analysis per clause.
 
 Query Builder reserves a fixed-height validation feedback area above the
 OQuery editor. Loading, checking, success, and error messages do not move the

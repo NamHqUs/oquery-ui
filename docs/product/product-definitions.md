@@ -207,9 +207,9 @@ MQuery supports recursive query definitions and translates them into recursive C
 ```mquery
 Departments:
     Name,
-    Employees.CountIf(
+    Employees.Where(
         Location.Name like <%Atlanta%>
-    ) EmployeesInAtlanta
+    ).Count() EmployeesInAtlanta
 ```
 
 MQuery supports fluent aggregate expressions, including conditional aggregation, without requiring users to explicitly define complex joins and `GROUP BY` statements. Native aggregate expressions are also supported.
@@ -457,7 +457,7 @@ Traditional SQL often requires users to manage implementation details explicitly
 
 MQuery aims to let users express the intended result while the engine resolves these details using metadata and query context.
 
-For example, metadata allows `Location.Name` to represent a relationship path and allows `Employees.CountIf(...)` to express a conditional aggregate without requiring the consumer to manually construct every join and grouping operation.
+For example, metadata allows `Location.Name` to represent a relationship path and allows `Employees.Where(...).Count()` to express a filtered aggregate without requiring the consumer to manually construct every join and grouping operation.
 
 The goal is not to remove advanced querying capabilities. It is to make those capabilities easier to express and use. MQuery should retain the ability to represent complex queries while reducing the amount of SQL machinery users need to write and maintain.
 

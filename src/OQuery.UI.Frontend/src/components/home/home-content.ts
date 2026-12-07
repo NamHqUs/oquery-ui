@@ -53,7 +53,7 @@ Products:
     Items.Sum(Quantity) UnitsSold,
     Items.Count(distinct Order.Id) OrderCount,
     Items.Sum(Quantity * UnitPrice - DiscountAmount).Round(2) NetRevenue
-  Order UnitsSold DESC
+  OrderBy UnitsSold DESC
   Take 10`,
   },
   {
@@ -91,12 +91,12 @@ Seller:
     FirstName + < > + LastName SalesRep,
     EmploymentType,
     Department.Name Department,
-    Orders.CountIf(Status = <Completed>) CompletedOrders
+    Orders.Where(Status = <Completed>).Count() CompletedOrders
   Where Department.Name = <Retail Sales> AND
     (EmploymentType = <Full-time> OR JobTitle like <%Sales%>) AND
     Orders.Any(Status = <Completed> AND Channel In <Online, Retail Store> AND OrderDate between <2025-06-01,2025-10-31>) AND
     Orders.NotAny(Status = <Cancelled>)
-  Order CompletedOrders DESC, SalesRep
+  OrderBy CompletedOrders DESC, SalesRep
   Take 20`,
   },
 ];

@@ -60,66 +60,6 @@
     }
   },
   {
-    "name": "CountIf",
-    "category": "Conditional aggregate",
-    "returns": "Number",
-    "signature": "CountIf(expression: Number = 1, predicate: Boolean)",
-    "sqlServerTemplate": "COUNT(CASE WHEN {2} THEN {1} END)",
-    "description": "Counts related rows that match a predicate. With two arguments, counts the non-null expression values on matching rows. The predicate is the last argument.",
-    "example": {
-      "oquery": "Orders: Channel, CountIf(Status = <Open>) OpenOrders",
-            "explanation": "Per channel, counts only the orders whose Status is Open."
-    }
-  },
-  {
-    "name": "SumIf",
-    "category": "Conditional aggregate",
-    "returns": "Number",
-    "signature": "SumIf(expression: Number, predicate: Boolean)",
-    "sqlServerTemplate": "SUM(CASE WHEN {2} THEN {1} END)",
-    "description": "Sums an expression over the rows that match a predicate.",
-    "example": {
-      "oquery": "OrderItems: ProductId, SumIf(Quantity, DiscountAmount > <0>) DiscountedQuantity",
-            "explanation": "Per product, adds up the quantity of order lines that have a discount."
-    }
-  },
-  {
-    "name": "AvgIf",
-    "category": "Conditional aggregate",
-    "returns": "Number",
-    "signature": "AvgIf(expression: Number, predicate: Boolean)",
-    "sqlServerTemplate": "AVG(CASE WHEN {2} THEN {1} END)",
-    "description": "Averages an expression over the rows that match a predicate.",
-    "example": {
-      "oquery": "OrderItems: ProductId, AvgIf(UnitPrice, Quantity >= <5>) BulkUnitPrice",
-      "explanation": "Per product, averages the unit price only over order lines of 5 or more units."
-    }
-  },
-  {
-    "name": "MinIf",
-    "category": "Conditional aggregate",
-    "returns": "Number",
-    "signature": "MinIf(expression: Number, predicate: Boolean)",
-    "sqlServerTemplate": "MIN(CASE WHEN {2} THEN {1} END)",
-    "description": "Returns the minimum of an expression over the rows that match a predicate.",
-    "example": {
-      "oquery": "OrderItems: ProductId, MinIf(UnitPrice, Quantity >= <5>) LowestBulkPrice",
-      "explanation": "Per product, returns the lowest unit price among order lines of 5 or more units."
-    }
-  },
-  {
-    "name": "MaxIf",
-    "category": "Conditional aggregate",
-    "returns": "Number",
-    "signature": "MaxIf(expression: Number, predicate: Boolean)",
-    "sqlServerTemplate": "MAX(CASE WHEN {2} THEN {1} END)",
-    "description": "Returns the maximum of an expression over the rows that match a predicate.",
-    "example": {
-      "oquery": "OrderItems: ProductId, MaxIf(UnitPrice, DiscountAmount > <0>) HighestDiscountedPrice",
-            "explanation": "Per product, returns the highest unit price among discounted order lines."
-    }
-  },
-  {
     "name": "MedicalLossRatio",
     "category": "Aggregate",
     "returns": "Number",

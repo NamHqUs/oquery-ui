@@ -35,7 +35,7 @@ describe("compileGroupedBuilder", () => {
       "Location.City",
       "Count(distinct Id)",
       "Avg(Charge)",
-      "LabResults.CountIf(IsAbnormal = <True>)",
+      "LabResults.Where(IsAbnormal = <True>).Count()",
     ]);
     expect(projectionsOf(statement).at(-1)?.alias).toBe("AbnormalLabs");
     expect(statement.filter).toBe(base.filter);
@@ -274,7 +274,7 @@ describe("compileGroupedBuilder", () => {
         { fn: "Count", alias: "All" },
       ], details: [] }],
     });
-    expect(texts(statement).slice(1)).toEqual(["LabResults.CountIf(IsAbnormal = <True>)", "LabResults.Count()"]);
+    expect(texts(statement).slice(1)).toEqual(["LabResults.Where(IsAbnormal = <True>).Count()", "LabResults.Count()"]);
   });
 
   it("adds computed root columns after the aggregates", () => {
@@ -296,9 +296,9 @@ describe("compileGroupedBuilder", () => {
 
     expect(texts(statement).slice(1)).toEqual([
       "Count()",
-      "Orders.MaxIf(Total, Status = <Completed>)",
-      "Orders.CountIf(Channel, Status = <Completed>)",
-      "Orders.CountIf(Status = <Completed>)",
+      "Orders.Where(Status = <Completed>).Max(Total)",
+      "Orders.Where(Status = <Completed>).Count(Channel)",
+      "Orders.Where(Status = <Completed>).Count()",
     ]);
   });
 

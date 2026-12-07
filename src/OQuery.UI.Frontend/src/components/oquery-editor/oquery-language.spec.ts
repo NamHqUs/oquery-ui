@@ -20,6 +20,7 @@ import {
 } from "./oquery-monaco-adapters.ts";
 import { getOqueryMonarchLanguage } from "./oquery-monaco-language.ts";
 import { getOquerySyntaxError } from "./oquery-validation";
+import { getOqueryStageReferenceKeys } from "./oquery-stages.ts";
 
 describe("oquery comments", () => {
   test("replaces only the current line and preserves its indentation", () => {
@@ -182,8 +183,8 @@ describe("oquery completions", () => {
   test("does not inherit an incomplete aggregate context from a previous projection", () => {
     const text = [
       "Departments:",
-      "    Employees.Avg(PerformanceReviews.AvgIf(Rating, ReviewYear = 2025).Round(2) AverageRating",
-      "    Employees.Sum(PerformanceReviews.SumIf(BonusAmount,  ",
+      "    Employees.Avg(PerformanceReviews.Where(ReviewYear = <2025>).Avg(Rating).Round(2) AverageRating",
+      "    Employees.Sum(PerformanceReviews.Where(BonusAmount  ",
     ].join("\n");
     assert.deepEqual(fieldLabels(text), ["BonusAmount", "Rating", "ReviewYear", "Score"]);
   });
@@ -733,19 +734,11 @@ describe("oquery monaco adapters", () => {
 describe("getOquerySyntaxError", () => {
   const distinctFunctions = [
     { name: "Count", arguments: [{ name: "value", defaultValue: 1 }], isAggregate: true },
-    {
-      name: "CountIf",
-      arguments: [
-        { name: "expression", defaultValue: 1 },
-        { name: "predicate", defaultValue: null },
-      ],
-      isAggregate: true,
-    },
   ];
 
   it("accepts distinct projections and aggregate arguments", () => {
     expect(getOquerySyntaxError(
-      "Products: distinct Id, Name\nCount(distinct Id)\nCountIf(distinct Id, Id > <0>)",
+      "Products: distinct Id, Name\nCount(distinct Id)\nWhere(Id > <0>).Count(distinct Id)",
       distinctFunctions,
       [],
     )).toBeNull();
@@ -891,5 +884,71 @@ describe("getOquerySyntaxError", () => {
       expect(getOquerySyntaxError("Employees: (Id * 2).DateSub(<2025-01-01>)", functions, [], entities, "Employees"))
         .toBe("Line 1, column 21: DateSub cannot be applied to this expression: its first argument is Datetime, not Number.");
     });
+
+    it("rejects a function other than an aggregate after a Where chain", () => {
+      expect(getOquerySyntaxError("Employees: Reports.Where(Id > <1>).Round(<2>)", functions, [], entities, "Employees"))
+        .toContain("Round cannot be applied to a Where(...) filter");
+    });
+
+    it("accepts an aggregate after a Where chain", () => {
+      expect(getOquerySyntaxError("Employees: Reports.Where(Id > <1>).Avg(Id)", functions, [], entities, "Employees"))
+        .toBeNull();
+    });
+
+    it("suggests Where after a collection path and only aggregates after a Where chain", () => {
+      const labelsAt = (text: string) =>
+        getOQueryCompletions(text, text.length, [], [], ["Employees"], functions, "Employees", entities).items.map((item) => item.label);
+
+      expect(labelsAt("Employees: Reports.")).toContain("Where");
+      const chained = labelsAt("Employees: Reports.Where(Id > <1>).");
+      expect(chained).toContain("Avg");
+      expect(chained).not.toContain("Round");
+      expect(chained).not.toContain("Where");
+    });
+  });
+});
+
+describe("oquery select stages", () => {
+  const stageEntities = [{ name: "Sellers", fields: ["Id", "Name", "Salary"], relations: [] }];
+  const labelsAt = (text: string, position = text.length) =>
+    getOQueryCompletions(text, position, [], [], ["Sellers"], [], "Sellers", stageEntities).items.map((item) => item.label);
+
+  it("suggests the previous stage's outputs in a later stage, not the root fields", () => {
+    const labels = labelsAt("Sellers: Id SellerId, Name SellerName\n  Select SellerId\n  Where ");
+
+    expect(labels).toContain("SellerName");
+    expect(labels).not.toContain("Salary");
+  });
+
+  it("offers Join in the first stage but not in a later stage", () => {
+    expect(labelsAt("Sellers: Id\n  ")).toContain("Join");
+    expect(labelsAt("Sellers: Id\n  Select Id\n  ")).not.toContain("Join");
+  });
+
+  it("offers Update and Delete only in the final stage", () => {
+    expect(labelsAt("Sellers: Id\n  Select Id\n  ")).toContain("Update");
+    expect(labelsAt("Sellers: Id\n  \n  Select Id", "Sellers: Id\n  ".length)).not.toContain("Update");
+  });
+
+  it("reports a Join in a later stage as a syntax error", () => {
+    expect(getOquerySyntaxError("Sellers: Id\n  Select Id\n  Join Orders On Id = Orders.SellerId", [], [], [], "Sellers"))
+      .toBe("Line 3, column 3: Join is allowed only in the first Select stage. Move it above the first Select.");
+  });
+
+  it("reports Update before a later Select as a syntax error", () => {
+    expect(getOquerySyntaxError("Sellers: Id\n  Update\n    Name = <a>\nSelect Id", [], [], [], "Sellers"))
+      .toBe("Line 2, column 3: Update applies to the final Select stage only.");
+  });
+
+  it("accepts Where, OrderBy and Take in each stage", () => {
+    expect(getOquerySyntaxError("Sellers: Id SellerId\n  Select SellerId\n  Where SellerId = <1>\n  OrderBy SellerId\n  Take 5", [], [], [], "Sellers"))
+      .toBeNull();
+  });
+
+  it("highlights names in a later stage that the previous stage outputs, not constants", () => {
+    const text = "Sellers: Id SellerId\n  Select SellerId, Name\n  Where SellerId = <SellerId>";
+    const names = getOqueryStageReferenceKeys(text).map((key) => text.slice(key.start, key.end));
+
+    expect(names).toEqual(["SellerId", "SellerId"]);
   });
 });

@@ -13,7 +13,7 @@ Users: Id, Name, Manager.Name
 // Filter, sort, and page with SQL-style intent
 Users: Id, Name
   Where Status = <Active>
-  Order Name ASC
+  OrderBy Name ASC
   Skip 0
   Take 25
 

@@ -238,7 +238,7 @@ export function projectionColumn(projection: unknown): string | undefined {
   return undefined;
 }
 
-// The dotted prefixes of every field and function name inside a projection, so `Round(Employees.PerformanceReviews.AvgIf(Rating, ...), 2)` gives
+// The dotted prefixes of every field and function name inside a projection, so `Round(Employees.PerformanceReviews.Avg(Rating), 2)` gives
 // Employees and Employees.PerformanceReviews. The caller keeps the ones that are collections.
 export function relationPrefixesOf(node: unknown, out: string[] = []): string[] {
   if (!node || typeof node !== "object") return out;

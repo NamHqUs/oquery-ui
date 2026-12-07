@@ -1,5 +1,6 @@
 import type { FunctionDefinition } from "../function-definition/types";
 import type { FilterOperatorDefinition } from "./filter-operators";
+import { splitOqueryStages } from "./oquery-stages";
 import {
   getFunctionApplicabilityError,
   isInsideAggregateCall,
@@ -38,7 +39,26 @@ export function getOquerySyntaxError(
   return getOqueryFilterSyntaxError(text, filterOperators)
     ?? getOqueryDistinctSyntaxError(text, functionDefinitions)
     ?? getOqueryUpdateSyntaxError(text)
+    ?? getOqueryStageSyntaxError(text)
     ?? getOqueryExpressionSyntaxError(text, functionDefinitions, suggestionEntities, rootEntityName);
+}
+
+// Mirrors the server's stage rules: Join only in the first Select stage, Update and Delete only in the final one.
+function getOqueryStageSyntaxError(text: string): string | null {
+  const lines = text.split(/\r?\n/);
+  for (const block of splitOqueryStages(lines)) {
+    const last = block.stages.length - 1;
+    for (const [index, stage] of block.stages.entries()) {
+      for (const clause of stage.clauses) {
+        const column = (lines[clause.line]!.search(/\S/)) + 1;
+        if (index > 0 && clause.keyword === "join")
+          return `Line ${clause.line + 1}, column ${column}: Join is allowed only in the first Select stage. Move it above the first Select.`;
+        if (index < last && (clause.keyword === "update" || clause.keyword === "delete"))
+          return `Line ${clause.line + 1}, column ${column}: ${clause.keyword === "update" ? "Update" : "Delete"} applies to the final Select stage only.`;
+      }
+    }
+  }
+  return null;
 }
 
 // Mirrors the server's Update parser: one "Field = value" per indented line, text values in angle brackets.
@@ -80,7 +100,7 @@ function getOqueryDistinctSyntaxError(
     if (!distinct) continue;
     const before = line.slice(0, distinct.index).trimEnd();
     const projectionDistinct = /(?:^|:)\s*(?:select)?\s*$/i.test(before);
-    const aggregateDistinct = /(?:^|[\s,(:])([A-Za-z_][A-Za-z0-9_.]*)\s*\(\s*$/i.exec(before);
+    const aggregateDistinct = /(?:^|[\s,(:.])([A-Za-z_][A-Za-z0-9_.]*)\s*\(\s*$/i.exec(before);
     if (projectionDistinct ||
         (aggregateDistinct && aggregateNames.has(aggregateDistinct[1]!.split(".").pop()!.toLocaleLowerCase())))
       continue;

@@ -4,7 +4,7 @@ import { projectionColumn, projectionsOf } from "./grid-statement";
 export type AggregateFunction = "Count" | "Sum" | "Avg" | "Min" | "Max";
 
 // One aggregate of a root or collection. `field` is omitted for Count(), which counts rows. `condition` is an OQuery predicate
-// that goes inside the aggregate (CountIf), so it filters only this aggregate and never the parent rows.
+// that goes in a Where(...) chain before the aggregate, so it filters only this aggregate and never the parent rows.
 // `hidden` keeps a custom field in the grouping without showing it: the compiled statement leaves it out, and it stays until the user deletes it.
 export type GridAggregate = { fn: AggregateFunction; field?: string; distinct?: boolean; condition?: string; alias: string; hidden?: boolean };
 
@@ -17,7 +17,7 @@ export type DetailColumn = { field: string; numeric: boolean };
 // `computed` are the custom fields of this collection. Their `expression` is written without the path: `Avg(Salary).Round(2)` is projected as `Employees.Avg(Salary).Round(2)`.
 export type CollectionNode = { path: string; condition?: string; aggregates: GridAggregate[]; details: DetailColumn[]; collapsed?: boolean; count?: boolean; computed?: ComputedColumn[] };
 
-// A column computed from aggregates, such as `(100.0 * Sum(LabResults.CountIf(IsAbnormal = <True>))) / NullIf(Sum(LabResults.Count()), <0>)`.
+// A column computed from aggregates, such as `(100.0 * LabResults.Where(IsAbnormal = <True>).Count()) / NullIf(LabResults.Count(), <0>)`.
 // `expression` is OQuery text; the server parses and validates it. A collection's computed column is relative to that collection.
 export type ComputedColumn = { expression: string; alias: string; hidden?: boolean };
 
@@ -25,12 +25,12 @@ export type ComputedColumn = { expression: string; alias: string; hidden?: boole
 // Only shown root aggregates group the rows; a collapsed collection just replaces its columns with its count.
 export type GroupedBuilder = { groupKeys: string[]; rootAggregates: GridAggregate[]; collections: CollectionNode[]; computed?: ComputedColumn[] };
 
-// Builds one aggregate call: `Count(distinct Id)`, `Visits.CountIf(Status = <Completed>)`, or `Orders.SumIf(Total, Status = <Completed>)`.
+// Builds one aggregate call: `Count(distinct Id)`, `Visits.Count()`, or `Visits.Where(Status = <Completed>).Count()`.
 function aggregateExpression(prefix: string, aggregate: GridAggregate, condition?: string): string {
   if (aggregate.distinct && !aggregate.field) throw new Error(`Aggregate ${aggregate.alias} needs a field when it is distinct.`);
-  const name = `${aggregate.fn}${condition ? "If" : ""}`;
-  const args = [aggregate.field ? `${aggregate.distinct ? "distinct " : ""}${aggregate.field}` : null, condition ?? null];
-  return `${prefix}${name}(${args.filter((part): part is string => part !== null).join(", ")})`;
+  const args = aggregate.field ? `${aggregate.distinct ? "distinct " : ""}${aggregate.field}` : "";
+  const call = `${aggregate.fn}(${args})`;
+  return condition ? `${prefix}Where(${condition}).${call}` : `${prefix}${call}`;
 }
 
 function expressionProjection(expression: string, alias: string | null): unknown {

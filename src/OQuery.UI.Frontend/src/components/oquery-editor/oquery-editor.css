@@ -59,6 +59,7 @@
 .query-oquery-protected-key { color: #c4b5fd; }
 .query-oquery-context-key { color: #f2c14e; }
 .query-oquery-highlight .query-oquery-context-key { color: #f2c14e; }
+.query-oquery-stage-reference-key { color: #7dd3fc !important; }
 .query-oquery-unknown-entity-text { color: #4b5563 !important; }
 .query-oquery-error-function { color: #ff5668 !important; background: #ff566826; border-radius: 2px; box-shadow: 0 0 0 1px #ff566880; }
 .query-builder-toolbar { display: flex; align-items: flex-start; gap: 16px; padding: 0; margin-bottom: 16px; border-bottom: 0; background: transparent; }

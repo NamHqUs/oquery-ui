@@ -497,8 +497,8 @@ export class InlineResultZones {
       const parts = column.split(".");
       for (let count = 1; count < parts.length; count += 1) addCollection(parts.slice(0, count).join("."));
     }
-    // A projection can name its collection without the column name showing it: Employees.PerformanceReviews.AvgIf(...) AS AverageRating.
-    // A projection can name its collection without the column name showing it: Employees.PerformanceReviews.AvgIf(...) AS AverageRating.
+    // A projection can name its collection without the column name showing it: Employees.PerformanceReviews.Where(...).Avg(Rating) AS AverageRating.
+    // A projection can name its collection without the column name showing it: Employees.PerformanceReviews.Where(...).Avg(Rating) AS AverageRating.
     const prefixesOfColumn = new Map<string, string[]>();
     const fieldPathOfColumn = new Map<string, string>();
     for (const projection of projectionsOf(entry.statement)) {

@@ -5,6 +5,7 @@ import type { FilterOperatorDefinition } from "./filter-operators";
 import type { InlineQueryResult } from "./oquery-inline-result";
 import type { GridSort, QueryResult } from "../../services/dynamic-query-service";
 import { getOQueryContextKeys } from "./oquery-context-colors";
+import { getOqueryStageReferenceKeys } from "./oquery-stages";
 import "./oquery-editor.css";
 import { getOQueryCompletions, type OQuerySuggestionEntity } from "./oquery-completions";
 import { getOqueryEnterEdit } from "./oquery-editor-enter";
@@ -218,6 +219,13 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
       range: getRange(model, match.start, match.end),
       options: { inlineClassName: "query-oquery-error-function" },
     }));
+    // A name that a later Select stage reads from the stage before it.
+    const stageReferenceDecorations = getOqueryStageReferenceKeys(text)
+      .filter((key) => !unknownLines.has(model.getPositionAt(key.start).lineNumber))
+      .map((key) => ({
+        range: getRange(model, key.start, key.end),
+        options: { inlineClassName: "query-oquery-stage-reference-key" },
+      }));
     // Run glyphs live in the fixed-width gutter, so showing them never shifts the text. Contexts of unknown entities get none.
     const runDecorations = latestRef.current.onExecuteContext
       ? getOqueryContextLenses(text)
@@ -245,7 +253,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
           };
         })
       : [];
-    decorationsRef.current?.set([...unknownEntityDecorations, ...contextDecorations, ...errorDecorations, ...runDecorations, ...resultFoldDecorations]);
+    decorationsRef.current?.set([...unknownEntityDecorations, ...contextDecorations, ...stageReferenceDecorations, ...errorDecorations, ...runDecorations, ...resultFoldDecorations]);
   };
 
   // Results sit under the last line of their context block (see InlineResultZones).

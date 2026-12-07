@@ -77,7 +77,7 @@ Products:
     Items.Sum(Quantity) UnitsSold,
     Items.Count(distinct Order.Id) OrderCount,
     Items.Sum(Quantity * UnitPrice - DiscountAmount).Round(2) NetRevenue
-  Order UnitsSold DESC
+  OrderBy UnitsSold DESC
   Take 10
 ```
 
