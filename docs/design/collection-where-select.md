@@ -1,6 +1,6 @@
 # Collection `Where` and `Select` (local filter)
 
-Status: Implemented. Filter chains (`Where(...).Count|Sum|Avg|Min|Max`), `Select` with and without group keys, bare filtered fields, the root form, and removal of `CountIf`/`SumIf`/`AvgIf`/`MinIf`/`MaxIf` from user text are in place. Saved queries that use the old text are migrated in the repo's demo fixtures; other saved text that uses the removed names is rejected with a migration message.
+Status: Implemented. Filter chains (`Where(...).Count|Sum|Avg|Min|Max`), `Select` with and without group keys, bare filtered fields, and the root form are in place. The `*If` functions (`CountIf`, `SumIf`, `AvgIf`, `MinIf`, `MaxIf`) remain supported alongside `Where`; an earlier removal was rolled back.
 
 ## Decisions
 
@@ -8,15 +8,12 @@ Status: Implemented. Filter chains (`Where(...).Count|Sum|Avg|Min|Max`), `Select
 | --- | --- | --- |
 | 1 | Grouped `Select` output | Row expansion (flat rows, parent fields repeated per group) |
 | 2 | Bare primitive after `Where` | Row expansion, one row per matching child |
-| 3 | `Where(p).Count()` / `Where(p).Sum(x)` | Not aliases. The `*If` family is removed, so `Where` plus an aggregate is the only form. |
-| 4 | Syntax | One consistent form: `Collection.Where(...).Select(...)` and `Collection.Where(...).Aggregate(...)`. Fewer functions to learn. |
-| 5 | Removal scope | Hard remove everywhere: engine function catalog, dialect templates, frontend completion and function catalog, docs, reports, and tests. |
-| 6 | Saved queries | Not migrated. Saved queries that use `*If` fail to parse after the change. |
+| 3 | `Where(p).Count()` / `Where(p).Sum(x)` | Not aliases. Both `Where` chains and the `*If` functions are supported, and they lower to the same SQL. |
+| 4 | Syntax | `Collection.Where(...).Select(...)` and `Collection.Where(...).Aggregate(...)` are added beside the `*If` functions. |
+| 5 | Scope | `*If` names stay in the engine function catalog, dialect templates, frontend completion, docs, and tests. |
+| 6 | Saved queries | Unchanged. Saved queries that use `*If` keep parsing as before. |
 
-Impact (breaking): `CountIf`, `SumIf`, `AvgIf`, `MinIf`, `MaxIf` are removed.
-This replaces the compatibility rule in
-[FUNCTION-ARGUMENTS.md](D:/SourceCode/Github/public/oquery-ui/oquery/FUNCTION-ARGUMENTS.md)
-(section 4), which must be revised in the same change.
+Impact: none on `*If`. `Where` chains are an additional form.
 
 Affected files (found by search): engine `OQuery.Core`, `OQuery.Abstracts`,
 `OQuery.SqlServer`, `OQuery.Db2`, and unit tests in `OQuery.UnitTest`; frontend
@@ -124,14 +121,11 @@ share one grouped source. The key is the canonical text of the predicate, so
 
 ## 7. Compatibility
 
-- Breaking: `CountIf`, `SumIf`, `AvgIf`, `MinIf`, `MaxIf` are removed. Saved
-  queries that use them fail to parse (decision 6).
-- Queries without `*If` and without `Where`/`Select` are unchanged.
+- Queries without `Where`/`Select` are unchanged. `*If` functions keep working as before.
 
 ## 8. Test plan
 
-- `Where(p).Count()` produces the same results as the removed `CountIf(p)` on every dialect (checked against the old expected values in the existing tests).
-- `*If` names are rejected by the parser with a clear error.
+- `Where(p).Count()` produces the same results as `CountIf(p)` on every dialect (checked against the same expected values in the existing tests).
 - `Select(Count(), Sum(x))` returns one row per parent with the same totals as the
   equivalent `*If` pair.
 - `Select(FirstName, Count())` returns one row per `(parent, FirstName)` and
