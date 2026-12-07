@@ -266,7 +266,7 @@ export function buildCascadeData(paths: CascadePathNode[], state: CascadeDataSta
       hierarchy: visibleHierarchy.get(target.entityName),
       lookupColumns: loadRecords.lookupColumnsFor?.(target.entityName, cascadeRelationOf(target)),
     };
-    records.replaceChildren(recordsGrid(target.entityName, grid, actions, target.key));
+    records.replaceChildren(recordsGrid(grid, actions, target.key));
     if (focusKey) restoreFocus(records, focusKey, caret);
   };
 

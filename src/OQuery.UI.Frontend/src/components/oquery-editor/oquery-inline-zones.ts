@@ -16,7 +16,8 @@ import {
   type InlineRowSelection,
 } from "./oquery-inline-result";
 import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
-import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_MIN_BODY_HEIGHT, DELETE_PREVIEW_MIN_HEIGHT, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
+import { buildDeletePreview, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
+import { clampDetailHeight, DETAIL_MIN_BODY_HEIGHT, DETAIL_MIN_HEIGHT } from "./result-grid/grid-detail-section";
 import type { CascadeDiagram } from "./result-grid/grid-delete-diagram";
 import type { DomainRelation, MetadataEntity } from "../domains/domain-model";
 import { toDiagramRelationships, toDiagramTables } from "../domains/entity-diagram/diagram-model";
@@ -110,8 +111,8 @@ export class InlineResultZones {
   private readonly anchorIds = new Map<string, string>();
   // Body height caps set by the splitter, kept while the context has a result.
   private readonly bodyHeights = new Map<string, number>();
-  // Delete preview heights set by the splitter under the panel, kept while the context has a result.
-  private readonly previewHeights = new Map<string, number>();
+  // Detail Section heights set by its edge and the splitter under the grid, kept while the context has a result.
+  private readonly detailHeights = new Map<string, number>();
   private zoneLayout = new Map<string, InlineZoneLayout>();
   private zoneContexts = new Map<string, string>();
 
@@ -245,7 +246,7 @@ export class InlineResultZones {
         this.relationStates.delete(name);
         this.collapsed.delete(name);
         this.bodyHeights.delete(name);
-        this.previewHeights.delete(name);
+        this.detailHeights.delete(name);
         this.dropLookup(name);
       }
     }
@@ -254,7 +255,7 @@ export class InlineResultZones {
       this.modes.clear();
       this.collapsed.clear();
       this.bodyHeights.clear();
-      this.previewHeights.clear();
+      this.detailHeights.clear();
     }
     // Monaco supports resizing/repositioning the original zone through layoutZone; do not detach its host.
     const kept = new Map<string, InlineZoneLayout>();
@@ -299,8 +300,8 @@ export class InlineResultZones {
     return splitter;
   }
 
-  // The splitter under the grid body. With no cascade preview, it moves the body's bottom edge; dragging to the full height removes the cap.
-  // With a preview open, it sits under the panel and sets the panel's height, with no upper limit; the grid body does not move.
+  // The splitter under the grid body. With no open Detail Section, it moves the body's bottom edge; dragging to the full height removes the cap.
+  // With a section open, it sits under the section and sets its height, with no upper limit; the grid body does not move.
   startSplitterDrag(event: PointerEvent, contextName: string): void {
     const started = this.views.get(contextName);
     if (event.button !== 0 || !started || started.collapsed || this.lookups.has(contextName)) return;
@@ -308,12 +309,12 @@ export class InlineResultZones {
     const splitter = event.currentTarget as HTMLElement;
     splitter.setPointerCapture(event.pointerId);
     const startY = event.clientY;
-    const previewStart = started.view.previewHeight;
+    const detailStart = started.view.detailHeight;
     const startMain = started.view.mainHeight;
     const fullMain = started.view.fullMainHeight;
     const onMove = (move: PointerEvent) => {
-      if (previewStart !== undefined) {
-        this.previewHeights.set(contextName, clampDeletePreviewHeight(previewStart + move.clientY - startY));
+      if (detailStart !== undefined) {
+        this.detailHeights.set(contextName, clampDetailHeight(detailStart + move.clientY - startY));
       } else {
         const next = Math.min(fullMain, Math.max(0, startMain + move.clientY - startY));
         if (next >= fullMain) this.bodyHeights.delete(contextName);
@@ -334,24 +335,24 @@ export class InlineResultZones {
     splitter.addEventListener("pointercancel", onUp);
   }
 
-  // The top edge of the delete panel resizes the two areas in opposite directions.
-  // Their combined height stays fixed, so the bottom of the delete panel does not move.
-  private startPreviewEdgeDrag(event: PointerEvent, contextName: string): void {
+  // The top edge of the Detail Section resizes the two areas in opposite directions, for any panel it holds.
+  // Their combined height stays fixed, so the bottom of the section does not move.
+  private startDetailEdgeDrag(event: PointerEvent, contextName: string): void {
     const started = this.views.get(contextName);
     if (event.button !== 0 || !started || started.collapsed || this.lookups.has(contextName)) return;
     event.preventDefault();
     const startY = event.clientY;
     const startMain = started.view.mainHeight;
     const fullMain = started.view.fullMainHeight;
-    const startPreview = started.view.previewHeight ?? 0;
-    const totalHeight = startMain + startPreview;
+    const startDetail = started.view.detailHeight ?? 0;
+    const totalHeight = startMain + startDetail;
     const move = (current: PointerEvent) => {
-      const maxMain = Math.min(fullMain, totalHeight - DELETE_PREVIEW_MIN_HEIGHT);
-      const nextMain = Math.min(maxMain, Math.max(DELETE_PREVIEW_MIN_BODY_HEIGHT, startMain + current.clientY - startY));
-      const nextPreview = totalHeight - nextMain;
+      const maxMain = Math.min(fullMain, totalHeight - DETAIL_MIN_HEIGHT);
+      const nextMain = Math.min(maxMain, Math.max(DETAIL_MIN_BODY_HEIGHT, startMain + current.clientY - startY));
+      const nextDetail = totalHeight - nextMain;
       if (nextMain >= fullMain) this.bodyHeights.delete(contextName);
       else this.bodyHeights.set(contextName, Math.round(nextMain));
-      this.previewHeights.set(contextName, clampDeletePreviewHeight(nextPreview));
+      this.detailHeights.set(contextName, clampDetailHeight(nextDetail));
       // A rebuild replaces the view object, so the current one is marked, not the one captured at pointer-down.
       const latest = this.views.get(contextName);
       if (latest) latest.dirty = true;
@@ -418,6 +419,10 @@ export class InlineResultZones {
       onColumnReorder: isSelectedText ? undefined : (columns) => props().onReorderInlineColumns?.(contextName, columns),
       drawer: this.lookupDrawerFor(contextName),
       deletePreview: previewState && this.deletePreviewFor(previewState),
+      detailHeight: this.detailHeights.get(contextName),
+      onDetailResize: (event) => this.startDetailEdgeDrag(event, contextName),
+      // One Detail Section is open at a time: opening Compare closes Explore Relations.
+      onCloseRelations: () => props().onCancelDeletePreview?.(),
       currentSorts: () => props().inlineResults?.[contextName]?.sqlSource?.sorts ?? [],
     });
   }
@@ -432,9 +437,9 @@ export class InlineResultZones {
     const { domain } = this.host.getProps();
     return buildDeletePreview({
       ...state,
-      height: this.previewHeights.get(state.contextName),
+      height: this.detailHeights.get(state.contextName),
       diagram: cascadeDiagramOf(domain.entities, domain.relations, state),
-      onResizeStart: (event) => this.startPreviewEdgeDrag(event, state.contextName),
+      onResizeStart: (event) => this.startDetailEdgeDrag(event, state.contextName),
       onConfirm: () => this.host.getProps().onConfirmDeletePreview?.(),
       onCancel: () => this.host.getProps().onCancelDeletePreview?.(),
     });

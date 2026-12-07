@@ -469,6 +469,39 @@ describe("result grid", () => {
     expect(selected.node.querySelector(".query-oquery-inline-tools")?.textContent).not.toContain("Clear");
   });
 
+  it("compares selected rows offline: differences only by default, all columns on request, with null distinct from empty", () => {
+    clearInlineChanges("Grid");
+    const data = { ...entry, result: { ...entry.result!, rows: [["1", "2", "Alice", null, "1993-01-01T00:00"], ["2", "2", "Alice", "", "1993-01-01T00:00"]] } };
+    const { node, actions } = render(data);
+    expect(node.querySelector(".query-oquery-inline-tools")?.textContent).not.toContain("Compare");
+    for (const label of ["Select row 1", "Select row 2"]) {
+      const box = node.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+      box.checked = true;
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const selected = render(data, actions);
+    button(selected.node, "Compare").click();
+    const shown = render(data, actions);
+    const headers = () => Array.from(shown.node.querySelectorAll<HTMLElement>(".query-oquery-inline-compare thead th")).map((th) => th.textContent);
+    expect(headers()).toEqual(["Row", "Id", "IsMale"]);
+    expect(shown.node.querySelector(".query-oquery-inline-compare tbody td.is-null")?.textContent).toBe("NULL");
+    button(shown.node, "All columns").click();
+    const all = render(data, actions);
+    expect(Array.from(all.node.querySelectorAll<HTMLElement>(".query-oquery-inline-compare thead th")).map((th) => th.textContent)).toEqual(["Row", "Id", "SchoolId", "Name", "IsMale", "Birthday"]);
+    expect(all.node.querySelector<HTMLElement>(".query-oquery-inline-compare thead th[data-column='Name']")!.classList.contains("is-differs")).toBe(false);
+    expect(all.node.querySelector<HTMLElement>(".query-oquery-inline-compare thead th[data-column='IsMale']")!.classList.contains("is-differs")).toBe(true);
+  });
+
+  it("closes the comparison when fewer than two rows stay selected", () => {
+    clearInlineChanges("Grid");
+    const { node, actions } = render();
+    const box = node.querySelector<HTMLInputElement>('[aria-label="Select row 1"]')!;
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(node.querySelector(".query-oquery-inline-tools")?.textContent).not.toContain("Compare");
+    expect(render(entry, actions).node.querySelector(".query-oquery-inline-compare")).toBeNull();
+  });
+
   it("renders a compact grid read-only without save and delete handlers", () => {
     const { node } = render(entry, callbacks(), { variant: "compact", onSaveChanges: undefined, onDeleteRows: undefined });
     expect(node.querySelector(".query-oquery-inline-mode")).toBeNull();

@@ -40,6 +40,8 @@ const ICONS = {
   download: [["path", { d: "M12 4v12m0 0-5-5m5 5 5-5M5 20h14" }]],
   trash: [["path", { d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" }]],
   "explore-data": [["rect", { x: "3", y: "4", width: "13", height: "11", rx: "2" }], ["path", { d: "M3 9h13M8 9v6m5-6v6" }], ["circle", { cx: "17.5", cy: "16.5", r: "3.5" }], ["path", { d: "m20 19 2 2" }]],
+  // Two side-by-side records, for comparing the selected rows.
+  compare: [["rect", { x: "3", y: "4", width: "7", height: "16", rx: "1" }], ["rect", { x: "14", y: "4", width: "7", height: "16", rx: "1" }]],
   edit: [["path", { d: "M12 20h9" }], ["path", { d: "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" }]],
   // A custom (computed or aggregate) field.
   function: [["path", { d: "M18 4H7l6 8-6 8h11" }]],

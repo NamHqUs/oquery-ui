@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ResultGridDeleteNode } from "../../../services/result-grid-service";
 import type { TableDataJson } from "../../../services/dynamic-query-service";
-import { buildDeletePreview, clampDeletePreviewHeight, DELETE_PREVIEW_DEFAULT_HEIGHT, DELETE_PREVIEW_MIN_HEIGHT } from "./grid-delete-preview";
+import { clampDetailHeight, DETAIL_DEFAULT_HEIGHT, DETAIL_MIN_HEIGHT } from "./grid-detail-section";
+import { buildDeletePreview } from "./grid-delete-preview";
 import { buildCascadePaths, buildCascadeData, cascadeNodeLabel, clampCascadeTreeWidth, createCascadeDataState, CASCADE_TREE_MAX_WIDTH, CASCADE_TREE_MIN_WIDTH } from "./grid-delete-tree";
 import { cascadeHierarchyOf, offlineRecordsLoader, recordsGrid, createRecordsGridState } from "./grid-delete-records";
 import { deletedOnly } from "./grid-delete-diagram";
@@ -89,27 +90,36 @@ describe("buildDeletePreview", () => {
     expect(nodes).toEqual(["Items", "Lines › OrderLines"]);
   });
 
+  it("renders the records grid for a selected path in the Data view", async () => {
+    const { node } = buildDeletePreview(options());
+    viewsOf(node)[1].click();
+    [...node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1].click();
+    await settle();
+    await settle();
+    expect(node.querySelector(".query-oquery-inline-delete-data .query-oquery-inline-delete-grid-bar")).toBeNull();
+    expect(node.querySelector(".query-oquery-inline-delete-data table")).not.toBeNull();
+    expect(node.querySelectorAll(".query-oquery-inline-delete-data tbody tr").length).toBeGreaterThan(0);
+  });
+
   it("shows the records of the selected path, and keeps the selection when the panel is rebuilt", () => {
     const callbacks = options();
     const first = buildDeletePreview(callbacks);
     viewsOf(first.node)[1].click();
     [...first.node.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-delete-node")][1].click();
-    expect(first.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
     expect(first.node.querySelector(".query-oquery-inline-delete-grid-meta")).toBeNull();
 
     const rebuilt = buildDeletePreview(callbacks);
     expect(viewsOf(rebuilt.node)[1].getAttribute("aria-pressed")).toBe("true");
-    expect(rebuilt.node.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
   });
 
   it("uses the height the bottom splitter set, with a minimum and no upper limit, and starts the top-edge drag", () => {
     const callbacks = options();
-    expect(buildDeletePreview(callbacks).height).toBe(DELETE_PREVIEW_DEFAULT_HEIGHT);
+    expect(buildDeletePreview(callbacks).height).toBe(DETAIL_DEFAULT_HEIGHT);
     const { height, node } = buildDeletePreview({ ...callbacks, height: 900 });
     expect(height).toBe(900);
     expect(node.style.height).toBe("900px");
-    expect(clampDeletePreviewHeight(10)).toBe(DELETE_PREVIEW_MIN_HEIGHT);
-    const splitter = node.querySelector<HTMLElement>(".query-oquery-inline-delete-splitter")!;
+    expect(clampDetailHeight(10)).toBe(DETAIL_MIN_HEIGHT);
+    const splitter = node.querySelector<HTMLElement>(".query-oquery-inline-detail-splitter")!;
     splitter.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: 500, button: 0 }));
     expect(callbacks.onResizeStart).toHaveBeenCalledTimes(1);
   });
@@ -118,22 +128,34 @@ describe("buildDeletePreview", () => {
     const callbacks = options();
     const { node } = buildDeletePreview(callbacks);
     buttonNamed(node, "Delete all")?.click();
-    buttonNamed(node, "Cancel")?.click();
+    node.querySelector<HTMLButtonElement>(".query-oquery-inline-detail-close")?.click();
     expect(callbacks.onConfirm).toHaveBeenCalledTimes(1);
     expect(callbacks.onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Delete and hides Cancel while the delete runs", () => {
+  it("puts the view switcher at the left of the head and Delete all before the close icon", () => {
+    const { node } = buildDeletePreview(options());
+    const head = [...node.querySelectorAll<HTMLElement>(".query-oquery-inline-detail-head > *")];
+    expect(head[0].className.split(" ")[0]).toBe("query-oquery-inline-detail-switcher");
+    const tools = [...node.querySelectorAll<HTMLElement>(".query-oquery-inline-detail-tools > *")];
+    expect(tools.map((control) => control.className.split(" ")[0])).toEqual([
+      "query-oquery-inline-detail-actions",
+      "query-oquery-inline-tool",
+    ]);
+  });
+
+  it("disables Delete and hides the close icon while the delete runs", () => {
     const { node } = buildDeletePreview(options({ progress: "Deleting selected records…" }));
-    expect(buttonNamed(node, "Cancel")).toBeUndefined();
+    expect(node.querySelector(".query-oquery-inline-detail-close")).toBeNull();
+
     const confirm = node.querySelector<HTMLButtonElement>(".button.danger");
     expect(confirm?.disabled).toBe(true);
-    expect(node.querySelector(".query-oquery-inline-delete-summary")?.textContent).toBe("Deleting selected records…");
+    expect(node.querySelector(".query-oquery-inline-detail-summary")?.textContent).toBe("Deleting selected records…");
   });
 
   it("counts only the tables with records to delete in the plan summary", () => {
     const { node } = buildDeletePreview(options({ entities: [...entities, { entityName: "Empty", count: 0, columns: ["Id"] }] }));
-    expect(node.querySelector(".query-oquery-inline-delete-summary")?.textContent).toBe("3 records · 2 tables");
+    expect(node.querySelector(".query-oquery-inline-detail-summary")?.textContent).toBe("3 records · 2 tables");
   });
 });
 
@@ -178,7 +200,7 @@ describe("cascade Data view", () => {
 
     const selectedRows = view.querySelectorAll<HTMLElement>(".query-oquery-inline-delete-node-row");
     expect(selectedRows[1]!.getAttribute("aria-selected")).toBe("true");
-    expect(view.querySelector(".query-oquery-inline-delete-grid-title")?.textContent).toBe("OrderLines");
+    expect(view.querySelector(".query-oquery-inline-delete-grid-title")).toBeNull();
   });
 
   it("collapses a tree node and hides its children until it is expanded again", () => {
@@ -276,7 +298,6 @@ describe("cascade Data view", () => {
     await settle();
     expect(records).toHaveBeenLastCalledWith("Lines", expect.arrayContaining([{ Id: "10" }]), expect.objectContaining({ page: 1, pageSize: 20 }), { parentEntity: "Items", relation: "Children" });
     expect(view.querySelectorAll(".query-oquery-inline-delete-records tbody tr")).toHaveLength(20);
-    expect(view.querySelector(".query-oquery-inline-delete-pager-range")?.textContent).toBe("Showing top 20 of 25");
     expect(view.querySelector('[aria-label="Next page"]')).toBeNull();
   });
 
@@ -584,7 +605,7 @@ describe("offlineRecordsLoader", () => {
     const state = createRecordsGridState();
     state.last = unfiltered;
     const onChange = vi.fn();
-    const grid = recordsGrid("Items", state, { onChange, onToggle: vi.fn() }, "items");
+    const grid = recordsGrid(state, { onChange, onToggle: vi.fn() }, "items");
     const numberFilter = grid.querySelector<HTMLInputElement>('[aria-label="Filter Id"]')!;
     expect(grid.querySelector("select")).toBeNull();
     expect(numberFilter.placeholder).toBe("e.g. = 3");

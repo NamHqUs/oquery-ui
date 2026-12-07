@@ -1,4 +1,4 @@
-import type { InlineCellChange, InlineRowSelection } from "./grid-types";
+import type { CompareMode, InlineCellChange, InlineRowSelection } from "./grid-types";
 import type { GroupedBuilder } from "./grouped-builder";
 import type { QueryStatementJson } from "../../../services/dynamic-query-service";
 
@@ -13,6 +13,8 @@ export class GridUiState {
   readonly changes = new Map<string, InlineCellChange>();
   readonly selection = new Map<number, InlineRowSelection>();
   changedOnly = false;
+  // The compare panel under the root grid is open in this mode. Needs at least two selected rows; the grid closes it otherwise.
+  compare: CompareMode | undefined;
   // The column whose filter input takes focus, with its text selected, the next time the grid shows its filter row. Cleared once used.
   focusFilter?: string;
   // The filter row is shown by default; the user can hide it. Applied filters still apply while it is hidden.

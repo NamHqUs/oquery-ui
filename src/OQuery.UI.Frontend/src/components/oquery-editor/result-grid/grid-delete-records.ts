@@ -273,8 +273,8 @@ export type RecordsGridActions = {
   lookupColumns?: ReadonlySet<string>;
 };
 
-// The records of one tree path: a title, a filter row, the page of rows, and a pager.
-export function recordsGrid(title: string, grid: RecordsGridState, actions: RecordsGridActions, focusKey: string): HTMLElement {
+// The records of one tree path: a filter row and the page of rows.
+export function recordsGrid(grid: RecordsGridState, actions: RecordsGridActions, focusKey: string): HTMLElement {
   const { onChange } = actions;
   const result = grid.last;
   const columns = result?.columns ?? [];
@@ -283,18 +283,9 @@ export function recordsGrid(title: string, grid: RecordsGridState, actions: Reco
   const filterCount = Object.values(view.filters).filter((text) => text.trim() !== "").length;
   const pages = Math.max(1, Math.ceil(total / view.pageSize));
   const first = (view.page - 1) * view.pageSize;
-  const to = Math.min(first + view.pageSize, total);
   const sort = view.sorts[0];
 
   const wrap = el("div", "query-oquery-inline-delete-grid");
-  const bar = el("div", "query-oquery-inline-delete-grid-bar");
-  const shown = result ? result.rows.length : 0;
-  const range = grid.loading && result ? "Loading…" : total > shown ? `Showing top ${shown} of ${total}` : `Showing ${shown} of ${total}`;
-  bar.append(
-    el("strong", "query-oquery-inline-delete-grid-title", title),
-    el("span", "query-oquery-inline-delete-pager-range", range),
-  );
-
   const scroller = el("div", "query-oquery-inline-delete-grid-scroll");
   const table = el("table", "query-oquery-inline-delete-table");
   const thead = el("thead");
@@ -383,7 +374,7 @@ export function recordsGrid(title: string, grid: RecordsGridState, actions: Reco
   scroller.append(table);
 
 
-  wrap.append(bar, scroller);
+  wrap.append(scroller);
   return wrap;
 }
 

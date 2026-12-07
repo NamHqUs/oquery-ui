@@ -1000,9 +1000,68 @@
   color: var(--grid-danger);
 }
 
-/* ---- Action bar ---- */
+/* ---- Row compare ---- */
 
-.query-oquery-inline-delete-preview {
+/* The Detail Section supplies the panel frame, head and body; the compare content only scrolls inside it. */
+.query-oquery-inline-compare {
+  height: 100%;
+  overflow: auto;
+}
+
+.query-oquery-inline-compare-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.query-oquery-inline-compare-table th,
+.query-oquery-inline-compare-table td {
+  height: var(--inline-row-height);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--grid-border);
+  box-sizing: border-box;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.query-oquery-inline-compare-table thead th {
+  position: sticky;
+  top: 0;
+  height: var(--inline-column-head-height);
+  background: var(--grid-surface);
+  font-weight: 600;
+}
+
+.query-oquery-inline-compare-table .query-oquery-inline-compare-row {
+  color: var(--grid-muted);
+  text-align: right;
+}
+
+.query-oquery-inline-compare-table .is-differs {
+  background: rgba(255, 188, 94, .16);
+  color: #ffd79a;
+}
+
+.query-oquery-inline-compare-table thead th.is-differs {
+  background: #3a3020;
+}
+
+.query-oquery-inline-compare-table .is-null {
+  color: var(--grid-muted);
+  font-style: italic;
+}
+
+.query-oquery-inline-compare-message {
+  height: var(--inline-row-height);
+  margin: 0;
+  padding: 0 10px;
+  color: var(--grid-muted);
+  line-height: var(--inline-row-height);
+}
+
+/* ---- Detail Section (shared by Explore Relations and Compare) ---- */
+
+.query-oquery-inline-detail {
   position: absolute;
   left: 0;
   right: 0;
@@ -1016,8 +1075,7 @@
   font-size: 12px;
 }
 
-.query-oquery-inline-delete-head,
-.query-oquery-inline-delete-foot {
+.query-oquery-inline-detail-head {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1026,18 +1084,13 @@
   box-sizing: border-box;
 }
 
-.query-oquery-inline-delete-foot {
-  justify-content: flex-end;
-  height: 36px;
-}
-
 /* The title stays on one line; the summary gives up its width first and is truncated when the panel is narrow. */
-.query-oquery-inline-delete-head > strong {
+.query-oquery-inline-detail-head > strong {
   flex: none;
   white-space: nowrap;
 }
 
-.query-oquery-inline-delete-summary {
+.query-oquery-inline-detail-summary {
   min-width: 0;
   overflow: hidden;
   color: var(--grid-muted);
@@ -1045,19 +1098,31 @@
   text-overflow: ellipsis;
 }
 
-.query-oquery-inline-delete-views {
+.query-oquery-inline-detail-tools {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   margin-left: auto;
 }
 
-.query-oquery-inline-result .query-oquery-inline-delete-views .query-oquery-inline-mode {
+.query-oquery-inline-detail-switcher {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.query-oquery-inline-result .query-oquery-inline-detail-switcher .query-oquery-inline-mode {
   padding: 0 14px !important;
 }
 
-.query-oquery-inline-delete-splitter {
+.query-oquery-inline-detail-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.query-oquery-inline-detail-splitter {
   position: absolute;
   top: -3px;
   left: 0;
@@ -1067,11 +1132,11 @@
   z-index: 2;
 }
 
-.query-oquery-inline-delete-splitter:hover {
+.query-oquery-inline-detail-splitter:hover {
   background: var(--grid-border-strong);
 }
 
-.query-oquery-inline-delete-body {
+.query-oquery-inline-detail-body {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -1381,25 +1446,6 @@
   min-height: 0;
 }
 
-.query-oquery-inline-delete-grid-bar {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  height: 28px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  border-bottom: 1px solid var(--grid-border);
-  overflow: hidden;
-}
-
-.query-oquery-inline-delete-grid-title {
-  color: var(--grid-text);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .query-oquery-inline-delete-grid-meta {
   color: var(--grid-muted);
   white-space: nowrap;
@@ -1409,11 +1455,6 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-}
-
-.query-oquery-inline-delete-pager-range {
-  color: var(--grid-muted);
-  white-space: nowrap;
 }
 
 .query-oquery-inline-delete-empty {
@@ -1634,7 +1675,7 @@
 
 /* The cascade panel is a separate task surface: a warm warning rail, a
    navigable relation tree, and a readable records table. */
-.query-oquery-inline-delete-preview {
+.query-oquery-inline-detail {
   border-top: 2px solid #344563;
   background:
     linear-gradient(180deg, rgba(255, 188, 94, .055), transparent 34%),
@@ -1642,7 +1683,7 @@
   box-shadow: 0 -12px 26px rgba(0, 0, 0, .2);
 }
 
-.query-oquery-inline-delete-head {
+.query-oquery-inline-detail-head {
   height: calc(var(--inline-head-height) + 2px);
   min-height: 0;
   padding: 0 10px;
@@ -1650,7 +1691,7 @@
   border-bottom: 1px solid #344563;
 }
 
-.query-oquery-inline-delete-head > strong {
+.query-oquery-inline-detail-head > strong {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1658,7 +1699,7 @@
   letter-spacing: .02em;
 }
 
-.query-oquery-inline-delete-head > strong::before {
+.query-oquery-inline-detail-head > strong::before {
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1667,7 +1708,7 @@
   content: "";
 }
 
-.query-oquery-inline-delete-actions {
+.query-oquery-inline-detail-actions {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1675,7 +1716,7 @@
   margin-left: auto;
 }
 
-.query-oquery-inline-delete-actions .button {
+.query-oquery-inline-detail-actions .button {
   min-height: 28px;
   height: 28px;
   padding: 4px 10px !important;
@@ -1683,28 +1724,28 @@
   font-size: 11px;
 }
 
-.query-oquery-inline-delete-summary {
+.query-oquery-inline-detail-summary {
   color: #b6b5b4;
   font-size: 11px;
 }
 
 /* Use the same neutral segmented-control treatment as the root Data/SQL/OQuery switch. */
-.query-oquery-inline-delete-views {
+.query-oquery-inline-detail-switcher {
   padding: 3px;
   border-color: #344563;
   background: #101827;
 }
 
-.query-oquery-inline-result .query-oquery-inline-delete-views .query-oquery-inline-mode {
+.query-oquery-inline-result .query-oquery-inline-detail-switcher .query-oquery-inline-mode {
   min-width: 72px;
   color: var(--grid-muted);
 }
 
-.query-oquery-inline-result .query-oquery-inline-delete-views .query-oquery-inline-mode:hover {
+.query-oquery-inline-result .query-oquery-inline-detail-switcher .query-oquery-inline-mode:hover {
   color: var(--grid-text);
 }
 
-.query-oquery-inline-result .query-oquery-inline-delete-views .query-oquery-inline-mode[aria-pressed="true"] {
+.query-oquery-inline-result .query-oquery-inline-detail-switcher .query-oquery-inline-mode[aria-pressed="true"] {
   background: linear-gradient(180deg, #536fae, #405b94);
   color: #fff;
   box-shadow: 0 2px 6px rgba(0, 0, 0, .22);
@@ -1747,23 +1788,12 @@
 }
 
 .query-oquery-inline-delete-records {
-  padding: 10px 12px 0;
+  padding: 0;
+  margin: 0;
   background: #101827;
 }
 
-.query-oquery-inline-delete-grid-bar {
-  min-height: 28px;
-  padding: 0 2px 7px;
-}
-
-.query-oquery-inline-delete-grid-title {
-  color: #f1f4fb;
-  font-size: 12px;
-  letter-spacing: .01em;
-}
-
-.query-oquery-inline-delete-grid-meta,
-.query-oquery-inline-delete-pager-range {
+.query-oquery-inline-delete-grid-meta {
   color: #9aa8c2;
   font-size: 11px;
 }
@@ -1792,27 +1822,6 @@
   border-color: #334562;
   border-radius: 4px;
   background: #101827;
-}
-
-.query-oquery-inline-delete-foot {
-  height: 38px;
-  padding: 0 10px;
-  border-top: 1px solid #2c3850;
-  background: #151d2d;
-}
-
-.query-oquery-inline-delete-foot .button {
-  min-height: 28px;
-  height: 28px;
-  padding: 4px 10px !important;
-  border-radius: 4px;
-  font-size: 11px;
-}
-
-.query-oquery-inline-delete-foot .button.danger {
-  border-color: #9d5054;
-  background: linear-gradient(180deg, #8b454b, #71373e);
-  box-shadow: 0 3px 9px rgba(112, 37, 44, .25);
 }
 
 /* The editor already provides the visual boundary for the result zone. */
@@ -1900,19 +1909,19 @@
 }
 
 @media (max-width: 720px) {
-  .query-oquery-inline-delete-head {
+  .query-oquery-inline-detail-head {
     flex-wrap: wrap;
     height: auto;
     padding-top: 8px;
     padding-bottom: 8px;
   }
 
-  .query-oquery-inline-delete-summary {
+  .query-oquery-inline-detail-summary {
     order: 3;
     flex-basis: 100%;
   }
 
-  .query-oquery-inline-delete-views {
+  .query-oquery-inline-detail-tools {
     margin-left: auto;
   }
 

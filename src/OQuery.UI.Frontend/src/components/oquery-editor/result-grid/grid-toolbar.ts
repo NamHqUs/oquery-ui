@@ -246,6 +246,26 @@ function buildTools(context: ToolbarContext): HTMLElement {
     tools.append(sortButton);
     overflowCandidates.push({ key: "sort", button: sortButton });
   }
+  if (options.variant !== "compact" && state.selection.size > 1) {
+    // The comparison runs on the rows in the grid, so it needs no server call. Lookup Records grids do not offer it.
+    const comparing = state.compare !== undefined;
+    tools.prepend(button({
+      className: "query-oquery-inline-tool",
+      label: "Compare",
+      text: "Compare",
+      title: comparing ? "Close the comparison of the selected rows" : `Compare the ${state.selection.size} selected rows`,
+      iconName: "compare",
+      iconSize: 13,
+      pressed: comparing,
+      disabled: locked,
+      onClick: () => {
+        state.compare = comparing ? undefined : "differences";
+        // One Detail Section is open at a time: opening Compare closes Explore Relations.
+        if (!comparing) options.onCloseRelations?.();
+        options.onModeChange("data");
+      },
+    }));
+  }
   if (options.onDeleteRows && state.selection.size > 0) {
     const count = state.selection.size;
     tools.prepend(button({
@@ -256,7 +276,11 @@ function buildTools(context: ToolbarContext): HTMLElement {
       iconName: "explore-data",
       iconSize: 13,
       disabled: locked,
-      onClick: () => options.onDeleteRows?.([...state.selection.values()]),
+      onClick: () => {
+        // One Detail Section is open at a time: Explore Relations replaces the comparison.
+        state.compare = undefined;
+        options.onDeleteRows?.([...state.selection.values()]);
+      },
     }));
   }
   const filtersButton = tools.querySelector<HTMLButtonElement>(".query-oquery-inline-tool[aria-label='Filters']");

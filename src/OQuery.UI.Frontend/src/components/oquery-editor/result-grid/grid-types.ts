@@ -37,7 +37,7 @@ export function displayedTextOf(entry: InlineQueryResult, mode: InlineResultMode
   return null;
 }
 // openRelations reopens the Relations popup on this view, when the grid has one. The editor calls it after a rebuild that kept the popup open.
-export type InlineResultView = { node: HTMLElement; height: number; mainHeight: number; fullMainHeight: number; previewHeight?: number; openRelations?: () => void };
+export type InlineResultView = { node: HTMLElement; height: number; mainHeight: number; fullMainHeight: number; detailHeight?: number; openRelations?: () => void };
 
 // A null value is a database NULL; it is what a Boolean editor's NULL state and a cleared datetime produce.
 export type InlineCellChange = {
@@ -49,6 +49,8 @@ export type InlineCellChange = {
   rowValues: Record<string, string>;
 };
 export type InlineRowSelection = { rowIndex: number; keyValues: Record<string, string> };
+// "differences" shows only the columns whose values differ among the selected records; "all" shows every column and highlights the differing ones.
+export type CompareMode = "differences" | "all";
 
 export type InlineLookupOptions = {
   targetFor: (column: string) => LookupTarget | null;
@@ -159,8 +161,14 @@ export type InlineGridOptions = {
   lookup?: InlineLookupOptions;
   relationPicker?: InlineRelationPicker;
   drawer?: InlineLookupDrawer;
-  // The cascade delete preview under the root grid. Undefined when no delete is being reviewed.
+  // The cascade delete preview under the root grid. Undefined when no delete is being reviewed. It is the Detail Section's Explore Relations panel.
   deletePreview?: InlineDeletePreview;
+  // The Detail Section's height the zone keeps for this context. Undefined uses the panel's default.
+  detailHeight?: number;
+  // Starts a drag of the Detail Section's top edge. The zone moves the boundary between the grid body and the section.
+  onDetailResize?: (event: PointerEvent) => void;
+  // Closes the Explore Relations panel. Opening Compare calls it, because one Detail Section is open at a time.
+  onCloseRelations?: () => void;
   attach?: InlineAttachOptions;
   // The sorts the user has asked for, read when a header is clicked. A reload may not have replaced entry yet.
   currentSorts?: () => GridSort[];

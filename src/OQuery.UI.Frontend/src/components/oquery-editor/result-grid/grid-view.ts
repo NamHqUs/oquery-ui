@@ -4,6 +4,8 @@ import { GridPopover } from "./grid-popover";
 import { openRelationPicker } from "./grid-relation-picker";
 import { gridState } from "./grid-state";
 import { buildActionBar } from "./grid-actions";
+import { buildComparePanel, planCompare } from "./grid-compare";
+import { clampDetailHeight } from "./grid-detail-section";
 import { highlightInto } from "./grid-highlight";
 import { buildGridBody, showsMasterRow } from "./grid-table";
 import { buildToolbar } from "./grid-toolbar";
@@ -100,6 +102,8 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const variant = options.variant ?? "full";
   const { entry, contextName } = options;
   const state = gridState(contextName);
+  // The comparison needs two selected rows; with fewer, it closes.
+  if (state.selection.size < 2) state.compare = undefined;
   const loading = entry.status === "loading";
   const showTable = mode === "data" && entry.status !== "failed" && entry.result !== null;
   const appliedFilters = entry.sqlSource?.columnFilters ?? {};
@@ -114,7 +118,14 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const hasMasterRow = showTable && mode === "data" && showsMasterRow(entry.result?.columns ?? [], options.collections);
   const drawer = showTable ? options.drawer : undefined;
   // A collapsed grid has no rows to review a delete against, so its preview waits until the grid opens again.
-  const preview = collapsed ? undefined : options.deletePreview;
+  const relations = collapsed ? undefined : options.deletePreview;
+  // The comparison is offered on the full root grid only. It reads the rows the grid already holds. One Detail Section is open at a time,
+  // so Compare waits while Explore Relations is open.
+  const compare = !relations && state.compare && showTable && !collapsed && variant === "full" && entry.result
+    ? planCompare(entry.result, [...state.selection.keys()], state.compare)
+    : undefined;
+  const compareHeight = compare ? clampDetailHeight(options.detailHeight ?? compare.height) : undefined;
+  const detailHeight = relations?.height ?? compareHeight;
   // An open lookup locks the whole root grid; its inert state and dimming are applied by setInlineResultLoading and the CSS.
   const locked = !!drawer;
   const layout = computeGridLayout({
@@ -129,7 +140,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     hasActions,
     masterHeight: hasMasterRow ? INLINE_MASTER_HEIGHT : 0,
     drawerHeight: drawer?.height,
-    previewHeight: preview?.height,
+    detailHeight,
     maxBodyHeight: options.maxBodyHeight,
   });
 
@@ -212,13 +223,27 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     const bar = buildActionBar(options);
     if (bar) node.append(bar);
   }
-  if (preview) {
+  if (compare && entry.result && compareHeight !== undefined) {
+    const detail = buildComparePanel(entry.result, compare, {
+      onModeChange: (mode) => {
+        state.compare = mode;
+        options.onModeChange("data");
+      },
+      onClose: () => {
+        state.compare = undefined;
+        options.onModeChange("data");
+      },
+      onResizeStart: options.onDetailResize ?? (() => undefined),
+    }, compareHeight);
+    detail.node.style.top = `${layout.detailTop}px`;
+    node.append(detail.node);
+  }
+  if (relations) {
     // Positioned under the content so a lookup overlay or the action bar never covers it.
-    // Positioned under the content so a lookup overlay or the action bar never covers it.
-    preview.node.style.top = `${layout.previewTop}px`;
-    node.append(preview.node);
+    relations.node.style.top = `${layout.detailTop}px`;
+    node.append(relations.node);
   }
   node.append(popover.node);
   setInlineResultLoading(node, loading);
-  return { node, height: layout.height, mainHeight: layout.mainHeight, fullMainHeight: layout.fullMainHeight, previewHeight: preview?.height, openRelations };
+  return { node, height: layout.height, mainHeight: layout.mainHeight, fullMainHeight: layout.fullMainHeight, detailHeight, openRelations };
 }
