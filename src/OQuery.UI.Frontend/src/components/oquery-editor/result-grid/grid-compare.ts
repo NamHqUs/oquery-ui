@@ -2,7 +2,7 @@
 // fields; a column differs when its value is not the same in every selected record.
 import type { QueryResult } from "../../../services/dynamic-query-service";
 import type { CompareMode } from "./grid-types";
-import { el } from "./grid-dom";
+import { button, el } from "./grid-dom";
 import { buildDetailSection, type DetailSection } from "./grid-detail-section";
 import { INLINE_COLUMN_HEAD_HEIGHT, INLINE_HEAD_HEIGHT, INLINE_ROW_HEIGHT, INLINE_SCROLLBAR_SPACE } from "./grid-layout";
 
@@ -52,28 +52,27 @@ export type ComparePanelHandlers = {
   onResizeStart: (event: PointerEvent) => void;
 };
 
-const MODE_LABEL: Record<CompareMode, string> = { differences: "Differences only", all: "All columns" };
-
-// The comparison as a Detail Section: the mode switcher and the close button sit in the shared head, and the table fills its body.
+// The comparison as a Detail Section: the differences toggle and the close button sit in the shared head, and the table fills its body.
 export function buildComparePanel(source: CompareSource, plan: ComparePlan, handlers: ComparePanelHandlers, height: number): DetailSection {
   const differCount = plan.differing.size;
   const summary = `${plan.records.length} rows · ${differCount} ${differCount === 1 ? "column differs" : "columns differ"}`;
+  const differencesOnly = plan.mode === "differences";
+  const differencesToggle = button({
+    className: "query-oquery-inline-tool query-oquery-inline-detail-differences",
+    label: "Show differences only",
+    iconName: "focus",
+    iconSize: 13,
+    title: differencesOnly ? "Show all columns" : "Show differences only",
+    pressed: differencesOnly,
+    onClick: () => handlers.onModeChange(differencesOnly ? "all" : "differences"),
+  });
   const section = buildDetailSection<CompareMode>({
     kind: "compare",
     title: "Compare",
     summary,
     ariaLabel: "Compare selected rows",
     height,
-    switcher: {
-      label: "Compare view",
-      active: plan.mode,
-      options: (["differences", "all"] as const).map((mode) => ({
-        value: mode,
-        text: MODE_LABEL[mode],
-        title: mode === "differences" ? "Show only the columns whose values differ" : "Show all columns and highlight the ones whose values differ",
-      })),
-      onChange: handlers.onModeChange,
-    },
+    actions: [differencesToggle],
     onResizeStart: handlers.onResizeStart,
     onClose: handlers.onClose,
   });

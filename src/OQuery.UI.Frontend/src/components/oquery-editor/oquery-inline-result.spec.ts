@@ -485,7 +485,9 @@ describe("result grid", () => {
     const headers = () => Array.from(shown.node.querySelectorAll<HTMLElement>(".query-oquery-inline-compare thead th")).map((th) => th.textContent);
     expect(headers()).toEqual(["Row", "Id", "IsMale"]);
     expect(shown.node.querySelector(".query-oquery-inline-compare tbody td.is-null")?.textContent).toBe("NULL");
-    button(shown.node, "All columns").click();
+    const differences = button(shown.node, "Show differences only");
+    expect(differences.getAttribute("aria-pressed")).toBe("true");
+    differences.click();
     const all = render(data, actions);
     expect(Array.from(all.node.querySelectorAll<HTMLElement>(".query-oquery-inline-compare thead th")).map((th) => th.textContent)).toEqual(["Row", "Id", "SchoolId", "Name", "IsMale", "Birthday"]);
     expect(all.node.querySelector<HTMLElement>(".query-oquery-inline-compare thead th[data-column='Name']")!.classList.contains("is-differs")).toBe(false);

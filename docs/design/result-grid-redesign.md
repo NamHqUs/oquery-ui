@@ -146,7 +146,7 @@ The action bar keeps each action group at its natural compact width and scrolls 
 
 - The **Compare** toolbar button appears in the root grid only when two or more rows are selected. It is pressed while the comparison is open.
 - Clicking it opens the comparison in the shared Detail Section (see below), computed from the rows already loaded in the grid (no server call). Its default height fits the rows, with a minimum of 160px, and its body scrolls beyond that. Opening Compare closes Explore Relations.
-- Two modes, toggled in the panel head: **Differences only** (default; shows the Row column plus columns whose values differ) and **All columns** (every column; differing columns are highlighted and the rest are unchanged).
+- Two modes, toggled by a pressed focus-icon button in the panel head (`aria-label` "Show differences only"): pressed is **Differences only** (default; shows the Row column plus columns whose values differ), unpressed is **All columns** (every column; differing columns are highlighted and the rest are unchanged).
 - Values are compared as strings. `NULL` and an empty string are different values. Rows are ordered by their position in the grid.
 - Selections of fewer than two rows close the panel. The button and panel are not offered in compact lookup grids.
 - When no column differs in Differences mode, the panel says all selected rows have the same values.
