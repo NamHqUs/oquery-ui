@@ -61,6 +61,11 @@
   color: var(--lookup-color);
 }
 
+.query-oquery-lookup-root:hover {
+  border-color: #3a4763;
+  cursor: pointer;
+}
+
 .query-oquery-lookup-separator {
   color: #5f6c86;
 }

@@ -478,11 +478,10 @@
   min-height: 0;
 }
 
-/* While a lookup is open, the root grid is darkened and takes no pointer input: its toolbar, rows, filter row, resize grips, actions,
-   and every column header except the lookup's own. That active header keeps its pointer, and a click on it closes the lookup. */
+/* While a lookup is open, the root grid is darkened and takes no pointer input: its toolbar, rows, filter row, resize grips, and actions. */
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-head,
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body tbody,
-.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th:not(.is-lookup-active),
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th,
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body .query-oquery-inline-filter-row,
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body .query-oquery-inline-col-resize {
   pointer-events: none;
@@ -490,13 +489,8 @@
 
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-head,
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body tbody,
-.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th:not(.is-lookup-active) {
+.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th {
   filter: brightness(.42) saturate(.6);
-}
-
-.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th.is-lookup-active,
-.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th.is-lookup-active .query-oquery-inline-column-label {
-  cursor: pointer;
 }
 
 .query-oquery-inline-body {
@@ -1754,7 +1748,6 @@ tr.is-pickable {
 }
 
 .query-oquery-inline-body thead th {
-  height: calc(var(--inline-column-head-height) + 2px);
   background:
     linear-gradient(180deg, rgba(143, 171, 255, .08), transparent 80%),
     #1b2740;

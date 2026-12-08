@@ -33,8 +33,7 @@ function setCancelVisible(cancel: HTMLButtonElement, loading: boolean): void {
 }
 
 // Only the grid's own controls change with loading; a lookup drawer inside it has its own loading state.
-// An open lookup locks the root grid until it closes, so a finished load does not re-enable it. The exception is the
-// lookup's own column header: it stays active, and clicking it closes the lookup.
+// An open lookup locks the root grid until it closes, so a finished load does not re-enable it.
 export function setInlineResultLoading(node: HTMLElement, loading: boolean): void {
   node.classList.toggle("is-loading", loading);
   node.setAttribute("aria-busy", String(loading));
@@ -47,12 +46,12 @@ export function setInlineResultLoading(node: HTMLElement, loading: boolean): voi
   const body = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-body");
   const rows = body?.querySelector<HTMLElement>("tbody") ?? null;
   // The filter row sits in the table head, so only the rows become inert while loading; a filter keeps focus while the grid reloads.
-  // The body itself is never inert while locked, because that would also block the lookup's active header.
+  // The body itself is never inert while locked, because that would also block the lookup's drawer.
   if (body) body.inert = !locked && loading && !rows;
   if (rows) rows.inert = locked || loading;
   if (body) {
     for (const cell of Array.from(body.querySelectorAll<HTMLElement>("thead th"))) {
-      cell.inert = locked && !cell.classList.contains("is-lookup-active");
+      cell.inert = locked;
     }
     for (const grip of Array.from(body.querySelectorAll<HTMLElement>("thead .query-oquery-inline-col-resize"))) {
       grip.inert = locked;
@@ -224,7 +223,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
       }
     }
     if (drawer) {
-      // The lookup starts under the root column header and covers the filter row and rows; a collapsed grid has no header to keep.
+      // The lookup starts at the top of the grid, directly under the toolbar, and covers the master row, column header, and rows.
       const top = layout.drawerTop;
       drawer.node.style.top = `${top}px`;
       drawer.node.style.minHeight = `${Math.max(0, drawerRoom)}px`;

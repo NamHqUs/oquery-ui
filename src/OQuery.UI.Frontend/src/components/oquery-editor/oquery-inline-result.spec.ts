@@ -560,10 +560,10 @@ describe("grid body height cap", () => {
     expect(computeGridLayout({ ...base, maxBodyHeight: 0 }).mainHeight).toBe(0);
   });
 
-  it("starts a lookup under the root column header, below the master row when there is one", () => {
-    expect(computeGridLayout(base).drawerTop).toBe(30);
+  it("starts a lookup directly under the grid toolbar, covering the master row and column header", () => {
+    expect(computeGridLayout(base).drawerTop).toBe(0);
+    expect(computeGridLayout({ ...base, masterHeight: 28 }).drawerTop).toBe(0);
     expect(computeGridLayout({ ...base, collapsed: true }).drawerTop).toBe(0);
-    expect(computeGridLayout({ ...base, masterHeight: 28 }).drawerTop).toBe(58);
   });
 
   it("caps a lookup body to the room above its title bar, and never below the minimum", () => {

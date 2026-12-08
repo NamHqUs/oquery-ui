@@ -38,7 +38,7 @@ type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed:
 // `gridNode` is the Records grid of the deepest level, kept so its scroll position survives a rebuild.
 // `staged` holds the checkbox choices (expression -> checked) that have not been applied to the root query yet.
 // `pick` marks a lookup opened from the Add new... form: a row click writes its key to that field, and the lookup is not drilled into.
-type LookupChain = { rootColumn: string; rootLabel: string; rootColor?: string; levels: LookupLevel[]; gridNode?: HTMLElement; staged: Map<string, boolean>; pick?: { field: string; refKey?: string } };
+type LookupChain = { rootColumn: string; rootColor?: string; levels: LookupLevel[]; gridNode?: HTMLElement; staged: Map<string, boolean>; pick?: { field: string; refKey?: string } };
 type InlineZoneLayout = { id: string; zone: monaco.editor.IViewZone };
 type InputFocus = { key: string; start: number | null; end: number | null };
 
@@ -721,6 +721,12 @@ export class InlineResultZones {
     return block ? lookupTargetForColumn(block.entityName, column, latest.domain.relations) : null;
   }
 
+  // The master grid's entity name, the root crumb of the lookup path.
+  private masterEntityOf(contextName: string): string {
+    const block = getOqueryContextBlocks(this.host.getModel()?.getValue() ?? "").find((candidate) => candidate.contextName === contextName);
+    return block?.entityName ?? contextName;
+  }
+
   // The lookup overlays the root grid. Its one Records grid is the whole lookup: the title bar carries the breadcrumb, record
   // count, filter, sort, paging, and close, and sort, filter, and paging reload the deepest level.
   // The lookup drawer covers the root grid from its column header down. Its body is built for the room the layout leaves,
@@ -752,9 +758,10 @@ export class InlineResultZones {
       maxBodyHeight: lookupBodyCap(room),
       titleBar: {
         lead: buildLookupTitle({
-          rootColumn: chain.rootLabel,
+          rootLabel: this.masterEntityOf(contextName),
           rootColor: chain.rootColor,
           levels: chain.levels,
+          onRoot: () => this.closeLookup(contextName),
           onBack: (depth) => this.backLookup(contextName, depth),
         }),
         // The close icon applies the staged checks (one root edit) and closes; a rejected edit keeps the lookup open.
@@ -794,7 +801,7 @@ export class InlineResultZones {
       if (closing) return;
       const level = newLookupLevel(target, column, keyValue, color);
       markLookupFilterFocus(contextName, level);
-      const chain: LookupChain = { rootColumn: column, rootLabel: target.fkColumn ?? column, rootColor: color, levels: [level], staged: new Map() };
+      const chain: LookupChain = { rootColumn: column, rootColor: color, levels: [level], staged: new Map() };
       this.lookups.set(contextName, chain);
       this.fetchLookupLevel(contextName, level);
     });
@@ -810,7 +817,7 @@ export class InlineResultZones {
       if (closing) return;
       const level = newLookupLevel(target, field);
       markLookupFilterFocus(contextName, level);
-      const chain: LookupChain = { rootColumn: field, rootLabel: target.fkColumn ?? field, levels: [level], staged: new Map(), pick: { field, refKey: target.refKey } };
+      const chain: LookupChain = { rootColumn: field, levels: [level], staged: new Map(), pick: { field, refKey: target.refKey } };
       this.lookups.set(contextName, chain);
       this.fetchLookupLevel(contextName, level);
     });

@@ -438,11 +438,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
     th.addEventListener("click", (event) => {
       if ((event.target as Element).closest(".query-oquery-inline-col-resize")) return;
       event.stopPropagation();
-      // While a lookup is open, only its own header responds: a click there closes the lookup.
-      if (locked) {
-        if (lookup?.activeColumn === column) lookup.onClose();
-        return;
-      }
+      // While a lookup is open, the root grid takes no clicks: the lookup drawer covers its headers.
+      if (locked) return;
       if (event.altKey && target && lookup) {
         event.preventDefault();
         lookup.onOpen(column, target, undefined, model.relation?.color);

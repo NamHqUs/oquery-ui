@@ -25,9 +25,11 @@ export type LookupLevel = {
 export type LookupRowsQuery = { page: number; pageSize: number; columnFilters: Record<string, string>; sorts: GridSort[] };
 
 export type LookupTitleOptions = {
-  rootColumn: string;
+  // The master grid's entity. Its crumb returns to the master grid.
+  rootLabel: string;
   rootColor?: string;
   levels: LookupLevel[];
+  onRoot: () => void;
   onBack: (depth: number) => void;
 };
 
@@ -39,29 +41,28 @@ export type LookupDrawerOptions = {
   grid: InlineResultView;
 };
 
-// Root column › Relation › Relation. The root column is where the chain starts; each relation crumb goes back to its level.
+// Master › Relation › Relation. The master crumb returns to the master grid; each relation crumb goes back to its level.
 export function buildLookupTitle(options: LookupTitleOptions): HTMLElement {
   const title = el("div", "query-oquery-lookup-title");
   const badge = el("span", "query-oquery-lookup-icon");
   badge.append(icon("lookup", 13));
   const nav = el("nav", "query-oquery-lookup-crumbs");
   nav.setAttribute("aria-label", "Lookup path");
-  const root = el("span", "query-oquery-lookup-root query-oquery-lookup-chip", options.rootColumn);
+  const root = button({ className: "query-oquery-lookup-root query-oquery-lookup-chip", label: `Back to ${options.rootLabel}`, text: options.rootLabel, onClick: options.onRoot });
   root.style.setProperty("--crumb-color", options.rootColor ?? CRUMB_FALLBACK_COLOR);
   nav.append(root);
   options.levels.forEach((level, depth) => {
     nav.append(el("span", "query-oquery-lookup-separator", "›"));
-    const label = level.target.refEntity;
-    const titleText = level.target.relationName === label ? label : `${level.target.relationName} (${label})`;
+    const label = level.target.relationName;
     const color = level.color ?? CRUMB_FALLBACK_COLOR;
     if (depth === options.levels.length - 1) {
       const current = el("span", "query-oquery-lookup-current query-oquery-lookup-chip", label);
       current.style.setProperty("--crumb-color", color);
-      current.title = titleText;
+      current.title = `${label} (${level.target.refEntity})`;
       current.setAttribute("aria-current", "true");
       nav.append(current);
     } else {
-      const crumb = button({ className: "query-oquery-lookup-crumb query-oquery-lookup-chip", label: `Back to ${titleText}`, text: label, onClick: () => options.onBack(depth) });
+      const crumb = button({ className: "query-oquery-lookup-crumb query-oquery-lookup-chip", label: `Back to ${label}`, text: label, onClick: () => options.onBack(depth) });
       crumb.style.setProperty("--crumb-color", color);
       nav.append(crumb);
     }

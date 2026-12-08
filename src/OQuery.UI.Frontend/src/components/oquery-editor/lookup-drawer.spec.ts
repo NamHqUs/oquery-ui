@@ -41,22 +41,30 @@ function sourceOf(drawer: ReturnType<typeof buildLookupDrawer>) {
 describe("lookup title", () => {
   it("colors each crumb with the header color of the column that opened its level", () => {
     const title = buildLookupTitle({
-      rootColumn: "SchoolId",
+      rootLabel: "Sellers",
       rootColor: "#fbbf24",
       levels: [{ ...level(school), color: "#fbbf24" }, { ...level(district), color: "#34d399" }],
+      onRoot: vi.fn(),
       onBack: vi.fn(),
     });
     const chips = [...title.querySelectorAll<HTMLElement>(".query-oquery-lookup-chip")];
     expect(chips.map((chip) => chip.style.getPropertyValue("--crumb-color"))).toEqual(["#fbbf24", "#fbbf24", "#34d399"]);
   });
 
-  it("shows the chain from the root column and goes back to an earlier relation", () => {
+  it("shows the chain from the master entity by relation name, and goes back to an earlier relation", () => {
     const onBack = vi.fn();
-    const node = buildLookupTitle({ rootColumn: "SchoolId", levels: [level(school, schoolRows), level(district, schoolRows)], onBack });
-    expect(node.querySelector(".query-oquery-lookup-root")?.textContent).toBe("SchoolId");
+    const node = buildLookupTitle({ rootLabel: "Sellers", levels: [level(school, schoolRows), level(district, schoolRows)], onRoot: vi.fn(), onBack });
+    expect(node.querySelector(".query-oquery-lookup-root")?.textContent).toBe("Sellers");
     expect(node.querySelector(".query-oquery-lookup-current")?.textContent).toBe("District");
     node.querySelector<HTMLButtonElement>(".query-oquery-lookup-crumb")!.click();
     expect(onBack).toHaveBeenCalledWith(0);
+  });
+
+  it("returns to the master grid from the master crumb", () => {
+    const onRoot = vi.fn();
+    const node = buildLookupTitle({ rootLabel: "Sellers", levels: [level(school, schoolRows)], onRoot, onBack: vi.fn() });
+    node.querySelector<HTMLButtonElement>(".query-oquery-lookup-root")!.click();
+    expect(onRoot).toHaveBeenCalledOnce();
   });
 });
 
@@ -83,7 +91,7 @@ describe("lookup overlay", () => {
     expect(parseFloat(lookup.style.top) + parseFloat(lookup.style.minHeight)).toBe(parseFloat(main.style.height));
   });
 
-  it("locks the root grid while the lookup is open: only the lookup's own header stays active, and clicking it closes the lookup", () => {
+  it("locks the root grid while the lookup is open: its headers, rows, and filters take no input", () => {
     const onSortChange = vi.fn();
     const onFilterChange = vi.fn();
     const onOpen = vi.fn();
@@ -104,21 +112,15 @@ describe("lookup overlay", () => {
     expect(root.node.querySelector<HTMLButtonElement>('[aria-label="Filters"]')!.disabled).toBe(true);
 
     const body = root.node.querySelector<HTMLElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-body")!;
-    const activeHeader = root.node.querySelector<HTMLElement>('th[data-column="SchoolId"]')!;
     const otherHeader = root.node.querySelector<HTMLElement>('th[data-column="Id"]')!;
     expect(body.inert).toBe(false);
     expect(root.node.querySelector<HTMLElement>("tbody")!.inert).toBe(true);
-    expect(activeHeader.inert).toBe(false);
     expect(otherHeader.inert).toBe(true);
     expect(root.node.querySelector<HTMLElement>(".query-oquery-lookup-drawer")!.inert).not.toBe(true);
 
     otherHeader.querySelector<HTMLElement>(".query-oquery-inline-column-label")!.click();
     expect(onSortChange).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-
-    activeHeader.querySelector<HTMLElement>(".query-oquery-inline-column-label")!.click();
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onSortChange).not.toHaveBeenCalled();
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -136,7 +138,7 @@ describe("lookup overlay", () => {
       onSortChange,
       onFilterChange,
       onPageChange,
-      titleBar: { lead: buildLookupTitle({ rootColumn: "SchoolId", levels: [level(school, paged)], onBack: vi.fn() }), onClose },
+      titleBar: { lead: buildLookupTitle({ rootLabel: "Sellers", levels: [level(school, paged)], onRoot: vi.fn(), onBack: vi.fn() }), onClose },
       currentSorts: () => [],
     });
     const drawer = sourceOf(buildLookupDrawer({ rootColumn: "SchoolId", grid: records }));

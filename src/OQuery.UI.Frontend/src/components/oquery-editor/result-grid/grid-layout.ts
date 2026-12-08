@@ -51,8 +51,8 @@ export function computeGridLayout(input: GridLayoutInput): GridLayout {
     + (input.showTable && input.mode === "data"
       ? (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE
       : input.mode !== "data" ? INLINE_SCROLLBAR_SPACE : 0);
-  // A lookup starts under the root column header, below the master row when the grid has one. A collapsed grid has no header.
-  const drawerTop = input.collapsed ? 0 : (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT;
+  // A lookup starts directly under the grid toolbar and covers the master row, column header, and rows.
+  const drawerTop = 0;
   const fullMainHeight = input.collapsed ? 0 : bodyHeight;
   const mainHeight = input.collapsed || input.maxBodyHeight === undefined
     ? fullMainHeight
