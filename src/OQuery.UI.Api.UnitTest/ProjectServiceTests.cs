@@ -206,6 +206,40 @@ internal sealed class ProjectServiceTests
             [JsonDocument.Parse("{\"id\":\"q1\",\"name\":\"All clients\"}").RootElement],
             [new PlaygroundDto("Clients") { DomainId = "main", Id = "p1", Name = "P" }]);
 
+    [Test]
+    public void CreateFromDatabaseDerivesRequiredDefaultsIdentityAndNumericKind()
+    {
+        _loader.Schema = new DatabaseSchema(
+            [new DatabaseTable("dbo", "Orders",
+            [
+                new DatabaseColumn("Id", "int", true, false, DefaultExpression: null, IsIdentity: true),
+                new DatabaseColumn("Name", "nvarchar", false, false),
+                new DatabaseColumn("Status", "nvarchar", false, false, "('new')"),
+                new DatabaseColumn("CreatedAt", "datetime2", false, false, "(getdate())"),
+                new DatabaseColumn("Active", "bit", false, false, "((1))"),
+                new DatabaseColumn("Total", "decimal", false, true),
+            ])],
+            []);
+
+        var project = _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Sales", "", "SqlServer", "Server=s"));
+        var fields = project.Domains.Single().Entities.Single().Fields.ToDictionary(field => field.Name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fields["Id"].IsIdentity, Is.True);
+            Assert.That(fields["Id"].HasDefault, Is.True);
+            Assert.That(fields["Id"].IsRequired, Is.False);
+            Assert.That(fields["Name"].IsRequired, Is.True);
+            Assert.That(fields["Status"].IsRequired, Is.False);
+            Assert.That(JsonSerializer.Serialize(fields["Status"].DefaultValue), Is.EqualTo("\"new\""));
+            Assert.That(fields["CreatedAt"].HasDefault, Is.True);
+            Assert.That(fields["CreatedAt"].DefaultValue, Is.Null);
+            Assert.That(JsonSerializer.Serialize(fields["Active"].DefaultValue), Is.EqualTo("true"));
+            Assert.That(fields["Total"].NumericKind, Is.EqualTo(NumericKind.Decimal));
+            Assert.That(fields["Total"].IsRequired, Is.False);
+        });
+    }
+
     private static DatabaseSchema CreateSchema(params string[] tables)
         => new(
             tables.Select(name => new DatabaseTable("dbo", name, [new DatabaseColumn("Id", "int", true, false)])).ToArray(),

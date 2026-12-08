@@ -1,0 +1,85 @@
+# Add record form (grid "Add new...")
+
+Status: implemented (frontend and backend metadata). Pending: browser verification against SQL Server and the `oquery` submodule commit on the parent repo.
+
+## Goal
+
+The result grid's `...` overflow menu gets a working **Add new...** item. It opens an inline form under the grid, in the same zone area as explore relations, compare, and delete. It is not a popup. The form covers the grid's root entity and every field:
+
+- **Required** section: fields that are NOT NULL and have no database default (identity columns are never required).
+- **Optional** section: nullable fields, and NOT NULL fields that have a database default.
+- One control per field type: Boolean (checkbox, tri-state when nullable), Datetime (date-time input), Number (numeric input, validated by `NumericKind`), Text (input), Lookup foreign key (value field plus a lookup button that opens a row picker).
+- Defaults: a literal database default pre-fills the field. Fields with a database default that is an expression (`getdate()`, sequences) stay blank and are omitted from the insert, so the database generates the value.
+- Identity primary keys stay optional. The user may type an ID manually; a blank ID is omitted.
+- Inline validation with error highlights and a summary. Submit runs the OQuery `Insert` text through the existing run path, then reloads the grid.
+
+## Decisions (confirmed)
+
+| Topic | Decision |
+|---|---|
+| Number types | Keep `DataType.Number`. Add `NumericKind` (`None`, `Integer`, `Decimal`, `Float`) on `Field`. No new `DataType` members, because function definitions and `ResultGridService` switch on `DataType.Number`. |
+| Insert path | Build OQuery `Insert` text in the frontend and run it through `runOQueryText`. No new endpoint. Lookups write the foreign-key field directly (`ManagerId`), not `Manager.Name`, so the engine never resolves by name. |
+| DB defaults | Auto-detect default expression and identity. Scope for this change: SQL Server only. Other dialect loaders return null defaults and follow in a later change. |
+| Container | Inline zone under the grid, matching explore relations, compare, and delete. No modal or popup. Opening Add closes explore and compare; opening either of those closes Add. |
+| Lookup picker | Inline picker inside the form (filter box plus list), loaded through `requestLookupRows`. No drawer or modal. |
+| Number grain | Integer, Decimal, and Float are `NumericKind` values on a `Number` field, not separate `DataType` members. Proposed, not yet implemented: an `IsNumber()` helper on `DataType`. Integer, decimal, and float values are validated in the frontend. |
+
+## Metadata
+
+`Field` (submodule `oquery/src/OQuery.Abstracts/Metadata/Field.cs`) gets:
+
+| Property | Meaning |
+|---|---|
+| `IsRequired` | NOT NULL and no database default. Set by `ProjectService.BuildMainDomain`. |
+| `DefaultValue` | Literal default only (number, boolean, quoted text, date). Null for expressions. |
+| `HasDefault` | Any database default, including identity and expressions. Blank fields with `HasDefault` are omitted from the insert. |
+| `IsIdentity` | Auto-generated identity column. Implies `HasDefault`. |
+| `NumericKind` | Derived from the database type name for Number fields. |
+
+`DatabaseColumn` (submodule `oquery/src/OQuery.Abstracts/Database/DatabaseSchema.cs`) gets `DefaultExpression` (raw database default text, nullable) and `IsIdentity`. Each `DbSchemaLoader` SQL query returns both. Fields are optional trailing constructor parameters, so existing callers still compile.
+
+Rules for a blank value on insert:
+
+1. Required field, blank: validation error. Required fields never have a default.
+2. Optional field with `HasDefault`, blank: omitted from the header, so the database default or identity applies.
+3. Optional nullable field without a default, blank: explicit `null`.
+4. Any field with a value: written as an OQuery literal, validated first.
+
+## Insert text
+
+```text
+User: Name, Age, Birthday, ManagerId
+  Insert
+    'Eve', 34, '2001-01-01', null
+```
+
+- Header lists only fields that are present or explicitly null. Values follow the header order.
+- Text: single quotes, `''` escapes a quote. Numbers are bare and validated as numbers. Booleans are `true`/`false`. Datetimes are quoted ISO text.
+- Text containing a line break is rejected, because a line break would split the row.
+
+## Validation
+
+Frontend validation gives immediate feedback (required, number kind, boolean, datetime, lookup key present). The engine remains the source of truth for constraint and type errors, and its message is shown in the form summary.
+
+## Lookup picker
+
+The foreign-key field has a lookup button. The button toggles an inline picker under the field. It loads rows of the referenced entity through `requestLookupRows` (with a text filter). Choosing a row writes its referenced key into the foreign-key field. The picker stays inside the form, with no popup.
+
+## Performance
+
+- Form model and validation are pure functions over the entity's field list, so re-validation on each keystroke is O(fields).
+- Lookup rows load on demand, one page at a time, and cancel on close through `AbortSignal`.
+- No per-keystroke network calls.
+
+## Files
+
+- Submodule `oquery`: `Field.cs`, `DatabaseSchema.cs`, `DbSchemaLoader.cs`, each dialect `*DbSchemaLoader.cs`, and tests.
+- `src/OQuery.UI/Services/ProjectService.cs`: populate the new metadata in `BuildMainDomain`.
+- Frontend `components/domains/domain-model.ts`: metadata fields.
+- The inline zone is a sibling of the existing explore, compare, and delete zones. Its state is keyed by context name, like those zones.
+- Frontend `components/oquery-editor/result-grid/grid-add-record.ts` (pure rules and insert text), `grid-add-record-panel.ts` (DOM), `grid-selection-menu.ts` (enable the item), `grid-types.ts` (`InlineAddRecord`), `oquery-inline-zones.ts` and `oquery-editor.tsx` (wiring), `playground.tsx` (run insert and reload), `result-grid.css` (form styles).
+
+## Known gaps
+
+- Domains saved before this change have no `HasDefault`, `IsIdentity`, or `IsRequired`. Their fields behave as optional until the domain is re-created from the database.
+- Dialects whose schema loaders cannot read defaults return null for `DefaultExpression`. Those fields become optional with no default.

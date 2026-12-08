@@ -16,6 +16,8 @@ export type InlineDeletePreviewState = {
   totalRows: number;
   // Set while the confirmed delete runs. The buttons are disabled and the text replaces the summary.
   progress: string;
+  // Explore Relations: the related rows are shown read-only, so the panel has no Delete all action.
+  exploreOnly?: boolean;
   // Reads one page of a path's records from the server, bound to the project and domain.
   loadRecords: CascadeRecordsLoader;
 };
@@ -50,8 +52,8 @@ export function buildDeletePreview(options: InlineDeletePreviewOptions): InlineD
   const tableCount = entities.filter((entity) => entity.count > 0).length;
   const totalText = `${options.totalRows} record${options.totalRows === 1 ? "" : "s"} · ${tableCount} table${tableCount === 1 ? "" : "s"}`;
 
-  // The close icon is hidden while the delete runs, as the Cancel button was.
-  const actions = [button({ className: "button danger", label: "Delete all", text: progress || "Delete all", iconName: "trash", iconSize: 13, disabled: Boolean(progress), onClick: options.onConfirm })];
+  // The close icon is hidden while the delete runs, as the Cancel button was. Explore Relations has no delete action.
+  const actions = options.exploreOnly ? [] : [button({ className: "button danger", label: "Delete all", text: progress || "Delete all", iconName: "trash", iconSize: 13, disabled: Boolean(progress), onClick: options.onConfirm })];
 
   let section: DetailSection;
   const showView = (view: CascadeView) => {

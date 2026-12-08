@@ -1,8 +1,13 @@
 import type { CompareMode, InlineCellChange, InlineRowSelection } from "./grid-types";
 import type { GroupedBuilder } from "./grouped-builder";
+import type { AddRecordValues } from "./grid-add-record";
 import type { QueryStatementJson } from "../../../services/dynamic-query-service";
 
 export type ActiveCell = { row: number; column: string };
+
+// Commands the table offers for its active cell. A missing command is disabled. The table sets `cellActions` on each build, and the
+// toolbar's overflow menu reads it when it opens.
+export type CellActions = { filter?: () => void; lookup?: () => void };
 
 // A rectangle from `anchor` to `focus` (drag or Shift+click; no focus means no rectangle), plus single cells picked with Ctrl+click.
 export type CellSelection = { result: object; anchor: ActiveCell; focus: ActiveCell | undefined; picked: ActiveCell[] };
@@ -15,6 +20,10 @@ export class GridUiState {
   changedOnly = false;
   // The compare panel under the root grid is open in this mode. Needs at least two selected rows; the grid closes it otherwise.
   compare: CompareMode | undefined;
+  // The Add new... panel is open under the root grid. Only one Detail Section is open at a time, so it closes Compare and Explore Relations.
+  adding = false;
+  // The Add new... draft: the text of each input by field name. It lives while the panel is open and is cleared on close or after an insert.
+  readonly addValues: AddRecordValues = {};
   // The column whose filter input takes focus, with its text selected, the next time the grid shows its filter row. Cleared once used.
   focusFilter?: string;
   // The filter row is shown by default; the user can hide it. Applied filters still apply while it is hidden.
@@ -25,6 +34,7 @@ export class GridUiState {
   readonly automaticWidths = new Map<string, { value: string }>();
   scroll: { left: number; top: number } | undefined;
   activeCell: ActiveCell | undefined;
+  cellActions?: () => CellActions;
   // Cells the user selected in one result. Tied to that result object, so a reload or page drops it.
   cellSelection: CellSelection | undefined;
   // Set when an edit commit moved the active cell, so the rebuilt grid focuses it.
@@ -36,6 +46,16 @@ export class GridUiState {
   groupedOutput: string | null = null;
   // The grid's column order while grouped, in the names the grouped statement shows. It keeps columns a collapse hides, so they come back in place.
   groupedOrder: string[] | null = null;
+
+  // Closes the Add new... panel and discards its draft.
+  closeAdd(): void {
+    this.adding = false;
+    this.clearAddValues();
+  }
+
+  clearAddValues(): void {
+    for (const key of Object.keys(this.addValues)) delete this.addValues[key];
+  }
 }
 
 // Grouping belongs to the statement it was applied to. When the context's statement is not the one grouping posted, the context ran again and grouping is dropped.

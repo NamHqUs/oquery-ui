@@ -1,7 +1,9 @@
 import type { GridSort, QueryResult, QueryStatementJson } from "../../../services/dynamic-query-service";
 import type { LookupTarget } from "../lookup-projection";
+import type { LookupRowsQuery } from "../lookup-drawer";
 import type { GroupedBuilder } from "./grouped-builder";
 import type { InlineDeletePreview } from "./grid-delete-preview";
+import type { AddRecordField, AddRecordValues } from "./grid-add-record";
 
 // The OQuery text a run executed. Its SQL and OQuery views are generated only when the user opens them.
 export type InlineSqlSource = { text: string; context?: string; columnFilters?: Record<string, string>; sorts?: GridSort[] };
@@ -128,6 +130,14 @@ export type InlineCollectionMasters = {
   onToggleCollapse: (path: string) => void;
 };
 
+// What the Add new... form needs from the zone: the root entity's fields and the insert it runs. onSubmit resolves to an error message, or null on success.
+export type InlineAddRecord = {
+  entity: string;
+  fields: AddRecordField[];
+  requestLookupRows?: (entity: string, query: LookupRowsQuery, signal: AbortSignal) => Promise<QueryResult>;
+  onSubmit: (values: AddRecordValues) => Promise<string | null>;
+};
+
 export type InlineGridOptions = {
   contextName: string;
   entry: InlineQueryResult;
@@ -150,7 +160,10 @@ export type InlineGridOptions = {
   onDownloadCsv?: () => void | Promise<void>;
   onSaveChanges?: (changes: InlineCellChange[]) => void | Promise<void>;
   onDiscardChanges?: () => void;
+  // Explore Relations for the ticked rows. Shows the relations read-only.
   onDeleteRows?: (rows: InlineRowSelection[]) => void;
+  // Deletes the ticked rows. `cascade` also removes their related rows; without it, rows that have related rows are refused.
+  onDeleteSelectedRows?: (rows: InlineRowSelection[], cascade: boolean) => void;
   onFilterChange?: (filters: Record<string, string>) => void;
   onSortChange?: (sorts: GridSort[]) => void;
   onColumnReorder?: (columns: string[]) => void;
@@ -163,6 +176,8 @@ export type InlineGridOptions = {
   drawer?: InlineLookupDrawer;
   // The cascade delete preview under the root grid. Undefined when no delete is being reviewed. It is the Detail Section's Explore Relations panel.
   deletePreview?: InlineDeletePreview;
+  // The Add new... form under the root grid. Undefined when the context cannot take inserts (lookup grids, selected-text runs, raw SQL).
+  addRecord?: InlineAddRecord;
   // The Detail Section's height the zone keeps for this context. Undefined uses the panel's default.
   detailHeight?: number;
   // Starts a drag of the Detail Section's top edge. The zone moves the boundary between the grid body and the section.

@@ -3,6 +3,13 @@ export type MetadataField = {
   dbColumn?: string | null;
   dataType?: string;
   isRawSql?: boolean;
+  // NOT NULL with no default and not an identity: the Add new... form requires a value.
+  isRequired?: boolean;
+  defaultValue?: unknown;
+  hasDefault?: boolean;
+  isIdentity?: boolean;
+  // Refines a Number field: "integer", "decimal", "float", or "none". The serializer may send the enum's number instead.
+  numericKind?: string | number;
 };
 
 export type MetadataEntity = {

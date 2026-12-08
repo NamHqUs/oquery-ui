@@ -194,7 +194,7 @@ export function describeColumnFilter(text: string): string {
   return operand ? `${label} ${operand}` : label;
 }
 
-// The filter text for the selected cells of one column (Alt+R). NULL cells are skipped; a column whose selected cells
+// The filter text for the selected cells of one column (Alt+F). NULL cells are skipped; a column whose selected cells
 // are all NULL becomes IS NULL. One value gives "=", several give "IN" with each value encoded. Null means no filter.
 export function filterTextForCells(values: (string | null)[]): string | null {
   if (values.length === 0) return null;

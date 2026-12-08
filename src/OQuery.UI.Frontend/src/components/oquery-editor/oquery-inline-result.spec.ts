@@ -59,6 +59,13 @@ function key(target: Element, keyName: string, init: KeyboardEventInit = {}) {
   target.dispatchEvent(new KeyboardEvent("keydown", { key: keyName, bubbles: true, cancelable: true, ...init }));
 }
 
+function toggleFilterBarFromOverflow(node: ParentNode): void {
+  button(node, "More toolbar actions").click();
+  const item = Array.from(document.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-overflow-menu button")).find((btn) => btn.textContent?.trim() === "Show/hide filter bar");
+  expect(item, "Show/hide filter bar").toBeDefined();
+  item!.click();
+}
+
 describe("result grid", () => {
   beforeEach(() => {
     // jsdom does not render the browser top layer; browser checks cover native dismissal and positioning.
@@ -103,18 +110,16 @@ describe("result grid", () => {
     expect(button(node, "Filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
   });
 
-  it("opens the Filters dropdown, hides and shows the search bar from it, and applies filters on Enter", () => {
+  it("opens the Filters dropdown, shows and hides the filter bar from the overflow menu, and applies filters on Enter", () => {
     const first = render();
     expect(first.node.querySelectorAll(".query-oquery-inline-filter-input").length).toBeGreaterThan(0);
-    button(first.node, "Filters").click();
-    button(first.node, "Show search bar").click();
+    toggleFilterBarFromOverflow(first.node);
     expect(first.actions.mode).toHaveBeenCalledWith("data");
     expect(first.actions.filter).not.toHaveBeenCalled();
     const hidden = render();
     expect(hidden.node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
     expect(first.height - hidden.height).toBe(26);
-    button(hidden.node, "Filters").click();
-    button(hidden.node, "Show search bar").click();
+    toggleFilterBarFromOverflow(hidden.node);
     const expanded = render();
     const input = expanded.node.querySelector<HTMLInputElement>('[aria-label="Filter Name"]')!;
     expect(input).not.toBeNull();
@@ -128,8 +133,7 @@ describe("result grid", () => {
     expect(expanded.actions.filter).toHaveBeenCalledTimes(1);
     const filtered = { ...entry, sqlSource: { text: "User: *", columnFilters: { Name: "LIKE Alice" } } };
     const hiddenFiltered = render(filtered);
-    button(hiddenFiltered.node, "Filters").click();
-    button(hiddenFiltered.node, "Show search bar").click();
+    toggleFilterBarFromOverflow(hiddenFiltered.node);
     expect(render(filtered).node.querySelectorAll(".query-oquery-inline-filter-input")).toHaveLength(0);
     expect(button(hiddenFiltered.node, "Filters").querySelector(".query-oquery-inline-tool-badge")?.textContent).toBe("1");
     expect(header(hiddenFiltered.node, "Name").querySelector(".query-oquery-inline-filter-dot")).not.toBeNull();
@@ -188,13 +192,13 @@ describe("result grid", () => {
     expect(node.querySelector(".query-oquery-inline-filters-menu")).not.toBeNull();
   });
 
-  it("sends the selected cells as filters straight to the API on Alt+R, without opening the Filters dropdown", () => {
+  it("sends the selected cells as filters straight to the API on Alt+F, without opening the Filters dropdown", () => {
     const { node, actions } = render();
     const start = cell(node, 0, "Id");
     start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
     cell(node, 1, "Name").dispatchEvent(new MouseEvent("mouseover", { bubbles: true, buttons: 1 }));
     expect(node.querySelectorAll(".is-in-selection")).toHaveLength(6);
-    key(start, "r", { altKey: true });
+    key(start, "f", { altKey: true });
     expect(actions.filter).toHaveBeenCalledTimes(1);
     expect(actions.filter).toHaveBeenCalledWith({ Id: "IN 1,2", Name: "IN Alice,Bob", SchoolId: "IN 2,3" });
     expect(node.querySelector(".query-oquery-inline-filters-menu")).toBeNull();
@@ -480,7 +484,9 @@ describe("result grid", () => {
       box.dispatchEvent(new Event("change", { bubbles: true }));
     }
     const selected = render(data, actions);
-    button(selected.node, "Compare").click();
+    // Compare lives in the ticked-rows hover menu, which opens when the pointer enters the row's checkbox column.
+    selected.node.querySelector('[aria-label="Select row 1"]')!.closest("td")!.dispatchEvent(new Event("pointerenter"));
+    Array.from(document.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-selection-menu button")).find((item) => item.textContent?.trim() === "Compare")!.click();
     const shown = render(data, actions);
     const headers = () => Array.from(shown.node.querySelectorAll<HTMLElement>(".query-oquery-inline-compare thead th")).map((th) => th.textContent);
     expect(headers()).toEqual(["Row", "Id", "IsMale"]);
@@ -655,5 +661,124 @@ describe("grid filter model", () => {
   it("shows NULL and leaves unparseable datetimes as they are", () => {
     expect(displayValue("String", null)).toBe("NULL");
     expect(displayValue("Datetime", "not a date")).toBe("not a date");
+  });
+});
+
+describe("grid selection menu", () => {
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    Object.defineProperty(HTMLElement.prototype, "showPopover", { configurable: true, value: vi.fn() });
+    Object.defineProperty(HTMLElement.prototype, "hidePopover", { configurable: true, value: vi.fn() });
+  });
+  afterEach(() => {
+    clearInlineChanges("Grid");
+    forgetInlineScroll("Grid");
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
+    delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover;
+  });
+
+  function tickRows(node: HTMLElement, ...rowIndexes: number[]) {
+    for (const rowIndex of rowIndexes) {
+      const selector = node.querySelector<HTMLInputElement>(`tbody tr[data-row="${rowIndex}"] .query-oquery-inline-row-select`)!;
+      selector.checked = true;
+      selector.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  // A tick rebuilds the zone in the editor, so the toolbar sees the new selection; the test rebuilds the same way.
+  function tickAndRebuild(extra: Partial<InlineGridOptions>, ...rowIndexes: number[]) {
+    tickRows(render(entry, callbacks(), extra).node, ...rowIndexes);
+    return render(entry, callbacks(), extra);
+  }
+
+  function openOverflowMenu(node: HTMLElement): HTMLElement {
+    button(node, "More toolbar actions").click();
+    return document.querySelector<HTMLElement>(".query-oquery-inline-overflow-menu")!;
+  }
+
+  function menuButton(menu: HTMLElement, label: string): HTMLButtonElement {
+    const result = Array.from(menu.querySelectorAll<HTMLButtonElement>("button")).find((item) => menuLabel(item) === label);
+    expect(result, `Menu item ${label}`).toBeDefined();
+    return result!;
+  }
+
+  // The visible label of a menu item, without its shortcut hint or submenu chevron.
+  function menuLabel(item: Element): string {
+    return Array.from(item.childNodes)
+      .filter((node) => !(node instanceof HTMLElement && (node.classList.contains("query-oquery-inline-menu-hint") || node.classList.contains("query-oquery-inline-menu-chevron"))))
+      .map((node) => node.textContent ?? "")
+      .join("")
+      .trim();
+  }
+
+  type MenuEntry = string | { submenu: string; items: MenuEntry[] };
+
+  // Splits the menu into groups, where each separator line starts a new group. A submenu row lists its title and its flyout items.
+  function menuGroups(menu: HTMLElement): MenuEntry[][] {
+    const groups: MenuEntry[][] = [[]];
+    for (const child of Array.from(menu.children)) {
+      if (child.classList.contains("query-oquery-inline-menu-separator")) groups.push([]);
+      else if (child.classList.contains("query-oquery-inline-menu-submenu")) {
+        const items = Array.from(child.querySelectorAll<HTMLElement>(":scope > .query-oquery-inline-menu-flyout > button")).map(menuLabel);
+        groups[groups.length - 1].push({ submenu: menuLabel(child.querySelector(":scope > .query-oquery-inline-menu-item")!), items });
+      } else groups[groups.length - 1].push(menuLabel(child));
+    }
+    return groups;
+  }
+
+  it("groups the overflow items into three separated groups, even when no row is ticked", () => {
+    const { node } = render(entry, callbacks(), { onDeleteSelectedRows: vi.fn() });
+    expect(menuGroups(openOverflowMenu(node))).toEqual([
+      [
+        "Show/hide filter bar",
+        { submenu: "Filters", items: ["Clear All Filters", "Filter Current Cell", "Filter Columns..."] },
+        "Sort Columns...",
+      ],
+      [
+        "Add new...",
+        { submenu: "Explore", items: ["Compare", "Explore Lookup...", "Explore Relations..."] },
+        { submenu: "Delete", items: ["Delete Selected Rows", "Delete Cascade"] },
+      ],
+      [{ submenu: "Utilities", items: ["Copy table", "Download CSV"] }],
+    ]);
+  });
+
+  it("disables the selection items until a row is ticked, and keeps Add new... disabled", () => {
+    const extra = { onDeleteSelectedRows: vi.fn(), onDeleteRows: vi.fn() };
+    const idle = openOverflowMenu(render(entry, callbacks(), extra).node);
+    for (const label of ["Compare", "Explore Relations...", "Delete Cascade", "Delete Selected Rows", "Add new..."]) expect(menuButton(idle, label).disabled, label).toBe(true);
+    const ticked = openOverflowMenu(tickAndRebuild(extra, 0).node);
+    for (const label of ["Explore Relations...", "Delete Cascade", "Delete Selected Rows"]) expect(menuButton(ticked, label).disabled, label).toBe(false);
+    expect(menuButton(ticked, "Compare").disabled, "Compare needs two ticked rows").toBe(true);
+    expect(menuButton(ticked, "Add new...").disabled).toBe(true);
+  });
+
+  it("disables Clear All Filters until a filter is applied", () => {
+    const { node } = render(entry, callbacks(), { onFilterChange: vi.fn() });
+    expect(menuButton(openOverflowMenu(node), "Clear All Filters").disabled).toBe(true);
+  });
+
+  it("enables Filter Current Cell only while a cell is selected, and Explore Lookup... only on a lookup cell", () => {
+    const { node } = render(entry, callbacks(), { onFilterChange: vi.fn() });
+    expect(menuButton(openOverflowMenu(node), "Filter Current Cell").disabled).toBe(true);
+    button(node, "More toolbar actions").click();
+    cell(node, 0, "Name").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    const menu = openOverflowMenu(node);
+    expect(menuButton(menu, "Filter Current Cell").disabled).toBe(false);
+    expect(menuButton(menu, "Explore Lookup...").disabled).toBe(true);
+  });
+
+  it("passes the ticked rows to Delete and Delete Cascade, and enables Compare in the overflow menu with two rows ticked", () => {
+    const onDeleteSelectedRows = vi.fn();
+    const extra = { onDeleteSelectedRows };
+    const { node } = tickAndRebuild(extra, 0, 1);
+    const menu = openOverflowMenu(node);
+    expect(menuButton(menu, "Compare").disabled).toBe(false);
+    menuButton(menu, "Delete Selected Rows").click();
+    expect(onDeleteSelectedRows).toHaveBeenLastCalledWith([expect.objectContaining({ rowIndex: 0 }), expect.objectContaining({ rowIndex: 1 })], false);
+    menuButton(openOverflowMenu(node), "Delete Cascade").click();
+    expect(onDeleteSelectedRows).toHaveBeenLastCalledWith([expect.objectContaining({ rowIndex: 0 }), expect.objectContaining({ rowIndex: 1 })], true);
   });
 });

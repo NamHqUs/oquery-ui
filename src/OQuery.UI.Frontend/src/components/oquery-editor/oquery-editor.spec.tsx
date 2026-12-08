@@ -986,8 +986,8 @@ describe("OQueryEditor (Monaco)", () => {
       render({ ...props, inlineResults: { [context]: entry } });
       const host = currentEditor().viewZones[0].domNode;
       container.append(host);
-      act(() => host.querySelector<HTMLButtonElement>('[aria-label="Filters"]')!.click());
-      act(() => host.querySelector<HTMLButtonElement>('[aria-label="Show search bar"]')!.click());
+      act(() => host.querySelector<HTMLButtonElement>('[aria-label="More toolbar actions"]')!.click());
+      act(() => Array.from(document.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-overflow-menu button")).find((item) => item.textContent?.trim() === "Show/hide filter bar")!.click());
       const filter = () => host.querySelector<HTMLInputElement>('[aria-label="Filter Name"]')!;
       act(() => { filter().focus(); });
       expect(document.activeElement).toBe(filter());
@@ -1012,8 +1012,8 @@ describe("OQueryEditor (Monaco)", () => {
     render({ initialText: "StableModes: *", inlineResults: { StableModes: entry } });
     const editor = currentEditor();
     const host = editor.viewZones[0].domNode;
-    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Filters"]')!.click());
-    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Show search bar"]')!.click());
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="More toolbar actions"]')!.click());
+    act(() => Array.from(document.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-overflow-menu button")).find((item) => item.textContent?.trim() === "Show/hide filter bar")!.click());
     expect(host.querySelector(".query-oquery-inline-filter-input")).not.toBeNull();
     act(() => Array.from(host.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-mode")).find((button) => button.textContent === "SQL")!.click());
     expect(host.querySelector(".query-oquery-inline-sql")!.textContent).toBe("SELECT 1");

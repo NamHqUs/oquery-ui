@@ -5,10 +5,11 @@ import { openRelationPicker } from "./grid-relation-picker";
 import { gridState } from "./grid-state";
 import { buildActionBar } from "./grid-actions";
 import { buildComparePanel, planCompare } from "./grid-compare";
-import { clampDetailHeight } from "./grid-detail-section";
+import { clampDetailHeight, DETAIL_DEFAULT_HEIGHT } from "./grid-detail-section";
+import { buildAddRecordPanel } from "./grid-add-record-panel";
 import { highlightInto } from "./grid-highlight";
 import { buildGridBody, showsMasterRow } from "./grid-table";
-import { buildToolbar } from "./grid-toolbar";
+import { buildToolbar, copyTable } from "./grid-toolbar";
 import type { InlineGridOptions, InlineResultView } from "./grid-types";
 import { displayedTextOf, TEXT_MODE_LABEL } from "./grid-types";
 import "./result-grid.css";
@@ -74,9 +75,9 @@ function isolateFromEditor(node: HTMLElement, mode: string): void {
     const control = target?.closest("button, input, select, textarea, label, [tabindex]");
     if (!control || control === node) node.focus({ preventScroll: true });
   });
-  // Alt+R with no cell focused opens the Filters dropdown.
+  // Alt+F with no cell focused opens the Filters dropdown.
   node.addEventListener("keydown", (event) => {
-    if (event.target !== node || !event.altKey || event.key.toLowerCase() !== "r") return;
+    if (event.target !== node || !event.altKey || event.key.toLowerCase() !== "f") return;
     event.preventDefault();
     node.querySelector<HTMLButtonElement>('.query-oquery-inline-tools button[aria-label="Filters"]')?.click();
   });
@@ -125,7 +126,11 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     ? planCompare(entry.result, [...state.selection.keys()], state.compare)
     : undefined;
   const compareHeight = compare ? clampDetailHeight(options.detailHeight ?? compare.height) : undefined;
-  const detailHeight = relations?.height ?? compareHeight;
+  // Add new... shares the Detail Section slot with Explore Relations and Compare, and only the full root grid of a table offers it.
+  const addRecord = options.addRecord;
+  const adding = !relations && !compare && state.adding && !!addRecord && variant === "full" && showTable && !collapsed && mode === "data";
+  const addHeight = adding ? clampDetailHeight(options.detailHeight ?? DETAIL_DEFAULT_HEIGHT) : undefined;
+  const detailHeight = relations?.height ?? compareHeight ?? addHeight;
   // An open lookup locks the whole root grid; its inert state and dimming are applied by setInlineResultLoading and the CSS.
   const locked = !!drawer;
   const layout = computeGridLayout({
@@ -155,6 +160,19 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   node.style.setProperty("--inline-foot-height", `${INLINE_FOOT_HEIGHT}px`);
   node.style.height = `${layout.height}px`;
   if (variant === "full") isolateFromEditor(node, mode);
+  if (variant === "full") node.addEventListener("keydown", (event) => {
+    if (!event.altKey || node.classList.contains("is-lookup-open")) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) return;
+    const key = event.key.toLowerCase();
+    if (key === "e" && options.onFilterChange && Object.keys(options.entry.sqlSource?.columnFilters ?? {}).length > 0) {
+      event.preventDefault();
+      options.onFilterChange({});
+    } else if (key === "c" && options.entry.result) {
+      event.preventDefault();
+      copyTable(options.entry).catch(() => undefined);
+    }
+  });
 
   const popover = new GridPopover();
   const toolbar = buildToolbar({
@@ -162,7 +180,6 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     mode,
     showTable,
     filterCount,
-    showFilters,
     sorts: currentSorts(),
     state,
     popover,
@@ -242,6 +259,23 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     // Positioned under the content so a lookup overlay or the action bar never covers it.
     relations.node.style.top = `${layout.detailTop}px`;
     node.append(relations.node);
+  }
+  if (adding && addRecord && addHeight !== undefined) {
+    const detail = buildAddRecordPanel({
+      entity: addRecord.entity,
+      fields: addRecord.fields,
+      values: state.addValues,
+      height: addHeight,
+      requestLookupRows: addRecord.requestLookupRows,
+      onSubmit: addRecord.onSubmit,
+      onResizeStart: options.onDetailResize ?? (() => undefined),
+      onClose: () => {
+        state.closeAdd();
+        options.onModeChange("data");
+      },
+    });
+    detail.node.style.top = `${layout.detailTop}px`;
+    node.append(detail.node);
   }
   node.append(popover.node);
   setInlineResultLoading(node, loading);

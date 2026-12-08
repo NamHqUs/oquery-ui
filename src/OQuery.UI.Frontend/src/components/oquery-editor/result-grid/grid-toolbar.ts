@@ -1,11 +1,12 @@
 import type { GridSort } from "../../../services/dynamic-query-service";
 import { buildEditButtons } from "./grid-actions";
-import { button, el } from "./grid-dom";
+import { button, el, type IconName } from "./grid-dom";
 import { openFilterMenu } from "./grid-filter-menu";
 import type { GridPopover } from "./grid-popover";
 import { openSortMenu, type GridField } from "./grid-sort-menu";
-import { menuItem } from "./grid-popover";
+import { menuItem, menuSubmenu } from "./grid-popover";
 import { openRelationPicker } from "./grid-relation-picker";
+import { overflowSelectionActions } from "./grid-selection-menu";
 import type { GridUiState } from "./grid-state";
 import type { InlineGridOptions, InlineQueryResult, InlineRelationPicker, InlineResultMode } from "./grid-types";
 import { displayedTextOf, TEXT_MODE_LABEL } from "./grid-types";
@@ -15,7 +16,6 @@ export type ToolbarContext = {
   mode: InlineResultMode;
   showTable: boolean;
   filterCount: number;
-  showFilters: boolean;
   sorts: GridSort[];
   state: GridUiState;
   popover: GridPopover;
@@ -139,7 +139,7 @@ function buildCsvButton(options: InlineGridOptions, locked: boolean): HTMLButton
   return download;
 }
 
-function copyTable(entry: InlineQueryResult): Promise<void> {
+export function copyTable(entry: InlineQueryResult): Promise<void> {
   const result = entry.result;
   if (!result) return Promise.resolve();
   const csv = [result.columns, ...result.rows].map((row) => row.map((value) => value ?? "").join("\t")).join("\n");
@@ -147,12 +147,8 @@ function copyTable(entry: InlineQueryResult): Promise<void> {
 }
 
 function buildTools(context: ToolbarContext): HTMLElement {
-  const { options, state, popover, sorts, filterCount, showFilters, locked } = context;
+  const { options, state, popover, sorts, filterCount, locked } = context;
   const tools = el("div", "query-oquery-inline-tools");
-  type OverflowEntry = { key: "csv" | "copy" | "sort" | "filter"; button: HTMLButtonElement };
-  // Copy and CSV always live in the overflow menu; sort and filter move there only when the toolbar is too narrow.
-  const menuOnly: OverflowEntry[] = [];
-  const overflowCandidates: OverflowEntry[] = [];
   let overflowAnchor: HTMLElement | null = null;
   if (!context.showTable || context.mode !== "data") return tools;
   if (options.onReload) {
@@ -182,9 +178,8 @@ function buildTools(context: ToolbarContext): HTMLElement {
       copy.title = "Copy failed";
     }
   });
-  if (options.variant !== "compact") {
-    menuOnly.push({ key: "copy", button: copy }, { key: "csv", button: buildCsvButton(options, locked) });
-  }
+  // Copy and CSV live only in the overflow menu, so they are built here without being added to the toolbar.
+  const csv = buildCsvButton(options, locked);
   if (options.relationPicker) {
     const relationButton = button({
       className: "query-oquery-inline-tool query-oquery-inline-relations-button",
@@ -217,11 +212,6 @@ function buildTools(context: ToolbarContext): HTMLElement {
       onClick: () => openFilterMenu(popover, filters, {
         fields,
         applied: options.entry.sqlSource?.columnFilters ?? {},
-        showSearchBar: showFilters,
-        onToggleSearchBar: () => {
-          state.filtersVisible = !showFilters;
-          options.onModeChange("data");
-        },
         onApply: onFilterChange,
       }, overflowAnchor ? { alignRight: true, anchor: overflowAnchor } : undefined),
     });
@@ -244,79 +234,76 @@ function buildTools(context: ToolbarContext): HTMLElement {
     sortButton.classList.add("query-oquery-inline-overflow-sort");
     if (sorts.length) sortButton.append(el("span", "query-oquery-inline-tool-badge", String(sorts.length)));
     tools.append(sortButton);
-    overflowCandidates.push({ key: "sort", button: sortButton });
-  }
-  if (options.variant !== "compact" && state.selection.size > 1) {
-    // The comparison runs on the rows in the grid, so it needs no server call. Lookup Records grids do not offer it.
-    const comparing = state.compare !== undefined;
-    tools.prepend(button({
-      className: "query-oquery-inline-tool",
-      label: "Compare",
-      text: "Compare",
-      title: comparing ? "Close the comparison of the selected rows" : `Compare the ${state.selection.size} selected rows`,
-      iconName: "compare",
-      iconSize: 13,
-      pressed: comparing,
-      disabled: locked,
-      onClick: () => {
-        state.compare = comparing ? undefined : "differences";
-        // One Detail Section is open at a time: opening Compare closes Explore Relations.
-        if (!comparing) options.onCloseRelations?.();
-        options.onModeChange("data");
-      },
-    }));
-  }
-  if (options.onDeleteRows && state.selection.size > 0) {
-    const count = state.selection.size;
-    tools.prepend(button({
-      className: "query-oquery-inline-tool",
-      label: `Explore Relations (${count})`,
-      text: `Explore Relations (${count})`,
-      title: `Explore relations of the ${count} selected ${count === 1 ? "row" : "rows"}`,
-      iconName: "explore-data",
-      iconSize: 13,
-      disabled: locked,
-      onClick: () => {
-        // One Detail Section is open at a time: Explore Relations replaces the comparison.
-        state.compare = undefined;
-        options.onDeleteRows?.([...state.selection.values()]);
-      },
-    }));
   }
   const filtersButton = tools.querySelector<HTMLButtonElement>(".query-oquery-inline-tool[aria-label='Filters']");
-  if (filtersButton) {
-    filtersButton.classList.add("query-oquery-inline-overflow-filter");
-    overflowCandidates.push({ key: "filter", button: filtersButton });
-  }
-  if (menuOnly.length || overflowCandidates.length) {
-    const overflowButton = button({
-      className: "query-oquery-inline-toolbar-overflow",
-      label: "More toolbar actions",
-      title: "More toolbar actions",
-      iconName: "more",
-      iconSize: 14,
-      onClick: () => {
-        if (popover.isOpen) {
-          popover.close();
-          return;
-        }
-        const collapsed = overflowCandidates.filter(({ button: source }) => source.classList.contains("is-collapsed"));
-        const rows = [...menuOnly, ...collapsed].map(({ key, button: source }) => {
-          const row = menuItem(popover, source.getAttribute("aria-label") ?? key, () => {
-            overflowAnchor = overflowButton;
-            source.click();
-            overflowAnchor = null;
-          }, { icon: key === "csv" ? "download" : key === "copy" ? "copy" : key === "sort" ? "sort" : "filter", disabled: source.disabled });
-          return row;
-        });
-        const menu = el("div", "query-oquery-inline-overflow-menu");
-        menu.append(...rows);
-        popover.open(overflowButton, "More toolbar actions", [menu], overflowButton, undefined, { header: false });
-      },
-    });
-    overflowButton.setAttribute("aria-haspopup", "menu");
-    tools.append(overflowButton);
-  }
+  filtersButton?.classList.add("query-oquery-inline-overflow-filter");
+  // Every item is always listed. Context decides only which items are disabled.
+  const overflowButton = button({
+    className: "query-oquery-inline-toolbar-overflow",
+    label: "More toolbar actions",
+    title: "More toolbar actions",
+    iconName: "more",
+    iconSize: 14,
+    onClick: () => {
+      if (popover.isOpen) {
+        popover.close();
+        return;
+      }
+      // Filters and Sort are clicked through their toolbar buttons, which may be collapsed but still exist in the DOM.
+      const sourceRow = (label: string, iconName: IconName, source: HTMLButtonElement | null | undefined) => menuItem(popover, label, () => {
+        overflowAnchor = overflowButton;
+        source?.click();
+        overflowAnchor = null;
+      }, { icon: iconName, disabled: !source || source.disabled });
+      // The cell commands are read as the menu opens, so the enabled items follow the cell that is active now.
+      const cell = state.cellActions?.() ?? {};
+      const selectionItems = new Map(overflowSelectionActions(options, state, locked).map((action) => [action.label, action]));
+      const selectionItem = (label: string): HTMLButtonElement => {
+        const action = selectionItems.get(label)!;
+        return menuItem(popover, action.label, action.run, { icon: action.icon, danger: action.danger, disabled: locked || action.disabled });
+      };
+      const groups: HTMLElement[][] = [
+        [
+          menuItem(popover, "Show/hide filter bar", () => {
+            state.filtersVisible = !state.filtersVisible;
+            options.onModeChange("data");
+          }, { icon: "eye" }),
+          menuSubmenu("Filters", "filter", [
+            menuItem(popover, "Clear All Filters", () => onFilterChange?.({}), { icon: "close", hint: "Alt+E", disabled: locked || !onFilterChange || filterCount === 0 }),
+            menuItem(popover, "Filter Current Cell", () => cell.filter?.(), { icon: "filter", hint: "Alt+F", disabled: !cell.filter }),
+            sourceRow("Filter Columns...", "filter", tools.querySelector<HTMLButtonElement>(".query-oquery-inline-overflow-filter")),
+          ]),
+          sourceRow("Sort Columns...", "sort", tools.querySelector<HTMLButtonElement>(".query-oquery-inline-overflow-sort")),
+        ],
+        [
+          selectionItem("Add new..."),
+          menuSubmenu("Explore", "explore-data", [
+            selectionItem("Compare"),
+            menuItem(popover, "Explore Lookup...", () => cell.lookup?.(), { icon: "explore-data", hint: "Alt+R", disabled: !cell.lookup }),
+            selectionItem("Explore Relations..."),
+          ]),
+          menuSubmenu("Delete", "trash", [
+            selectionItem("Delete Selected Rows"),
+            selectionItem("Delete Cascade"),
+          ]),
+        ],
+        [
+          menuSubmenu("Utilities", "download", [
+            menuItem(popover, "Copy table", () => copy.click(), { icon: "copy", hint: "Alt+C", disabled: locked }),
+            sourceRow("Download CSV", "download", csv),
+          ]),
+        ],
+      ];
+      const menu = el("div", "query-oquery-inline-overflow-menu");
+      groups.forEach((group, index) => {
+        if (index > 0) menu.append(el("div", "query-oquery-inline-menu-separator"));
+        menu.append(...group);
+      });
+      popover.open(overflowButton, "More toolbar actions", [menu], overflowButton, undefined, { header: false });
+    },
+  });
+  overflowButton.setAttribute("aria-haspopup", "menu");
+  tools.append(overflowButton);
   return tools;
 }
 

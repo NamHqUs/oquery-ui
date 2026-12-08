@@ -4,7 +4,7 @@
 import { button, el } from "./grid-dom";
 import { INLINE_COLUMN_HEAD_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
 
-export type DetailKind = "relations" | "compare";
+export type DetailKind = "relations" | "compare" | "add";
 
 export const DETAIL_DEFAULT_HEIGHT = 300;
 export const DETAIL_MIN_HEIGHT = 160;

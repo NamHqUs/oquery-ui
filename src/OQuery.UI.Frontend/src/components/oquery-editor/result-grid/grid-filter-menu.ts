@@ -7,8 +7,6 @@ export type FilterField = { name: string; type: string };
 export type FilterMenuRequest = {
   fields: FilterField[];
   applied: Record<string, string>;
-  showSearchBar: boolean;
-  onToggleSearchBar: () => void;
   onApply: (filters: Record<string, string>) => void;
 };
 
@@ -145,16 +143,7 @@ export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, reque
     empty.hidden = matches > 0;
   });
 
-  // The top row holds the search field and the header search bar switch; the footer holds Clear all and Apply (Enter).
-  const showBar = el("button", "query-oquery-inline-filters-toggle");
-  showBar.type = "button";
-  showBar.setAttribute("aria-label", "Show search bar");
-  showBar.setAttribute("aria-pressed", String(request.showSearchBar));
-  showBar.append(el("span", "query-oquery-inline-filters-toggle-label", "Show search bar"), el("span", "query-oquery-inline-filters-switch"));
-  showBar.addEventListener("click", () => {
-    popover.close();
-    request.onToggleSearchBar();
-  });
+  // The footer holds Clear all and Apply (Enter).
   const clearAll = button({
     className: "button secondary query-oquery-inline-filters-clear",
     label: "Clear all filters",
@@ -182,7 +171,7 @@ export function openFilterMenu(popover: GridPopover, trigger: HTMLElement, reque
   });
 
   const top = el("div", "query-oquery-inline-filters-top");
-  top.append(search, showBar);
+  top.append(search);
   const footer = el("div", "query-oquery-inline-filters-footer");
   footer.append(clearAll, apply);
   form.append(top, list, hint, footer);

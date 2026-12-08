@@ -13,7 +13,7 @@ import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data
 import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-editor/oquery-monaco-adapters";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
-import { queryToCsv, type GridSort, type OQueryDeleteSelectionJson, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
+import { queryToCsv, runOQueryText, type GridSort, type OQueryDeleteSelectionJson, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
 import { aliasStatementProjection, attachStatementProjections, columnTypesOf, predictedColumnsOf, projectionColumn, projectionsOf, removeStatementProjection, renameViewColumns, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
 import { aliasesOfBuilder, applyColumnChanges, compileGroupedBuilder, dropGroupedAliases, groupedNamesOf, renameGroupedColumn, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
@@ -1066,15 +1066,21 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     await requeryInlineContext(contextName, gridViewOf(contextName));
     onDone();
   };
-  // Previews the delete of the selected rows under the root grid of `contextName`; the confirmation runs onDeleted.
-  const deleteResultRows = async (contextName: string, result: QueryResult, selected: InlineRowSelection[], onDeleted: () => void) => {
-    if (!projectId || !domainId || selected.length === 0) return;
+  // The key rows of the selected result rows, or undefined when the result cannot identify them (the user is told why).
+  const keyRowsOf = (result: QueryResult, selected: InlineRowSelection[]): ResultGridDeleteRow[] | undefined => {
     const keyColumns = result.keyColumns ?? [];
     if (keyColumns.length === 0 || selected.some((row) => keyColumns.some((column) => !(column in row.keyValues)))) {
       notify("This result does not include all primary-key columns required to delete rows.", "error");
-      return;
+      return undefined;
     }
-    const rows = selected.map(({ keyValues }) => keyValues);
+    return selected.map(({ keyValues }) => keyValues);
+  };
+  // Previews the delete of the selected rows under the root grid of `contextName`; the confirmation runs onDeleted.
+  // `exploreOnly` shows the related rows without the Delete all action.
+  const deleteResultRows = async (contextName: string, result: QueryResult, selected: InlineRowSelection[], onDeleted: () => void, exploreOnly = false) => {
+    if (!projectId || !domainId || selected.length === 0) return;
+    const rows = keyRowsOf(result, selected);
+    if (!rows) return;
     try {
       const preview = await previewResultGridDelete(projectId, domainId, result.name, rows);
       setDeletePreview({
@@ -1086,6 +1092,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         tree: preview.tree,
         totalRows: preview.totalRows,
         progress: "",
+        exploreOnly,
         onDeleted,
         loadRecords: offlineRecordsLoader(preview.entities, preview.tree, metadata, metadataRelations),
       });
@@ -1093,13 +1100,62 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }
   };
+  const clearInlineResultRows = (contextName: string) => {
+    clearInlineChanges(contextName);
+    dispatch(clearInlineResult(contextName));
+  };
+  // Explore Relations: shows the related rows of the selected rows, read-only.
   const deleteInlineRows = async (contextName: string, selected: InlineRowSelection[]) => {
     const result = inlineResults[contextName]?.result;
     if (!result) return;
-    await deleteResultRows(contextName, result, selected, () => {
-      clearInlineChanges(contextName);
-      dispatch(clearInlineResult(contextName));
-    });
+    await deleteResultRows(contextName, result, selected, () => clearInlineResultRows(contextName), true);
+  };
+  // Delete and Delete Cascade. Cascade previews the related rows and confirms in the preview; without Cascade, rows that have
+  // related rows are refused, as the Delete text does, and the rest are confirmed in a message box before they are deleted.
+  const deleteSelectedInlineRows = async (contextName: string, selected: InlineRowSelection[], cascade: boolean) => {
+    const result = inlineResults[contextName]?.result;
+    if (!result || !projectId || !domainId || selected.length === 0) return;
+    if (cascade) {
+      await deleteResultRows(contextName, result, selected, () => clearInlineResultRows(contextName));
+      return;
+    }
+    const rows = keyRowsOf(result, selected);
+    if (!rows) return;
+    try {
+      const preview = await previewResultGridDelete(projectId, domainId, result.name, rows);
+      if (preview.tree.some((node) => node.children.length > 0)) {
+        notify("The selected rows have related rows. Use Delete Cascade to remove them too.", "error");
+        return;
+      }
+      const choice = await showMessageBox({
+        eyebrow: "Delete rows",
+        title: `Delete ${rows.length} row${rows.length === 1 ? "" : "s"}?`,
+        message: "The selected rows will be deleted. This cannot be undone.",
+        actions: [
+          { value: "cancel", label: "Cancel" },
+          { value: "delete", label: "Delete", variant: "danger" },
+        ],
+      });
+      if (choice !== "delete") return;
+      const deleted = await deleteResultGridRows(projectId, domainId, result.name, rows);
+      notify(`Deleted ${deleted.deletedRows} record${deleted.deletedRows === 1 ? "" : "s"}.`, "success");
+      clearInlineResultRows(contextName);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
+    }
+  };
+  // Add new...: runs the generated Insert text and requeries the root grid. Resolves to an error message for the form, or null when the row is added.
+  const addInlineRecord = async (contextName: string, insertText: string): Promise<string | null> => {
+    if (!projectId || !domainId) return "The project or domain is not loaded.";
+    try {
+      const response = await runOQueryText(insertText, projectId, domainId, { context: contextName });
+      if (response.kind !== "insert") return "The record was not added.";
+      notify("Added 1 record.", "success");
+      await requeryInlineContext(contextName, gridViewOf(contextName));
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : "Unable to add the record.";
+    }
   };
   const deleteLookupRows = async (contextName: string, result: QueryResult, rows: InlineRowSelection[], onDone: () => void) => {
     await deleteResultRows(contextName, result, rows, () => {
@@ -1246,6 +1302,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onSaveInlineChanges={saveInlineChanges}
           confirmDiscardInlineChanges={confirmDiscardGridChanges}
           onDeleteInlineRows={deleteInlineRows}
+          onDeleteSelectedInlineRows={deleteSelectedInlineRows}
+          onAddInlineRecord={addInlineRecord}
           onSaveLookupChanges={saveLookupChanges}
           onDeleteLookupRows={deleteLookupRows}
           deletePreview={deletePreview}

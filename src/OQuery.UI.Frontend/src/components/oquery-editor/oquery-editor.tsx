@@ -85,6 +85,10 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   // Asks the user to confirm discarding unsaved grid edits (for example before a reload). Resolves true to discard.
   confirmDiscardInlineChanges?: () => Promise<boolean>;
   onDeleteInlineRows?: (contextName: string, rows: InlineRowSelection[]) => void;
+  // Deletes the ticked rows of a root grid. `cascade` also deletes their related rows.
+  onDeleteSelectedInlineRows?: (contextName: string, rows: InlineRowSelection[], cascade: boolean) => void;
+  // Runs the Insert text of the Add new... form. Resolves to an error message for the form, or null once the row is added.
+  onAddInlineRecord?: (contextName: string, insertText: string) => Promise<string | null>;
   // Deletes the selected rows of a lookup's Records grid after confirmation. `onDone` runs after a completed delete.
   onDeleteLookupRows?: (contextName: string, result: QueryResult, rows: InlineRowSelection[], onDone: () => void) => void;
   // The cascade delete preview, shown under the root grid of its context. Its buttons call the two handlers below.

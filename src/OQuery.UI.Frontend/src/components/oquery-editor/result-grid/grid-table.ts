@@ -19,6 +19,7 @@ import { filterFieldOf } from "./grid-statement";
 import type { GridPopover } from "./grid-popover";
 import { nextGridSorts } from "./grid-sort";
 import { changeKey, type ActiveCell, type CellSelection, type GridUiState } from "./grid-state";
+import { bindSelectionHover, selectionActionsOf, type SelectionAction } from "./grid-selection-menu";
 import type { InlineAttachOptions, InlineCollectionMasters, InlineGridOptions, InlineRowSelection } from "./grid-types";
 import {
   collapsedMasterCssWidth,
@@ -358,6 +359,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
   }
 
   const headRow = el("tr", "query-oquery-inline-head-row");
+  // The checkbox column's body cells, which open the selection menu on hover.
+  const selectColumnCells: HTMLElement[] = [];
   if (selectable) {
     const selectHeader = el("th", "is-select");
     selectHeader.scope = "col";
@@ -369,14 +372,23 @@ export function buildGridBody(context: TableContext): HTMLElement {
     all.checked = visibleRows > 0 && state.selection.size === visibleRows;
     all.indeterminate = state.selection.size > 0 && state.selection.size < visibleRows;
     all.disabled = visibleRows === 0 || !options.onDeleteRows || locked;
-    all.addEventListener("change", () => {
-      if (all.checked) {
-        rows.forEach((row, rowIndex) => state.selection.set(rowIndex, { rowIndex, keyValues: keyValuesOf(columns, keyColumns, row) }));
-      } else state.selection.clear();
+    const selectRows = (on: boolean) => {
+      if (on) rows.forEach((row, rowIndex) => state.selection.set(rowIndex, { rowIndex, keyValues: keyValuesOf(columns, keyColumns, row) }));
+      else state.selection.clear();
       rebuild();
-    });
+    };
+    all.addEventListener("change", () => selectRows(all.checked));
+    // The master checkbox's menu offers the same gating as the checkbox itself: nothing to select, or no row actions, disables it.
+    const masterActions = (): SelectionAction[] => {
+      const unavailable = locked || !options.onDeleteRows || visibleRows === 0;
+      return [
+        { label: "Select all rows", icon: "check", disabled: unavailable || state.selection.size === visibleRows, run: () => selectRows(true) },
+        { label: "Clear selection", icon: "close", disabled: unavailable || state.selection.size === 0, run: () => selectRows(false) },
+      ];
+    };
     selectHeader.append(all);
     headRow.append(selectHeader);
+    bindSelectionHover([selectHeader], masterActions, popover, locked);
   }
   for (const model of models) {
     const { name: column, target } = model;
@@ -610,6 +622,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       selector.setAttribute("aria-label", `Select row ${rowIndex + 1}`);
       selectCell.append(selector);
       tr.append(selectCell);
+      selectColumnCells.push(selectCell);
     }
     for (const model of models) {
       const td = el("td", "query-oquery-inline-cell");
@@ -796,7 +809,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     for (const td of selectedCellsOf(selection)) td.classList.add("is-in-selection");
   };
 
-  // Alt+R: the selected cells become filters and are sent straight to the API. With nothing to filter by, the Filters dropdown opens instead.
+  // Alt+F: the selected cells become filters and are sent straight to the API. With nothing to filter by, the Filters dropdown opens instead.
   const openFiltersForSelection = (td: HTMLTableCellElement) => {
     if (!options.onFilterChange) return;
     const selection = state.cellSelection?.result === result ? state.cellSelection : undefined;
@@ -823,11 +836,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
     openFilterMenu(popover, td, {
       fields: models.map((model) => ({ name: model.name, type: model.type })),
       applied: appliedFilters,
-      showSearchBar: showFilters,
-      onToggleSearchBar: () => {
-        state.filtersVisible = !showFilters;
-        rebuild();
-      },
       onApply: options.onFilterChange,
     });
   };
@@ -896,17 +904,20 @@ export function buildGridBody(context: TableContext): HTMLElement {
     else state.selection.delete(rowIndex);
     rebuild();
   });
+  // Opens the lookup of a foreign-key cell, filtered to the cell's key. Alt+click and Alt+R both use it. Returns false when the cell has no lookup.
+  const openLookupOf = (td: HTMLTableCellElement): boolean => {
+    const model = modelOf(td);
+    if (!model.target || !lookup || locked) return false;
+    lookup.onOpen(model.name, model.target, currentEditValue(rowOf(td), model), model.relation?.color);
+    return true;
+  };
+
   tbody.addEventListener("click", (event) => {
     const td = cellOf(event.target);
     if (!td || td.classList.contains("is-editing")) return;
     activate(td);
-    const model = modelOf(td);
     // Alt-click on a foreign-key cell opens its lookup filtered to the cell's key. A related column (School.Name) holds no key, so it opens unfiltered, as its header does.
-    if (event.altKey && model.target && lookup && !locked) {
-      event.preventDefault();
-      const rowIndex = rowOf(td);
-      lookup.onOpen(model.name, model.target, currentEditValue(rowIndex, model), model.relation?.color);
-    }
+    if (event.altKey && openLookupOf(td)) event.preventDefault();
   });
 
   tbody.addEventListener("dblclick", (event) => {
@@ -915,7 +926,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
   });
   tbody.addEventListener("keydown", (event) => {
     if (event.target instanceof HTMLTableCellElement && event.target.classList.contains("is-empty")) {
-      if (event.altKey && event.key.toLowerCase() === "r") {
+      if (event.altKey && event.key.toLowerCase() === "f") {
         event.preventDefault();
         openFiltersForSelection(event.target);
       }
@@ -944,9 +955,13 @@ export function buildGridBody(context: TableContext): HTMLElement {
       event.preventDefault();
       cycleBoolean(rowOf(td), modelOf(td));
       return;
-    } else if (event.altKey && event.key.toLowerCase() === "r") {
+    } else if (event.altKey && event.key.toLowerCase() === "f") {
       event.preventDefault();
       openFiltersForSelection(td);
+      return;
+    } else if (event.altKey && event.key.toLowerCase() === "r") {
+      event.preventDefault();
+      openLookupOf(td);
       return;
     } else if (ctrl && event.key.toLowerCase() === "c") {
       event.preventDefault();
@@ -964,6 +979,19 @@ export function buildGridBody(context: TableContext): HTMLElement {
   });
 
   paintSelection();
+  // The overflow menu reads these when it opens, so they always follow the cell that is active at that moment.
+  state.cellActions = () => {
+    const cell = state.activeCell;
+    const td = cell && columns.includes(cell.column) && cell.row < rows.length
+      ? [...tbody.querySelectorAll<HTMLTableCellElement>(`tr[data-row="${cell.row}"] > td`)].find((item) => item.dataset.column === cell.column) ?? null
+      : null;
+    if (!td) return {};
+    return {
+      filter: options.onFilterChange && !locked ? () => openFiltersForSelection(td) : undefined,
+      lookup: modelOf(td).target && lookup && !locked ? () => openLookupOf(td) : undefined,
+    };
+  };
+  if (selectable) bindSelectionHover(selectColumnCells, () => selectionActionsOf(options, state, locked), popover, locked);
   table.append(colgroup, thead, tbody);
   body.append(table);
   return body;

@@ -15,7 +15,8 @@ import {
   type InlineResultView,
   type InlineRowSelection,
 } from "./oquery-inline-result";
-import type { GroupableField, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
+import type { GroupableField, InlineAddRecord, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
+import { addRecordFieldsOf, insertTextOf } from "./result-grid/grid-add-record";
 import { buildDeletePreview, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
 import { clampDetailHeight, DETAIL_MIN_BODY_HEIGHT, DETAIL_MIN_HEIGHT } from "./result-grid/grid-detail-section";
 import type { CascadeDiagram } from "./result-grid/grid-delete-diagram";
@@ -406,6 +407,7 @@ export class InlineResultZones {
       onSaveChanges: (changes) => props().onSaveInlineChanges?.(contextName, changes),
       onDiscardChanges: () => props().onDiscardInlineChanges?.(contextName),
       onDeleteRows: (rows) => props().onDeleteInlineRows?.(contextName, rows),
+      onDeleteSelectedRows: (rows, cascade) => props().onDeleteSelectedInlineRows?.(contextName, rows, cascade),
       onFilterChange: (filters) => props().onFilterInlineResult?.(contextName, filters),
       onSortChange: (sorts) => props().onSortInlineResult?.(contextName, sorts),
       lookup: {
@@ -424,6 +426,7 @@ export class InlineResultZones {
       // One Detail Section is open at a time: opening Compare closes Explore Relations.
       onCloseRelations: () => props().onCancelDeletePreview?.(),
       currentSorts: () => props().inlineResults?.[contextName]?.sqlSource?.sorts ?? [],
+      addRecord: this.addRecordFor(contextName),
     });
   }
 
@@ -448,6 +451,33 @@ export class InlineResultZones {
   private contextEntity(contextName: string): string | undefined {
     return getOqueryContextBlocks(this.host.getModel()?.getValue() ?? "")
       .find((candidate) => candidate.contextName === contextName)?.entityName;
+  }
+
+  // The Add new... form for a root table grid. Undefined for selected-text runs, raw SQL entities and unknown entities, so the menu item stays disabled.
+  private addRecordFor(contextName: string): InlineAddRecord | undefined {
+    const props = this.host.getProps();
+    if (props.inlineResults?.[contextName]?.selectedQueryText !== undefined) return undefined;
+    const entityName = this.contextEntity(contextName);
+    const entity = entityName ? props.domain.entities.find((candidate) => candidate.name === entityName) : undefined;
+    if (!entity || entity.isRawSql) return undefined;
+    const relations = props.domain.relations;
+    const fields = addRecordFieldsOf(entity.fields, (name) => {
+      const target = lookupTargetForColumn(entity.name, name, relations);
+      return target ? { refEntity: target.refEntity, refKey: target.refKey } : undefined;
+    });
+    return {
+      entity: entity.name,
+      fields,
+      requestLookupRows: props.requestLookupRows,
+      onSubmit: async (values) => {
+        const insert = insertTextOf(entity.name, fields, values);
+        if (insert === null) return "Enter a value for at least one field.";
+        const error = await this.host.getProps().onAddInlineRecord?.(contextName, insert);
+        if (error) return error;
+        gridState(contextName).clearAddValues();
+        return null;
+      },
+    };
   }
 
   // The root relation a path starts with (Manager in Manager.Name), matched by name in either direction.
