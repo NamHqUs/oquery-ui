@@ -164,6 +164,11 @@ export default function FieldsDefinition({
     domainRelations,
   ).map((row) => (row.kind === "field" ? { ...row, fieldIndex: displayOrder[row.fieldIndex]! } : row));
   const firstCollectionRowKey = rows.find((row) => row.kind === "collection")?.key;
+  const lastPrimaryKeyRow = rows.filter((row) => row.kind === "field" && row.primaryKey).at(-1);
+  // The Collections bar lives in the last primary-key row's trailing cell when that row has no relation;
+  // otherwise it falls back to its own row (before the first collection, or at the end without a key).
+  const collectionBarHostKey = lastPrimaryKeyRow && !lastPrimaryKeyRow.pair ? lastPrimaryKeyRow.key : undefined;
+  const collectionHeaderAnchorKey = firstCollectionRowKey ?? rows[rows.length - 1]?.key;
   const collectionCount = new Set(rows.flatMap((row) => row.kind === "collection" ? [row.pair.relationKey] : [])).size;
   const lookupCount = new Set(rows.flatMap((row) => row.pair?.side === "source" ? [row.pair.relationKey] : [])).size;
 
@@ -288,10 +293,6 @@ export default function FieldsDefinition({
     ));
   }
 
-  function addRawSqlField() {
-    onChange((prevFields) => [...prevFields, { ...emptyField(), isRawSql: true }]);
-  }
-
   function addLookupForField(field: EditableField) {
     onRelationsChange((prev) => [
       ...prev,
@@ -302,6 +303,23 @@ export default function FieldsDefinition({
         targetEntity: "",
         targetRelationName: "",
         targetFields: [""],
+      },
+    ]);
+  }
+
+  // This entity is the referenced (target) side, so the picked entity fills sourceEntity and the key column stays here.
+  function addCollectionRelation() {
+    const primaryKey = fields.find(isPrimaryKeyField);
+    setCollectionsCollapsed(false);
+    onRelationsChange((prev) => [
+      ...prev,
+      {
+        sourceEntity: "",
+        sourceRelationName: "",
+        sourceFields: [""],
+        targetEntity: entity.name,
+        targetRelationName: "",
+        targetFields: [primaryKey ? fieldColumn(primaryKey) : ""],
       },
     ]);
   }
@@ -671,28 +689,43 @@ export default function FieldsDefinition({
             aria-label="Remove relation"
             onClick={() => removeRelation(pair.relationIndex)}
           >
-            <Icon name="unlink" size={14} />
+            <Icon name="unlink" size={12} />
           </button>}
         </td>
       </>
     );
   }
 
+  function renderCollectionGroupBar() {
+    return (
+      <div className="collection-group-bar">
+        <button
+          className="relation-add-button"
+          type="button"
+          aria-label="Add collection relation"
+          title="Add collection relation"
+          onClick={addCollectionRelation}
+        >
+          <Icon name="plus" size={12} /> Collection
+        </button>
+        <button
+          className="collection-group-toggle"
+          type="button"
+          aria-expanded={!collectionsCollapsed}
+          onClick={() => setCollectionsCollapsed((collapsed) => !collapsed)}
+        >
+          <span>Collections</span>
+          <span className="collection-group-count">{collectionCount}</span>
+          <Icon name="chevron-down" size={12} />
+        </button>
+      </div>
+    );
+  }
+
   function renderCollectionGroupHeader() {
     return (
       <tr key="collection-group" className="collection-group-row">
-        <td colSpan={12}>
-          <button
-            className="collection-group-toggle"
-            type="button"
-            aria-expanded={!collectionsCollapsed}
-            onClick={() => setCollectionsCollapsed((collapsed) => !collapsed)}
-          >
-            <Icon name="chevron-down" size={12} />
-            <span>Collections</span>
-            <span className="collection-group-count">{collectionCount}</span>
-          </button>
-        </td>
+        <td colSpan={12}>{renderCollectionGroupBar()}</td>
       </tr>
     );
   }
@@ -738,6 +771,7 @@ export default function FieldsDefinition({
             ? renderPairCells(row.pair, row.showRelation)
             : <>
                 <td colSpan={6} className="relation-add-cell">
+                  {row.key === collectionBarHostKey && renderCollectionGroupBar()}
                   {canAddLookup(field) && <button
                     className="relation-add-button"
                     type="button"
@@ -757,11 +791,7 @@ export default function FieldsDefinition({
       const pair = row.pair;
       return (
         <tr key={row.key} className="field-relation-row collection-row">
-          <td colSpan={6} className="collection-cell">
-            <span className="collection-label">
-              <Icon name="link" size={12} /> Collection from {pair.refEntity || "unknown entity"}
-            </span>
-          </td>
+          <td colSpan={6} className="collection-cell" />
           {renderPairCells(pair, row.showRelation)}
         </tr>
       );
@@ -852,12 +882,6 @@ export default function FieldsDefinition({
   return (
     <div className="editor-section">
       <div className="editor-section-head">
-        <div className="field-section-summary">
-          <h3>Fields</h3>
-          <span>{fields.length} fields</span>
-          <span>{collectionCount} collections</span>
-          <span>{lookupCount} lookups</span>
-        </div>
         <div className="field-actions">
           {availableSchemaColumns.length > 0 && (
             <div className="schema-column-picker">
@@ -941,16 +965,13 @@ export default function FieldsDefinition({
               )}
             </div>
           )}
-          <button
-            className="button secondary compact add-field-button"
-            type="button"
-            aria-label="Add raw SQL field"
-            title="Add raw SQL field"
-            onClick={addRawSqlField}
-          >
-            <Icon name="plus" size={15} />
-          </button>
         </div>
+      </div>
+      <div className="field-section-summary">
+        <h3>Fields</h3>
+        <span>{fields.length} fields</span>
+        <span>{collectionCount} collections</span>
+        <span>{lookupCount} lookups</span>
       </div>
       <div className="field-relation-scroll">
         <table className="field-relation-table">
@@ -972,9 +993,14 @@ export default function FieldsDefinition({
           </thead>
           <tbody>
             {rows.map((row) => {
-              if (row.kind !== "collection") return renderRow(row);
+              if (row.kind !== "collection") {
+                return <Fragment key={row.key}>
+                  {renderRow(row)}
+                  {!collectionBarHostKey && row.key === collectionHeaderAnchorKey && renderCollectionGroupHeader()}
+                </Fragment>;
+              }
               return <Fragment key={row.key}>
-                {row.key === firstCollectionRowKey && renderCollectionGroupHeader()}
+                {!collectionBarHostKey && row.key === firstCollectionRowKey && renderCollectionGroupHeader()}
                 {!collectionsCollapsed && renderRow(row)}
               </Fragment>;
             })}
