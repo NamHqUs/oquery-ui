@@ -39,7 +39,7 @@ export default function DomainWizard({
   children,
 }: DomainWizardProps) {
   const steps = mode === "edit"
-    ? [["1", "Append Sources", "Existing and new tables or entities"], ["2", "Design entities", "Existing and new entity fields"], ["3", "Apply changes", "Review domain updates"]]
+    ? [["1", "Append Sources", "Existing and new tables or entities"], ["2", "Design entities", "Existing and new entity fields"], ["3", "Summary", "Review domain updates"]]
     : [["1", "Source", "Database tables"], ["2", "Design entities", "Entity fields and relations"], ["3", "Generate", "Domain identity"]];
   const finalStep = 3;
   const sidebar = (

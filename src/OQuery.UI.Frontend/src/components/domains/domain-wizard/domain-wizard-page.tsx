@@ -360,11 +360,16 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
         {filterControl(tableSelectionFilter, setTableSelectionFilter, "Show tables")}
         {mode === "edit" && <div className="domain-source-legend" aria-label="Source legend"><span className="existing-source"><i /> Existing table</span><span className="append-source"><i /> New table to append</span></div>}
       </div>
-      <label className="domain-table-filter">
-        <Icon name="search" size={14} />
-        <input spellCheck={false} value={tableFilter} onChange={event => setTableFilter(event.target.value)} placeholder="Filter tables by name or schema" aria-label="Filter database tables" />
-        {tableFilter && <button type="button" onClick={() => setTableFilter("")} aria-label="Clear table filter">Clear</button>}
-      </label>
+      <div className="domain-table-filter-row">
+        <label className="domain-table-filter">
+          <Icon name="search" size={14} />
+          <input spellCheck={false} value={tableFilter} onChange={event => setTableFilter(event.target.value)} placeholder="Filter tables by name or schema" aria-label="Filter database tables" />
+          {tableFilter && <button type="button" onClick={() => setTableFilter("")} aria-label="Clear table filter">Clear</button>}
+        </label>
+        <div className="domain-step-actions">
+          <button type="button" onClick={() => setSelectedKeys(new Set(tables.map(tableKeyOf)))} disabled={tables.length === 0}>Select All</button>
+        </div>
+      </div>
       <div className="domain-table-picker-layout">
         <div className="domain-available-tables">
           <div className="domain-table-list-heading"><strong>Available tables</strong></div>
@@ -452,7 +457,6 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
 
   const designStep = (
     <div className="domain-generation">
-      <strong>{mode === "edit" ? "Review domain changes" : "Review and generate metadata"}</strong>
       <p>{mode === "edit" ? `Existing entities remain selected unless removed. Review the entity definitions and appended tables before saving.${diffPointer ? ` ${diffPointer}` : ""}` : `${chosen.length} entities selected. Choose the fields and relation names to generate.`}</p>
       {filterControl(entityFilter, setEntityFilter, "Show entities")}
       <div className="domain-design-tab-bar">
@@ -705,19 +709,23 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     </form>
   );
 
+  const stepTitles: Record<WizardStep, string> = {
+    1: mode === "edit" ? "Select tables to append" : "Select database tables",
+    2: mode === "edit" ? "Review domain changes" : "Review and generate metadata",
+    3: mode === "edit" ? "Summary" : "Create domain",
+  };
+  const stepTitle = (step === 1 && (!connected || database.schemaStatus === "failed")) ? undefined : (
+    <div className="domain-step-title">
+      <strong>{stepTitles[step]}</strong>
+    </div>
+  );
+
   return (
     <main className="domain-wizard-page domain-create-view">
       <DomainWizard
         mode={mode}
         domainDisplayName={mode === "edit" ? existingDomainName || undefined : undefined}
-        stepTitle={step === 1 && connected && database.schemaStatus !== "failed" ? (
-          <div className="domain-step-title">
-            <strong>{mode === "edit" ? "Select tables to append" : "Select database tables"}</strong>
-            <div className="domain-step-actions">
-              <button type="button" onClick={() => setSelectedKeys(new Set(tables.map(tableKeyOf)))} disabled={tables.length === 0}>Select All</button>
-            </div>
-          </div>
-        ) : undefined}
+        stepTitle={stepTitle}
         step={step}
         canContinue={canContinue}
         saving={saving}

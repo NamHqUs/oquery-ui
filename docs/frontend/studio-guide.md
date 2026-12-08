@@ -39,12 +39,12 @@ Step 1 connects to the database when no connection is active (the existing conne
 is shown inline) and then lists its tables. Deselecting a mapped table removes its entity
 and relations on apply; new tables become entities with their foreign keys as relations.
 In edit mode, **Select all** selects every table and **Next** opens step 2 with the differences from
-the database. The edited domain name is shown as a large title at the top of the step content, on the same row as the step 1 title. The source legend sits on the same row as the table filter. Unselected tables are counted in a badge on the Unselected tab. Missing entities, fields and relations
+the database. The edited domain name is shown as a large title at the top of the step content, on the same row as the step title on every step. The source legend sits on the same row as the table filter, and **Select all** sits beside the filter box. Unselected tables are counted in a badge on the Unselected tab. Missing entities, fields and relations
 are kept by default. Entities with field changes are listed first. Each field DataType or Nullable change and each
 relation change has a borderless tick: a green tick applies it, a grey tick keeps the current value (pending items count as off).
 **Apply all** and **Discard all** sit on the Entities / Relations tab line and appear only under the Selected filter;
 they act on all field changes and missing or new relations. New relations and new columns are not added unless ticked on.
-Choices take effect only when **Apply changes** runs. Step 3 lists the entities added or removed, the field changes applied,
+Choices take effect only when **Apply changes** runs. Step 3, named **Summary**, lists the entities added or removed, the field changes applied,
 and the relations removed or added before you apply.
 See [domain-wizard-update.md](../design/domain-wizard-update.md).
 **Apply changes** only updates the draft. Nothing is written to the server until **Save** on
