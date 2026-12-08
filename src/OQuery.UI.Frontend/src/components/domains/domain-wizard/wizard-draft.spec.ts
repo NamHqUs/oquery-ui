@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { MetadataEntity } from "../domain-model";
+import type { DomainRelation, MetadataEntity } from "../domain-model";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
-import { applyWizardToGraph, seedWizardSelection, wizardChangeCounts, type DatabaseRelationship, type WizardApplyInput } from "./wizard-draft";
+import { applyWizardToGraph, computeWizardDiff, seedWizardSelection, wizardChangeCounts, type DatabaseRelationship, type WizardApplyInput } from "./wizard-draft";
 
 describe("wizardChangeCounts", () => {
   it("counts added, removed and kept entities against the selection", () => {
@@ -64,6 +64,124 @@ function apply(overrides: Partial<WizardApplyInput>) {
     ...overrides,
   });
 }
+
+describe("computeWizardDiff", () => {
+  const products: DatabaseTableOption = {
+    schema: "dbo",
+    name: "Products",
+    columns: [{ name: "Id", dataType: "int", isPrimaryKey: true }],
+  };
+  const emptyDiff = { newTables: [], missingEntities: [], missingFields: [], fieldChanges: [], newColumns: [], missingRelations: [], newRelations: [] };
+  const typedEntity = (entity: MetadataEntity): MetadataEntity => ({
+    ...entity,
+    fields: entity.fields.map((field) => ({
+      ...field,
+      dataType: field.dataType ?? (field.dbColumn === "Id" || field.dbColumn === "CustomerId" ? "Number" : "String"),
+      isNullable: field.isNullable ?? false,
+    })),
+  });
+  const typedTables = (list: DatabaseTableOption[]) => list.map((table) => ({ ...table, columns: table.columns.map((column) => ({ ...column, isNullable: column.isNullable ?? false })) }));
+  const diffOf = (graph: { entities: MetadataEntity[]; relations: DomainRelation[] }, relationships: DatabaseRelationship[] = [foreignKey], extraTables: DatabaseTableOption[] = []) =>
+    computeWizardDiff({ graph: { ...graph, entities: graph.entities.map(typedEntity) }, tables: typedTables([...tables, ...extraTables]), relationships });
+  const domainRelation = {
+    sourceEntity: "Order", sourceRelationName: "Customer", sourceFields: ["CustomerId"],
+    targetEntity: "Customer", targetRelationName: "Orders", targetFields: ["Id"],
+  };
+
+  it("reports nothing when the domain matches the database", () => {
+    expect(diffOf({ entities: [customerEntity, orderEntity], relations: [domainRelation] })).toEqual(emptyDiff);
+  });
+
+  it("reports database tables without an entity as new, without adding them", () => {
+    const diff = diffOf({ entities: [customerEntity, orderEntity], relations: [domainRelation] }, [foreignKey], [products]);
+    expect(diff.newTables.map((table) => table.name)).toEqual(["Products"]);
+  });
+
+  it("keeps entities and fields that no longer exist in the database and reports them as missing", () => {
+    const ghost: MetadataEntity = { name: "Ghost", schema: "dbo", dbTable: "Ghosts", rawSql: "Ghosts", fields: [] };
+    const broken: MetadataEntity = { ...customerEntity, fields: [...customerEntity.fields, { name: "Legacy", dbColumn: "LegacyCode" }] };
+    const diff = diffOf({ entities: [broken, orderEntity, ghost], relations: [] });
+    expect(diff.missingEntities.map((entity) => entity.name)).toEqual(["Ghost"]);
+    expect(diff.missingFields).toEqual([{ entity: "Customer", field: "Legacy", dbColumn: "LegacyCode" }]);
+  });
+
+  it("reports DataType and Nullable differences between the domain field and the database column", () => {
+    const nullableName: DatabaseTableOption = {
+      schema: "dbo",
+      name: "Customers",
+      columns: [{ name: "Id", dataType: "int", isPrimaryKey: true, isNullable: false }, { name: "Name", dataType: "nvarchar", isPrimaryKey: false, isNullable: true }],
+    };
+    const domainCustomer: MetadataEntity = {
+      ...customerEntity,
+      fields: [{ name: "Id", dbColumn: "Id", dataType: "Number", isNullable: false }, { name: "Name", dbColumn: "Name", dataType: "Number", isNullable: false }],
+    };
+    const diff = computeWizardDiff({ graph: { entities: [domainCustomer, typedEntity(orderEntity)], relations: [domainRelation] }, tables: typedTables([nullableName, orders]), relationships: [foreignKey] });
+    expect(diff.fieldChanges).toEqual([
+      { key: "dbo.Customers|Name", entity: "Customer", field: "Name", dbColumn: "Name", dataType: { from: "Number", to: "String" }, nullable: { from: false, to: true } },
+    ]);
+  });
+
+  it("keeps the domain DataType and Nullable of a field until its change is applied", () => {
+    const nullableName: DatabaseTableOption = {
+      schema: "dbo",
+      name: "Customers",
+      columns: [{ name: "Id", dataType: "int", isPrimaryKey: true, isNullable: false }, { name: "Name", dataType: "nvarchar", isPrimaryKey: false, isNullable: true }],
+    };
+    const domainCustomer: MetadataEntity = {
+      ...customerEntity,
+      fields: [{ name: "Id", dbColumn: "Id", dataType: "Number", isNullable: false }, { name: "Name", dbColumn: "Name", dataType: "Number", isNullable: false }],
+    };
+    const input = {
+      graph: { entities: [domainCustomer, typedEntity(orderEntity)], relations: [domainRelation] },
+      tables: typedTables([nullableName, orders]),
+      chosen: typedTables([nullableName, orders]),
+      relationships: [foreignKey],
+      excludedColumns: {},
+      entityName: (table: DatabaseTableOption) => table.name,
+      fieldName: (_table: DatabaseTableOption, column: string) => column,
+      relationNames: () => ({ lookup: "Customer", collection: "Orders" }),
+    };
+    const nameFieldOf = (result: ReturnType<typeof applyWizardToGraph>) => {
+      if (!("graph" in result)) throw new Error(result.error);
+      return result.graph.entities.find((entity) => entity.fields.some((field) => field.dbColumn === "Name"))?.fields.find((field) => field.dbColumn === "Name");
+    };
+
+    const pending = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(), removedRelations: new Set(), acceptedRelations: new Set() } }));
+    expect(pending).toMatchObject({ dataType: "Number", isNullable: false });
+
+    const applied = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(["dbo.Customers|Name"]), removedRelations: new Set(), acceptedRelations: new Set() } }));
+    expect(applied).toMatchObject({ dataType: "String", isNullable: true });
+  });
+
+  it("reports database columns the entity does not map yet as new, without adding them", () => {
+    const sparseOrder: MetadataEntity = { ...orderEntity, fields: [{ name: "Id", dbColumn: "Id" }] };
+    const diff = diffOf({ entities: [customerEntity, sparseOrder], relations: [] });
+    expect(diff.newColumns).toEqual([{ entity: "Order", dbColumn: "CustomerId" }]);
+  });
+
+  it("matches relations by table and key columns regardless of direction", () => {
+    const reversed = { ...domainRelation, sourceEntity: "Customer", sourceFields: ["Id"], sourceRelationName: "Orders", targetEntity: "Order", targetFields: ["CustomerId"], targetRelationName: "Customer" };
+    const diff = diffOf({ entities: [customerEntity, orderEntity], relations: [reversed] });
+    expect(diff.missingRelations).toEqual([]);
+    expect(diff.newRelations).toEqual([]);
+  });
+
+  it("reports domain relations missing in the database and database foreign keys missing in the domain", () => {
+    const noForeignKey = diffOf({ entities: [customerEntity, orderEntity], relations: [domainRelation] }, []);
+    expect(noForeignKey.missingRelations).toEqual([domainRelation]);
+
+    const unmodeled = diffOf({ entities: [customerEntity, orderEntity], relations: [] });
+    expect(unmodeled.newRelations).toEqual([foreignKey]);
+  });
+});
+
+describe("applyWizardToGraph DataType sync", () => {
+  it("replaces a stale domain DataType with the database column's type", () => {
+    const stale: MetadataEntity = { ...customerEntity, fields: [{ name: "Id", dbColumn: "Id", dataType: "Number" }, { name: "Name", dbColumn: "Name", dataType: "Number" }] };
+    const result = apply({ graph: { entities: [stale, orderEntity], relations: [] } });
+    expect("graph" in result && result.graph.entities[0].fields.find((field) => field.name === "Name")?.dataType).toBe("String");
+  });
+});
 
 describe("domain wizard create mode", () => {
   it("carries primary key, nullable and identity flags from the database columns into new fields", () => {

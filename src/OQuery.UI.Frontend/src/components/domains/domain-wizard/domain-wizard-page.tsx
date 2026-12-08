@@ -4,23 +4,100 @@ import Icon from "../../shared/icon/icon";
 import DatabaseConnection from "../../data-sources/database-connection/database-connection";
 import { fetchDbProvider, fetchDbSchema } from "../../data-sources/database-slice";
 import type { AppDispatch, RootState } from "../../../store/store";
-import DomainWizard, { type WizardSource, type WizardStep } from "./domain-wizard";
+import DomainWizard, { type WizardStep } from "./domain-wizard";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
 import { pluralize, singularize, toAbstractDataType, toEntityPayload, toRelationPayload } from "../entity-definition/types";
 import { createDomain } from "../../../services/project-service";
 import { setDomainDraftWorking } from "../domain-draft-slice";
 import { loadDomainDraft } from "../domain-draft-actions";
+import type { DomainRelation } from "../domain-model";
 import {
   applyWizardToGraph,
+  computeWizardDiff,
+  databaseIdentityOf,
+  domainRelationKey,
+  fieldDecisionKey,
   seedWizardSelection,
   tableEntityMap,
   tableKey,
   tableKeyOf,
   wizardChangeCounts,
   type DatabaseRelationship,
+  type FieldChange,
   type RelationNames,
+  type WizardDecisions,
 } from "./wizard-draft";
 import "./domain-wizard-page.css";
+
+// A decision is applied when its toggle is on. Off means pending or discarded; both leave the domain unchanged.
+type DecisionChoice = "apply" | "reject";
+type DecisionChoices = Record<string, DecisionChoice>;
+const choiceKeys = (choices: DecisionChoices, choice: DecisionChoice) => new Set(Object.keys(choices).filter(key => choices[key] === choice));
+const decisionsFor = (keys: string[], choice: DecisionChoice): DecisionChoices => Object.fromEntries(keys.map(key => [key, choice] as const));
+
+function DecisionToggle({ label, choice, onChoose }: {
+  label: string;
+  choice: DecisionChoice | undefined;
+  onChoose: (next: DecisionChoice) => void;
+}) {
+  const applied = choice === "apply";
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={applied}
+      aria-label={label}
+      title={applied ? "Applied. Click to discard." : "Not applied. Click to apply."}
+      className={`domain-decision-tick${applied ? " applied" : ""}`}
+      onClick={() => onChoose(applied ? "reject" : "apply")}
+    >
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
+function BulkDecisionActions({ label, applyCount, discardCount, onApplyAll, onDiscardAll }: { label: string; applyCount: number; discardCount: number; onApplyAll: () => void; onDiscardAll: () => void }) {
+  return (
+    <div className="domain-bulk-actions" role="group" aria-label={label}>
+      <button type="button" onClick={onApplyAll}>Apply all<em className={`domain-change-badge${applyCount === 0 ? " is-zero" : ""}`} aria-label={`${applyCount} applied`}>{applyCount}</em></button>
+      <button type="button" onClick={onDiscardAll}>Discard all<em className={`domain-change-badge${discardCount === 0 ? " is-zero" : ""}`} aria-label={`${discardCount} not applied`}>{discardCount}</em></button>
+    </div>
+  );
+}
+
+function ApplyDetailList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <section className="domain-apply-detail">
+      <strong>{title} <small>{items.length}</small></strong>
+      {items.length === 0 ? <p>None</p> : <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+    </section>
+  );
+}
+
+
+const describeEnds = (source: string, sourceColumns: string[], target: string, targetColumns: string[]) =>
+  `${source}(${sourceColumns.join(", ")}) → ${target}(${targetColumns.join(", ")})`;
+const describeDomainRelation = (relation: DomainRelation) =>
+  describeEnds(relation.sourceEntity, relation.sourceFields, relation.targetEntity, relation.targetFields);
+const describeFieldChange = (change: FieldChange) => {
+  const parts = [
+    change.dataType && `DataType ${change.dataType.from || "none"} → ${change.dataType.to}`,
+    change.nullable && `Nullable ${String(change.nullable.from ?? "unknown")} → ${String(change.nullable.to ?? "unknown")}`,
+  ].filter((part): part is string => Boolean(part));
+  return `${change.entity}.${change.field}: ${parts.join(", ")}`;
+};
+
+function DiffSection({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="domain-diff-section">
+      <strong>{title} <small>{items.length}</small></strong>
+      <ul>{items.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>
+    </section>
+  );
+}
 
 const relationSourceKey = (relation: DatabaseRelationship) => tableKey(relation.sourceSchema, relation.sourceTable);
 const relationTargetKey = (relation: DatabaseRelationship) => tableKey(relation.targetSchema, relation.targetTable);
@@ -54,7 +131,6 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   const relationships: DatabaseRelationship[] = database.schema.relationships;
 
   const [step, setStep] = useState<WizardStep>(1);
-  const [source, setSource] = useState<WizardSource>("database");
   const [tableFilter, setTableFilter] = useState("");
   const [tableSelectionFilter, setTableSelectionFilter] = useState<TableFilter>("all");
   const [entityFilter, setEntityFilter] = useState<TableFilter>("selected");
@@ -62,6 +138,9 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [excludedColumns, setExcludedColumns] = useState<Record<string, string[]>>({});
   const [fieldNames, setFieldNames] = useState<Record<string, Record<string, string>>>({});
+  const [fieldChoices, setFieldChoices] = useState<DecisionChoices>({});
+  const [missingRelationChoices, setMissingRelationChoices] = useState<DecisionChoices>({});
+  const [newRelationChoices, setNewRelationChoices] = useState<DecisionChoices>({});
   const [entityNames, setEntityNames] = useState<Record<string, string>>({});
   const [relationNames, setRelationNames] = useState<Record<string, RelationNames>>({});
   const [collapsedEntities, setCollapsedEntities] = useState<Record<string, boolean>>({});
@@ -78,6 +157,12 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   const existingEntities = useMemo(
     () => new Map([...tableEntityMap(draftReady ? draft.working.entities : [], tables)].map(([key, entity]) => [key, entity.name])),
     [draftReady, draft.working.entities, tables],
+  );
+
+  // Edit mode only. Recomputed from the live draft and database schema, so step 2 always matches the current selection.
+  const wizardDiff = useMemo(
+    () => (draftReady ? computeWizardDiff({ graph: draft.working, tables, relationships }) : null),
+    [draftReady, draft.working, tables, relationships],
   );
 
   useEffect(() => {
@@ -134,7 +219,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     ]);
     return !existingRelationIds.has(identity);
   };
-  const canContinue = step === 1 ? source === "database" && connected && chosen.length > 0 : true;
+  const canContinue = step === 1 ? connected && chosen.length > 0 : true;
 
   const toggleTable = (key: string) => {
     setSelectedKeys(current => {
@@ -161,6 +246,11 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   // Edit mode: writes the result to the in-memory domain only. The diagram's Save is the only path that persists it.
   const applyChanges = () => {
     setError("");
+    const decisions: WizardDecisions = {
+      syncedFields: choiceKeys(fieldChoices, "apply"),
+      removedRelations: choiceKeys(missingRelationChoices, "apply"),
+      acceptedRelations: choiceKeys(newRelationChoices, "apply"),
+    };
     const result = applyWizardToGraph({
       graph: draft.working,
       tables,
@@ -170,6 +260,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
       entityName,
       fieldName,
       relationNames: relationNamesFor,
+      decisions,
     });
     if ("error" in result) {
       setError(result.error);
@@ -217,20 +308,22 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     }
   };
 
-  const filterControl = (value: TableFilter, onChange: (next: TableFilter) => void, label: string) => (
-    <div className="domain-segmented" role="group" aria-label={label}>
-      {TABLE_FILTER_OPTIONS.map(([option, text]) => (
-        <button key={option} type="button" className={value === option ? "active" : ""} aria-pressed={value === option} onClick={() => onChange(option)}>{text}</button>
-      ))}
-    </div>
-  );
+  const filterControl = (value: TableFilter, onChange: (next: TableFilter) => void, label: string) => {
+    const unselectedCount = tables.length - chosen.length;
+    return (
+      <div className="domain-segmented" role="group" aria-label={label}>
+        {TABLE_FILTER_OPTIONS.map(([option, text]) => (
+          <button key={option} type="button" className={value === option ? "active" : ""} aria-pressed={value === option} onClick={() => onChange(option)}>
+            {text}
+            {option === "unselected" && <small className="domain-filter-badge" aria-label={`${unselectedCount} unselected tables`}>{unselectedCount}</small>}
+          </button>
+        ))}
+      </div>
+    );
+  };
 
-  const sourceStep = source === "file" ? (
-    <div className="domain-upload-step">
-      <strong>{mode === "edit" ? "Append domain metadata" : "Upload domain metadata"}</strong>
-      <p>JSON or YAML import is not connected to this view yet.</p>
-    </div>
-  ) : !connected ? (
+
+  const sourceStep = !connected ? (
     <div className="domain-connection-prompt">
       <strong>Connect to a database</strong>
       <p>Choose the database that provides the tables for this domain.</p>
@@ -242,7 +335,10 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     <div className="domain-table-picker">
       <div className="domain-step-title">
         <strong>{mode === "edit" ? "Select tables to append" : "Select database tables"}</strong>
-        <span>{chosen.length} selected</span>
+        <div className="domain-step-actions">
+          <button type="button" onClick={() => setSelectedKeys(new Set(tables.map(tableKeyOf)))} disabled={tables.length === 0}>Select All</button>
+          {mode === "edit" && <button type="button" className="domain-primary" onClick={() => goTo(2)} disabled={!wizardDiff}>Update Domain</button>}
+        </div>
       </div>
       <span>{mode === "edit" ? "Existing domain tables are selected automatically. Choose additional tables to append." : "Tables are read from the active database connection."}</span>
       {mode === "edit" && <div className="domain-source-legend" aria-label="Source legend"><span className="existing-source"><i /> Existing table</span><span className="append-source"><i /> New table to append</span></div>}
@@ -307,24 +403,62 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     </div>
   );
 
+  const selectedFieldChanges = wizardDiff?.fieldChanges.filter(change => Array.from(selectedKeys).some(key => change.key.startsWith(fieldDecisionKey(key, "")))) ?? [];
+  const visibleMissingRelations = wizardDiff?.missingRelations ?? [];
+  const visibleNewRelations = mode === "edit" ? relations.filter(isNewRelation) : [];
+  const missingRelationKeys = visibleMissingRelations.map(domainRelationKey);
+  const newRelationKeys = visibleNewRelations.map(databaseIdentityOf);
+  const hasSelectedChanges = selectedFieldChanges.length + missingRelationKeys.length + newRelationKeys.length > 0;
+  // One action covers the field changes and both relation lists, so it lives on the shared tab bar.
+  const setAllChanges = (choice: DecisionChoice) => {
+    setFieldChoices(current => ({ ...current, ...decisionsFor(selectedFieldChanges.map(change => change.key), choice) }));
+    setMissingRelationChoices(current => ({ ...current, ...decisionsFor(missingRelationKeys, choice) }));
+    setNewRelationChoices(current => ({ ...current, ...decisionsFor(newRelationKeys, choice) }));
+  };
+  const fieldChangeCountOf = (table: DatabaseTableOption) => wizardDiff?.fieldChanges.filter(change => change.key.startsWith(fieldDecisionKey(tableKeyOf(table), ""))).length ?? 0;
+  // Entities with field changes come first. Array.prototype.sort is stable, so the other entities keep their order.
+  const orderedDesignTables = [...designTables].sort((left, right) => Number(fieldChangeCountOf(right) > 0) - Number(fieldChangeCountOf(left) > 0));
+  const bulkChangeCount = selectedFieldChanges.length + missingRelationKeys.length + newRelationKeys.length;
+  // Pending (undecided) and rejected changes are both "not applied". Only "apply" takes effect in step 3.
+  const bulkApplyCount = selectedFieldChanges.filter(change => fieldChoices[change.key] === "apply").length
+    + missingRelationKeys.filter(key => missingRelationChoices[key] === "apply").length
+    + newRelationKeys.filter(key => newRelationChoices[key] === "apply").length;
+  const bulkDiscardCount = bulkChangeCount - bulkApplyCount;
+  const diffFieldCount = wizardDiff?.fieldChanges.length ?? 0;
+  const diffRelationCount = (wizardDiff?.missingRelations.length ?? 0) + (wizardDiff?.newRelations.length ?? 0);
+  const diffPointer = diffFieldCount + diffRelationCount > 0
+    ? `${diffFieldCount} field change(s) are listed under Entities. ${diffRelationCount} relation change(s) are listed under Relations.`
+    : "";
+
   const designStep = (
     <div className="domain-generation">
       <strong>{mode === "edit" ? "Review domain changes" : "Review and generate metadata"}</strong>
-      <p>{mode === "edit" ? "Existing entities remain selected unless removed. Review the entity definitions and appended tables before saving." : `${chosen.length} entities selected. Choose the fields and relation names to generate.`}</p>
+      <p>{mode === "edit" ? `Existing entities remain selected unless removed. Review the entity definitions and appended tables before saving.${diffPointer ? ` ${diffPointer}` : ""}` : `${chosen.length} entities selected. Choose the fields and relation names to generate.`}</p>
       {filterControl(entityFilter, setEntityFilter, "Show entities")}
-      <div className="domain-design-tabs" role="tablist" aria-label="Design sections">
-        <button type="button" role="tab" id="domain-tab-entities" aria-selected={designTab === "entities"} aria-controls="domain-panel-design" className={designTab === "entities" ? "active" : ""} onClick={() => setDesignTab("entities")}>
-          Entities <small>{chosen.length}</small>
-        </button>
-        <button type="button" role="tab" id="domain-tab-relations" aria-selected={designTab === "relations"} aria-controls="domain-panel-design" className={designTab === "relations" ? "active" : ""} onClick={() => setDesignTab("relations")}>
-          Relations <small>{relations.length}</small>
-        </button>
+      <div className="domain-design-tab-bar">
+        <div className="domain-design-tabs" role="tablist" aria-label="Design sections">
+          <button type="button" role="tab" id="domain-tab-entities" aria-selected={designTab === "entities"} aria-controls="domain-panel-design" className={designTab === "entities" ? "active" : ""} onClick={() => setDesignTab("entities")}>
+            Entities <small>{chosen.length}</small>
+          </button>
+          <button type="button" role="tab" id="domain-tab-relations" aria-selected={designTab === "relations"} aria-controls="domain-panel-design" className={designTab === "relations" ? "active" : ""} onClick={() => setDesignTab("relations")}>
+            Relations <small>{relations.length}</small>
+          </button>
+        </div>
+        {mode === "edit" && entityFilter === "selected" && hasSelectedChanges && (
+          <BulkDecisionActions
+            label="Apply or discard all changes"
+            applyCount={bulkApplyCount}
+            discardCount={bulkDiscardCount}
+            onApplyAll={() => setAllChanges("apply")}
+            onDiscardAll={() => setAllChanges("reject")}
+          />
+        )}
       </div>
       {designTab === "entities" ? (
         <div id="domain-panel-design" role="tabpanel" aria-labelledby="domain-tab-entities" className="domain-step-section">
           <div className="domain-entity-preview">
             {chosen.length === 0 && <p>No tables are selected. Go back to step 1 to choose tables.</p>}
-            {designTables.map(table => {
+            {orderedDesignTables.map(table => {
               const key = tableKeyOf(table);
               if (!selectedKeys.has(key)) {
                 return (
@@ -336,6 +470,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                 );
               }
               const excluded = excludedColumns[key] ?? [];
+              const tableChanges = wizardDiff?.fieldChanges.filter(change => change.key.startsWith(fieldDecisionKey(key, ""))) ?? [];
               // Existing entities start collapsed; newly added entities start expanded.
               const collapsed = collapsedEntities[key] ?? isExisting(table);
               const orderedColumns = [...table.columns].sort((left, right) => Number(!excluded.includes(right.name)) - Number(!excluded.includes(left.name)));
@@ -355,6 +490,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                           onChange={event => setEntityNames(current => ({ ...current, [key]: event.target.value }))}
                         />
                         <small>{table.schema}.{table.name}</small>
+                        {tableChanges.length > 0 && <small className="domain-change-count">{tableChanges.length} field change(s)</small>}
                       </div>
                       <button type="button" className="domain-remove" onClick={() => toggleTable(key)} aria-label={`Remove ${table.name} table`} title="Remove table">
                         <Icon name="trash" size={15} />
@@ -384,14 +520,52 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                         })}
                       </div>
                     )}
+                    {!collapsed && tableChanges.length > 0 && (
+                      <div className="domain-field-changes">
+                        {tableChanges.map(change => (
+                          <div key={change.key} className="domain-field-change-row">
+                            <span>{describeFieldChange(change)}</span>
+                            <DecisionToggle
+                              label={`Apply ${change.entity}.${change.field}`}
+                              choice={fieldChoices[change.key]}
+                              onChoose={choice => setFieldChoices(current => ({ ...current, [change.key]: choice }))}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </section>
                 </div>
               );
             })}
+            {wizardDiff?.missingEntities.map(entity => (
+              <div key={`missing-${entity.name}`} className="domain-unselected-entity domain-missing-entity">
+                <span><strong>{entity.name}</strong><small>Missing in database</small></span>
+                <small>Kept</small>
+              </div>
+            ))}
           </div>
         </div>
       ) : (
         <div id="domain-panel-design" role="tabpanel" aria-labelledby="domain-tab-relations" className="domain-step-section">
+          {visibleMissingRelations.length > 0 && (
+            <div className="domain-missing-relations">
+              <strong>Missing in database. Apply removes from the domain; Discard keeps it.</strong>
+              {wizardDiff.missingRelations.map(relation => {
+                const key = domainRelationKey(relation);
+                return (
+                  <div key={key} className="domain-relation-row domain-change-row">
+                    <span>{describeDomainRelation(relation)}</span>
+                    <DecisionToggle
+                      label={`Apply removal of ${describeDomainRelation(relation)}`}
+                      choice={missingRelationChoices[key]}
+                      onChoose={choice => setMissingRelationChoices(current => ({ ...current, [key]: choice }))}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {relations.length === 0
             ? <p className="domain-selected-empty">No relations between the selected tables.</p>
             : (
@@ -401,11 +575,19 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                   const key = relationKey(relation);
                   const names = relationNamesFor(relation);
                   const isNew = isNewRelation(relation);
+                  const decisionKey = databaseIdentityOf(relation);
                   return (
-                    <div key={key} className={`domain-relation-row${isNew ? " append-source" : ""}`}>
+                    <div key={key} className={`domain-relation-row${isNew && mode === "edit" ? " domain-change-row" : ""}`}>
                       <span>{relation.sourceTable} → {relation.targetTable}</span>
                       <input spellCheck={false} value={names.lookup} aria-label={`Lookup relation for ${relation.name}`} onChange={event => setRelationNames(current => ({ ...current, [key]: { ...names, lookup: event.target.value } }))} />
                       <input spellCheck={false} value={names.collection} aria-label={`Collection relation for ${relation.name}`} onChange={event => setRelationNames(current => ({ ...current, [key]: { ...names, collection: event.target.value } }))} />
+                      {mode === "edit" && isNew && (
+                        <DecisionToggle
+                          label={`Apply new relation ${relation.sourceTable} → ${relation.targetTable}`}
+                          choice={newRelationChoices[decisionKey]}
+                          onChoose={choice => setNewRelationChoices(current => ({ ...current, [decisionKey]: choice }))}
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -417,8 +599,36 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   );
 
   const changeCounts = wizardChangeCounts(Array.from(existingEntities.keys()), selectedKeys);
+  const appliedFieldChanges = selectedFieldChanges.filter(change => fieldChoices[change.key] === "apply");
+  const appliedMissingRelations = visibleMissingRelations.filter(relation => missingRelationChoices[domainRelationKey(relation)] === "apply");
+  const appliedNewRelations = visibleNewRelations.filter(relation => newRelationChoices[databaseIdentityOf(relation)] === "apply");
+  const appliedRelationCount = appliedMissingRelations.length + appliedNewRelations.length;
+  const addedEntityNames = chosen.filter(table => !isExisting(table)).map(entityName);
+  const removedEntityNames = tables
+    .filter(table => isExisting(table) && !selectedKeys.has(tableKeyOf(table)))
+    .map(table => existingEntities.get(tableKeyOf(table)) ?? table.name);
+  const selectionReport = (
+    <dl className="domain-apply-report" aria-label="Apply summary">
+      <div><dt>Selected tables</dt><dd>{chosen.length}</dd></div>
+      <div><dt>Not selected tables</dt><dd>{tables.length - chosen.length}</dd></div>
+      {mode === "edit" && (
+        <>
+          <div><dt>Field changes applied</dt><dd>{appliedFieldChanges.length} of {selectedFieldChanges.length}</dd></div>
+          <div><dt>Relation changes applied</dt><dd>{appliedRelationCount} of {missingRelationKeys.length + newRelationKeys.length}</dd></div>
+        </>
+      )}
+    </dl>
+  );
   const editApplyStep = (
     <div className="domain-final-details">
+      {selectionReport}
+      <div className="domain-apply-details" aria-label="Changes to apply">
+        <ApplyDetailList title="Entities added" items={addedEntityNames} />
+        <ApplyDetailList title="Entities removed" items={removedEntityNames} />
+        <ApplyDetailList title="Field changes applied" items={appliedFieldChanges.map(describeFieldChange)} />
+        <ApplyDetailList title="Relations removed" items={appliedMissingRelations.map(describeDomainRelation)} />
+        <ApplyDetailList title="Relations added" items={appliedNewRelations.map(relation => describeEnds(relation.sourceTable, relation.sourceColumns, relation.targetTable, relation.targetColumns))} />
+      </div>
       <div className="domain-change-summary">
         <p className="domain-generation-summary">
           Entities: {changeCounts.added} new, {changeCounts.removed} removed, {changeCounts.kept} kept.
@@ -444,6 +654,8 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
         <span>Description <small>(optional)</small></span>
         <textarea value={description} onChange={event => setDescription(event.target.value)} disabled={saving} rows={4} placeholder="Describe the business area this domain represents." />
       </label>
+      {selectionReport}
+      <ApplyDetailList title="Entities to create" items={chosen.map(entityName)} />
       <p className="domain-generation-summary">{chosen.length} entities are ready to create.</p>
       <button type="submit" className="domain-primary domain-generate-content-button" disabled={saving || chosen.length === 0}>
         {saving ? "Creating…" : "Create domain"} <Icon name="arrow-right" size={14} />
@@ -456,13 +668,11 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
       <DomainWizard
         mode={mode}
         domainDisplayName={mode === "edit" ? existingDomainName || undefined : undefined}
-        source={source}
         step={step}
         canContinue={canContinue}
         saving={saving}
         error={error || (draftFailed ? draft.error : "")}
         onStepChange={goTo}
-        onSourceChange={next => { setError(""); setSource(next); }}
         onBack={() => goTo(Math.max(1, step - 1) as WizardStep)}
         onNext={() => goTo(Math.min(3, step + 1) as WizardStep)}
         onGenerate={() => void createDomainFromWizard()}

@@ -4,19 +4,16 @@ import { Heading, PageHeader } from "../../main-layout/main-layout";
 import "./domain-wizard.css";
 
 export type WizardStep = 1 | 2 | 3;
-export type WizardSource = "database" | "file";
 
 type DomainWizardProps = {
   mode?: "create" | "edit";
   domainDisplayName?: string;
-  source: WizardSource;
   step: WizardStep;
   canContinue: boolean;
   canNavigateToStep?: (step: WizardStep) => boolean;
   saving: boolean;
   error?: string;
   onStepChange: (step: WizardStep) => void;
-  onSourceChange: (source: WizardSource) => void | Promise<void>;
   onBack: () => void;
   onNext: () => void;
   onGenerate: () => void;
@@ -27,14 +24,12 @@ type DomainWizardProps = {
 export default function DomainWizard({
   mode = "create",
   domainDisplayName,
-  source,
   step,
   canContinue,
   canNavigateToStep = targetStep => targetStep <= step,
   saving,
   error,
   onStepChange,
-  onSourceChange,
   onBack,
   onNext,
   onGenerate,
@@ -43,7 +38,7 @@ export default function DomainWizard({
 }: DomainWizardProps) {
   const steps = mode === "edit"
     ? [["1", "Append Sources", "Existing and new tables or entities"], ["2", "Design entities", "Existing and new entity fields"], ["3", "Apply changes", "Review domain updates"]]
-    : [["1", "Source", "Database or file"], ["2", "Design entities", "Entity fields and relations"], ["3", "Generate", "Domain identity"]];
+    : [["1", "Source", "Database tables"], ["2", "Design entities", "Entity fields and relations"], ["3", "Generate", "Domain identity"]];
   const finalStep = 3;
   const sidebar = (
     <aside className="domain-wizard-sidebar">
@@ -75,14 +70,6 @@ export default function DomainWizard({
           </>}
         />
       </PageHeader>
-      <div className="domain-source-picker" role="group" aria-label="Domain metadata source">
-        <button type="button" className={source === "database" ? "active" : ""} onClick={() => void onSourceChange("database")}>
-          <strong>Database</strong><small>{mode === "edit" ? "Append tables from the connected database" : "Choose tables from a connected database"}</small>
-        </button>
-        <button type="button" className={source === "file" ? "active" : ""} onClick={() => void onSourceChange("file")}>
-          <strong>JSON or YAML</strong><small>{mode === "edit" ? "Append entities from an existing file" : "Upload existing domain metadata"}</small>
-        </button>
-      </div>
       {error && <p className="domain-error" role="alert">{error}</p>}
       <div className="domain-wizard-body">
         {sidebar}
