@@ -1156,10 +1156,6 @@
   background: #8064e8;
 }
 
-.playground-splitter.is-hidden {
-  visibility: hidden;
-}
-
 .playground-editor-area {
   display: flex;
   flex-direction: column;

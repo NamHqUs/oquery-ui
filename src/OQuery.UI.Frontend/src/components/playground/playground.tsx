@@ -294,7 +294,7 @@ function SavedPlaygroundList({ items, status, error, activeId, activeName, dirty
   </div>;
 }
 
-function Splitter({ label, hidden = false, minimized = false, onDrag }: { label: string; hidden?: boolean; minimized?: boolean; onDrag: (delta: number) => void }) {
+function Splitter({ label, minimized = false, onDrag, onDoubleClick }: { label: string; minimized?: boolean; onDrag: (delta: number) => void; onDoubleClick?: () => void }) {
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     let lastX = event.clientX;
@@ -309,7 +309,7 @@ function Splitter({ label, hidden = false, minimized = false, onDrag }: { label:
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);
   };
-  return <div className={`playground-splitter${hidden ? " is-hidden" : ""}${minimized ? " is-minimized" : ""}`} role="separator" aria-orientation="vertical" aria-label={label} onPointerDown={startDrag} />;
+  return <div className={`playground-splitter${minimized ? " is-minimized" : ""}`} role="separator" aria-orientation="vertical" aria-label={label} onPointerDown={startDrag} onDoubleClick={onDoubleClick} />;
 }
 
 function EntityExplorer({ entities, relations, error, onInsertEntity }: { entities: MetadataEntity[]; relations: DomainRelation[]; error: string; onInsertEntity: (entityName: string) => void }) {
@@ -466,6 +466,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [activeTabId, setActiveTabId] = useState("tab-1");
   const [loadError, setLoadError] = useState("");
   const [entityWidth, setEntityWidth] = useState(ENTITY_WIDTH.default);
+  // Width to restore when the entities list is expanded again by double-clicking its splitter.
+  const expandedEntityWidth = useRef(ENTITY_WIDTH.default);
   const [copilotWidth, setCopilotWidth] = useState(COPILOT_WIDTH.default);
   const [copilotCollapsed, setCopilotCollapsed] = useState(false);
   const [sidePanel, setSidePanel] = useState<"entities" | "saved">("entities");
@@ -1248,7 +1250,18 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           : <SavedPlaygroundList items={savedPlaygrounds.items} status={savedPlaygrounds.status} error={savedPlaygrounds.error} activeId={savedPlaygroundId} activeName={playgroundName} dirty={isDirty} onOpen={(item) => requestAction({ kind: "open", item })} onRename={setPlaygroundName} />}
       </aside>
     </div>
-    <Splitter minimized={entityWidth <= ENTITY_HIDDEN_WIDTH} label="Resize available entities" onDrag={(delta) => setEntityWidth((width) => clamp(width + delta, ENTITY_WIDTH.min, ENTITY_WIDTH.max))} />
+    <Splitter
+      minimized={entityWidth <= ENTITY_HIDDEN_WIDTH}
+      label="Resize available entities"
+      onDrag={(delta) => setEntityWidth((width) => clamp(width + delta, ENTITY_WIDTH.min, ENTITY_WIDTH.max))}
+      onDoubleClick={() => {
+        if (entityWidth > ENTITY_HIDDEN_WIDTH) {
+          expandedEntityWidth.current = entityWidth;
+          setEntityWidth(ENTITY_WIDTH.min);
+        } else {
+          setEntityWidth(expandedEntityWidth.current);
+        }
+      }} />
     <section className="playground-editor-area">
       <div className="playground-tabs" role="tablist">
         {tabs.map((tab) => <PlaygroundTabButton
@@ -1312,7 +1325,12 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         />
       </div>
     </section>
-    <Splitter hidden={copilotCollapsed} label="Resize AI assistant" onDrag={(delta) => setCopilotWidth((width) => clamp(width - delta, COPILOT_WIDTH.min, COPILOT_WIDTH.max))} />
+    <Splitter
+      label="Resize AI assistant"
+      onDrag={(delta) => {
+        if (!copilotCollapsed) setCopilotWidth((width) => clamp(width - delta, COPILOT_WIDTH.min, COPILOT_WIDTH.max));
+      }}
+      onDoubleClick={() => setCopilotCollapsed((collapsed) => !collapsed)} />
     <div ref={copilotSlotRef} className="playground-copilot-slot">
       <CopilotAside collapsed={copilotCollapsed} onToggle={() => setCopilotCollapsed((collapsed) => !collapsed)} />
     </div>

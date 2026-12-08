@@ -75,8 +75,10 @@ Overlay means the panel floats over content, and the content width does not chan
 - **Toggle button:** at the top of each sidebar. Its `aria-expanded` reflects the current state.
 - **Keyboard:** Ctrl+B toggles the workspace sidebar; Ctrl+Shift+B toggles the Playground entities panel.
   Escape closes an overlay.
-- **Splitter:** double-clicking the Playground splitter toggles the entities panel. Dragging it below
+- **Splitter:** double-clicking the Playground entities splitter toggles the entities panel. Dragging it below
   48px collapses the panel and records `collapsed`. Dragging back above 48px records `expanded`.
+  Double-clicking the splitter between the editor and the AI assistant toggles the assistant panel, and
+  dragging it is ignored while the panel is collapsed.
 - **Overlay:** opening an overlay moves focus into the panel. Closing it returns focus to the toggle.
 
 ## Algorithm
