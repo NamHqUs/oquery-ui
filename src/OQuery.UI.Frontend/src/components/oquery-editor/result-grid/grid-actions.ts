@@ -56,24 +56,4 @@ export function buildEditButtons(options: InlineGridOptions, state: GridUiState,
   return [changedOnly, discard, save];
 }
 
-// One bar for attaching the checked lookup columns, aligned right. Row delete lives in the grid toolbar; pending cell edits too.
-export function buildActionBar(options: InlineGridOptions): HTMLElement | null {
-  const attach = options.attachSelection;
-  if (!attach) return null;
-  const bar = el("div", "query-oquery-inline-actions");
-  bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", `${options.contextName} pending actions`);
-
-  const group = el("div", "query-oquery-inline-actions-group is-attach");
-  const apply = button({
-    className: "button secondary",
-    label: `Attach (${attach.count})`,
-    text: `Attach (${attach.count})`,
-    iconName: "attach",
-    title: "Attach the checked columns to the root query and close the lookup",
-    onClick: attach.onApply,
-  });
-  group.append(apply);
-  bar.append(group);
-  return bar;
-}
+// Toolbar buttons for pending cell edits: show only changed rows, discard them, or save them.

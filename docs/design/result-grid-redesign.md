@@ -39,7 +39,7 @@ The grid is still vanilla DOM rendered into a Monaco view zone. A React tree per
 | `grid-popover.ts` | One native-popover menu per grid: positioning, outside-click, Escape, and focus. |
 | `grid-toolbar.ts` | Toolbar (full and compact) and pager. |
 | `grid-table.ts` | Header row, filter row, body rows, cell editing, keyboard navigation, resize, and reorder. |
-| `grid-actions.ts` | The compact, horizontally scrollable bottom action bar for staged lookup columns (Attach), and the toolbar's edit buttons. |
+| `grid-actions.ts` | The toolbar's pending-edit buttons (Show changes only, Discard, Save). |
 | `grid-view.ts` | `buildInlineResultView(options)`: composes the parts and the lookup drawer split. |
 | `../lookup-drawer.ts` | Lookup title (breadcrumb) and the overlay section that hosts the lookup's Records grid. The Records grid is a compact grid built from the same options; its title bar carries the breadcrumb. |
 | `../oquery-inline-result.ts` | Facade that re-exports the public API, so the playground imports are unchanged. |
@@ -136,11 +136,9 @@ The Playground's Entities panel renders an opened entity with the same model (`r
 - Editors are typed: a three-state checkbox for Boolean, `datetime-local` for Datetime, and text for everything else. The change model and save payloads are unchanged.
 - The selection column has a select-all-on-page checkbox in its header.
 
-### Action bar (30px, only when needed)
+### Action bar (removed)
 
-`2 columns [Attach (2)]`
-
-The action bar keeps each action group at its natural compact width and scrolls horizontally in narrow lookup grids instead of shrinking buttons into overlapping or clipped controls. The grid toolbar has no row-action buttons. Pending cell edits take over the toolbar as before (`● 3 edits [Changed only] [Discard] [Save changes]`).
+Lookups no longer have a bottom action bar. Staged column changes are applied by the lookup's title bar close icon (see the datagrid lookup doc). The grid toolbar has no row-action buttons. Pending cell edits sit in the toolbar (`● 3 edits [Changed only] [Discard] [Save changes]`).
 
 The ticked-row actions live in the checkbox column's hover menu and in the toolbar **`...`** overflow menu. Hovering the checkbox column of a root grid with ticked rows opens a menu (it does not take focus) to the right of the hovered checkbox, top-aligned with its row, so it does not cover the checkboxes below. It opens to the left only when the right side has no room. The menu offers **Compare** (only when two or more rows are ticked), **Explore Relations** (read-only), **Delete**, and **Delete Cascade**. The header checkbox opens a menu with **Select all rows** and **Clear selection**. Each menu closes when the pointer leaves both the column and the menu, after a 200 ms grace period. Delete (non-cascade) is refused when the ticked rows have child records in the cascade preview. It asks for confirmation and then deletes only the ticked rows. **Delete Cascade** opens the Explore Relations preview with **Delete all**, as before.
 
@@ -165,7 +163,7 @@ Context only decides which items are disabled. Filters and Sort are disabled whe
 
 - Opening a lookup overlays the root grid. The lookup is full width and starts directly under the root column header, covering the root filter row and rows. Nothing is split and the root grid is not dimmed, but it is locked while the lookup is open: its filter, sort, and paging tools, column sorting, column menus, resize, and drag reorder are disabled. Alt-click on a foreign-key header still opens another lookup, which replaces the chain.
 - The lookup has no tabs and no field list. Its one compact Records grid shows the entity, 10 rows per page, and edits and deletes rows the same way as the root grid (Save/Discard, delete preview, then the lookup and its root reload). Cancel closes an open lookup, and its title bar is the same row as the grid toolbar: the relation-colored icon and breadcrumb `DepartmentId › Department › Location` (earlier crumbs go back to that level), then the record count, the filter toggle and Reset, the sort button, the pager, and the close button, which drops the chain.
-- Adding a column to the query is done from the lookup grid's header checkbox or its column menu (Relation section: Add to query / Remove from query). Checks are staged while the lookup is open; the **Attach (n)** button in the bottom action bar (with icons, a raised `#1b202b` background, a 28px height, 3px margin and `6px` left/right padding in a 36px footer; groups have no divider lines) applies them all at once to the root query and closes the lookup. It stays visible while the lookup is open; `n` is the number of staged changes and can be 0 after the user unticks back to the root query. Its header lookup buttons open deeper levels.
+- Adding a column to the query is done from the lookup grid's header checkbox or its column menu (Relation section: Add to query / Remove from query). Checks are staged while the lookup is open; the lookup's icon-only close control in its title bar applies them all at once to the root query and closes the lookup. There is no bottom bar. Closing the lookup any other way discards the staged choices.
 - The overlay keeps a fixed height for a full page (10 rows, so loading does not change the zone). The zone grows only when the overlay reaches below the root grid's rows. When the root grid is collapsed, the overlay takes the full zone height.
 - The active lookup is kept per context while the chain is open.
 
@@ -222,7 +220,7 @@ Context only decides which items are disabled. Filters and Sort are disabled whe
   - The drawer split, with the Fields checkbox writing `Department.Name` into the text and rerunning.
   - The Records tab.
   - Double-click edit with Enter commit and move.
-  - Changed-cell marking and the action bar.
+The lookup has no bottom bar. Staged columns are applied by its close icon, which keeps the Detail Section of the root grid as before. Changed-cell marking and the toolbar's edit buttons.
   - The column menu with type-aware filter operators, closed with Escape.
   - Multi-sort chip and Discard.
 

@@ -78,6 +78,11 @@ describe("validateAddRecordValue", () => {
     expect(validateAddRecordValue(field({ required: false }), "")).toBeNull();
   });
 
+  it("rejects a value with a line break for every type", () => {
+    expect(validateAddRecordValue(field({ dataType: "string" }), "a\nb")).toBe("Use a single line");
+    expect(validateAddRecordValue(field({ dataType: "number", numericKind: "integer" }), "1\r\n2")).toBe("Use a single line");
+  });
+
   it("rejects a malformed date", () => {
     const datetime = field({ dataType: "datetime" });
 

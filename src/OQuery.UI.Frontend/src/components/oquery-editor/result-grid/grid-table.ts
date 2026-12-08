@@ -43,6 +43,8 @@ export type TableContext = {
   height: number;
   // A lookup is open over this grid: only a header's Alt-click (its lookup) still acts.
   locked: boolean;
+  // The lookup drawer built over this grid, when one is open. Its header color follows the root column.
+  drawer?: InlineLookupDrawer;
 };
 
 type ColumnModel = {
@@ -191,9 +193,11 @@ export function buildGridBody(context: TableContext): HTMLElement {
   const { columns, rows } = result;
   const compact = options.variant === "compact";
   // A compact grid (a lookup's Records grid) edits and selects rows only when it has the handlers to save and delete them.
+  // A pick-mode grid (a lookup opened from the Add new... form) does neither: a row click picks it.
+  const picking = !!options.onPickRow;
   const pending = options.entry.structurePending === true;
-  const editable = (!compact || !!options.onSaveChanges) && !pending;
-  const selectable = !compact || !!options.onDeleteRows;
+  const editable = (!compact || !!options.onSaveChanges) && !pending && !picking;
+  const selectable = (!compact || !!options.onDeleteRows) && !picking;
   const keyColumns = result.keyColumns ?? [];
   const lookup = options.lookup;
   const attach = options.attach;
@@ -247,8 +251,8 @@ export function buildGridBody(context: TableContext): HTMLElement {
     }
     return { name, index, type: typeOf(index), isKey, target, relation };
   });
-  const drawerColor = models.find((model) => model.name === options.drawer?.rootColumn)?.relation?.color;
-  if (drawerColor) options.drawer!.node.style.setProperty("--lookup-color", drawerColor);
+  const drawerColor = models.find((model) => model.name === context.drawer?.rootColumn)?.relation?.color;
+  if (drawerColor) context.drawer!.node.style.setProperty("--lookup-color", drawerColor);
 
   const table = el("table", "query-oquery-inline-table");
   table.setAttribute("role", "grid");
@@ -612,6 +616,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (changedRowIndexes && !changedRowIndexes.has(rowIndex)) continue;
     const tr = el("tr");
     tr.dataset.row = String(rowIndex);
+    if (picking) tr.classList.add("is-pickable");
     if (selectable) {
       const selected = state.selection.has(rowIndex);
       tr.classList.toggle("is-selected", selected);
@@ -915,6 +920,11 @@ export function buildGridBody(context: TableContext): HTMLElement {
   tbody.addEventListener("click", (event) => {
     const td = cellOf(event.target);
     if (!td || td.classList.contains("is-editing")) return;
+    if (options.onPickRow && !event.altKey) {
+      const rowIndex = rowOf(td);
+      options.onPickRow(Object.fromEntries(columns.map((name, index) => [name, rows[rowIndex]![index] ?? null])));
+      return;
+    }
     activate(td);
     // Alt-click on a foreign-key cell opens its lookup filtered to the cell's key. A related column (School.Name) holds no key, so it opens unfiltered, as its header does.
     if (event.altKey && openLookupOf(td)) event.preventDefault();

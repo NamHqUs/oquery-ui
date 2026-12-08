@@ -5,6 +5,8 @@ import { ATTACH_CHECK_PX, fittedColumnWidth, minColumnWidthFor } from "./result-
 import { buildLookupDrawer, buildLookupTitle, type LookupLevel } from "./lookup-drawer";
 import type { LookupTarget } from "./lookup-projection";
 
+vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+
 const school: LookupTarget = { relationName: "School", refEntity: "School", path: ["School"] };
 const district: LookupTarget = { relationName: "District", refEntity: "District", path: ["School", "District"] };
 
@@ -29,6 +31,11 @@ function recordsGrid(result: QueryResult | null = schoolRows) {
     variant: "compact",
     onModeChange: vi.fn(),
   });
+}
+
+// The root grid asks its drawer source for a drawer sized to the room below its header; these tests use a fixed drawer.
+function sourceOf(drawer: ReturnType<typeof buildLookupDrawer>) {
+  return { rootColumn: drawer.rootColumn, build: () => drawer };
 }
 
 describe("lookup title", () => {
@@ -68,7 +75,7 @@ describe("lookup overlay", () => {
       entry: { status: "succeeded", result: userRows, sql: null, error: "" },
       onModeChange: vi.fn(),
       lookup: { targetFor: (column) => (column === "SchoolId" ? school : null), onOpen: vi.fn(), activeColumn: "SchoolId", onClose: vi.fn() },
-      drawer: buildLookupDrawer({ rootColumn: "SchoolId", grid: recordsGrid() }),
+      drawer: sourceOf(buildLookupDrawer({ rootColumn: "SchoolId", grid: recordsGrid() })),
       currentSorts: () => [],
     });
     const main = root.node.querySelector<HTMLElement>(".query-oquery-inline-main")!;
@@ -81,7 +88,7 @@ describe("lookup overlay", () => {
     const onFilterChange = vi.fn();
     const onOpen = vi.fn();
     const onClose = vi.fn();
-    const drawer = buildLookupDrawer({ rootColumn: "SchoolId", grid: recordsGrid() });
+    const drawer = sourceOf(buildLookupDrawer({ rootColumn: "SchoolId", grid: recordsGrid() }));
     const root = buildInlineResultView({
       contextName: "User",
       entry: { status: "succeeded", result: userRows, sql: null, error: "" },
@@ -132,7 +139,7 @@ describe("lookup overlay", () => {
       titleBar: { lead: buildLookupTitle({ rootColumn: "SchoolId", levels: [level(school, paged)], onBack: vi.fn() }), onClose },
       currentSorts: () => [],
     });
-    const drawer = buildLookupDrawer({ rootColumn: "SchoolId", grid: records });
+    const drawer = sourceOf(buildLookupDrawer({ rootColumn: "SchoolId", grid: records }));
     const root = buildInlineResultView({
       contextName: "User",
       entry: { status: "succeeded", result: userRows, sql: null, error: "" },
@@ -194,31 +201,21 @@ describe("lookup column checkboxes", () => {
     expect(onSortChange).not.toHaveBeenCalled();
   });
 
-  it("keeps the Attach button in the action bar while the lookup is open, showing the staged count even at 0, and runs it on click", () => {
-    const onApply = vi.fn();
-    const idle = buildInlineResultView({
+  it("shows the title bar's close control as an icon only, and runs its onClose on click, with no action bar", () => {
+    const onClose = vi.fn();
+    const { node } = buildInlineResultView({
       contextName: "lookup",
       entry: { status: "succeeded", result: schoolRows, sql: null, error: "" },
       variant: "compact",
       onModeChange: vi.fn(),
-      attachSelection: { count: 0, onApply },
+      titleBar: { lead: document.createElement("span"), onClose },
       currentSorts: () => [],
     });
-    const idleButton = idle.node.querySelector<HTMLButtonElement>(".query-oquery-inline-actions .is-attach button")!;
-    expect(idleButton.getAttribute("aria-label")).toBe("Attach (0)");
-
-    const pending = buildInlineResultView({
-      contextName: "lookup",
-      entry: { status: "succeeded", result: schoolRows, sql: null, error: "" },
-      variant: "compact",
-      onModeChange: vi.fn(),
-      attachSelection: { count: 2, onApply },
-      currentSorts: () => [],
-    });
-    const applyButton = pending.node.querySelector<HTMLButtonElement>(".query-oquery-inline-actions .is-attach button")!;
-    expect(applyButton.getAttribute("aria-label")).toBe("Attach (2)");
-    applyButton.click();
-    expect(onApply).toHaveBeenCalledTimes(1);
+    const close = node.querySelector<HTMLButtonElement>('[aria-label="Close lookup"]')!;
+    expect(close.querySelector(".query-oquery-inline-button-text")).toBeNull();
+    close.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(node.querySelector(".query-oquery-inline-actions")).toBeNull();
   });
 
   it("reserves the checkbox's width in a fitted or dragged column, but not in a root grid", () => {

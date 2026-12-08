@@ -21,7 +21,11 @@ The result grid's `...` overflow menu gets a working **Add new...** item. It ope
 | Insert path | Build OQuery `Insert` text in the frontend and run it through `runOQueryText`. No new endpoint. Lookups write the foreign-key field directly (`ManagerId`), not `Manager.Name`, so the engine never resolves by name. |
 | DB defaults | Auto-detect default expression and identity. Scope for this change: SQL Server only. Other dialect loaders return null defaults and follow in a later change. |
 | Container | Inline zone under the grid, matching explore relations, compare, and delete. No modal or popup. Opening Add closes explore and compare; opening either of those closes Add. |
-| Lookup picker | Inline picker inside the form (filter box plus list), loaded through `requestLookupRows`. No drawer or modal. |
+| Lookup picker | The lookup icon opens the master grid's lookup drawer in pick mode. No search box and no picker inside the form. |
+| Title and Insert | The panel header shows the entity name. Insert is a primary `.button` in the Detail Section's head, beside the close control. |
+| Sections | Required and Optional are collapsible groups; both start expanded. |
+| Explanation | One note at the top of the body explains that a blank saves NULL. Field rows have no hint text. Defaults show as the input placeholder. |
+| Layout | A lookup never changes the root grid's height, and it never pushes the splitter down (see Layout). This applies to every lookup, including the header lookup. |
 | Number grain | Integer, Decimal, and Float are `NumericKind` values on a `Number` field, not separate `DataType` members. Proposed, not yet implemented: an `IsNumber()` helper on `DataType`. Integer, decimal, and float values are validated in the frontend. |
 
 ## Metadata
@@ -59,16 +63,43 @@ User: Name, Age, Birthday, ManagerId
 
 ## Validation
 
-Frontend validation gives immediate feedback (required, number kind, boolean, datetime, lookup key present). The engine remains the source of truth for constraint and type errors, and its message is shown in the form summary.
+Frontend validation runs on Insert, before anything is sent to the server, and then as the user edits. It checks:
+
+- Required: a blank required field is an error.
+- Number kind: integer, decimal, or float format.
+- Datetime: a parseable date, with or without a time.
+- Single line: text with a line break is rejected, because a line break would split the row.
+- Nullable: a blank optional field is written as `null`, so it needs no check.
+
+The engine remains the source of truth for constraint and type errors, and its message is shown in the form summary.
 
 ## Lookup picker
 
-The foreign-key field has a lookup button. The button toggles an inline picker under the field. It loads rows of the referenced entity through `requestLookupRows` (with a text filter). Choosing a row writes its referenced key into the foreign-key field. The picker stays inside the form, with no popup.
+The foreign-key field has a lookup icon button. It opens the master grid's lookup drawer (the same overlay as a header lookup) in **pick mode**:
+
+- The drawer shows the referenced entity's rows with the normal filter row, column sort, and paging.
+- Pick mode has no checkboxes, no attach controls, no editing, and no deeper lookups. The title bar keeps its close control.
+- Clicking a row picks it: the drawer closes, and the row's referenced key is written to the field's draft.
+- The add form has no search box. The user filters in the drawer.
+
+The zone owns the pick chain (`LookupChain.pick`). It writes the draft and rebuilds the zone, so the form shows the key.
+
+## Layout
+
+- A lookup overlays the root grid from under its column header. It never grows the zone, so the Detail Section and the splitter stay where they are.
+- The lookup's height is capped to the room between its top and the root grid's bottom (rows). Its rows scroll inside that room.
+- When the root grid is too short for a minimum lookup, the lookup overlays the Detail Section by that minimum. This is the only case where a lookup covers other content.
+
+## Panel
+
+- Head: the entity name, the Insert button, and the close control.
+- Body: one note line, then the Required group and the Optional group. Each group heading is a button with `aria-expanded`, and collapses its fields.
+- Field rows: label, input, lookup icon (for foreign keys), and an error message. A default shows as the input placeholder, for example `Default: 0`, or `Set by the database` for expressions.
 
 ## Performance
 
 - Form model and validation are pure functions over the entity's field list, so re-validation on each keystroke is O(fields).
-- Lookup rows load on demand, one page at a time, and cancel on close through `AbortSignal`.
+- Lookup rows load on demand through the lookup drawer, one page at a time (the drawer's own paging), and cancel on close through `AbortSignal`.
 - No per-keystroke network calls.
 
 ## Files

@@ -346,7 +346,8 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
     tools.append(...buildEditButtons(options, state, context.locked));
     head.append(tools);
   } else {
-    head.append(buildTools(context));
+    // A pick-mode lookup has no tools: rows are chosen with a click, so only the pager and the close control remain.
+    if (!options.onPickRow) head.append(buildTools(context));
     const pages = pageCountOf(entry);
     const page = entry.result?.page ?? 1;
     if (context.showTable && mode === "data" && (pages > 1 || page > 1)) {
@@ -363,7 +364,7 @@ export function buildToolbar(context: ToolbarContext): HTMLElement {
   if (!compact) {
     head.append(button({ className: "query-oquery-inline-clear", label: `Clear ${options.contextName} result`, title: "Clear result", iconName: "close", iconSize: 16, onClick: () => options.onClear?.() }));
   } else if (options.titleBar) {
-    head.append(button({ className: "query-oquery-inline-close", label: "Close lookup", text: "Close", title: "Close lookup", iconName: "close", iconSize: 14, onClick: options.titleBar.onClose }));
+    head.append(button({ className: "query-oquery-inline-close", label: "Close lookup", title: options.titleBar.closeTitle ?? "Close lookup", iconName: "close", iconSize: 14, onClick: options.titleBar.onClose }));
   }
   installToolbarOverflow(head);
   return head;

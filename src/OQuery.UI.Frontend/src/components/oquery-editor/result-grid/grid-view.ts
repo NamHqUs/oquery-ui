@@ -1,9 +1,8 @@
 import { el } from "./grid-dom";
-import { computeGridLayout, INLINE_COLUMN_HEAD_HEIGHT, INLINE_FOOT_HEIGHT, INLINE_MASTER_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
+import { computeGridLayout, INLINE_COLUMN_HEAD_HEIGHT, INLINE_MASTER_HEIGHT, INLINE_ROW_HEIGHT } from "./grid-layout";
 import { GridPopover } from "./grid-popover";
 import { openRelationPicker } from "./grid-relation-picker";
 import { gridState } from "./grid-state";
-import { buildActionBar } from "./grid-actions";
 import { buildComparePanel, planCompare } from "./grid-compare";
 import { clampDetailHeight, DETAIL_DEFAULT_HEIGHT } from "./grid-detail-section";
 import { buildAddRecordPanel } from "./grid-add-record-panel";
@@ -45,8 +44,6 @@ export function setInlineResultLoading(node: HTMLElement, loading: boolean): voi
   const locked = node.classList.contains("is-lookup-open");
   for (const control of Array.from(head?.querySelectorAll<HTMLButtonElement>(".query-oquery-inline-tools button") ?? [])) control.disabled = loading || locked;
   if (head) head.inert = locked;
-  const actions = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-actions");
-  if (actions) actions.inert = locked;
   const body = node.querySelector<HTMLElement>(":scope > .query-oquery-inline-main > .query-oquery-inline-body");
   const rows = body?.querySelector<HTMLElement>("tbody") ?? null;
   // The filter row sits in the table head, so only the rows become inert while loading; a filter keeps focus while the grid reloads.
@@ -115,9 +112,8 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const visibleRows = state.changedOnly && state.changes.size > 0
     ? new Set([...state.changes.values()].map((change) => change.rowIndex)).size
     : rows.length;
-  const hasActions = mode === "data" && showTable && !!options.attachSelection;
   const hasMasterRow = showTable && mode === "data" && showsMasterRow(entry.result?.columns ?? [], options.collections);
-  const drawer = showTable ? options.drawer : undefined;
+  const drawerSource = showTable ? options.drawer : undefined;
   // A collapsed grid has no rows to review a delete against, so its preview waits until the grid opens again.
   const relations = collapsed ? undefined : options.deletePreview;
   // The comparison is offered on the full root grid only. It reads the rows the grid already holds. One Detail Section is open at a time,
@@ -132,7 +128,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   const addHeight = adding ? clampDetailHeight(options.detailHeight ?? DETAIL_DEFAULT_HEIGHT) : undefined;
   const detailHeight = relations?.height ?? compareHeight ?? addHeight;
   // An open lookup locks the whole root grid; its inert state and dimming are applied by setInlineResultLoading and the CSS.
-  const locked = !!drawer;
+  // The layout does not depend on the drawer: the drawer is built from the room the layout leaves below its top.
   const layout = computeGridLayout({
     variant,
     mode,
@@ -142,12 +138,14 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     textLines: (displayedTextOf(entry, mode) ?? "").trimEnd().split("\n").length,
     rowCount: visibleRows,
     showFilters,
-    hasActions,
     masterHeight: hasMasterRow ? INLINE_MASTER_HEIGHT : 0,
-    drawerHeight: drawer?.height,
     detailHeight,
     maxBodyHeight: options.maxBodyHeight,
   });
+  const drawerRoom = layout.mainHeight - layout.drawerTop;
+  const drawer = drawerSource?.build(drawerRoom);
+  const locked = !!drawer;
+
 
   const node = el("div", "query-oquery-inline-result");
   node.classList.toggle("is-compact", variant === "compact");
@@ -157,7 +155,6 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
   node.style.setProperty("--inline-head-height", `${layout.headHeight}px`);
   node.style.setProperty("--inline-column-head-height", `${INLINE_COLUMN_HEAD_HEIGHT}px`);
   node.style.setProperty("--inline-master-height", `${hasMasterRow ? INLINE_MASTER_HEIGHT : 0}px`);
-  node.style.setProperty("--inline-foot-height", `${INLINE_FOOT_HEIGHT}px`);
   node.style.height = `${layout.height}px`;
   if (variant === "full") isolateFromEditor(node, mode);
   if (variant === "full") node.addEventListener("keydown", (event) => {
@@ -216,7 +213,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
         body.append(message);
         main.append(body);
       } else {
-        main.append(buildGridBody({ options, state, popover, currentSorts, appliedFilters, showFilters, height: layout.mainHeight, locked }));
+        main.append(buildGridBody({ options, state, popover, currentSorts, appliedFilters, showFilters, height: layout.mainHeight, locked, drawer }));
         if (options.onCancel) {
           // Centered over the rows, so the reload is shown where the data changes and the toolbar keeps its layout.
           const cancel = el("button", "query-oquery-inline-cancel", "Cancel");
@@ -230,15 +227,10 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
       // The lookup starts under the root column header and covers the filter row and rows; a collapsed grid has no header to keep.
       const top = layout.drawerTop;
       drawer.node.style.top = `${top}px`;
-      // The drawer is at least as tall as the root's rows and action bar below its top, so it covers the whole root grid.
-      drawer.node.style.minHeight = `${Math.max(0, layout.mainHeight + layout.footHeight - top)}px`;
+      drawer.node.style.minHeight = `${Math.max(0, drawerRoom)}px`;
       main.append(drawer.node);
     }
     node.append(main);
-  }
-  if (hasActions && !collapsed) {
-    const bar = buildActionBar(options);
-    if (bar) node.append(bar);
   }
   if (compare && entry.result && compareHeight !== undefined) {
     const detail = buildComparePanel(entry.result, compare, {
@@ -256,7 +248,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
     node.append(detail.node);
   }
   if (relations) {
-    // Positioned under the content so a lookup overlay or the action bar never covers it.
+    // Positioned under the content so a lookup overlay never covers it.
     relations.node.style.top = `${layout.detailTop}px`;
     node.append(relations.node);
   }
@@ -266,7 +258,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
       fields: addRecord.fields,
       values: state.addValues,
       height: addHeight,
-      requestLookupRows: addRecord.requestLookupRows,
+      openLookup: addRecord.openLookup,
       onSubmit: addRecord.onSubmit,
       onResizeStart: options.onDetailResize ?? (() => undefined),
       onClose: () => {

@@ -67,6 +67,9 @@ export type InlineLookupOptions = {
 // The lookup overlays the root grid from under its column header. `height` is the Records grid's height.
 export type InlineLookupDrawer = { node: HTMLElement; height: number; rootColumn: string };
 
+// A lookup drawer whose body is capped to the room below its top. The grid builds it after the layout knows that room.
+export type InlineLookupDrawerSource = { rootColumn: string; build: (roomHeight: number) => InlineLookupDrawer };
+
 // One row of the relation picker: a field of an entity, or a relation that leads to another entity.
 // `expression` is the full dotted path from the grid's context, such as Manager.Department.Name.
 export type InlineRelationNode = {
@@ -134,7 +137,8 @@ export type InlineCollectionMasters = {
 export type InlineAddRecord = {
   entity: string;
   fields: AddRecordField[];
-  requestLookupRows?: (entity: string, query: LookupRowsQuery, signal: AbortSignal) => Promise<QueryResult>;
+  // Opens the lookup of a foreign-key field in pick mode. The chosen row's key is written to that field.
+  openLookup: (fieldName: string) => void;
   onSubmit: (values: AddRecordValues) => Promise<string | null>;
 };
 
@@ -168,12 +172,13 @@ export type InlineGridOptions = {
   onSortChange?: (sorts: GridSort[]) => void;
   onColumnReorder?: (columns: string[]) => void;
   // A compact grid's title bar: its lead (a lookup's breadcrumb) comes first and its close control last.
-  titleBar?: { lead: HTMLElement; onClose: () => void };
-  // A lookup's staged column choices. While any are pending, the action bar offers the button that attaches them to the root query.
-  attachSelection?: { count: number; onApply: () => void };
+  titleBar?: { lead: HTMLElement; onClose: () => void; closeTitle?: string };
+  // A lookup's staged column choices are applied by its title bar's close control.
   lookup?: InlineLookupOptions;
   relationPicker?: InlineRelationPicker;
-  drawer?: InlineLookupDrawer;
+  drawer?: InlineLookupDrawerSource;
+  // Pick mode: a row click hands its values to the caller. Checks, editing, and deletes are off, and the lookup is not drilled into.
+  onPickRow?: (rowValues: Record<string, string | null>) => void;
   // The cascade delete preview under the root grid. Undefined when no delete is being reviewed. It is the Detail Section's Explore Relations panel.
   deletePreview?: InlineDeletePreview;
   // The Add new... form under the root grid. Undefined when the context cannot take inserts (lookup grids, selected-text runs, raw SQL).

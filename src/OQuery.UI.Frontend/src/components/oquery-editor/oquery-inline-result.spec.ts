@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, nextGridSorts, type InlineGridOptions, type InlineQueryResult } from "./oquery-inline-result";
 import { filterTextForCells, formatColumnFilter, formatFilterValue, parseColumnFilter, displayValue, splitFilterValues, withDefaultOperator } from "./result-grid/grid-format";
 import { setGridSort } from "./result-grid/grid-sort";
-import { computeGridLayout, INLINE_ROW_HEIGHT, INLINE_SCROLLBAR_SPACE } from "./result-grid/grid-layout";
+import { computeGridLayout, INLINE_COMPACT_HEAD_HEIGHT, INLINE_ROW_HEIGHT, INLINE_SCROLLBAR_SPACE, LOOKUP_MIN_BODY_HEIGHT, lookupBodyCap } from "./result-grid/grid-layout";
 
 const school = { relationName: "School", refEntity: "School", path: ["School"] };
 
@@ -437,7 +437,6 @@ describe("result grid", () => {
     expect(boolean.indeterminate).toBe(true);
     boolean.click();
     const edited = render();
-    expect(edited.node.querySelector(".query-oquery-inline-actions")?.textContent).not.toContain("1 edit");
     expect(edited.node.querySelector(".query-oquery-inline-tools")?.textContent).toContain("Save (1)");
     expect(edited.node.querySelector('[aria-label="Filters"]')).toBeNull();
     expect(edited.node.querySelector('[aria-label="Clear Grid result"]')).not.toBeNull();
@@ -547,7 +546,7 @@ describe("result grid", () => {
 });
 
 describe("grid body height cap", () => {
-  const base = { variant: "full" as const, mode: "data" as const, collapsed: false, showTable: true, textLines: 0, rowCount: 20, showFilters: false, hasActions: false };
+  const base = { variant: "full" as const, mode: "data" as const, collapsed: false, showTable: true, textLines: 0, rowCount: 20, showFilters: false };
 
   it("caps the body below the fitted height and keeps the full height for the splitter", () => {
     const fitted = computeGridLayout(base);
@@ -557,26 +556,30 @@ describe("grid body height cap", () => {
     expect(capped.height).toBe(fitted.height - fitted.mainHeight + 100);
   });
 
-  it("allows a header-only grid and never hides a lookup overlay", () => {
+  it("allows a header-only grid", () => {
     expect(computeGridLayout({ ...base, maxBodyHeight: 0 }).mainHeight).toBe(0);
-    const overlay = computeGridLayout({ ...base, drawerHeight: 200, maxBodyHeight: 0 });
-    expect(overlay.mainHeight).toBe(0);
-    expect(overlay.height).toBe(overlay.headHeight + 30 + 200 + 2);
   });
 
   it("starts a lookup under the root column header, below the master row when there is one", () => {
-    expect(computeGridLayout({ ...base, drawerHeight: 200 }).drawerTop).toBe(30);
-    const withMaster = computeGridLayout({ ...base, masterHeight: 28, drawerHeight: 200, hasActions: true });
-    expect(withMaster.drawerTop).toBe(58);
-    expect(withMaster.height).toBe(withMaster.headHeight + 58 + 200 + 2);
+    expect(computeGridLayout(base).drawerTop).toBe(30);
+    expect(computeGridLayout({ ...base, collapsed: true }).drawerTop).toBe(0);
+    expect(computeGridLayout({ ...base, masterHeight: 28 }).drawerTop).toBe(58);
   });
 
-  it("keeps the action bar in place when a lookup overlays it", () => {
-    const plain = computeGridLayout({ ...base, hasActions: true });
-    const covered = computeGridLayout({ ...base, hasActions: true, drawerHeight: 100 });
-    expect(covered.mainHeight).toBe(plain.mainHeight);
-    expect(covered.footHeight).toBe(plain.footHeight);
-    expect(covered.height).toBe(plain.height);
+  it("caps a lookup body to the room above its title bar, and never below the minimum", () => {
+    expect(lookupBodyCap(300)).toBe(300 - INLINE_COMPACT_HEAD_HEIGHT);
+    expect(lookupBodyCap(40)).toBe(LOOKUP_MIN_BODY_HEIGHT);
+  });
+});
+
+describe("lookup pick mode", () => {
+  it("picks the clicked row's values and offers no checkboxes", () => {
+    const onPickRow = vi.fn();
+    const { node } = render(entry, callbacks(), { onPickRow });
+    expect(node.querySelector('input[type="checkbox"]')).toBeNull();
+    cell(node, 1, "Name").click();
+    expect(onPickRow).toHaveBeenCalledTimes(1);
+    expect(onPickRow).toHaveBeenCalledWith({ Id: "2", SchoolId: "3", Name: "Bob", IsMale: "false", Birthday: null });
   });
 });
 

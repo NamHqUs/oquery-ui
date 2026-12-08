@@ -10,6 +10,16 @@
 | Type check of changed files (ad-hoc `tsc`, no project tsconfig) | No errors in `grid-add-record*.ts`, `grid-types.ts`, grid menu, grid view, grid state, detail section |
 | Backend metadata | Committed in `oquery` submodule (`0df84b5`) |
 
+### Redesign round (lookup drawer, pick mode, layout)
+
+| Check | Result |
+|---|---|
+| `lookup-drawer.spec.ts`, `oquery-inline-result.spec.ts` (pick-mode row click, lookup height cap, "at least as tall" overlay), `grid-add-record.spec.ts` (line-break rule) | New tests pass; the lookup overlay height test passes again after restoring `minHeight` in `grid-view.ts` |
+| Full focused run, 77 tests | 14 fail. All 14 are in the clean `HEAD` baseline failure list (ResizeObserver stubs, Monaco/jsdom, CSS string checks), so none are caused by this change |
+| `npx vite build` | Builds |
+
+Environmental baseline failures are the same at `HEAD` and with this change. Do not treat them as regressions.
+
 Known pre-existing type errors remain in `oquery-inline-zones.ts` (`cached`, `collapseGrainOf`) and `playground.tsx` (Redux thunk typing). They are not from this change.
 
 ## Not yet verified
@@ -21,13 +31,14 @@ Known pre-existing type errors remain in `oquery-inline-zones.ts` (`cached`, `co
 ## Manual test script
 
 1. Re-create a domain from a SQL Server database. Confirm `isRequired`, `hasDefault`, `isIdentity`, and `numericKind` are set on fields (for example, `User.Name` NOT NULL, `User.Id` identity).
-2. Open a grid for `User` and choose `...` > **Add new...**. A form opens under the grid, with no popup. Explore relations and compare close it.
-3. Check the **Required** section lists only NOT NULL fields without defaults. The **Optional** section lists the rest.
+2. Open a grid for `User` and choose `...` > **Add new...**. The form opens under the grid with no popup. The header shows the entity name, and **Insert** sits in the detail head. The grid toolbar has no search box.
+3. Check the **Required** section lists only NOT NULL fields without defaults. The **Optional** section lists the rest. Click each group heading to collapse and expand it (`aria-expanded` toggles). The "Blank saves NULL" note appears once, at the top of the body.
 4. Submit with a required field blank. Expect the field to highlight and the status line to show an error. Nothing is sent.
 5. Enter a non-number in a number field. Expect a validation error.
-6. Use a foreign-key lookup button. Expect an inline picker. Choosing a row fills the key field.
+6. Click the lookup icon on a foreign-key field. The lookup opens as a drawer over the master grid. The middle splitter must not move. Clicking a row picks it and fills the key field, and the drawer closes. In pick mode there are no checkboxes and no attach controls.
+6a. Enter `12.5` in an integer-only field, a value with a line break, and a blank required field. Each must be rejected in the browser, and no request must reach the server.
 7. Submit a valid row. Expect a success notice and a refreshed grid. The form stays open with cleared inputs.
-8. Submit with every field blank. Expect "Enter a value for at least one field."
+8. Submit with every field blank. Expect "Enter a value for at least one field." The client check must stop the request before it is sent.
 
 ## Number types
 

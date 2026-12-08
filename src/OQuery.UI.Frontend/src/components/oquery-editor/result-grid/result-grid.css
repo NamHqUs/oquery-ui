@@ -481,7 +481,6 @@
 /* While a lookup is open, the root grid is darkened and takes no pointer input: its toolbar, rows, filter row, resize grips, actions,
    and every column header except the lookup's own. That active header keeps its pointer, and a click on it closes the lookup. */
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-head,
-.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-actions,
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body tbody,
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th:not(.is-lookup-active),
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body .query-oquery-inline-filter-row,
@@ -490,7 +489,6 @@
 }
 
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-head,
-.query-oquery-inline-result.is-lookup-open > .query-oquery-inline-actions,
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body tbody,
 .query-oquery-inline-result.is-lookup-open > .query-oquery-inline-main > .query-oquery-inline-body thead th:not(.is-lookup-active) {
   filter: brightness(.42) saturate(.6);
@@ -1198,13 +1196,37 @@
   gap: 6px;
 }
 
-.query-oquery-add-heading {
+.query-oquery-add-note {
   margin: 0;
+  font-size: 11px;
+  color: var(--grid-muted);
+}
+
+.query-oquery-add-heading {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--grid-muted);
+  cursor: pointer;
+}
+
+.query-oquery-add-heading::before {
+  content: "▾";
+  display: inline-block;
+  width: 12px;
+}
+
+.query-oquery-add-heading[aria-expanded="false"]::before {
+  content: "▸";
 }
 
 .query-oquery-add-grid {
@@ -1232,13 +1254,8 @@
   text-overflow: ellipsis;
 }
 
-.query-oquery-add-hint,
 .query-oquery-add-message {
   font-size: 11px;
-  color: var(--grid-muted);
-}
-
-.query-oquery-add-message {
   color: var(--grid-danger, #d13438);
 }
 
@@ -1271,12 +1288,6 @@
   flex: 1 1 auto;
 }
 
-.query-oquery-add-lookup-label {
-  font-size: 11px;
-  color: var(--grid-muted);
-  white-space: nowrap;
-}
-
 .query-oquery-add-lookup-open {
   flex: none;
   height: 26px;
@@ -1284,49 +1295,9 @@
   padding: 0 !important;
 }
 
-.query-oquery-add-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 4px;
-  padding: 6px;
-  border: 1px solid var(--grid-border-strong);
-  background: var(--grid-surface);
-}
-
-.query-oquery-add-picker-list {
-  display: flex;
-  flex-direction: column;
-  max-height: 140px;
-  overflow-y: auto;
-}
-
-.query-oquery-add-picker-item {
-  text-align: left;
-  padding: 3px 6px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.query-oquery-add-picker-item:hover {
-  background: var(--grid-hover, rgba(127, 127, 127, 0.15));
-}
-
-.query-oquery-add-footer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: auto;
-  padding-top: 6px;
-}
-
 .query-oquery-add-status {
-  margin: 0;
+  margin: auto 0 0;
   min-width: 0;
-  flex: 1 1 auto;
   font-size: 12px;
   color: var(--grid-danger, #d13438);
 }
@@ -1335,6 +1306,11 @@
   flex: none;
   height: 28px;
   padding: 0 14px !important;
+}
+
+/* Pick mode: the whole row is the choice, so it reads as clickable. */
+tr.is-pickable {
+  cursor: pointer;
 }
 
 .query-oquery-inline-delete-canvas,
@@ -1663,83 +1639,9 @@
   color: var(--grid-danger);
 }
 
-.query-oquery-inline-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: var(--inline-foot-height);
-  padding: 0 8px;
-  box-sizing: border-box;
-  overflow-x: auto;
-  overflow-y: hidden;
-  border-top: 1px solid var(--grid-border);
-  background: var(--grid-surface);
-  font-family: var(--grid-ui-font);
-  font-size: 11px;
-  scrollbar-width: thin;
-}
-
-/* The first group takes the free space, so every button sits at the right edge. Auto margin keeps overflow scrollable on the right. */
-.query-oquery-inline-actions > :first-child {
-  margin-left: auto;
-}
-
-.query-oquery-inline-actions-group {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.query-oquery-inline-actions-group + .query-oquery-inline-actions-group {
-  padding-left: 0;
-}
-
 .query-oquery-inline-tool.is-save {
   border-color: var(--grid-changed-edge);
   color: #ffe2a3;
-}
-
-.query-oquery-inline-actions-summary {
-  overflow: hidden;
-  color: #e7cf91;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.query-oquery-inline-actions-group.is-attach .query-oquery-inline-actions-summary {
-  color: #b9cdf5;
-}
-
-.query-oquery-inline-actions .button {
-  flex: none;
-  min-height: 28px;
-  height: 28px;
-  margin: 3px;
-  padding: 6px 6px !important;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: #1b202b !important;
-  font-size: 11px !important;
-  font-weight: 600 !important;
-  white-space: nowrap;
-}
-
-.query-oquery-inline-actions .button:hover:not(:disabled) {
-  background: #252c3b !important;
-}
-
-.query-oquery-inline-actions .button[aria-pressed="true"] {
-  border-color: var(--grid-changed-edge);
-  color: #ffe2a3;
-}
-
-.query-oquery-inline-actions .button:disabled {
-  cursor: not-allowed;
 }
 
 /* ---- Data view refresh -------------------------------------------------- */

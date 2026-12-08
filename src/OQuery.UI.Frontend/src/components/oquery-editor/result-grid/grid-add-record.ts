@@ -84,6 +84,8 @@ export function partitionAddRecordFields(fields: AddRecordField[]): { required: 
 export function validateAddRecordValue(field: AddRecordField, raw: string): string | null {
   const value = raw.trim();
   if (value === "") return field.required ? "Required" : null;
+  // A line break would split the row's Insert text, so a value is one line.
+  if (/[\r\n]/.test(raw)) return "Use a single line";
   if (field.dataType === "number") {
     const numeric = field.numericKind === "integer"
       ? INTEGER.test(value)

@@ -6,7 +6,6 @@ export const INLINE_HEAD_HEIGHT = 34;
 export const INLINE_COMPACT_HEAD_HEIGHT = 30;
 export const INLINE_COLUMN_HEAD_HEIGHT = 30;
 export const INLINE_MASTER_HEIGHT = 28;
-export const INLINE_FOOT_HEIGHT = 36;
 export const INLINE_SCROLLBAR_SPACE = 12;
 
 export const LOOKUP_PAGE_SIZE = 10;
@@ -20,19 +19,27 @@ export type GridLayoutInput = {
   textLines: number;
   rowCount: number;
   showFilters: boolean;
-  hasActions: boolean;
   // Height of the master header row above the column header. Zero when the grid has no masters.
   masterHeight?: number;
-  drawerHeight?: number;
   // Height of the open Detail Section, placed below the root grid's rows and action bar. Zero when none is open.
   detailHeight?: number;
   // The user's cap on the body height. Rows beyond it scroll inside the body. Undefined fits all rows.
   maxBodyHeight?: number;
 };
 
-export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; fullMainHeight: number; footHeight: number; height: number; drawerTop: number; detailTop: number };
+export type GridLayout = { headHeight: number; bodyHeight: number; mainHeight: number; fullMainHeight: number; height: number; drawerTop: number; detailTop: number };
+
+// The smallest body a lookup keeps: its column header and three rows. A lookup overlays the Detail Section rather than shrink below it.
+export const LOOKUP_MIN_BODY_HEIGHT = INLINE_COLUMN_HEAD_HEIGHT + 3 * INLINE_ROW_HEIGHT + INLINE_SCROLLBAR_SPACE;
+
+// The body cap of a lookup drawer: the room from its top to the root grid's bottom, less the drawer's own title bar.
+// The result never falls below the smallest body, so a short root grid still shows a few lookup rows.
+export function lookupBodyCap(room: number): number {
+  return Math.max(LOOKUP_MIN_BODY_HEIGHT, room - INLINE_COMPACT_HEAD_HEIGHT);
+}
 
 // The zone is as tall as its content so Data, SQL, and OQuery results do not create an internal vertical scroll.
+// A lookup does not take part: it overlays the rows and never changes the zone's height.
 export function computeGridLayout(input: GridLayoutInput): GridLayout {
   const headHeight = input.variant === "compact" ? INLINE_COMPACT_HEAD_HEIGHT : INLINE_HEAD_HEIGHT;
   // Rows the body shows: the displayed rows, at least one. The body is as tall as its rows.
@@ -44,23 +51,16 @@ export function computeGridLayout(input: GridLayoutInput): GridLayout {
     + (input.showTable && input.mode === "data"
       ? (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT + (input.showFilters ? INLINE_ROW_HEIGHT : 0) + INLINE_SCROLLBAR_SPACE
       : input.mode !== "data" ? INLINE_SCROLLBAR_SPACE : 0);
-  const drawer = input.drawerHeight ?? 0;
   // A lookup starts under the root column header, below the master row when the grid has one. A collapsed grid has no header.
   const drawerTop = input.collapsed ? 0 : (input.masterHeight ?? 0) + INLINE_COLUMN_HEAD_HEIGHT;
-  // A lookup overlays the rows from under the column header and covers the action bar below them. It never changes the main area or the bar's position.
-  const overlayBottom = drawer > 0 ? drawerTop + drawer : 0;
-  const fullMainHeight = input.collapsed ? drawer : bodyHeight;
-  // A cap never hides the lookup overlay, because the zone grows to the overlay's bottom below.
+  const fullMainHeight = input.collapsed ? 0 : bodyHeight;
   const mainHeight = input.collapsed || input.maxBodyHeight === undefined
     ? fullMainHeight
     : Math.min(fullMainHeight, input.maxBodyHeight);
-  const footHeight = !input.collapsed && input.hasActions ? INLINE_FOOT_HEIGHT : 0;
   // A full grid has a 1px border on each side; a compact grid sits borderless inside its drawer.
   const border = input.variant === "full" ? 2 : 0;
-  // The zone grows only when the overlay reaches below the rows and the action bar.
-  const contentHeight = Math.max(mainHeight + footHeight, overlayBottom);
   const detailHeight = input.detailHeight ?? 0;
   // The Detail Section sits under the content, measured from the top of the zone (below the toolbar).
-  const detailTop = headHeight + contentHeight;
-  return { headHeight, bodyHeight, mainHeight, fullMainHeight, footHeight, height: detailTop + detailHeight + border, drawerTop, detailTop };
+  const detailTop = headHeight + mainHeight;
+  return { headHeight, bodyHeight, mainHeight, fullMainHeight, height: detailTop + detailHeight + border, drawerTop, detailTop };
 }

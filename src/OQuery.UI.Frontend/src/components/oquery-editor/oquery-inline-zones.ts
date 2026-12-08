@@ -9,13 +9,13 @@ import {
   restoreInlineScroll,
   setInlineResultLoading,
   type InlineCellChange,
-  type InlineLookupDrawer,
   type InlineQueryResult,
   type InlineResultMode,
   type InlineResultView,
   type InlineRowSelection,
 } from "./oquery-inline-result";
-import type { GroupableField, InlineAddRecord, InlineCollectionMasters, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
+import type { GroupableField, InlineAddRecord, InlineCollectionMasters, InlineLookupDrawerSource, InlineRelationNode, RelationPickerState } from "./result-grid/grid-types";
+import { lookupBodyCap } from "./result-grid/grid-layout";
 import { addRecordFieldsOf, insertTextOf } from "./result-grid/grid-add-record";
 import { buildDeletePreview, type InlineDeletePreview, type InlineDeletePreviewState } from "./result-grid/grid-delete-preview";
 import { clampDetailHeight, DETAIL_MIN_BODY_HEIGHT, DETAIL_MIN_HEIGHT } from "./result-grid/grid-detail-section";
@@ -37,7 +37,8 @@ type InlineView = { entry: InlineQueryResult; mode: InlineResultMode; collapsed:
 // The lookup chain opened from one root foreign-key column: School, then District, and so on.
 // `gridNode` is the Records grid of the deepest level, kept so its scroll position survives a rebuild.
 // `staged` holds the checkbox choices (expression -> checked) that have not been applied to the root query yet.
-type LookupChain = { rootColumn: string; rootLabel: string; rootColor?: string; levels: LookupLevel[]; gridNode?: HTMLElement; staged: Map<string, boolean> };
+// `pick` marks a lookup opened from the Add new... form: a row click writes its key to that field, and the lookup is not drilled into.
+type LookupChain = { rootColumn: string; rootLabel: string; rootColor?: string; levels: LookupLevel[]; gridNode?: HTMLElement; staged: Map<string, boolean>; pick?: { field: string; refKey?: string } };
 type InlineZoneLayout = { id: string; zone: monaco.editor.IViewZone };
 type InputFocus = { key: string; start: number | null; end: number | null };
 
@@ -305,7 +306,7 @@ export class InlineResultZones {
   // With a section open, it sits under the section and sets its height, with no upper limit; the grid body does not move.
   startSplitterDrag(event: PointerEvent, contextName: string): void {
     const started = this.views.get(contextName);
-    if (event.button !== 0 || !started || started.collapsed || this.lookups.has(contextName)) return;
+    if (event.button !== 0 || !started || started.collapsed) return;
     event.preventDefault();
     const splitter = event.currentTarget as HTMLElement;
     splitter.setPointerCapture(event.pointerId);
@@ -468,7 +469,7 @@ export class InlineResultZones {
     return {
       entity: entity.name,
       fields,
-      requestLookupRows: props.requestLookupRows,
+      openLookup: (field) => this.openAddLookup(contextName, field),
       onSubmit: async (values) => {
         const insert = insertTextOf(entity.name, fields, values);
         if (insert === null) return "Enter a value for at least one field.";
@@ -722,15 +723,21 @@ export class InlineResultZones {
 
   // The lookup overlays the root grid. Its one Records grid is the whole lookup: the title bar carries the breadcrumb, record
   // count, filter, sort, paging, and close, and sort, filter, and paging reload the deepest level.
-  private lookupDrawerFor(contextName: string): InlineLookupDrawer | undefined {
+  // The lookup drawer covers the root grid from its column header down. Its body is built for the room the layout leaves,
+  // so it never grows the grid.
+  private lookupDrawerFor(contextName: string): InlineLookupDrawerSource | undefined {
     const chain = this.lookups.get(contextName);
     if (!chain) return undefined;
+    return { rootColumn: chain.rootColumn, build: (room) => this.buildLookupDrawer(contextName, chain, room) };
+  }
+
+  private buildLookupDrawer(contextName: string, chain: LookupChain, room: number): ReturnType<typeof buildLookupDrawer> {
     const props = this.host.getProps();
+    const pick = chain.pick;
     const deepest = chain.levels[chain.levels.length - 1]!;
     const attachedColumns = props.inlineResults?.[contextName]?.result?.columns ?? [];
     const targetFor = (column: string) => lookupTargetForColumn(deepest.target.refEntity, column, props.domain.relations, deepest.target.path);
     const isChecked = (expression: string) => chain.staged.get(expression) ?? attachedColumns.includes(expression);
-    const changes = this.lookupChanges(contextName);
     const entry: InlineQueryResult = {
       status: deepest.status,
       result: deepest.result,
@@ -742,6 +749,7 @@ export class InlineResultZones {
       contextName: lookupGridKey(contextName),
       entry,
       variant: "compact",
+      maxBodyHeight: lookupBodyCap(room),
       titleBar: {
         lead: buildLookupTitle({
           rootColumn: chain.rootLabel,
@@ -749,19 +757,20 @@ export class InlineResultZones {
           levels: chain.levels,
           onBack: (depth) => this.backLookup(contextName, depth),
         }),
-        onClose: () => this.closeLookup(contextName),
+        // The close icon applies the staged checks (one root edit) and closes; a rejected edit keeps the lookup open.
+        onClose: pick ? () => this.closeLookup(contextName) : () => this.applyLookupSelection(contextName),
+        closeTitle: pick ? "Close lookup" : "Apply checked columns and close lookup",
       },
-      // Checks are applied from the action bar, which stays while the lookup is open; its count is the staged change, possibly 0.
-      attachSelection: { count: changes.attach.length + changes.remove.length, onApply: () => this.applyLookupSelection(contextName) },
       // Any grid change that needs a rebuild (a filter row toggle, for example) redraws the whole zone.
       onModeChange: () => this.refresh(contextName),
       onPageChange: (page) => this.pageLookup(contextName, page),
       onFilterChange: (filters) => this.filterLookup(contextName, filters),
       onSortChange: (sorts) => this.sortLookup(contextName, sorts),
-      onSaveChanges: (changes) => this.saveLookupChanges(contextName, changes),
-      onDeleteRows: (rows) => this.deleteLookupRows(contextName, rows),
-      lookup: { targetFor, onOpen: (column, target, keyValue, color) => this.pushLookup(contextName, target, column, keyValue, color), onClose: () => this.closeLookup(contextName) },
-      attach: {
+      onSaveChanges: pick ? undefined : (edits) => this.saveLookupChanges(contextName, edits),
+      onDeleteRows: pick ? undefined : (rows) => this.deleteLookupRows(contextName, rows),
+      onPickRow: pick ? (rowValues) => this.pickLookupRow(contextName, rowValues) : undefined,
+      lookup: pick ? undefined : { targetFor, onOpen: (column, target, keyValue, color) => this.pushLookup(contextName, target, column, keyValue, color), onClose: () => this.closeLookup(contextName) },
+      attach: pick ? undefined : {
         expressionFor: (column) => lookupExpression(deepest.target, column),
         isAttached: isChecked,
         onToggle: (expression, attached) => {
@@ -775,6 +784,7 @@ export class InlineResultZones {
     return buildLookupDrawer({ rootColumn: chain.rootColumn, grid: records });
   }
 
+
   // Opens the lookup of a root foreign-key column. Opening the same column from its header again closes its lookup.
   // A cell's Alt-click (`keyValue` given, possibly null) always opens it, filtered to that cell's key, so another cell refilters it.
   private openRootLookup(contextName: string, column: string, target: LookupTarget, keyValue?: string | null, color?: string): void {
@@ -787,6 +797,35 @@ export class InlineResultZones {
       const chain: LookupChain = { rootColumn: column, rootLabel: target.fkColumn ?? column, rootColor: color, levels: [level], staged: new Map() };
       this.lookups.set(contextName, chain);
       this.fetchLookupLevel(contextName, level);
+    });
+  }
+
+  // Opens the lookup of an Add new... foreign-key field in pick mode. Opening the same field again closes it.
+  private openAddLookup(contextName: string, field: string): void {
+    const target = this.lookupTargetFor(contextName, field);
+    if (!target) return;
+    this.changeLookup(contextName, () => {
+      const closing = this.lookups.get(contextName)?.pick?.field === field;
+      this.dropLookup(contextName);
+      if (closing) return;
+      const level = newLookupLevel(target, field);
+      markLookupFilterFocus(contextName, level);
+      const chain: LookupChain = { rootColumn: field, rootLabel: target.fkColumn ?? field, levels: [level], staged: new Map(), pick: { field, refKey: target.refKey } };
+      this.lookups.set(contextName, chain);
+      this.fetchLookupLevel(contextName, level);
+    });
+  }
+
+  // Writes the picked row's key to the Add new... field, then closes the lookup. The key is the lookup's referenced key,
+  // falling back to the result's key column, as the add form's lookup expects.
+  private pickLookupRow(contextName: string, rowValues: Record<string, string | null>): void {
+    this.changeLookup(contextName, () => {
+      const chain = this.lookups.get(contextName);
+      if (!chain?.pick) return;
+      const result = this.deepestLevel(contextName)?.result;
+      const key = chain.pick.refKey ?? result?.keyColumns?.[0] ?? result?.columns[0];
+      if (key !== undefined) gridState(contextName).addValues[chain.pick.field] = rowValues[key] ?? "";
+      this.dropLookup(contextName);
     });
   }
 
