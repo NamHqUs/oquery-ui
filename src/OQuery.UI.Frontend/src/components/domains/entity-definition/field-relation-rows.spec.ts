@@ -39,6 +39,24 @@ describe("buildFieldRelationRows", () => {
     expect(rows[rows.length - 1]!.kind).toBe("unmatched");
   });
 
+  it("keeps a self-relation's unpicked lookup out of the bottom rows", () => {
+    const relations: DomainRelation[] = [
+      { sourceEntity: "Order", sourceRelationName: "Parent", sourceFields: [""], targetEntity: "Order", targetRelationName: "Children", targetFields: ["Id"] },
+    ];
+    const rows = buildFieldRelationRows(fields, "Order", relations);
+    expect(rows.some((row) => row.kind === "unmatched")).toBe(false);
+    expect(rows.filter((row) => row.kind === "collection")).toHaveLength(1);
+  });
+
+  it("attaches a self-relation's picked lookup to its field row", () => {
+    const relations: DomainRelation[] = [
+      { sourceEntity: "Order", sourceRelationName: "Parent", sourceFields: ["SellerId"], targetEntity: "Order", targetRelationName: "Children", targetFields: ["Id"] },
+    ];
+    const rows = buildFieldRelationRows(fields, "Order", relations);
+    expect(rows.find((row) => row.kind === "field" && row.fieldIndex === 2 && row.pair)).toMatchObject({ pair: { name: "Parent" } });
+    expect(rows.some((row) => row.kind === "unmatched")).toBe(false);
+  });
+
   it("places collections after the last field when there is no primary key", () => {
     const relations: DomainRelation[] = [
       { sourceEntity: "Line", sourceRelationName: "Order", sourceFields: ["OrderId"], targetEntity: "Order", targetRelationName: "Lines", targetFields: ["Id"] },

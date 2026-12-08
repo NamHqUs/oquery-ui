@@ -114,8 +114,9 @@ export function buildFieldRelationRows(
 
   if (lastPrimaryKeyIndex < 0) pushCollections();
 
+  // A self-relation's lookup key with no column yet is chosen in its collection row's picker, so it is not a bottom row.
   for (const pair of lookupCells) {
-    if (!claimed.has(pair)) {
+    if (!claimed.has(pair) && columnKey(pair.localColumn)) {
       rows.push({ kind: "unmatched", key: `unmatched-${pair.relationKey}-${pair.pairIndex}`, pair, showRelation: false });
     }
   }

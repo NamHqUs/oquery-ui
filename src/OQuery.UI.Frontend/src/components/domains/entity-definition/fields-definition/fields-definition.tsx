@@ -4,7 +4,8 @@ import Icon, { type IconName } from "../../../shared/icon/icon";
 import { fieldConstraints, orientRelation, type DomainRelation, type MetadataEntity } from "../../domain-model";
 import { buildFieldRelationRows, columnKey, fieldColumn, type FieldRelationRow, type RelationPairCell } from "../field-relation-rows";
 import { EditableEntity, EditableField, emptyField, pluralize, singularize, toAbstractDataType, updateRelationSide } from "../types";
-import { getFieldSchemaMismatch, isRelationColumnMismatch } from "../schema-mismatch";
+import { getFieldSchemaMismatch, isRelationColumnMismatch, isRelationMissingFromDatabase, type ForeignKeySide } from "../schema-mismatch";
+import type { DatabaseRelationship } from "../../domain-wizard/wizard-draft";
 import "./fields-definition.css";
 
 const dataTypes = ["String", "Number", "Boolean", "Datetime"];
@@ -119,6 +120,7 @@ type FieldsDefinitionProps = {
   allowDataTypeEdit?: boolean;
   allEntities: MetadataEntity[];
   databaseTables: DatabaseTable[];
+  databaseRelationships: DatabaseRelationship[] | null;
   domainRelations: DomainRelation[];
   onChange: (updater: (fields: EditableEntity["fields"]) => EditableEntity["fields"]) => void;
   onRelationsChange: (updater: (relations: DomainRelation[]) => DomainRelation[]) => void;
@@ -130,6 +132,7 @@ export default function FieldsDefinition({
   allowDataTypeEdit = false,
   allEntities,
   databaseTables,
+  databaseRelationships,
   domainRelations,
   onChange,
   onRelationsChange,
@@ -239,6 +242,19 @@ export default function FieldsDefinition({
     return databaseTableFor(other)?.columns.map((column) => column.name) || [];
   }
 
+  // A collection selects at most one column per primary key of its TO.ENTITY; an unknown key count means no cap.
+  function collectionKeyLimit(entityName: string): number {
+    if (entityName === entity.name) {
+      const count = fields.filter(isPrimaryKeyField).length;
+      return count > 0 ? count : Infinity;
+    }
+    const other = allEntities.find((candidate) => candidate.name === entityName);
+    if (!other) return Infinity;
+    const dbPrimaryKeys = databaseTableFor(other)?.columns.filter((column) => column.isPrimaryKey === true).length ?? 0;
+    const count = dbPrimaryKeys || other.fields.filter((field) => field.isPrimaryKey === true).length;
+    return count > 0 ? count : Infinity;
+  }
+
   function databaseTableFor(other: MetadataEntity) {
     return databaseTables.find((candidate) =>
       candidate.name.trim().toLowerCase() === other.name.trim().toLowerCase()
@@ -247,12 +263,40 @@ export default function FieldsDefinition({
     );
   }
 
+  function dbTableTooltipFor(entityName: string): string | undefined {
+    const table = allEntities.find((candidate) => candidate.name === entityName)?.dbTable?.trim();
+    return table && table !== entityName ? `Database table is ${table}` : undefined;
+  }
+
   // A related entity is missing from the database when its table is not in the loaded schema.
   function isRelatedEntityMissingFromDatabase(entityName: string): boolean {
     if (!entityName || entityName === entity.name || databaseTables.length === 0) return false;
     const other = allEntities.find((candidate) => candidate.name === entityName);
     if (!other || isRawSqlEntity(other)) return false;
     return !databaseTableFor(other);
+  }
+
+  // The database table a relation side reads from; an empty table name means it cannot be resolved and is not checked.
+  function foreignKeySide(entityName: string, columns: string[]): ForeignKeySide {
+    const unresolved: ForeignKeySide = { table: "", columns };
+    if (entityName === entity.name) {
+      if (isRawSqlEntity(entity) || !selectedTable) return unresolved;
+      return { schema: selectedTable.schema, table: selectedTable.name, columns };
+    }
+    const other = allEntities.find((candidate) => candidate.name === entityName);
+    if (!other || isRawSqlEntity(other)) return unresolved;
+    const table = databaseTableFor(other);
+    return table ? { schema: table.schema, table: table.name, columns } : unresolved;
+  }
+
+  // A relation is missing when the database has no foreign key for its columns; the lookup side holds the key.
+  function isRelationMissing(relationIndex: number): boolean {
+    const relation = orientRelation(domainRelations[relationIndex]!);
+    return isRelationMissingFromDatabase(
+      foreignKeySide(relation.sourceEntity, relation.sourceFields),
+      foreignKeySide(relation.targetEntity, relation.targetFields),
+      databaseRelationships,
+    );
   }
 
   function moveField(fromIndex: number, toIndex: number) {
@@ -390,9 +434,26 @@ export default function FieldsDefinition({
     updateRelation(pair.relationIndex, (relation) => {
       const keys = sideKeys(relation, "target");
       const index = keys.to.indexOf(column);
+      const limit = collectionKeyLimit(pair.refEntity);
+      if (index < 0 && keys.to.filter(Boolean).length >= limit) {
+        // A single-key entity swaps its one column; a multi-key entity ignores columns beyond its key count.
+        if (limit !== 1) return relation;
+        return updateRelationSide(relation, "target", { fromFields: keys.from.slice(0, 1), toFields: [column] });
+      }
       if (index < 0) {
+        // A new collection starts with one empty key slot; fill it so the local key pair keeps its primary key.
+        const emptyIndex = keys.to.indexOf("");
+        if (emptyIndex >= 0) {
+          return updateRelationSide(relation, "target", {
+            fromFields: keys.from,
+            toFields: keys.to.map((item, itemIndex) => itemIndex === emptyIndex ? column : item),
+          });
+        }
+        // Each added column gets its own key pair; with a single primary key, that key is the default local side.
+        const primaryKeys = fields.filter(isPrimaryKeyField);
+        const defaultKey = primaryKeys.length === 1 ? fieldColumn(primaryKeys[0]!) : "";
         return updateRelationSide(relation, "target", {
-          fromFields: [...keys.from, ""],
+          fromFields: [...keys.from, defaultKey],
           toFields: [...keys.to, column],
         });
       }
@@ -628,9 +689,12 @@ export default function FieldsDefinition({
     const refColumnMismatch = isRelationColumnMismatch(pair.refColumn, relatedColumns);
     const relatedColumnsTitle = relatedColumns.length ? `Columns in database: ${relatedColumns.join(", ")}` : undefined;
     const refEntityMissing = isRelatedEntityMissingFromDatabase(pair.refEntity);
+    // Both the lookup and the collection row of a relation are highlighted when the database has no matching foreign key.
+    const relationMissing = isRelationMissing(pair.relationIndex);
+    const relationMissingTitle = "No foreign key in the database matches this relation";
     return (
       <>
-        <td className="relation-block-start">
+        <td className={relationMissing ? "relation-block-start schema-mismatch" : "relation-block-start"} title={relationMissing ? relationMissingTitle : undefined}>
           {showRelation && <input
             className="relation-field"
             spellCheck={false}
@@ -640,7 +704,7 @@ export default function FieldsDefinition({
             aria-label={`Relation name in ${thisLabel}`}
           />}
         </td>
-        <td className={refEntityMissing ? "schema-mismatch" : undefined} title={refEntityMissing ? `Table "${pair.refEntity}" does not exist in the database` : undefined}>
+        <td className={refEntityMissing || relationMissing ? "schema-mismatch" : undefined} title={refEntityMissing ? `Table "${pair.refEntity}" does not exist in the database` : relationMissing ? relationMissingTitle : undefined}>
           {showRelation && <button
             ref={(element) => { pickerTriggerRefs.current[`entity:${pair.relationKey}`] = element; }}
             className={`relation-entity-picker-trigger${entityPicker?.key === `entity:${pair.relationKey}` ? " open" : ""}`}
@@ -648,11 +712,12 @@ export default function FieldsDefinition({
             onClick={(event) => toggleEntityPicker(pair, event.currentTarget)}
             aria-expanded={entityPicker?.key === `entity:${pair.relationKey}`}
             aria-label="Related entity"
+            title={dbTableTooltipFor(pair.refEntity)}
           >
             <span>{pair.refEntity || "Select entity"}</span>
           </button>}
         </td>
-        <td>
+        <td className={relationMissing ? "schema-mismatch" : undefined} title={relationMissing ? relationMissingTitle : undefined}>
           {showRelation && <input
             className="relation-field"
             spellCheck={false}
@@ -665,7 +730,7 @@ export default function FieldsDefinition({
         {pair.side === "target"
           ? pair.pairIndex === 0 && <td
               rowSpan={pair.pairCount}
-              className={`collection-column-cell${collectionMismatch ? " schema-mismatch" : ""}`}
+              className={`collection-column-cell${collectionMismatch || relationMissing ? " schema-mismatch" : ""}`}
               title={collectionMismatch ? relatedColumnsTitle : undefined}
             >
               <div className="relation-select-wrapper">
@@ -681,7 +746,7 @@ export default function FieldsDefinition({
                 </button>
               </div>
             </td>
-          : <td className={refColumnMismatch ? "schema-mismatch" : undefined} title={refColumnMismatch ? relatedColumnsTitle : undefined}>
+          : <td className={refColumnMismatch || relationMissing ? "schema-mismatch" : undefined} title={refColumnMismatch ? relatedColumnsTitle : relationMissing ? relationMissingTitle : undefined}>
               <div className="relation-select-wrapper">
                 <button
                   ref={(element) => { pickerTriggerRefs.current[`column:${pair.relationKey}-${pair.pairIndex}-ref`] = element; }}
@@ -757,6 +822,21 @@ export default function FieldsDefinition({
     );
   }
 
+  function renderLocalColumnButton(pair: RelationPairCell) {
+    const localOptions = fields.map(fieldColumn).filter(Boolean);
+    return (
+      <button
+        ref={(element) => { pickerTriggerRefs.current[`column:${pair.relationKey}-${pair.pairIndex}-local`] = element; }}
+        className="relation-field relation-column-picker"
+        type="button"
+        aria-label={`Field column for key ${pair.pairIndex + 1}`}
+        onClick={(event) => toggleColumnPicker(pair, "local", localOptions, event.currentTarget)}
+      >
+        {pair.localColumn || "Select field column"}
+      </button>
+    );
+  }
+
   function renderRow(row: FieldRelationRow) {
     if (row.kind === "field") {
       const field = fields[row.fieldIndex];
@@ -825,19 +905,10 @@ export default function FieldsDefinition({
     }
 
     const pair = row.pair;
-    const localOptions = fields.map(fieldColumn).filter(Boolean);
     return (
       <tr key={row.key} className="field-relation-row unmatched-row">
         <td colSpan={6} className="unmatched-cell">
-          <button
-            ref={(element) => { pickerTriggerRefs.current[`column:${pair.relationKey}-${pair.pairIndex}-local`] = element; }}
-            className="relation-field relation-column-picker"
-            type="button"
-            aria-label={`Field column for key ${pair.pairIndex + 1}`}
-            onClick={(event) => toggleColumnPicker(pair, "local", localOptions, event.currentTarget)}
-          >
-            {pair.localColumn || "Select field column"}
-          </button>
+          {renderLocalColumnButton(pair)}
         </td>
         {renderPairCells(pair, row.showRelation)}
       </tr>
@@ -871,13 +942,16 @@ export default function FieldsDefinition({
     >
       {columnPicker.options.map((column) => {
         if (columnPicker.multiple) {
-          const selected = selectedCollectionColumns(columnPicker.pair).includes(column);
+          const picked = selectedCollectionColumns(columnPicker.pair);
+          const selected = picked.includes(column);
+          const atLimit = !selected && picked.length >= collectionKeyLimit(columnPicker.pair.refEntity) && collectionKeyLimit(columnPicker.pair.refEntity) > 1;
           return (
             <button
               className="metadata-dropdown-item"
               type="button"
               role="option"
               aria-selected={selected}
+              disabled={atLimit}
               key={column}
               onClick={() => toggleCollectionColumn(columnPicker.pair, column)}
             >

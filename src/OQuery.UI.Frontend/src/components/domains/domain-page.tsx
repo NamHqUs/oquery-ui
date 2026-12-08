@@ -21,6 +21,7 @@ import EntityDefinition, { type DatabaseTableOption } from "./entity-definition/
 import { removeEntityFromRelations, renameEntityInRelations, toEditable, toEntityPayload, toRelationPayload, type EditableEntity } from "./entity-definition/types";
 import { domainCreatePath, domainDiagramPath, domainEditPath, type DomainDiagramRoute } from "./domain-routes";
 import DomainWizardPage from "./domain-wizard/domain-wizard-page";
+import type { DatabaseRelationship } from "./domain-wizard/wizard-draft";
 
 type DomainPageProps = {
   route: DomainDiagramRoute;
@@ -36,6 +37,7 @@ const EMPTY_GRAPH: DomainGraph = { entities: [], relations: [] };
 
 type DatabaseSchemaPayload = {
   tables: { schema: string; name: string; columns: { name: string; dataType: string; isPrimaryKey: boolean; isNullable?: boolean }[] }[];
+  relationships: DatabaseRelationship[];
 };
 
 // Returns the previous reference while the content is unchanged, so memoized diagram children skip re-rendering on selection.
@@ -152,6 +154,8 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   const working: DomainGraph = isCurrentDraft ? draftState.working : EMPTY_GRAPH;
   const loading = !isCurrentDraft || draftState.status === "loading";
   const [databaseTables, setDatabaseTables] = useState<DatabaseTableOption[]>([]);
+  // Null until the schema loads (or when it fails), so relations are not flagged against an unknown schema.
+  const [databaseRelationships, setDatabaseRelationships] = useState<DatabaseRelationship[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedName, setSelectedName] = useState("");
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
@@ -174,10 +178,14 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
     let active = true;
     getSchema()
       .then((schema) => {
-        if (active) setDatabaseTables(toDatabaseTableOptions(schema));
+        if (!active) return;
+        setDatabaseTables(toDatabaseTableOptions(schema));
+        setDatabaseRelationships((schema as DatabaseSchemaPayload).relationships ?? []);
       })
       .catch(() => {
-        if (active) setDatabaseTables([]);
+        if (!active) return;
+        setDatabaseTables([]);
+        setDatabaseRelationships(null);
       });
     return () => {
       active = false;
@@ -403,6 +411,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
             onDraftChange={changeDraft}
             onRelationsChange={changeRelations}
             databaseTables={databaseTables}
+            databaseRelationships={databaseRelationships}
             selectedTable={selectedTable}
             onSelectTable={selectTable}
             compact

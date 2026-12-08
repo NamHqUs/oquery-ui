@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { isEntityNameMismatch, getFieldSchemaMismatch, isRelationColumnMismatch } from "./schema-mismatch";
+import { isEntityNameMismatch, getFieldSchemaMismatch, isRelationColumnMismatch, isRelationMissingFromDatabase } from "./schema-mismatch";
 import type { EditableField } from "./types";
+import type { DatabaseRelationship } from "../domain-wizard/wizard-draft";
 
 const idColumn = { name: "Id", dataType: "int", isNullable: false };
+
+const employeeForeignKey: DatabaseRelationship = {
+  name: "FK_Employee_Manager",
+  sourceSchema: "dbo",
+  sourceTable: "Employee",
+  sourceColumns: ["ManagerId"],
+  targetSchema: "dbo",
+  targetTable: "Employee",
+  targetColumns: ["Id"],
+};
+const manager = { schema: "dbo", table: "Employee", columns: ["ManagerId"] };
+const members = { schema: "dbo", table: "Employee", columns: ["Id"] };
 
 describe("isEntityNameMismatch", () => {
   it("compares the entity name with the table name ignoring case and surrounding spaces", () => {
@@ -22,6 +35,24 @@ describe("isRelationColumnMismatch", () => {
   it("does not flag an empty column or an unknown related table", () => {
     expect(isRelationColumnMismatch("", ["CustomerId"])).toBe(false);
     expect(isRelationColumnMismatch("CustomerKey", [])).toBe(false);
+  });
+});
+
+describe("isRelationMissingFromDatabase", () => {
+  it("accepts a self-relation whose foreign key exists, in either direction and ignoring case", () => {
+    expect(isRelationMissingFromDatabase(manager, members, [employeeForeignKey])).toBe(false);
+    expect(isRelationMissingFromDatabase(members, { ...manager, columns: ["managerid"] }, [employeeForeignKey])).toBe(false);
+  });
+
+  it("flags a relation with no matching foreign key", () => {
+    expect(isRelationMissingFromDatabase(manager, members, [])).toBe(true);
+    expect(isRelationMissingFromDatabase(manager, members, [{ ...employeeForeignKey, sourceColumns: ["OtherId"] }])).toBe(true);
+  });
+
+  it("does not flag when relationships are not loaded or the relation is incomplete", () => {
+    expect(isRelationMissingFromDatabase(manager, members, null)).toBe(false);
+    expect(isRelationMissingFromDatabase({ ...manager, table: "" }, members, [])).toBe(false);
+    expect(isRelationMissingFromDatabase({ ...manager, columns: [""] }, members, [])).toBe(false);
   });
 });
 

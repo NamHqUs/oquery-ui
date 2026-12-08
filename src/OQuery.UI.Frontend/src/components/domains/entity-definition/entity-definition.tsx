@@ -4,6 +4,7 @@ import { MetadataEntity, type DomainRelation } from "../../domain-model";
 import { EditableEntity } from "./types";
 import FieldsDefinition from "./fields-definition/fields-definition";
 import { isEntityNameMismatch } from "./schema-mismatch";
+import type { DatabaseRelationship } from "../domain-wizard/wizard-draft";
 import "./entity-definition.css";
 
 type EntityDefinitionProps = {
@@ -17,6 +18,7 @@ type EntityDefinitionProps = {
   onRelationsChange: (updater: (relations: DomainRelation[]) => DomainRelation[]) => void;
   databaseOptions?: string[];
   databaseTables?: DatabaseTableOption[];
+  databaseRelationships?: DatabaseRelationship[] | null;
   selectedTable?: DatabaseTableOption;
   onSelectTable?: (table: DatabaseTableOption) => void;
   onSelectRawSql?: () => void;
@@ -40,6 +42,7 @@ export default function EntityDefinition({
   onRelationsChange,
   databaseOptions = [],
   databaseTables = [],
+  databaseRelationships = null,
   selectedTable,
   onSelectTable,
   onSelectRawSql,
@@ -218,6 +221,7 @@ export default function EntityDefinition({
           allowDataTypeEdit
           allEntities={allEntities}
           databaseTables={databaseTables}
+          databaseRelationships={databaseRelationships}
           domainRelations={domainRelations}
           onChange={(fieldsUpdater) =>
             onDraftChange((entity) => ({

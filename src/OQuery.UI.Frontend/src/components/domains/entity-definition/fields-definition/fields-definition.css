@@ -10,6 +10,8 @@
 .field-relation-table tr.field-relation-row:hover td { background: #181d28; }
 .field-relation-table tr.primary-key td { border-bottom: 0; }
 .field-relation-table tr.collection-row td { border-bottom: 0; }
+/* Outranks the collection-row reset so a missing-FK collection cell keeps its highlight. */
+.field-relation-table tr.field-relation-row td.schema-mismatch { border-bottom: 2px solid #c98a3a; }
 .field-relation-table tr.lead td { border-top: 1px solid #2a3140; }
 .field-relation-table tr.lead:first-child td { border-top: 0; }
 .field-relation-table tr.dragging td { opacity: .4; }
