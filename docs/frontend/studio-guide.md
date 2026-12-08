@@ -64,6 +64,13 @@ actions, and the remove buttons. The Column, DataType, and Nullable cells fit th
 are filled only on the first row of each relation. Controls have no border and a soft background so they read as
 editable.
 
+Schema mismatches are highlighted with an amber bottom border on the cell when a table is selected: the entity name differs from the table name
+(ignoring case and surrounding spaces), a field's name differs from its mapped column (or the column is missing), the stored DataType
+differs from the type derived from the database column, or the stored Nullable flag differs from the column. Relation cells are also
+highlighted: a collection or lookup column that does not exist in the related entity's table, or a related entity with no table in the
+database. Labels such as the Column text are never highlighted. Hovering a highlighted cell shows the original database value (for
+relations, the columns available in the database table); other cells have no tooltip. Logic lives in `entity-definition/schema-mismatch.ts`.
+
 Row order is built by `buildFieldRelationRows` in `entity-definition/field-relation-rows.ts`:
 
 - Primary-key fields come first. Fields are sorted that way when the entity is loaded (`toEditable`), and drag

@@ -35,7 +35,7 @@ const MAIN_DOMAIN_ID = "main";
 const EMPTY_GRAPH: DomainGraph = { entities: [], relations: [] };
 
 type DatabaseSchemaPayload = {
-  tables: { schema: string; name: string; columns: { name: string; dataType: string; isPrimaryKey: boolean }[] }[];
+  tables: { schema: string; name: string; columns: { name: string; dataType: string; isPrimaryKey: boolean; isNullable?: boolean }[] }[];
 };
 
 // Returns the previous reference while the content is unchanged, so memoized diagram children skip re-rendering on selection.
@@ -58,7 +58,7 @@ function toDatabaseTableOptions(schema: unknown): DatabaseTableOption[] {
   return tables.map((table) => ({
     schema: table.schema,
     name: table.name,
-    columns: table.columns.map((column) => ({ name: column.name, dataType: column.dataType, isPrimaryKey: column.isPrimaryKey })),
+    columns: table.columns.map((column) => ({ name: column.name, dataType: column.dataType, isPrimaryKey: column.isPrimaryKey, isNullable: column.isNullable })),
   }));
 }
 

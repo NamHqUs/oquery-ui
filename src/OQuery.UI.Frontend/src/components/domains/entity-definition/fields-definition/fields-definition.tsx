@@ -4,6 +4,7 @@ import Icon, { type IconName } from "../../../shared/icon/icon";
 import { fieldConstraints, orientRelation, type DomainRelation, type MetadataEntity } from "../../domain-model";
 import { buildFieldRelationRows, columnKey, fieldColumn, type FieldRelationRow, type RelationPairCell } from "../field-relation-rows";
 import { EditableEntity, EditableField, emptyField, pluralize, singularize, toAbstractDataType, updateRelationSide } from "../types";
+import { getFieldSchemaMismatch, isRelationColumnMismatch } from "../schema-mismatch";
 import "./fields-definition.css";
 
 const dataTypes = ["String", "Number", "Boolean", "Datetime"];
@@ -76,8 +77,9 @@ function nameOnSide(relation: DomainRelation, side: Side) {
   return side === "source" ? relation.sourceRelationName : relation.targetRelationName;
 }
 
-function isRawSqlEntity(entity: { name: string; rawSql?: string | null }) {
-  return Boolean(entity.rawSql?.trim() && entity.rawSql.trim() !== entity.name.trim());
+// rawSql is also filled from dbTable for table-backed entities (see toEditable), so the isRawSql flag is the only reliable signal.
+function isRawSqlEntity(entity: { isRawSql?: boolean }) {
+  return entity.isRawSql === true;
 }
 
 // Closes an open picker on outside pointer, scroll, or resize. The close callback is read through a ref so the listeners are only re-bound when the anchor changes.
@@ -134,6 +136,7 @@ export default function FieldsDefinition({
 }: FieldsDefinitionProps) {
   const fields = entity.fields;
   const selectedTableColumns = selectedTable?.columns ?? [];
+  const schemaChecked = Boolean(selectedTable) && !isRawSqlEntity(entity);
   const [draggedFieldIndex, setDraggedFieldIndex] = useState<number | null>(null);
   const [dropTargetFieldIndex, setDropTargetFieldIndex] = useState<number | null>(null);
   const [openDataTypeIndex, setOpenDataTypeIndex] = useState<number | null>(null);
@@ -233,13 +236,23 @@ export default function FieldsDefinition({
     if (isRawSqlEntity(other)) {
       return other.fields.map(fieldColumn).filter(Boolean);
     }
+    return databaseTableFor(other)?.columns.map((column) => column.name) || [];
+  }
 
-    const table = databaseTables.find((candidate) =>
+  function databaseTableFor(other: MetadataEntity) {
+    return databaseTables.find((candidate) =>
       candidate.name.trim().toLowerCase() === other.name.trim().toLowerCase()
       && (!other.schema || other.schema === "dbo"
         || candidate.schema.trim().toLowerCase() === other.schema.trim().toLowerCase()),
     );
-    return table?.columns.map((column) => column.name) || [];
+  }
+
+  // A related entity is missing from the database when its table is not in the loaded schema.
+  function isRelatedEntityMissingFromDatabase(entityName: string): boolean {
+    if (!entityName || entityName === entity.name || databaseTables.length === 0) return false;
+    const other = allEntities.find((candidate) => candidate.name === entityName);
+    if (!other || isRawSqlEntity(other)) return false;
+    return !databaseTableFor(other);
   }
 
   function moveField(fromIndex: number, toIndex: number) {
@@ -460,6 +473,7 @@ export default function FieldsDefinition({
   function renderFieldCells(field: EditableField, index: number, span: number) {
     const primaryKey = isPrimaryKeyField(field);
     const column = getDatabaseColumn(field);
+    const schemaMismatch = getFieldSchemaMismatch(field, column, schemaChecked);
     const nullable = fieldConstraints({ ...field, isNullable: field.isNullable ?? column?.isNullable ?? undefined }).nullable === true;
     const dataTypeText = toAbstractDataType(getDatabaseColumn(field)?.dataType || field.dataType, field.name);
     return (
@@ -503,7 +517,7 @@ export default function FieldsDefinition({
             </svg>
           </span>}
         </td>
-        <td rowSpan={span}>
+        <td rowSpan={span} className={schemaMismatch.name ? "schema-mismatch" : undefined} title={schemaMismatch.name ? column?.name : undefined}>
           <input
             className={`field-name-input${primaryKey ? " primary-key" : ""}`}
             spellCheck={false}
@@ -514,7 +528,7 @@ export default function FieldsDefinition({
         </td>
         <td rowSpan={span} className="field-fit">
           {!isRawSqlField(field)
-            ? <span className="field-column-label" title={fieldColumn(field)}>{fieldColumn(field)}</span>
+            ? <span className="field-column-label">{fieldColumn(field)}</span>
             : <div className="field-source-cell">
             <input
               className="field-raw-input"
@@ -539,7 +553,7 @@ export default function FieldsDefinition({
             />
           </div>}
         </td>
-        <td rowSpan={span} className="field-fit">
+        <td rowSpan={span} className={`field-fit${schemaMismatch.dataType ? " schema-mismatch" : ""}`} title={schemaMismatch.dataType ? dataTypeText : undefined}>
           {allowDataTypeEdit || isRawSqlField(field)
             ? <div className="field-data-type-picker">
                 <button
@@ -548,7 +562,6 @@ export default function FieldsDefinition({
                   aria-haspopup="listbox"
                   aria-expanded={openDataTypeIndex === index}
                   aria-label={`Data type: ${field.dataType || "String"}`}
-                  title={field.dataType || "String"}
                   onClick={() => setOpenDataTypeIndex((current) => current === index ? null : index)}
                 >
                   <Icon name={getDataTypeIcon(field.dataType || "String")} size={12} />
@@ -576,12 +589,16 @@ export default function FieldsDefinition({
                   </div>
                 )}
               </div>
-            : <span className="field-data-type" title={dataTypeText} aria-label={dataTypeText}>
+            : <span className="field-data-type" aria-label={dataTypeText}>
                 <Icon name={getDataTypeIcon(dataTypeText)} size={14} />
                 <span>{dataTypeText}</span>
               </span>}
         </td>
-        <td rowSpan={span} className="field-nullable-cell field-fit">
+        <td
+          rowSpan={span}
+          className={`field-nullable-cell field-fit${schemaMismatch.nullable ? " schema-mismatch" : ""}`}
+          title={schemaMismatch.nullable ? (column?.isNullable ? "Yes" : "No") : undefined}
+        >
           <span className={`field-nullable-value${nullable ? " yes" : ""}`}>{nullable ? "Yes" : "No"}</span>
         </td>
         <td rowSpan={span} className="field-remove-cell">
@@ -605,6 +622,12 @@ export default function FieldsDefinition({
       return null;
     }
     const thisLabel = entity.name.trim() || "this entity";
+    const relatedColumns = columnsForEntity(pair.refEntity);
+    const collectionColumns = selectedCollectionColumns(pair);
+    const collectionMismatch = collectionColumns.some((column) => isRelationColumnMismatch(column, relatedColumns));
+    const refColumnMismatch = isRelationColumnMismatch(pair.refColumn, relatedColumns);
+    const relatedColumnsTitle = relatedColumns.length ? `Columns in database: ${relatedColumns.join(", ")}` : undefined;
+    const refEntityMissing = isRelatedEntityMissingFromDatabase(pair.refEntity);
     return (
       <>
         <td className="relation-block-start">
@@ -617,7 +640,7 @@ export default function FieldsDefinition({
             aria-label={`Relation name in ${thisLabel}`}
           />}
         </td>
-        <td>
+        <td className={refEntityMissing ? "schema-mismatch" : undefined} title={refEntityMissing ? `Table "${pair.refEntity}" does not exist in the database` : undefined}>
           {showRelation && <button
             ref={(element) => { pickerTriggerRefs.current[`entity:${pair.relationKey}`] = element; }}
             className={`relation-entity-picker-trigger${entityPicker?.key === `entity:${pair.relationKey}` ? " open" : ""}`}
@@ -640,7 +663,11 @@ export default function FieldsDefinition({
           />}
         </td>
         {pair.side === "target"
-          ? pair.pairIndex === 0 && <td rowSpan={pair.pairCount} className="collection-column-cell">
+          ? pair.pairIndex === 0 && <td
+              rowSpan={pair.pairCount}
+              className={`collection-column-cell${collectionMismatch ? " schema-mismatch" : ""}`}
+              title={collectionMismatch ? relatedColumnsTitle : undefined}
+            >
               <div className="relation-select-wrapper">
                 <button
                   className="relation-field relation-column-picker"
@@ -654,7 +681,7 @@ export default function FieldsDefinition({
                 </button>
               </div>
             </td>
-          : <td>
+          : <td className={refColumnMismatch ? "schema-mismatch" : undefined} title={refColumnMismatch ? relatedColumnsTitle : undefined}>
               <div className="relation-select-wrapper">
                 <button
                   ref={(element) => { pickerTriggerRefs.current[`column:${pair.relationKey}-${pair.pairIndex}-ref`] = element; }}

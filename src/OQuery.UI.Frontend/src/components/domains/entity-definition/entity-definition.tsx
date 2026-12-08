@@ -3,6 +3,7 @@ import Icon from "../../shared/icon/icon";
 import { MetadataEntity, type DomainRelation } from "../../domain-model";
 import { EditableEntity } from "./types";
 import FieldsDefinition from "./fields-definition/fields-definition";
+import { isEntityNameMismatch } from "./schema-mismatch";
 import "./entity-definition.css";
 
 type EntityDefinitionProps = {
@@ -48,6 +49,7 @@ export default function EntityDefinition({
   const [tableSearch, setTableSearch] = useState("");
   const tablePickerRef = useRef<HTMLDivElement>(null);
   const showRawSql = Boolean(draft?.isRawSql);
+  const entityNameMismatch = !showRawSql && isEntityNameMismatch(draft?.name ?? "", selectedTable);
 
   const filteredTables = useMemo(() => {
     const query = tableSearch.trim().toLowerCase();
@@ -85,6 +87,8 @@ export default function EntityDefinition({
         <label>
           Entity name
           <input
+            className={entityNameMismatch ? "schema-mismatch" : undefined}
+            title={entityNameMismatch ? `Database table is "${selectedTable?.name}"` : undefined}
             spellCheck={false}
             value={draft.name}
             onChange={(event) =>
