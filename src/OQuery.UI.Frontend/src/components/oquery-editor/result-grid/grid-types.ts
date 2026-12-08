@@ -178,7 +178,8 @@ export type InlineGridOptions = {
   relationPicker?: InlineRelationPicker;
   drawer?: InlineLookupDrawerSource;
   // Pick mode: a row click hands its values to the caller. Checks, editing, and deletes are off, and the lookup is not drilled into.
-  onPickRow?: (rowValues: Record<string, string | null>) => void;
+  // `cell` is the column and text of the clicked cell, which becomes the label shown next to the picked key.
+  onPickRow?: (rowValues: Record<string, string | null>, cell: { column: string; value: string | null }) => void;
   // The cascade delete preview under the root grid. Undefined when no delete is being reviewed. It is the Detail Section's Explore Relations panel.
   deletePreview?: InlineDeletePreview;
   // The Add new... form under the root grid. Undefined when the context cannot take inserts (lookup grids, selected-text runs, raw SQL).

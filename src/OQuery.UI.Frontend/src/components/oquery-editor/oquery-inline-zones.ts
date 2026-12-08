@@ -341,7 +341,7 @@ export class InlineResultZones {
   // Their combined height stays fixed, so the bottom of the section does not move.
   private startDetailEdgeDrag(event: PointerEvent, contextName: string): void {
     const started = this.views.get(contextName);
-    if (event.button !== 0 || !started || started.collapsed || this.lookups.has(contextName)) return;
+    if (event.button !== 0 || !started || started.collapsed) return;
     event.preventDefault();
     const startY = event.clientY;
     const startMain = started.view.mainHeight;
@@ -768,7 +768,7 @@ export class InlineResultZones {
       onSortChange: (sorts) => this.sortLookup(contextName, sorts),
       onSaveChanges: pick ? undefined : (edits) => this.saveLookupChanges(contextName, edits),
       onDeleteRows: pick ? undefined : (rows) => this.deleteLookupRows(contextName, rows),
-      onPickRow: pick ? (rowValues) => this.pickLookupRow(contextName, rowValues) : undefined,
+      onPickRow: pick ? (rowValues, cell) => this.pickLookupRow(contextName, rowValues, cell) : undefined,
       lookup: pick ? undefined : { targetFor, onOpen: (column, target, keyValue, color) => this.pushLookup(contextName, target, column, keyValue, color), onClose: () => this.closeLookup(contextName) },
       attach: pick ? undefined : {
         expressionFor: (column) => lookupExpression(deepest.target, column),
@@ -816,15 +816,20 @@ export class InlineResultZones {
     });
   }
 
-  // Writes the picked row's key to the Add new... field, then closes the lookup. The key is the lookup's referenced key,
+  // Writes the picked row's key to the Add new... field and the label `<key> - <cell value>`, then closes the lookup. The key is the lookup's referenced key,
   // falling back to the result's key column, as the add form's lookup expects.
-  private pickLookupRow(contextName: string, rowValues: Record<string, string | null>): void {
+  private pickLookupRow(contextName: string, rowValues: Record<string, string | null>, cell: { column: string; value: string | null }): void {
     this.changeLookup(contextName, () => {
       const chain = this.lookups.get(contextName);
       if (!chain?.pick) return;
       const result = this.deepestLevel(contextName)?.result;
       const key = chain.pick.refKey ?? result?.keyColumns?.[0] ?? result?.columns[0];
-      if (key !== undefined) gridState(contextName).addValues[chain.pick.field] = rowValues[key] ?? "";
+      if (key !== undefined) {
+        const state = gridState(contextName);
+        const keyText = rowValues[key] ?? "";
+        state.addValues[chain.pick.field] = keyText;
+        state.addLabels[chain.pick.field] = `${keyText} - ${cell.value ?? ""}`;
+      }
       this.dropLookup(contextName);
     });
   }

@@ -13,6 +13,8 @@ export type AddRecordPanelOptions = {
   fields: AddRecordField[];
   // The draft, kept by the grid state. The panel writes typed text here; the zone clears it after an insert.
   values: AddRecordValues;
+  // The text shown in a lookup field once a key is picked. Read-only lookup inputs display it; the key in `values` is what gets inserted.
+  labels: Record<string, string>;
   height: number;
   // Opens the lookup drawer in pick mode for a foreign-key field. The zone writes the picked key into the draft.
   openLookup: (fieldName: string) => void;
@@ -101,13 +103,16 @@ export function buildAddRecordPanel(options: AddRecordPanelOptions): DetailSecti
       input.autocomplete = "off";
       input.spellcheck = false;
       input.placeholder = defaultPlaceholderOf(field) ?? "";
-      input.value = options.values[field.name] ?? "";
-      input.addEventListener("input", () => setValue(field, input.value));
       inputs.set(field.name, input);
       if (field.lookup) {
+        // A lookup value only comes from picking a row, so the input is read-only and shows `<key> - <cell value>`.
+        input.readOnly = true;
+        input.value = options.labels[field.name] ?? "";
         control = el("div", "query-oquery-add-lookup");
         control.append(input, lookupButton(field));
       } else {
+        input.value = options.values[field.name] ?? "";
+        input.addEventListener("input", () => setValue(field, input.value));
         control = input;
       }
     }

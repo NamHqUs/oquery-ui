@@ -579,7 +579,10 @@ describe("lookup pick mode", () => {
     expect(node.querySelector('input[type="checkbox"]')).toBeNull();
     cell(node, 1, "Name").click();
     expect(onPickRow).toHaveBeenCalledTimes(1);
-    expect(onPickRow).toHaveBeenCalledWith({ Id: "2", SchoolId: "3", Name: "Bob", IsMale: "false", Birthday: null });
+    expect(onPickRow).toHaveBeenCalledWith(
+      { Id: "2", SchoolId: "3", Name: "Bob", IsMale: "false", Birthday: null },
+      { column: "Name", value: "Bob" },
+    );
   });
 });
 

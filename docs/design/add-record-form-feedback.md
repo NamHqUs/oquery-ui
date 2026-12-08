@@ -31,11 +31,11 @@ Known pre-existing type errors remain in `oquery-inline-zones.ts` (`cached`, `co
 ## Manual test script
 
 1. Re-create a domain from a SQL Server database. Confirm `isRequired`, `hasDefault`, `isIdentity`, and `numericKind` are set on fields (for example, `User.Name` NOT NULL, `User.Id` identity).
-2. Open a grid for `User` and choose `...` > **Add new...**. The form opens under the grid with no popup. The header shows the entity name, and **Insert** sits in the detail head. The grid toolbar has no search box.
+2. Open a grid for `User` and choose `...` > **Add new...**. The form opens under the grid with no popup. The header shows the entity name, and **Insert** sits in the detail head. The head keeps its height when the bottom splitter is dragged; it must not squeeze. The grid toolbar has no search box.
 3. Check the **Required** section lists only NOT NULL fields without defaults. The **Optional** section lists the rest. Click each group heading to collapse and expand it (`aria-expanded` toggles). The "Blank saves NULL" note appears once, at the top of the body.
 4. Submit with a required field blank. Expect the field to highlight and the status line to show an error. Nothing is sent.
 5. Enter a non-number in a number field. Expect a validation error.
-6. Click the lookup icon on a foreign-key field. The lookup opens as a drawer over the master grid. The middle splitter must not move. Clicking a row picks it and fills the key field, and the drawer closes. In pick mode there are no checkboxes and no attach controls.
+6. Click the lookup icon on a foreign-key field. The lookup opens as a drawer over the master grid. The detail-top splitter must still move while the drawer is open. Clicking a cell picks its row and closes the drawer. The field then becomes read-only and shows `<key> - <clicked cell value>`, for example `2 - Bob`. The key is what gets inserted. In pick mode there are no checkboxes and no attach controls.
 6a. Enter `12.5` in an integer-only field, a value with a line break, and a blank required field. Each must be rejected in the browser, and no request must reach the server.
 7. Submit a valid row. Expect a success notice and a refreshed grid. The form stays open with cleared inputs.
 8. Submit with every field blank. Expect "Enter a value for at least one field." The client check must stop the request before it is sent.

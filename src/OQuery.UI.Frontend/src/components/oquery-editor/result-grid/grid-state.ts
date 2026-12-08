@@ -24,6 +24,8 @@ export class GridUiState {
   adding = false;
   // The Add new... draft: the text of each input by field name. It lives while the panel is open and is cleared on close or after an insert.
   readonly addValues: AddRecordValues = {};
+  // The text a lookup field shows for its picked key, `<key> - <cell value>`. The key itself stays in addValues.
+  readonly addLabels: Record<string, string> = {};
   // The column whose filter input takes focus, with its text selected, the next time the grid shows its filter row. Cleared once used.
   focusFilter?: string;
   // The filter row is shown by default; the user can hide it. Applied filters still apply while it is hidden.
@@ -55,6 +57,7 @@ export class GridUiState {
 
   clearAddValues(): void {
     for (const key of Object.keys(this.addValues)) delete this.addValues[key];
+    for (const key of Object.keys(this.addLabels)) delete this.addLabels[key];
   }
 }
 

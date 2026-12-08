@@ -922,7 +922,9 @@ export function buildGridBody(context: TableContext): HTMLElement {
     if (!td || td.classList.contains("is-editing")) return;
     if (options.onPickRow && !event.altKey) {
       const rowIndex = rowOf(td);
-      options.onPickRow(Object.fromEntries(columns.map((name, index) => [name, rows[rowIndex]![index] ?? null])));
+      const column = td.dataset.column!;
+      const value = rows[rowIndex]![columns.indexOf(column)] ?? null;
+      options.onPickRow(Object.fromEntries(columns.map((name, index) => [name, rows[rowIndex]![index] ?? null])), { column, value });
       return;
     }
     activate(td);

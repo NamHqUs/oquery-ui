@@ -257,6 +257,7 @@ export function buildInlineResultView(options: InlineGridOptions): InlineResultV
       entity: addRecord.entity,
       fields: addRecord.fields,
       values: state.addValues,
+      labels: state.addLabels,
       height: addHeight,
       openLookup: addRecord.openLookup,
       onSubmit: addRecord.onSubmit,
