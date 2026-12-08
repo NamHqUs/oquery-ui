@@ -204,9 +204,9 @@
   color: var(--muted);
 }
 
-.domain-wizard-page .domain-missing-entity {
-  border-style: dashed;
+.domain-wizard-page .domain-change-status {
   color: #f0c674;
+  font-weight: 600;
 }
 
 .domain-wizard-page .domain-missing-list {
@@ -267,15 +267,6 @@
 
 .domain-wizard-page .domain-decision-tick:hover {
   color: #c9c4d8;
-}
-
-.domain-wizard-page .domain-relation-row.domain-change-row > span {
-  color: #f0c674;
-}
-
-.domain-wizard-page .domain-relation-preview .domain-relation-row,
-.domain-wizard-page .domain-relation-header {
-  grid-template-columns: 1fr 1fr 1fr auto;
 }
 
 .domain-wizard-page .domain-decision-tick.applied {

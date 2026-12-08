@@ -63,7 +63,7 @@ export default function DomainWizard({
         <Heading
           icon="schema"
           title={mode === "edit" ? "Edit domain" : "New domain"}
-          text={mode === "edit" && domainDisplayName ? `Editing ${domainDisplayName}` : "Choose a source, prepare its entities, and generate query-ready metadata."}
+          text={mode === "edit" ? "Add tables, review entity changes, and apply them to the domain." : "Choose a source, prepare its entities, and generate query-ready metadata."}
           actions={<>
             <span className="domain-progress">STEP {step} OF {finalStep}</span>
             <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>
@@ -73,7 +73,10 @@ export default function DomainWizard({
       {error && <p className="domain-error" role="alert">{error}</p>}
       <div className="domain-wizard-body">
         {sidebar}
-        <div className="domain-step-panel">{children}</div>
+        <div className="domain-step-panel">
+          {mode === "edit" && domainDisplayName && <h2 className="domain-edit-name">{domainDisplayName}</h2>}
+          {children}
+        </div>
       </div>
     </div>
   );

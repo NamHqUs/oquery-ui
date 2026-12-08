@@ -92,6 +92,23 @@ const describeFieldChange = (change: FieldChange) => {
   return `${change.entity}.${change.field}: ${parts.join(", ")}`;
 };
 
+// One row format for every database change in the Design step: description, highlighted status, and a decision toggle.
+function ChangeRow({ description, status, label, tooltip, choice, onChoose }: {
+  description: string;
+  status: string;
+  label: string;
+  tooltip?: string;
+  choice: DecisionChoice | undefined;
+  onChoose: (next: DecisionChoice) => void;
+}) {
+  return (
+    <div className="domain-unselected-entity domain-change-item">
+      <span><strong>{description}</strong><small className="domain-change-status">{status}</small></span>
+      <DecisionToggle label={label} tooltip={tooltip} choice={choice} onChoose={onChoose} />
+    </div>
+  );
+}
+
 function DiffSection({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (
@@ -342,7 +359,6 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
         <strong>{mode === "edit" ? "Select tables to append" : "Select database tables"}</strong>
         <div className="domain-step-actions">
           <button type="button" onClick={() => setSelectedKeys(new Set(tables.map(tableKeyOf)))} disabled={tables.length === 0}>Select All</button>
-          {mode === "edit" && <button type="button" className="domain-primary" onClick={() => goTo(2)} disabled={!wizardDiff}>Update Domain</button>}
         </div>
       </div>
       <span>{mode === "edit" ? "Existing domain tables are selected automatically. Choose additional tables to append." : "Tables are read from the active database connection."}</span>
@@ -471,15 +487,15 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                 {wizardDiff.missingEntities.map(entity => {
                   const key = missingEntityKeyOf(entity);
                   return (
-                    <div key={`missing-${key}`} className="domain-unselected-entity domain-missing-entity">
-                      <span><strong>{entity.name}</strong><small>Missing in database</small></span>
-                      <DecisionToggle
-                        label={`Remove ${entity.name} entity from domain`}
-                        tooltip="Remove from domain"
-                        choice={missingEntityChoices[key]}
-                        onChoose={choice => setMissingEntityChoices(current => ({ ...current, [key]: choice }))}
-                      />
-                    </div>
+                    <ChangeRow
+                      key={`missing-${key}`}
+                      description={entity.name}
+                      status="Missing in database"
+                      label={`Remove ${entity.name} entity from domain`}
+                      tooltip="Remove from domain"
+                      choice={missingEntityChoices[key]}
+                      onChoose={choice => setMissingEntityChoices(current => ({ ...current, [key]: choice }))}
+                    />
                   );
                 })}
               </div>
@@ -568,21 +584,39 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
         </div>
       ) : (
         <div id="domain-panel-design" role="tabpanel" aria-labelledby="domain-tab-relations" className="domain-step-section">
+          {visibleNewRelations.length > 0 && (
+            <div className="domain-missing-list">
+              {visibleNewRelations.map(relation => {
+                const key = databaseIdentityOf(relation);
+                const description = `${relation.sourceTable} → ${relation.targetTable}`;
+                return (
+                  <ChangeRow
+                    key={`new-${key}`}
+                    description={description}
+                    status="New in database"
+                    label={`Apply new relation ${description}`}
+                    choice={newRelationChoices[key]}
+                    onChoose={choice => setNewRelationChoices(current => ({ ...current, [key]: choice }))}
+                  />
+                );
+              })}
+            </div>
+          )}
           {visibleMissingRelations.length > 0 && (
             <div className="domain-missing-list">
               {wizardDiff.missingRelations.map(relation => {
                 const key = domainRelationKey(relation);
                 const description = describeDomainRelation(relation);
                 return (
-                  <div key={key} className="domain-unselected-entity domain-missing-entity">
-                    <span><strong>{description}</strong><small>Missing in database</small></span>
-                    <DecisionToggle
-                      label={`Remove ${description} from domain`}
-                      tooltip="Remove from domain"
-                      choice={missingRelationChoices[key]}
-                      onChoose={choice => setMissingRelationChoices(current => ({ ...current, [key]: choice }))}
-                    />
-                  </div>
+                  <ChangeRow
+                    key={key}
+                    description={description}
+                    status="Missing in database"
+                    label={`Remove ${description} from domain`}
+                    tooltip="Remove from domain"
+                    choice={missingRelationChoices[key]}
+                    onChoose={choice => setMissingRelationChoices(current => ({ ...current, [key]: choice }))}
+                  />
                 );
               })}
             </div>
@@ -592,23 +626,14 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
             : (
               <div className="domain-relation-preview">
                 <div className="domain-relation-header"><strong>Relation</strong><strong>Lookup name</strong><strong>Collection name</strong></div>
-                {relations.map(relation => {
+                {relations.filter(relation => !visibleNewRelations.includes(relation)).map(relation => {
                   const key = relationKey(relation);
                   const names = relationNamesFor(relation);
-                  const isNew = isNewRelation(relation);
-                  const decisionKey = databaseIdentityOf(relation);
                   return (
-                    <div key={key} className={`domain-relation-row${isNew && mode === "edit" ? " domain-change-row" : ""}`}>
+                    <div key={key} className="domain-relation-row">
                       <span>{relation.sourceTable} → {relation.targetTable}</span>
                       <input spellCheck={false} value={names.lookup} aria-label={`Lookup relation for ${relation.name}`} onChange={event => setRelationNames(current => ({ ...current, [key]: { ...names, lookup: event.target.value } }))} />
                       <input spellCheck={false} value={names.collection} aria-label={`Collection relation for ${relation.name}`} onChange={event => setRelationNames(current => ({ ...current, [key]: { ...names, collection: event.target.value } }))} />
-                      {mode === "edit" && isNew && (
-                        <DecisionToggle
-                          label={`Apply new relation ${relation.sourceTable} → ${relation.targetTable}`}
-                          choice={newRelationChoices[decisionKey]}
-                          onChoose={choice => setNewRelationChoices(current => ({ ...current, [decisionKey]: choice }))}
-                        />
-                      )}
                     </div>
                   );
                 })}

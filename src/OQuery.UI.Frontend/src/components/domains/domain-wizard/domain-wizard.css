@@ -44,6 +44,7 @@
 .domain-steps button.active b { color: #f0edff; }
 .domain-steps button small { color: #687385; font-size: 12px; }
 .domain-step-panel { min-height: 245px; padding: 28px; }
+.domain-edit-name { margin: 0 0 18px; font-size: 30px; line-height: 1.2; font-weight: 700; color: #f0edff; overflow-wrap: anywhere; }
 .domain-name small { color: var(--muted); font-size: 12px; font-weight: 400; text-transform: none; }
 .domain-step-title { display: flex; justify-content: space-between; align-items: center; }
 .domain-step-title span { color: var(--green); font-size: 12px; }

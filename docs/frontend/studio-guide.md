@@ -38,8 +38,8 @@ diagram edits are visible in the wizard and wizard changes are visible in the di
 Step 1 connects to the database when no connection is active (the existing connection form
 is shown inline) and then lists its tables. Deselecting a mapped table removes its entity
 and relations on apply; new tables become entities with their foreign keys as relations.
-In edit mode, **Select all** selects every table and **Update domain** opens step 2 with the differences from
-the database. Unselected tables are counted in a badge on the Unselected tab. Missing entities, fields and relations
+In edit mode, **Select all** selects every table and **Next** opens step 2 with the differences from
+the database. The edited domain name is shown as a large title at the top of the step content. Unselected tables are counted in a badge on the Unselected tab. Missing entities, fields and relations
 are kept by default. Entities with field changes are listed first. Each field DataType or Nullable change and each
 relation change has a borderless tick: a green tick applies it, a grey tick keeps the current value (pending items count as off).
 **Apply all** and **Discard all** sit on the Entities / Relations tab line and appear only under the Selected filter;

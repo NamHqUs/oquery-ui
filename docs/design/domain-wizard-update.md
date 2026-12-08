@@ -13,9 +13,11 @@ Status: design, approved decisions recorded below. Applies to edit mode of the d
 ## Step 1 (table picker)
 
 - **Select all** selects every database table (ignores the current filter). Shown in create and edit modes.
-- **Update domain** (edit mode only) moves to step 2. It does not change the selection. The diff is computed live from the
-  in-memory domain and the loaded database schema, so it always reflects the current selection and draft.
-- Both buttons sit in the table picker heading. Update is disabled when no database tables are loaded.
+- Edit mode has no separate update button. **Next** moves to step 2 and is enabled when at least one table is selected.
+  The diff is computed live from the in-memory domain and the loaded database schema, so it always reflects the current
+  selection and draft.
+- In edit mode the domain name is shown as a large title at the top of the step content, so the domain being edited is
+  visible on every step. The page header describes the edit action instead of repeating the name.
 
 ## Diff model (pure function, `wizard-draft.ts`)
 
