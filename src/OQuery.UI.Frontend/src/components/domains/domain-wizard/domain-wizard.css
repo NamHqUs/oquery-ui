@@ -44,13 +44,15 @@
 .domain-steps button.active b { color: #f0edff; }
 .domain-steps button small { color: #687385; font-size: 12px; }
 .domain-step-panel { min-height: 245px; padding: 28px; }
-.domain-edit-name { margin: 0 0 18px; font-size: 30px; line-height: 1.2; font-weight: 700; color: #f0edff; overflow-wrap: anywhere; }
+.domain-edit-name { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 700; color: #f0edff; overflow-wrap: anywhere; }
+.domain-step-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 .domain-name small { color: var(--muted); font-size: 12px; font-weight: 400; text-transform: none; }
 .domain-step-title { display: flex; justify-content: space-between; align-items: center; }
 .domain-step-title span { color: var(--green); font-size: 12px; }
 .domain-table-picker,.domain-generation { display: grid; gap: 10px; }
 .domain-table-picker { max-width: none; }
 .domain-table-picker > span,.domain-generation p { color: var(--muted); font-size: 12px; }
+.domain-filter-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .domain-table-filter { display: flex !important; grid-template-columns: none !important; gap: 8px !important; padding: 3px 9px !important; color: #788396 !important; background: #10131b !important; }
 .domain-table-filter input { min-width: 0; flex: 1; padding: 7px 0; border: 0; outline: 0; color: #e9edf4; background: transparent; font-size: 12px; }
 .domain-table-filter button { padding: 4px; border: 0; color: var(--muted); background: transparent; font-size: 12px; }

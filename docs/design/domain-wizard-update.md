@@ -18,6 +18,9 @@ Status: design, approved decisions recorded below. Applies to edit mode of the d
   selection and draft.
 - In edit mode the domain name is shown as a large title at the top of the step content, so the domain being edited is
   visible on every step. The page header describes the edit action instead of repeating the name.
+- To save vertical space, step 1 shares one heading row: the large domain name on the left, and the step title
+  (`Select tables to append`, with **Select all**) on the right at its usual size. The source legend (Existing table,
+  New table to append) sits on the same row as the All / Selected / Unselected filter.
 
 ## Diff model (pure function, `wizard-draft.ts`)
 

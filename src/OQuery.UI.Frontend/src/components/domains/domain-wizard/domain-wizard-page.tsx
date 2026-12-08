@@ -355,15 +355,11 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     <p className="domain-error" role="alert">{database.schemaError}</p>
   ) : (
     <div className="domain-table-picker">
-      <div className="domain-step-title">
-        <strong>{mode === "edit" ? "Select tables to append" : "Select database tables"}</strong>
-        <div className="domain-step-actions">
-          <button type="button" onClick={() => setSelectedKeys(new Set(tables.map(tableKeyOf)))} disabled={tables.length === 0}>Select All</button>
-        </div>
-      </div>
       <span>{mode === "edit" ? "Existing domain tables are selected automatically. Choose additional tables to append." : "Tables are read from the active database connection."}</span>
-      {mode === "edit" && <div className="domain-source-legend" aria-label="Source legend"><span className="existing-source"><i /> Existing table</span><span className="append-source"><i /> New table to append</span></div>}
-      {filterControl(tableSelectionFilter, setTableSelectionFilter, "Show tables")}
+      <div className="domain-filter-row">
+        {filterControl(tableSelectionFilter, setTableSelectionFilter, "Show tables")}
+        {mode === "edit" && <div className="domain-source-legend" aria-label="Source legend"><span className="existing-source"><i /> Existing table</span><span className="append-source"><i /> New table to append</span></div>}
+      </div>
       <label className="domain-table-filter">
         <Icon name="search" size={14} />
         <input spellCheck={false} value={tableFilter} onChange={event => setTableFilter(event.target.value)} placeholder="Filter tables by name or schema" aria-label="Filter database tables" />
@@ -714,6 +710,14 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
       <DomainWizard
         mode={mode}
         domainDisplayName={mode === "edit" ? existingDomainName || undefined : undefined}
+        stepTitle={step === 1 && connected && database.schemaStatus !== "failed" ? (
+          <div className="domain-step-title">
+            <strong>{mode === "edit" ? "Select tables to append" : "Select database tables"}</strong>
+            <div className="domain-step-actions">
+              <button type="button" onClick={() => setSelectedKeys(new Set(tables.map(tableKeyOf)))} disabled={tables.length === 0}>Select All</button>
+            </div>
+          </div>
+        ) : undefined}
         step={step}
         canContinue={canContinue}
         saving={saving}

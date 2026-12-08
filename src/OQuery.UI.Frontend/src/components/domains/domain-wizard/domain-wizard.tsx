@@ -8,6 +8,7 @@ export type WizardStep = 1 | 2 | 3;
 type DomainWizardProps = {
   mode?: "create" | "edit";
   domainDisplayName?: string;
+  stepTitle?: ReactNode;
   step: WizardStep;
   canContinue: boolean;
   canNavigateToStep?: (step: WizardStep) => boolean;
@@ -24,6 +25,7 @@ type DomainWizardProps = {
 export default function DomainWizard({
   mode = "create",
   domainDisplayName,
+  stepTitle,
   step,
   canContinue,
   canNavigateToStep = targetStep => targetStep <= step,
@@ -74,7 +76,12 @@ export default function DomainWizard({
       <div className="domain-wizard-body">
         {sidebar}
         <div className="domain-step-panel">
-          {mode === "edit" && domainDisplayName && <h2 className="domain-edit-name">{domainDisplayName}</h2>}
+          {((mode === "edit" && domainDisplayName) || stepTitle) && (
+            <div className="domain-step-heading">
+              {mode === "edit" && domainDisplayName && <h2 className="domain-edit-name">{domainDisplayName}</h2>}
+              {stepTitle}
+            </div>
+          )}
           {children}
         </div>
       </div>
