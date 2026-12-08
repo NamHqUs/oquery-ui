@@ -1,4 +1,4 @@
-import { isSameSchema, type DomainRelation, type MetadataEntity } from "../domain-model";
+import { fieldConstraints, isSameSchema, type DomainRelation, type MetadataEntity } from "../domain-model";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
 import type { DiagramRelationship, DiagramTable } from "./diagram-view";
 
@@ -49,11 +49,17 @@ export function toDiagramTables(metadata: MetadataEntity[], idOf?: (name: string
     name: item.name,
     dbTable: item.dbTable,
     isRawSql: Boolean(item.isRawSql),
-    columns: item.fields.map((field) => ({
-      name: field.name,
-      dataType: field.dataType || "String",
-      isPrimaryKey: false,
-    })),
+    columns: item.fields.map((field) => {
+      const constraints = fieldConstraints(field);
+      return {
+        name: field.name,
+        dataType: field.dataType || "String",
+        isPrimaryKey: constraints.primaryKey,
+        isIdentity: constraints.identity,
+        isNullable: constraints.nullable,
+        defaultText: constraints.defaultText,
+      };
+    }),
   }));
 }
 

@@ -65,6 +65,35 @@ function apply(overrides: Partial<WizardApplyInput>) {
   });
 }
 
+describe("domain wizard create mode", () => {
+  it("carries primary key, nullable and identity flags from the database columns into new fields", () => {
+    const withFlags: DatabaseTableOption = {
+      schema: "dbo",
+      name: "Employees",
+      columns: [
+        { name: "Id", dataType: "int", isPrimaryKey: true, isNullable: false, isIdentity: true },
+        { name: "ManagerId", dataType: "int", isPrimaryKey: false, isNullable: true, isIdentity: false },
+      ],
+    };
+
+    const result = applyWizardToGraph({
+      graph: { entities: [], relations: [] },
+      tables: [withFlags],
+      chosen: [withFlags],
+      relationships: [],
+      excludedColumns: {},
+      entityName: () => "Employee",
+      fieldName: (_table, column) => column,
+      relationNames: () => ({ lookup: "Manager", collection: "Reports" }),
+    });
+
+    expect("graph" in result && result.graph.entities[0].fields).toEqual([
+      expect.objectContaining({ name: "Id", isPrimaryKey: true, isNullable: false, isIdentity: true }),
+      expect.objectContaining({ name: "ManagerId", isPrimaryKey: false, isNullable: true, isIdentity: false }),
+    ]);
+  });
+});
+
 describe("domain wizard edit mode", () => {
   it("seeds the selection from the domain in memory, keeping field names and excluding unmapped columns", () => {
     const seeded = seedWizardSelection([{ ...orderEntity, fields: [{ name: "OrderCustomer", dbColumn: "CustomerId" }] }], tables);

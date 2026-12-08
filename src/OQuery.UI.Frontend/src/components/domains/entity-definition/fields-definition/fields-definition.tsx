@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import Icon, { IconName } from "../../../shared/icon/icon";
-import { EditableEntity, emptyField, toAbstractDataType } from "../types";
+import Icon, { type IconName } from "../../../shared/icon/icon";
+import { fieldConstraints, orientRelation, type DomainRelation, type MetadataEntity } from "../../domain-model";
+import { buildFieldRelationRows, columnKey, fieldColumn, type FieldRelationRow, type RelationPairCell } from "../field-relation-rows";
+import { EditableEntity, EditableField, emptyField, pluralize, singularize, toAbstractDataType, updateRelationSide } from "../types";
 import "./fields-definition.css";
 
 const dataTypes = ["String", "Number", "Boolean", "Datetime"];
@@ -22,49 +24,151 @@ function getDataTypeIcon(dataType: string) {
   return dataTypeIcons[normalized === "string" ? "String" : dataType] || dataTypeIcons.String;
 }
 
+type Side = "source" | "target";
+type DatabaseTable = {
+  schema: string;
+  name: string;
+  columns: { name: string; dataType?: string; isPrimaryKey?: boolean; isNullable?: boolean | null }[];
+};
+type PickerPlacement = { left: number; width: number; anchorY: number; flipUp: boolean };
+type EntityPicker = PickerPlacement & { key: string; pair: RelationPairCell; anchor: HTMLElement };
+type ColumnPicker = PickerPlacement & {
+  key: string;
+  pair: RelationPairCell;
+  field: "local" | "ref";
+  options: string[];
+  value: string;
+  anchor: HTMLElement;
+  multiple?: boolean;
+};
+
+const pickerMenuMaxHeight = 240;
+const lookupExcludedDataTypes = new Set(["boolean", "datetime"]);
+
+function measurePicker(trigger: HTMLElement, minWidth: number): PickerPlacement {
+  const rect = trigger.getBoundingClientRect();
+  const flipUp = rect.bottom + pickerMenuMaxHeight + 4 > window.innerHeight;
+  return { left: rect.left, width: Math.max(rect.width, minWidth), anchorY: flipUp ? rect.top : rect.bottom, flipUp };
+}
+
+function placementStyle(picker: PickerPlacement): CSSProperties {
+  return {
+    left: picker.left,
+    width: picker.width,
+    ...(picker.flipUp
+      ? { bottom: window.innerHeight - picker.anchorY + 4 }
+      : { top: picker.anchorY + 4 }),
+  };
+}
+
+function oppositeSide(side: Side): Side {
+  return side === "source" ? "target" : "source";
+}
+
+// Returns the key columns as seen from `side`; "from" is this side's column list.
+function sideKeys(relation: DomainRelation, side: Side) {
+  return side === "source"
+    ? { from: relation.sourceFields, to: relation.targetFields }
+    : { from: relation.targetFields, to: relation.sourceFields };
+}
+
+function nameOnSide(relation: DomainRelation, side: Side) {
+  return side === "source" ? relation.sourceRelationName : relation.targetRelationName;
+}
+
+function isRawSqlEntity(entity: { name: string; rawSql?: string | null }) {
+  return Boolean(entity.rawSql?.trim() && entity.rawSql.trim() !== entity.name.trim());
+}
+
+// Closes an open picker on outside pointer, scroll, or resize. The close callback is read through a ref so the listeners are only re-bound when the anchor changes.
+function useDismissOnOutside(anchor: HTMLElement | null, menuRef: RefObject<HTMLDivElement | null>, close: () => void) {
+  const closeRef = useRef(close);
+  closeRef.current = close;
+
+  useEffect(() => {
+    if (!anchor) return;
+    function closeOnOutsidePointer(event: PointerEvent) {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || anchor?.contains(target)) return;
+      closeRef.current();
+    }
+    function closeOnScroll(event: Event) {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      closeRef.current();
+    }
+    function closeOnResize() {
+      closeRef.current();
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("scroll", closeOnScroll, true);
+    window.addEventListener("resize", closeOnResize);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("scroll", closeOnScroll, true);
+      window.removeEventListener("resize", closeOnResize);
+    };
+  }, [anchor, menuRef]);
+}
+
 type FieldsDefinitionProps = {
-  fields: EditableEntity["fields"];
-  selectedTableColumns: { name: string; dataType?: string }[];
+  entity: EditableEntity;
+  selectedTable?: DatabaseTable;
   allowDataTypeEdit?: boolean;
+  allEntities: MetadataEntity[];
+  databaseTables: DatabaseTable[];
+  domainRelations: DomainRelation[];
   onChange: (updater: (fields: EditableEntity["fields"]) => EditableEntity["fields"]) => void;
+  onRelationsChange: (updater: (relations: DomainRelation[]) => DomainRelation[]) => void;
 };
 
 export default function FieldsDefinition({
-  fields,
-  selectedTableColumns,
+  entity,
+  selectedTable,
   allowDataTypeEdit = false,
+  allEntities,
+  databaseTables,
+  domainRelations,
   onChange,
+  onRelationsChange,
 }: FieldsDefinitionProps) {
+  const fields = entity.fields;
+  const selectedTableColumns = selectedTable?.columns ?? [];
   const [draggedFieldIndex, setDraggedFieldIndex] = useState<number | null>(null);
   const [dropTargetFieldIndex, setDropTargetFieldIndex] = useState<number | null>(null);
   const [openDataTypeIndex, setOpenDataTypeIndex] = useState<number | null>(null);
   const [columnPickerOpen, setColumnPickerOpen] = useState(false);
-  const [fieldsCollapsed, setFieldsCollapsed] = useState(false);
+  const [collectionsCollapsed, setCollectionsCollapsed] = useState(false);
   const [selectedColumnNames, setSelectedColumnNames] = useState<string[]>([]);
   const [columnMenuPosition, setColumnMenuPosition] = useState({ top: 0, left: 0 });
+  const [entityPicker, setEntityPicker] = useState<EntityPicker | null>(null);
+  const [columnPicker, setColumnPicker] = useState<ColumnPicker | null>(null);
   const schemaButtonRef = useRef<HTMLButtonElement>(null);
   const schemaMenuRef = useRef<HTMLDivElement>(null);
+  const entityMenuRef = useRef<HTMLDivElement>(null);
+  const columnMenuRef = useRef<HTMLDivElement>(null);
+  const pickerTriggerRefs = useRef<Record<string, HTMLElement | null>>({});
+
   const columnsByName = new Map(selectedTableColumns.map((column) => [column.name.trim().toLowerCase(), column]));
-  const existingFieldColumns = new Set(fields.map(getColumnName).filter(Boolean));
+  const existingFieldColumns = new Set(fields.map((field) => columnKey(fieldColumn(field))).filter(Boolean));
   const availableSchemaColumns = selectedTableColumns.filter((column) =>
     !existingFieldColumns.has(column.name.trim().toLowerCase()),
   );
+  // Primary keys are listed first (stable order). Row field indexes are mapped back to the draft order so edits still target the right field.
+  const displayOrder = fields
+    .map((_, index) => index)
+    .sort((a, b) => Number(isPrimaryKeyField(fields[b]!)) - Number(isPrimaryKeyField(fields[a]!)) || a - b);
+  const rows = buildFieldRelationRows(
+    displayOrder.map((index) => ({ ...fields[index]!, isPrimaryKey: isPrimaryKeyField(fields[index]!) })),
+    entity.name,
+    domainRelations,
+  ).map((row) => (row.kind === "field" ? { ...row, fieldIndex: displayOrder[row.fieldIndex]! } : row));
+  const firstCollectionRowKey = rows.find((row) => row.kind === "collection")?.key;
+  const collectionCount = new Set(rows.flatMap((row) => row.kind === "collection" ? [row.pair.relationKey] : [])).size;
+  const lookupCount = new Set(rows.flatMap((row) => row.pair?.side === "source" ? [row.pair.relationKey] : [])).size;
 
-  function getColumnName(field: EditableEntity["fields"][number]) {
-    return (field.dbColumn?.trim() || field.name.trim()).toLowerCase();
-  }
-
-  function isRawSql(field: EditableEntity["fields"][number]) {
-    if (!selectedTableColumns.length) {
-      return field.isRawSql ?? false;
-    }
-    const column = getColumnName(field);
-    return column ? !columnsByName.has(column) : field.isRawSql ?? false;
-  }
-
-  function getDatabaseColumn(field: EditableEntity["fields"][number]) {
-    return columnsByName.get(getColumnName(field));
-  }
+  useDismissOnOutside(entityPicker?.anchor ?? null, entityMenuRef, () => setEntityPicker(null));
+  useDismissOnOutside(columnPicker?.anchor ?? null, columnMenuRef, () => setColumnPicker(null));
 
   useEffect(() => {
     function handleOutsidePointerDown(event: PointerEvent) {
@@ -84,6 +188,55 @@ export default function FieldsDefinition({
     return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
   }, []);
 
+  function isRawSqlField(field: EditableField) {
+    if (!selectedTableColumns.length) {
+      return field.isRawSql ?? false;
+    }
+    const column = columnKey(fieldColumn(field));
+    return column ? !columnsByName.has(column) : field.isRawSql ?? false;
+  }
+
+  function getDatabaseColumn(field: EditableField) {
+    return columnsByName.get(columnKey(fieldColumn(field)));
+  }
+
+  // The saved draft may not keep key flags, so the live table column is also consulted.
+  function isPrimaryKeyField(field: EditableField) {
+    return field.isPrimaryKey === true || getDatabaseColumn(field)?.isPrimaryKey === true;
+  }
+
+  // Primary keys and boolean/datetime fields cannot be the local side of a lookup.
+  function canAddLookup(field: EditableField) {
+    if (isPrimaryKeyField(field)) return false;
+    const dataType = toAbstractDataType(getDatabaseColumn(field)?.dataType || field.dataType, field.name);
+    return !lookupExcludedDataTypes.has(dataType.trim().toLowerCase());
+  }
+
+  // Lists the physical or raw-SQL columns of an entity, used by the relation column pickers.
+  function columnsForEntity(entityName: string): string[] {
+    if (entityName === entity.name) {
+      if (isRawSqlEntity(entity)) {
+        return fields.map(fieldColumn).filter(Boolean);
+      }
+      if (selectedTable) {
+        return selectedTable.columns.map((column) => column.name);
+      }
+    }
+
+    const other = allEntities.find((candidate) => candidate.name === entityName);
+    if (!other) return [];
+    if (isRawSqlEntity(other)) {
+      return other.fields.map(fieldColumn).filter(Boolean);
+    }
+
+    const table = databaseTables.find((candidate) =>
+      candidate.name.trim().toLowerCase() === other.name.trim().toLowerCase()
+      && (!other.schema || other.schema === "dbo"
+        || candidate.schema.trim().toLowerCase() === other.schema.trim().toLowerCase()),
+    );
+    return table?.columns.map((column) => column.name) || [];
+  }
+
   function moveField(fromIndex: number, toIndex: number) {
     if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= fields.length || toIndex >= fields.length) {
       return;
@@ -96,16 +249,166 @@ export default function FieldsDefinition({
     });
   }
 
-  function updateField(index: number, update: (field: EditableEntity["fields"][number]) => EditableEntity["fields"][number]) {
+  // Reordering stays inside one primary-key group so primary keys remain at the top.
+  function canReorder(fromIndex: number, toIndex: number) {
+    return fromIndex !== toIndex
+      && fromIndex >= 0 && toIndex >= 0
+      && fromIndex < fields.length && toIndex < fields.length
+      && isPrimaryKeyField(fields[fromIndex]!) === isPrimaryKeyField(fields[toIndex]!);
+  }
+
+  // Renaming a field's column also rewrites this entity's key columns in relations, so lookups keep pointing at the field.
+  function renameKeyInRelations(oldKey: string, newKey: string) {
+    const oldNormalized = columnKey(oldKey);
+    if (!oldNormalized || oldNormalized === columnKey(newKey)) return;
+    const swap = (items: string[]) => items.map((item) => columnKey(item) === oldNormalized ? newKey : item);
+    onRelationsChange((prev) => prev.map((relation) => {
+      let next = relation;
+      if (relation.sourceEntity === entity.name) next = { ...next, sourceFields: swap(next.sourceFields) };
+      if (relation.targetEntity === entity.name) next = { ...next, targetFields: swap(next.targetFields) };
+      return next;
+    }));
+  }
+
+  function updateField(index: number, update: (field: EditableField) => EditableField) {
+    const before = fields[index];
+    if (!before) return;
+    const after = update(before);
     onChange((prevFields) =>
       prevFields.map((field, fieldIndex) =>
         fieldIndex === index ? update(field) : field,
       ),
     );
+    renameKeyInRelations(fieldColumn(before), fieldColumn(after));
+  }
+
+  function updateRelation(relationIndex: number, update: (relation: DomainRelation) => DomainRelation) {
+    onRelationsChange((prev) => prev.map((relation, index) =>
+      index === relationIndex ? update(orientRelation(relation)) : relation,
+    ));
   }
 
   function addRawSqlField() {
     onChange((prevFields) => [...prevFields, { ...emptyField(), isRawSql: true }]);
+  }
+
+  function addLookupForField(field: EditableField) {
+    onRelationsChange((prev) => [
+      ...prev,
+      {
+        sourceEntity: entity.name,
+        sourceRelationName: "",
+        sourceFields: [fieldColumn(field)],
+        targetEntity: "",
+        targetRelationName: "",
+        targetFields: [""],
+      },
+    ]);
+  }
+
+  function removeRelation(relationIndex: number) {
+    setEntityPicker(null);
+    onRelationsChange((prev) => prev.filter((_, index) => index !== relationIndex));
+  }
+
+  // Picking the other entity also fills empty names on both sides, so a relation is complete after one edit.
+  function selectReferenceEntity(pair: RelationPairCell, entityName: string) {
+    setEntityPicker(null);
+    if (pair.refEntity === entityName) return;
+    updateRelation(pair.relationIndex, (relation) => {
+      const otherSide = oppositeSide(pair.side);
+      const thisName = pair.name.trim() ? pair.name : singularize(entityName);
+      const otherName = nameOnSide(relation, otherSide).trim()
+        ? nameOnSide(relation, otherSide)
+        : entity.name.trim() ? pluralize(entity.name.trim()) : "";
+      const withEntity = updateRelationSide(relation, pair.side, {
+        name: thisName,
+        refEntity: entityName,
+        toFields: sideKeys(relation, pair.side).from.map(() => ""),
+      });
+      return updateRelationSide(withEntity, otherSide, { name: otherName });
+    });
+  }
+
+  function renameThisSide(pair: RelationPairCell, name: string) {
+    updateRelation(pair.relationIndex, (relation) => updateRelationSide(relation, pair.side, { name }));
+  }
+
+  function renameOtherSide(pair: RelationPairCell, name: string) {
+    updateRelation(pair.relationIndex, (relation) => updateRelationSide(relation, oppositeSide(pair.side), { name }));
+  }
+
+  function setPairColumn(pair: RelationPairCell, field: "local" | "ref", column: string) {
+    updateRelation(pair.relationIndex, (relation) => {
+      const keys = sideKeys(relation, pair.side);
+      const replaceAt = (items: string[]) => items.map((item, index) => index === pair.pairIndex ? column : item);
+      return updateRelationSide(relation, pair.side, {
+        fromFields: field === "local" ? replaceAt(keys.from) : keys.from,
+        toFields: field === "ref" ? replaceAt(keys.to) : keys.to,
+      });
+    });
+  }
+
+  // A collection's To.Column list is multi-select. Each selected column is one key pair, so the local side grows in step.
+  function selectedCollectionColumns(pair: RelationPairCell): string[] {
+    const relation = domainRelations[pair.relationIndex];
+    return relation ? sideKeys(orientRelation(relation), "target").to : [];
+  }
+
+  function toggleCollectionColumn(pair: RelationPairCell, column: string) {
+    updateRelation(pair.relationIndex, (relation) => {
+      const keys = sideKeys(relation, "target");
+      const index = keys.to.indexOf(column);
+      if (index < 0) {
+        return updateRelationSide(relation, "target", {
+          fromFields: [...keys.from, ""],
+          toFields: [...keys.to, column],
+        });
+      }
+      if (keys.to.length === 1) return relation;
+      return updateRelationSide(relation, "target", {
+        fromFields: keys.from.filter((_, itemIndex) => itemIndex !== index),
+        toFields: keys.to.filter((_, itemIndex) => itemIndex !== index),
+      });
+    });
+  }
+
+  function removeKeyPair(pair: RelationPairCell) {
+    updateRelation(pair.relationIndex, (relation) => {
+      const keys = sideKeys(relation, pair.side);
+      return updateRelationSide(relation, pair.side, {
+        fromFields: keys.from.filter((_, index) => index !== pair.pairIndex),
+        toFields: keys.to.filter((_, index) => index !== pair.pairIndex),
+      });
+    });
+  }
+
+  function toggleEntityPicker(pair: RelationPairCell, trigger: HTMLElement) {
+    const key = `entity:${pair.relationKey}`;
+    const placement = measurePicker(trigger, 200);
+    setEntityPicker((current) => current?.key === key ? null : { ...placement, key, pair, anchor: trigger });
+  }
+
+  function toggleColumnPicker(pair: RelationPairCell, field: "local" | "ref", options: string[], trigger: HTMLElement) {
+    const key = `column:${pair.relationKey}-${pair.pairIndex}-${field}`;
+    const placement = measurePicker(trigger, 0);
+    const value = field === "local" ? pair.localColumn : pair.refColumn;
+    setColumnPicker((current) => current?.key === key ? null : { ...placement, key, pair, field, options, value, anchor: trigger });
+  }
+
+  function toggleCollectionPicker(pair: RelationPairCell, options: string[], trigger: HTMLElement) {
+    const key = `collection:${pair.relationKey}`;
+    const placement = measurePicker(trigger, 0);
+    setColumnPicker((current) => current?.key === key ? null : {
+      ...placement,
+      key,
+      pair,
+      field: "ref",
+      options,
+      value: "",
+      anchor: trigger,
+      multiple: true,
+    });
   }
 
   function closeColumnPicker() {
@@ -136,19 +439,425 @@ export default function FieldsDefinition({
     onChange((prevFields) => prevFields.filter((_, fieldIndex) => fieldIndex !== index));
   }
 
+  function renderFieldCells(field: EditableField, index: number, span: number) {
+    const primaryKey = isPrimaryKeyField(field);
+    const column = getDatabaseColumn(field);
+    const nullable = fieldConstraints({ ...field, isNullable: field.isNullable ?? column?.isNullable ?? undefined }).nullable === true;
+    const dataTypeText = toAbstractDataType(getDatabaseColumn(field)?.dataType || field.dataType, field.name);
+    return (
+      <>
+        <td rowSpan={span} className="field-drag-cell">
+          {primaryKey
+            ? <span className="field-pk-icon" title="Primary key" aria-label="Primary key"><Icon name="key" size={14} /></span>
+            : <span
+            className="field-row-drag-handle"
+            draggable
+            title="Drag to reorder"
+            aria-label="Drag to reorder"
+            onDragStart={(event) => {
+              setDraggedFieldIndex(index);
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", String(index));
+              event.dataTransfer.setData("application/x-field-index", String(index));
+            }}
+            onDragEnd={() => {
+              setDraggedFieldIndex(null);
+              setDropTargetFieldIndex(null);
+            }}
+          >
+            <svg
+              className="icon"
+              width={14}
+              height={14}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="9" cy="5" r="1" fill="currentColor" />
+              <circle cx="9" cy="12" r="1" fill="currentColor" />
+              <circle cx="9" cy="19" r="1" fill="currentColor" />
+              <circle cx="15" cy="5" r="1" fill="currentColor" />
+              <circle cx="15" cy="12" r="1" fill="currentColor" />
+              <circle cx="15" cy="19" r="1" fill="currentColor" />
+            </svg>
+          </span>}
+        </td>
+        <td rowSpan={span}>
+          <input
+            className={`field-name-input${primaryKey ? " primary-key" : ""}`}
+            spellCheck={false}
+            value={field.name}
+            onChange={(event) => updateField(index, (current) => ({ ...current, name: event.target.value }))}
+            placeholder="Field name"
+          />
+        </td>
+        <td rowSpan={span} className="field-fit">
+          {!isRawSqlField(field)
+            ? <span className="field-column-label" title={fieldColumn(field)}>{fieldColumn(field)}</span>
+            : <div className="field-source-cell">
+            <input
+              className="field-raw-input"
+              spellCheck={false}
+              value={field.dbColumn ?? ""}
+              onChange={(event) => {
+                const dbColumn = event.target.value;
+                updateField(index, (current) => ({
+                  ...current,
+                  dbColumn,
+                  isRawSql: Boolean(dbColumn.trim() || current.name.trim())
+                    && !columnsByName.has((dbColumn.trim() || current.name.trim()).toLowerCase()),
+                  dataType: columnsByName.has((dbColumn.trim() || current.name.trim()).toLowerCase())
+                    ? toAbstractDataType(
+                        columnsByName.get((dbColumn.trim() || current.name.trim()).toLowerCase())?.dataType,
+                        current.name,
+                      )
+                    : current.dataType,
+                }));
+              }}
+              placeholder="SQL expression"
+            />
+          </div>}
+        </td>
+        <td rowSpan={span} className="field-fit">
+          {allowDataTypeEdit || isRawSqlField(field)
+            ? <div className="field-data-type-picker">
+                <button
+                  className="field-data-type-trigger"
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={openDataTypeIndex === index}
+                  aria-label={`Data type: ${field.dataType || "String"}`}
+                  title={field.dataType || "String"}
+                  onClick={() => setOpenDataTypeIndex((current) => current === index ? null : index)}
+                >
+                  <Icon name={getDataTypeIcon(field.dataType || "String")} size={12} />
+                  <span>{field.dataType || "String"}</span>
+                  <Icon name="chevron-down" size={12} />
+                </button>
+                {openDataTypeIndex === index && (
+                  <div className="metadata-dropdown-menu field-data-type-menu" role="listbox" aria-label="Data type">
+                    {dataTypes.map((dataType) => (
+                      <button
+                        className="metadata-dropdown-item field-data-type-option"
+                        type="button"
+                        role="option"
+                        aria-selected={field.dataType === dataType}
+                        key={dataType}
+                        onClick={() => {
+                          updateField(index, (current) => ({ ...current, dataType }));
+                          setOpenDataTypeIndex(null);
+                        }}
+                      >
+                        <Icon name={getDataTypeIcon(dataType)} size={12} />
+                        <span>{dataType}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            : <span className="field-data-type" title={dataTypeText} aria-label={dataTypeText}>
+                <Icon name={getDataTypeIcon(dataTypeText)} size={14} />
+                <span>{dataTypeText}</span>
+              </span>}
+        </td>
+        <td rowSpan={span} className="field-nullable-cell field-fit">
+          <span className={`field-nullable-value${nullable ? " yes" : ""}`}>{nullable ? "Yes" : "No"}</span>
+        </td>
+        <td rowSpan={span} className="field-remove-cell">
+          <button
+            className="icon-button subtle"
+            type="button"
+            title="Remove field"
+            disabled={fields.length === 1}
+            onClick={() => removeField(index)}
+          >
+            <Icon name="trash" size={14} />
+          </button>
+        </td>
+      </>
+    );
+  }
+
+  // Relation cells: the relation name, entity and opposite name only appear on the relation's first row.
+  function renderPairCells(pair: RelationPairCell | null, showRelation: boolean) {
+    if (!pair) {
+      return null;
+    }
+    const thisLabel = entity.name.trim() || "this entity";
+    return (
+      <>
+        <td className="relation-block-start">
+          {showRelation && <input
+            className="relation-field"
+            spellCheck={false}
+            value={pair.name}
+            onChange={(event) => renameThisSide(pair, event.target.value)}
+            placeholder="e.g. Customer"
+            aria-label={`Relation name in ${thisLabel}`}
+          />}
+        </td>
+        <td>
+          {showRelation && <button
+            ref={(element) => { pickerTriggerRefs.current[`entity:${pair.relationKey}`] = element; }}
+            className={`relation-entity-picker-trigger${entityPicker?.key === `entity:${pair.relationKey}` ? " open" : ""}`}
+            type="button"
+            onClick={(event) => toggleEntityPicker(pair, event.currentTarget)}
+            aria-expanded={entityPicker?.key === `entity:${pair.relationKey}`}
+            aria-label="Related entity"
+          >
+            <span>{pair.refEntity || "Select entity"}</span>
+          </button>}
+        </td>
+        <td>
+          {showRelation && <input
+            className="relation-field"
+            spellCheck={false}
+            value={pair.otherName}
+            onChange={(event) => renameOtherSide(pair, event.target.value)}
+            placeholder="e.g. Orders"
+            aria-label="Relation name in related entity"
+          />}
+        </td>
+        {pair.side === "target"
+          ? pair.pairIndex === 0 && <td rowSpan={pair.pairCount} className="collection-column-cell">
+              <div className="relation-select-wrapper">
+                <button
+                  className="relation-field relation-column-picker"
+                  type="button"
+                  disabled={!pair.refEntity}
+                  aria-label="Related columns in collection"
+                  aria-haspopup="listbox"
+                  onClick={(event) => toggleCollectionPicker(pair, columnsForEntity(pair.refEntity), event.currentTarget)}
+                >
+                  {selectedCollectionColumns(pair).join(", ") || "Select columns"}
+                </button>
+              </div>
+            </td>
+          : <td>
+              <div className="relation-select-wrapper">
+                <button
+                  ref={(element) => { pickerTriggerRefs.current[`column:${pair.relationKey}-${pair.pairIndex}-ref`] = element; }}
+                  className="relation-field relation-column-picker"
+                  type="button"
+                  disabled={!pair.refEntity}
+                  aria-label={`Related column, key ${pair.pairIndex + 1}`}
+                  onClick={(event) => toggleColumnPicker(pair, "ref", columnsForEntity(pair.refEntity), event.currentTarget)}
+                >
+                  {pair.refColumn || "Select column"}
+                </button>
+              </div>
+            </td>}
+        <td>
+          <div className="relation-key-actions">
+            {pair.side === "source" && pair.pairCount > 1 && <button
+              className="icon-button subtle"
+              type="button"
+              title="Remove key"
+              aria-label="Remove key"
+              onClick={() => removeKeyPair(pair)}
+            >
+              <Icon name="trash" size={12} />
+            </button>}
+          </div>
+        </td>
+        <td className="relation-remove-cell">
+          {showRelation && <button
+            className="icon-button subtle relation-remove"
+            type="button"
+            title="Remove relation"
+            aria-label="Remove relation"
+            onClick={() => removeRelation(pair.relationIndex)}
+          >
+            <Icon name="unlink" size={14} />
+          </button>}
+        </td>
+      </>
+    );
+  }
+
+  function renderCollectionGroupHeader() {
+    return (
+      <tr key="collection-group" className="collection-group-row">
+        <td colSpan={12}>
+          <button
+            className="collection-group-toggle"
+            type="button"
+            aria-expanded={!collectionsCollapsed}
+            onClick={() => setCollectionsCollapsed((collapsed) => !collapsed)}
+          >
+            <Icon name="chevron-down" size={12} />
+            <span>Collections</span>
+            <span className="collection-group-count">{collectionCount}</span>
+          </button>
+        </td>
+      </tr>
+    );
+  }
+
+  function renderRow(row: FieldRelationRow) {
+    if (row.kind === "field") {
+      const field = fields[row.fieldIndex];
+      if (!field) return null;
+      const rowClass = [
+        "field-relation-row",
+        row.isLead ? "lead" : "",
+        draggedFieldIndex === row.fieldIndex ? "dragging" : "",
+        dropTargetFieldIndex === row.fieldIndex ? "drop-target" : "",
+        openDataTypeIndex === row.fieldIndex ? "data-type-open" : "",
+        row.primaryKey ? "primary-key" : "",
+      ].filter(Boolean).join(" ");
+      return (
+        <tr
+          key={row.key}
+          className={rowClass}
+          onDragOver={(event) => {
+            if (draggedFieldIndex !== null && canReorder(draggedFieldIndex, row.fieldIndex)) {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+              setDropTargetFieldIndex(row.fieldIndex);
+            }
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const rawIndex =
+              event.dataTransfer.getData("application/x-field-index") ||
+              event.dataTransfer.getData("text/plain");
+            const sourceIndex = rawIndex !== "" ? Number(rawIndex) : draggedFieldIndex;
+            if (sourceIndex !== null && !Number.isNaN(sourceIndex) && canReorder(sourceIndex, row.fieldIndex)) {
+              moveField(sourceIndex, row.fieldIndex);
+            }
+            setDraggedFieldIndex(null);
+            setDropTargetFieldIndex(null);
+          }}
+        >
+          {row.isLead && renderFieldCells(field, row.fieldIndex, row.span)}
+          {row.pair
+            ? renderPairCells(row.pair, row.showRelation)
+            : <>
+                <td colSpan={6} className="relation-add-cell">
+                  {canAddLookup(field) && <button
+                    className="relation-add-button"
+                    type="button"
+                    aria-label={`Add lookup for ${field.name || "field"}`}
+                    title="Add lookup relation"
+                    onClick={() => addLookupForField(field)}
+                  >
+                    <Icon name="plus" size={12} /> Lookup
+                  </button>}
+                </td>
+              </>}
+        </tr>
+      );
+    }
+
+    if (row.kind === "collection") {
+      const pair = row.pair;
+      return (
+        <tr key={row.key} className="field-relation-row collection-row">
+          <td colSpan={6} className="collection-cell">
+            <span className="collection-label">
+              <Icon name="link" size={12} /> Collection from {pair.refEntity || "unknown entity"}
+            </span>
+          </td>
+          {renderPairCells(pair, row.showRelation)}
+        </tr>
+      );
+    }
+
+    const pair = row.pair;
+    const localOptions = fields.map(fieldColumn).filter(Boolean);
+    return (
+      <tr key={row.key} className="field-relation-row unmatched-row">
+        <td colSpan={6} className="unmatched-cell">
+          <button
+            ref={(element) => { pickerTriggerRefs.current[`column:${pair.relationKey}-${pair.pairIndex}-local`] = element; }}
+            className="relation-field relation-column-picker"
+            type="button"
+            aria-label={`Field column for key ${pair.pairIndex + 1}`}
+            onClick={(event) => toggleColumnPicker(pair, "local", localOptions, event.currentTarget)}
+          >
+            {pair.localColumn || "Select field column"}
+          </button>
+        </td>
+        {renderPairCells(pair, row.showRelation)}
+      </tr>
+    );
+  }
+
+  const entityMenu = entityPicker && createPortal(
+    <div ref={entityMenuRef} className="metadata-dropdown-menu relation-entity-picker-menu" style={placementStyle(entityPicker)}>
+      {allEntities.map((candidate) => (
+        <button
+          className="metadata-dropdown-item"
+          type="button"
+          key={candidate.name}
+          onClick={() => selectReferenceEntity(entityPicker.pair, candidate.name)}
+        >
+          {candidate.name}
+        </button>
+      ))}
+      {!allEntities.length && <span className="metadata-dropdown-empty relation-entity-picker-empty">No entities available.</span>}
+    </div>,
+    document.body,
+  );
+
+  const columnMenu = columnPicker && createPortal(
+    <div
+      ref={columnMenuRef}
+      className="metadata-dropdown-menu relation-column-picker-menu"
+      style={placementStyle(columnPicker)}
+      role="listbox"
+      aria-label="Select column"
+    >
+      {columnPicker.options.map((column) => {
+        if (columnPicker.multiple) {
+          const selected = selectedCollectionColumns(columnPicker.pair).includes(column);
+          return (
+            <button
+              className="metadata-dropdown-item"
+              type="button"
+              role="option"
+              aria-selected={selected}
+              key={column}
+              onClick={() => toggleCollectionColumn(columnPicker.pair, column)}
+            >
+              <span className="column-picker-check">{selected && <Icon name="check" size={12} />}</span>
+              {column}
+            </button>
+          );
+        }
+        return (
+          <button
+            className="metadata-dropdown-item"
+            type="button"
+            role="option"
+            aria-selected={column === columnPicker.value}
+            key={column}
+            onClick={() => {
+              setPairColumn(columnPicker.pair, columnPicker.field, column);
+              setColumnPicker(null);
+            }}
+          >
+            {column}
+          </button>
+        );
+      })}
+    </div>,
+    document.body,
+  );
+
   return (
     <div className="editor-section">
       <div className="editor-section-head">
-        <button
-          className="field-section-toggle"
-          type="button"
-          aria-expanded={!fieldsCollapsed}
-          onClick={() => setFieldsCollapsed((collapsed) => !collapsed)}
-        >
-          <Icon name="chevron-down" size={14} />
+        <div className="field-section-summary">
           <h3>Fields</h3>
-          <span>{fields.length}</span>
-        </button>
+          <span>{fields.length} fields</span>
+          <span>{collectionCount} collections</span>
+          <span>{lookupCount} lookups</span>
+        </div>
         <div className="field-actions">
           {availableSchemaColumns.length > 0 && (
             <div className="schema-column-picker">
@@ -243,157 +952,37 @@ export default function FieldsDefinition({
           </button>
         </div>
       </div>
-      {!fieldsCollapsed && <div className="field-editor-table">
-        <div className="field-editor-head">
-          <span className="drag-handle-col" />
-          <span>Name</span>
-          <span>Column</span>
-          <span>DataType</span>
-          <span />
-        </div>
-        {fields.map((field, index) => (
-          <div
-            className={`field-editor-row${draggedFieldIndex === index ? " dragging" : ""}${dropTargetFieldIndex === index ? " drop-target" : ""}${openDataTypeIndex === index ? " data-type-open" : ""}`}
-            key={index}
-            onDragOver={(event) => {
-              if (draggedFieldIndex !== null && draggedFieldIndex !== index) {
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                setDropTargetFieldIndex(index);
-              }
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              const rawIndex =
-                event.dataTransfer.getData("application/x-field-index") ||
-                event.dataTransfer.getData("text/plain");
-              const sourceIndex = rawIndex !== "" ? Number(rawIndex) : draggedFieldIndex;
-              if (sourceIndex !== null && !Number.isNaN(sourceIndex) && sourceIndex !== index) {
-                moveField(sourceIndex, index);
-              }
-              setDraggedFieldIndex(null);
-              setDropTargetFieldIndex(null);
-            }}
-          >
-            <span
-              className="field-row-drag-handle"
-              draggable
-              title="Drag to reorder"
-              aria-label="Drag to reorder"
-              onDragStart={(event) => {
-                setDraggedFieldIndex(index);
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", String(index));
-                event.dataTransfer.setData("application/x-field-index", String(index));
-              }}
-              onDragEnd={() => {
-                setDraggedFieldIndex(null);
-                setDropTargetFieldIndex(null);
-              }}
-            >
-              <svg
-                className="icon"
-                width={14}
-                height={14}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="9" cy="5" r="1" fill="currentColor" />
-                <circle cx="9" cy="12" r="1" fill="currentColor" />
-                <circle cx="9" cy="19" r="1" fill="currentColor" />
-                <circle cx="15" cy="5" r="1" fill="currentColor" />
-                <circle cx="15" cy="12" r="1" fill="currentColor" />
-                <circle cx="15" cy="19" r="1" fill="currentColor" />
-              </svg>
-            </span>
-            <input
-              spellCheck={false}
-              value={field.name}
-              onChange={(event) => updateField(index, (current) => ({ ...current, name: event.target.value }))}
-              placeholder="Field name"
-            />
-            <div className="field-source-cell">
-              <input
-                spellCheck={false}
-                value={field.dbColumn ?? ""}
-                onChange={(event) => {
-                  const dbColumn = event.target.value;
-                  updateField(index, (current) => ({
-                    ...current,
-                    dbColumn,
-                    isRawSql: Boolean(dbColumn.trim() || current.name.trim())
-                      && !columnsByName.has((dbColumn.trim() || current.name.trim()).toLowerCase()),
-                    dataType: columnsByName.has((dbColumn.trim() || current.name.trim()).toLowerCase())
-                      ? toAbstractDataType(
-                          columnsByName.get((dbColumn.trim() || current.name.trim()).toLowerCase())?.dataType,
-                          current.name,
-                        )
-                      : current.dataType,
-                  }));
-                }}
-                placeholder={isRawSql(field) ? "SQL expression" : field.name || "Column name"}
-              />
-            </div>
-            {allowDataTypeEdit || isRawSql(field)
-              ? <div className="field-data-type-picker">
-                  <button
-                    className="field-data-type-trigger"
-                    type="button"
-                    aria-haspopup="listbox"
-                    aria-expanded={openDataTypeIndex === index}
-                    aria-label={`Data type: ${field.dataType || "String"}`}
-                    title={field.dataType || "String"}
-                    onClick={() => setOpenDataTypeIndex((current) => current === index ? null : index)}
-                  >
-                    <Icon name={getDataTypeIcon(field.dataType || "String")} size={12} />
-                    <span>{field.dataType || "String"}</span>
-                    <Icon name="chevron-down" size={12} />
-                  </button>
-                  {openDataTypeIndex === index && (
-                    <div className="metadata-dropdown-menu field-data-type-menu" role="listbox" aria-label="Data type">
-                      {dataTypes.map((dataType) => (
-                        <button
-                          className="metadata-dropdown-item field-data-type-option"
-                          type="button"
-                          role="option"
-                          aria-selected={field.dataType === dataType}
-                          key={dataType}
-                          onClick={() => {
-                            updateField(index, (current) => ({ ...current, dataType }));
-                            setOpenDataTypeIndex(null);
-                          }}
-                        >
-                          <Icon name={getDataTypeIcon(dataType)} size={12} />
-                          <span>{dataType}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              : <span
-                  className="field-data-type"
-                  title={toAbstractDataType(getDatabaseColumn(field)?.dataType || field.dataType, field.name)}
-                  aria-label={toAbstractDataType(getDatabaseColumn(field)?.dataType || field.dataType, field.name)}
-                >
-                  <Icon name={getDataTypeIcon(toAbstractDataType(getDatabaseColumn(field)?.dataType || field.dataType, field.name))} size={14} />
-                  <span>{toAbstractDataType(getDatabaseColumn(field)?.dataType || field.dataType, field.name)}</span>
-                </span>}
-            <button
-              className="icon-button subtle"
-              type="button"
-              title="Remove field"
-              disabled={fields.length === 1}
-              onClick={() => removeField(index)}
-            >
-              <Icon name="trash" size={14} />
-            </button>
-          </div>
-        ))}
-      </div>}
+      <div className="field-relation-scroll">
+        <table className="field-relation-table">
+          <thead>
+            <tr>
+              <th className="field-drag-col" aria-label="Reorder" />
+              <th>Name</th>
+              <th>Column</th>
+              <th>DataType</th>
+              <th className="field-nullable-col">Nullable</th>
+              <th aria-label="Remove field" />
+              <th className="relation-block-start">Relation</th>
+              <th>To.Entity</th>
+              <th>To.Relation</th>
+              <th>To.Column</th>
+              <th aria-label="Key actions" />
+              <th aria-label="Remove relation" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              if (row.kind !== "collection") return renderRow(row);
+              return <Fragment key={row.key}>
+                {row.key === firstCollectionRowKey && renderCollectionGroupHeader()}
+                {!collectionsCollapsed && renderRow(row)}
+              </Fragment>;
+            })}
+          </tbody>
+        </table>
+      </div>
+      {entityMenu}
+      {columnMenu}
     </div>
   );
 }

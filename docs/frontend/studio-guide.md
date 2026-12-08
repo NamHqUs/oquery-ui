@@ -52,6 +52,38 @@ Connection strings are never returned to the frontend. The active database insta
 shared by all clients; `POST /db/disconnect` does not release or dispose it, so
 one client's disconnect cannot interrupt other clients.
 
+## Entity editor: fields and relations
+
+The entity editor has one **Fields** table. There is no separate relations grid. Each row is either a
+field, a lookup pair attached to a field, a collection pair, or an unmatched lookup pair.
+
+Columns: reorder handle (a key icon on primary-key rows, since those rows are fixed at the top), **Name** (colored
+when the field is a primary key), **Column** (a read-only label; raw-SQL fields keep an editable SQL input),
+**DataType**, **Nullable** (shows Yes or No), **Relation**, **To.Entity**, **To.Relation**, **To.Column**, key
+actions, and the remove buttons. The Column, DataType, and Nullable cells fit their content. The relation cells
+are filled only on the first row of each relation. Controls have no border and a soft background so they read as
+editable.
+
+Row order is built by `buildFieldRelationRows` in `entity-definition/field-relation-rows.ts`:
+
+- Primary-key fields come first. Fields are sorted that way when the entity is loaded (`toEditable`), and drag
+  reordering stays inside the primary-key group or the non-key group. A field counts as a primary key when its
+  draft flag is set or its live table column reports `isPrimaryKey`, so keys show even when the saved domain JSON
+  does not store the flag.
+- A field's lookup relation is shown on its row. A relation with composite keys spans one row per key pair, each
+  attached to the field whose column matches the pair's From column. The **+ Lookup** button appears on the right
+  of a non-key field's row, except for `boolean` and `datetime` fields, which cannot be a lookup source. Primary-key
+  fields never show it.
+- Collection relations (this entity is the referenced side) appear directly under the last primary-key field. In
+  a collection, To.Column is a multi-select: each selected column adds one key pair, and each key pair gets its own
+  row. The first pair's local key column is shown in the left cells. Removing the last selected column is not allowed.
+  If the entity has no primary key, collections appear after the last field.
+- Lookup pairs whose From column matches no field appear at the bottom with a column picker. Choosing a
+  matching column attaches them to that field.
+
+Renaming a field's column also renames the matching From/To columns on relations, so lookups stay attached.
+Relation updates are written back in oriented form (`orientRelation`), so the source side is always the lookup holder.
+
 ## Project and sub-domain identity and routing
 
 Project and sub-domain names are display labels only. Every project lookup,

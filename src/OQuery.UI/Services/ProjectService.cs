@@ -487,6 +487,8 @@ public sealed partial class ProjectService(
         return new Field(column.Name, column.Name, dataType)
         {
             IsRequired = !column.IsNullable && !hasDefault,
+            IsNullable = column.IsNullable,
+            IsPrimaryKey = column.IsPrimaryKey,
             HasDefault = hasDefault,
             IsIdentity = column.IsIdentity,
             DefaultValue = ParseDefaultValue(column.DefaultExpression, dataType),

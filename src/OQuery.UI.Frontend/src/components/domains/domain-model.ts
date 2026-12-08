@@ -8,9 +8,39 @@ export type MetadataField = {
   defaultValue?: unknown;
   hasDefault?: boolean;
   isIdentity?: boolean;
+  // Nullable and primary-key flags come from the database column; they are display-only metadata.
+  isNullable?: boolean;
+  isPrimaryKey?: boolean;
   // Refines a Number field: "integer", "decimal", "float", or "none". The serializer may send the enum's number instead.
   numericKind?: string | number;
 };
+
+export type FieldConstraints = {
+  primaryKey: boolean;
+  identity: boolean;
+  // null when the field carries no database nullability (raw SQL or a manually added field).
+  nullable: boolean | null;
+  // Literal default text, "DEFAULT" for a non-literal expression, or null when there is no default.
+  defaultText: string | null;
+};
+
+// Shared by the diagram and the field editor so both show the same database constraints.
+export function fieldConstraints(field: MetadataField): FieldConstraints {
+  const identity = field.isIdentity === true;
+  const hasLiteral = field.defaultValue !== null && field.defaultValue !== undefined;
+  let defaultText: string | null = null;
+  if (!identity && field.hasDefault) {
+    if (typeof field.defaultValue === "string") defaultText = `'${field.defaultValue}'`;
+    else if (hasLiteral) defaultText = String(field.defaultValue);
+    else defaultText = "DEFAULT";
+  }
+  return {
+    primaryKey: field.isPrimaryKey === true,
+    identity,
+    nullable: field.isRawSql ? null : field.isNullable ?? null,
+    defaultText,
+  };
+}
 
 export type MetadataEntity = {
   name: string;

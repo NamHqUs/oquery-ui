@@ -3,7 +3,7 @@ import type { ElkEdgeSection, ElkNode } from "elkjs/lib/elk-api";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import Icon, { type IconName } from "../../shared/icon/icon";
+import Icon from "../../shared/icon/icon";
 import { fetchDbTableData, selectDbTable, setPreviewDbTable } from "../../data-sources/database-slice";
 import "./diagram-view.css";
 
@@ -13,7 +13,7 @@ export type DiagramTable = {
   name: string;
   dbTable?: string | null;
   isRawSql?: boolean;
-  columns: { name: string; dataType: string; isPrimaryKey: boolean; isNullable?: boolean }[];
+  columns: { name: string; dataType: string; isPrimaryKey: boolean; isIdentity?: boolean; isNullable?: boolean | null; defaultText?: string | null }[];
 };
 export type DiagramGroupTone = "revenue" | "customer" | "product" | "finance" | "custom";
 export type DiagramRelationship = {
@@ -29,27 +29,6 @@ export type DiagramRelationship = {
 };
 export const DIAGRAM_GROUP_TONES: DiagramGroupTone[] = ["revenue", "customer", "product", "finance", "custom"];
 
-const dataTypeIcons: Record<string, IconName> = {
-  string: "type",
-  number: "type-number",
-  boolean: "type-boolean",
-  datetime: "type-datetime",
-};
-
-function getDataTypeIcon(dataType: string): IconName {
-  const normalized = dataType.trim().toLowerCase();
-  if (normalized === "number" || normalized === "numeric" || normalized === "int" || normalized === "integer" || normalized === "decimal" || normalized === "float") {
-    return dataTypeIcons.number;
-  }
-  if (normalized === "boolean" || normalized === "bool" || normalized === "bit") {
-    return dataTypeIcons.boolean;
-  }
-  if (normalized === "datetime" || normalized === "datetime2" || normalized === "date" || normalized === "time" || normalized === "timestamp") {
-    return dataTypeIcons.datetime;
-  }
-  return dataTypeIcons[normalized] || dataTypeIcons.string;
-}
-
 type DiagramViewProps = {
   tables?: DiagramTable[];
   groups?: { id?: string; name: string; tables: DiagramTable[]; tone?: DiagramGroupTone }[];
@@ -64,7 +43,7 @@ type DiagramViewProps = {
   compactCards?: boolean;
   // A count shown on each card by table name, such as the records a delete will remove.
   badges?: Record<string, number>;
-  // Cards do not select, preview, or open tables; only their layout and column toggles respond.
+  // Cards do not select, preview, or open tables; only their layout responds.
   readOnly?: boolean;
 };
 
@@ -74,9 +53,6 @@ const noopSelect = (): void => undefined;
 const CARD_HEIGHT = 77;
 const COLLAPSED_CARD_HEIGHT = 34;
 const COMPACT_CARD_HEIGHT = 30;
-const FIELD_ROW_HEIGHT = 21;
-const FIELD_LIST_PADDING = 4;
-const DEFAULT_VISIBLE_FIELD_ROWS = 8;
 const BOARD_MARGIN = 20;
 const COMPACT_TOP_INSET = 6;
 const ARROW_CLEARANCE = 8;
@@ -116,22 +92,6 @@ function cardKey(table) {
   return table.id ?? tableKey(table.schema, table.name);
 }
 
-function toRect(left, top, width, height) {
-  return { left, top, right: left + width, bottom: top + height };
-}
-
-function rectsOverlap(first, second) {
-  return first.left < second.right && first.right > second.left
-    && first.top < second.bottom && first.bottom > second.top;
-}
-
-function compactCardWidth(name, columns = [], expanded = false) {
-  const longestText = expanded
-    ? Math.max(name.length, ...columns.map((column) => column.name.length))
-    : name.length;
-  return Math.max(60, longestText * 7 + 41);
-}
-
 const CARD_NAME_FONT_SIZE = 11;
 const CARD_BADGE_FONT_SIZE = 11;
 // Header padding (9px left, 9px right). The card has no border.
@@ -149,70 +109,14 @@ function measureCardText(text, fontSize) {
   return cardTextContext.measureText(text).width;
 }
 
-// A compact card holds its name and its count badge on one line, so the badge's width is reserved too.
-function compactCardWidthWithBadge(name, badge) {
-  const nameWidth = measureCardText(name, CARD_NAME_FONT_SIZE);
-  if (badge === undefined) return Math.max(60, Math.ceil(COMPACT_CARD_CHROME + nameWidth));
-  const badgeWidth = Math.max(COMPACT_BADGE_MIN_WIDTH, measureCardText(String(badge), CARD_BADGE_FONT_SIZE) + COMPACT_BADGE_CHROME);
-  return Math.max(60, Math.ceil(COMPACT_CARD_CHROME + nameWidth + COMPACT_BADGE_GAP + badgeWidth));
-}
-
-// Popup sections: a Fields title and list, then a Relations title and list. Each height count includes its title row.
-const POPUP_SECTION_TITLE_HEIGHT = 22;
-const POPUP_MIN_WIDTH = 200;
-const POPUP_BORDER_HEIGHT = 2;
-const RELATION_ROW_HEIGHT = 21;
-const MAX_VISIBLE_RELATION_ROWS = 5;
-
-function fieldSectionHeight(rowCount) {
-  return POPUP_SECTION_TITLE_HEIGHT + rowCount * FIELD_ROW_HEIGHT + FIELD_LIST_PADDING;
-}
-
-function relationSectionHeight(rowCount) {
-  // An empty relation section still renders one "No relations" row.
-  return POPUP_SECTION_TITLE_HEIGHT + Math.max(1, rowCount) * RELATION_ROW_HEIGHT + FIELD_LIST_PADDING;
-}
-
-function popupDefaultWidth(table) {
-  return Math.max(POPUP_MIN_WIDTH, compactCardWidth(table.name, table.columns, true));
-}
-
-function relationsForTable(table, relationships = []) {
-  const outgoing = relationships
-    .filter((relation) => relation.sourceTable === table.name)
-    .map((relation) => ({ name: relation.name, target: relation.targetTable, type: "many-to-one", icon: "relation-many-to-one" as const }));
-  const incoming = relationships
-    .filter((relation) => relation.targetTable === table.name)
-    .map((relation) => ({ name: relation.targetRelationName || relation.name, target: relation.sourceTable, type: "one-to-many", icon: "relation-one-to-many" as const }));
-  return [...outgoing, ...incoming];
-}
-
-// Field rows shown without scrolling: the table's own rows, capped at 8.
-function visibleFieldRows(columns = []) {
-  return Math.min(Math.max(1, columns.length), DEFAULT_VISIBLE_FIELD_ROWS);
-}
-
-// Default popup height fits the content: fields up to 8 rows, relations up to 5 rows; the lists scroll beyond that.
-function popupDefaultHeight(columns = [], relationCount = 0) {
-  return fieldSectionHeight(visibleFieldRows(columns))
-    + relationSectionHeight(Math.min(relationCount, MAX_VISIBLE_RELATION_ROWS));
-}
-
-// Popup height where all visible fields and every relation fit. Dragging the resize handle stops here.
-function popupMaxHeight(columns = [], relationCount = 0) {
-  return fieldSectionHeight(visibleFieldRows(columns)) + relationSectionHeight(relationCount);
-}
-
-function popupMinHeight() {
-  return fieldSectionHeight(1) + relationSectionHeight(1);
-}
-
-// Fields are sized to their rows, so Relations starts directly below them. Extra height goes to Relations.
-function splitPopupHeight(height, columns = [], relationCount = 0) {
-  const fieldsContent = fieldSectionHeight(visibleFieldRows(columns));
-  const relationsDefault = relationSectionHeight(Math.min(relationCount, MAX_VISIBLE_RELATION_ROWS));
-  const fieldsHeight = Math.min(fieldsContent, Math.max(fieldSectionHeight(1), height - relationsDefault));
-  return { fieldsHeight, relationsHeight: height - fieldsHeight };
+// A compact card holds its name and its count badge on one line, so both are reserved in its width.
+function compactCardWidth(name, badge) {
+  let width = COMPACT_CARD_CHROME + measureCardText(name, CARD_NAME_FONT_SIZE);
+  if (badge !== undefined) {
+    const badgeWidth = Math.max(COMPACT_BADGE_MIN_WIDTH, measureCardText(String(badge), CARD_BADGE_FONT_SIZE) + COMPACT_BADGE_CHROME);
+    width += COMPACT_BADGE_GAP + badgeWidth;
+  }
+  return Math.max(60, Math.ceil(width));
 }
 
 function translateEdgePath(path, offset) {
@@ -672,6 +576,19 @@ const DiagramEdge = memo(function DiagramEdge({ path, manyToMany }: { path: stri
   );
 });
 
+const DiagramRelations = memo(function DiagramRelations({ width, height, edges }: { width: number; height: number; edges: { key: string; path: string; manyToMany: boolean }[] }) {
+  return (
+    <svg className="diagram-relations" width={width} height={height} aria-label="Table relationships">
+      <defs>
+        <marker id="diagram-relation-arrow" markerWidth="5" markerHeight="5" refX="5" refY="2.5" orient="auto">
+          <path d="M0,0 L5,2.5 L0,5 Z" />
+        </marker>
+      </defs>
+      {edges.map((edge) => <DiagramEdge key={edge.key} path={edge.path} manyToMany={edge.manyToMany} />)}
+    </svg>
+  );
+});
+
 // editing: unsaved draft change. schema-changed: saved definition differs from the physical DB schema.
 type DiagramCardStatus = "editing" | "schema-changed" | "normal";
 
@@ -689,15 +606,11 @@ type DiagramCardProps = {
   width: number;
   height: number;
   compact: boolean;
-  expanded: boolean;
   selected: boolean;
   status: DiagramCardStatus;
   badge?: number;
-  // The expand-columns control. The cascade diagram has none: its cards show the name and the count only.
-  toggleable: boolean;
   onSelect: (table: DiagramTable) => void;
   onPreview: (table: DiagramTable) => void;
-  onToggleExpand: (cardKey: string) => void;
   onHeaderPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardKey: string) => void;
   onHeaderPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onHeaderPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -711,14 +624,11 @@ const DiagramCard = memo(function DiagramCard({
   width,
   height,
   compact,
-  expanded,
   selected,
   status,
   badge,
-  toggleable,
   onSelect,
   onPreview,
-  onToggleExpand,
   onHeaderPointerDown,
   onHeaderPointerMove,
   onHeaderPointerUp,
@@ -726,7 +636,8 @@ const DiagramCard = memo(function DiagramCard({
   const statusLabel = cardStatusLabels[status];
   return (
     <article
-      className={`diagram-table-card${compact ? " compact" : ""}${expanded ? " expanded" : ""}${selected ? " selected" : ""}${status === "editing" ? " changed" : ""}${toggleable ? "" : " no-toggle"}`}
+      className={`diagram-table-card${compact ? " compact" : ""}${selected ? " selected" : ""}${status === "editing" ? " changed" : ""}`}
+      data-card-key={cardKey}
       style={{ left: x, top: y, width, height }}
       aria-label={`${table.name}${selected ? " (selected)" : ""}${statusLabel ? ` (${statusLabel})` : ""}`}
     >
@@ -739,29 +650,16 @@ const DiagramCard = memo(function DiagramCard({
         onPointerMove={onHeaderPointerMove}
         onPointerUp={onHeaderPointerUp}
         onPointerCancel={onHeaderPointerUp}
-        title={statusLabel ? `Double-click to preview ${table.name} (${statusLabel})` : `Double-click to preview ${table.name}`}
       >
-        {status === "editing" && <span className="diagram-table-changed" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
-        {status === "schema-changed" && <span className="diagram-table-schema-changed" role="img" aria-label="Differs from database schema" title="Differs from database schema" />}
+        {status === "editing" && <span className="diagram-table-changed" role="img" aria-label="Unsaved changes" />}
+        {status === "schema-changed" && <span className="diagram-table-schema-changed" role="img" aria-label="Differs from database schema" />}
         {status === "normal" && !compact && <Icon name={table.isRawSql ? "code" : "table"} size={15} />}
         <span>{table.name}</span>
+        {badge !== undefined && <span className={badge > 0 ? "diagram-table-badge" : "diagram-table-badge is-zero"}>{badge}</span>}
         {!compact && table.dbTable && table.dbTable !== table.name && (
           <span className="diagram-table-schema">{table.dbTable}</span>
         )}
-        {badge !== undefined && <span className={badge > 0 ? "diagram-table-badge" : "diagram-table-badge is-zero"} title={`${badge} to delete`}>{badge}</span>}
       </button>
-      {toggleable && (
-        <button
-          type="button"
-          className="diagram-column-toggle"
-          aria-label={`${expanded ? "Collapse" : "Expand"} columns for ${table.name}`}
-          aria-expanded={expanded}
-          onClick={() => onToggleExpand(cardKey)}
-          title={expanded ? "Collapse columns" : "Expand columns"}
-        >
-          <Icon name={expanded ? "chevron-down" : "chevron-right"} size={13} />
-        </button>
-      )}
     </article>
   );
 });
@@ -789,8 +687,6 @@ export default function DiagramView({
         : "normal";
   const diagramTables = suppliedTables || schema.tables;
   const [positions, setPositions] = useState({});
-  const [expandedTables, setExpandedTables] = useState({});
-  const [popupSizes, setPopupSizes] = useState({});
   const [graphPan, setGraphPan] = useState({ x: 0, y: 0 });
   const [boardSize, setBoardSize] = useState({ width: 720, height: 360 });
   const [layoutSize, setLayoutSize] = useState({ width: 720, height: 360 });
@@ -799,7 +695,6 @@ export default function DiagramView({
   const [compactLayoutKey, setCompactLayoutKey] = useState<string | null>(null);
   const drag = useRef(null);
   const graphDrag = useRef(null);
-  const resizeDrag = useRef(null);
   const hasInitialLayoutSize = useRef(false);
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 
@@ -875,7 +770,7 @@ export default function DiagramView({
   const layoutSource = layoutSize;
   const layoutDirection = layoutSource.width > layoutSource.height * 1.15 ? "RIGHT" : "DOWN";
 
-  const cardWidthFor = (table) => compactCardWidthWithBadge(table.name, badges?.[table.name]);
+  const cardWidthFor = (table) => compactCardWidth(table.name, badges?.[table.name]);
 
   const layoutKey = JSON.stringify({
     tables: (renderedGroup?.tables || []).map((table) => cardKey(table)),
@@ -942,24 +837,39 @@ export default function DiagramView({
     height: Math.max(boardSize.height, compactLayout?.height || 0),
   };
 
+  // Edges are derived from layout inputs only (not selection), so clicking a card does not recompute or re-render relations.
   // Only edges attached to a moved card are re-routed; every other edge keeps its ELK route, translated to the current pan.
-  const movedKeys = new Set(Object.keys(positions));
-  const edgeRequests: RouteRequest[] = [];
-  relationships.forEach((relation, index) => {
-    const from = tablePositions[relation.from];
-    const to = tablePositions[relation.to];
-    if (!from || !to) return;
-    const touchesMoved = movedKeys.has(relation.from) || movedKeys.has(relation.to);
-    if (!touchesMoved && compactLayout?.edgePaths[`edge-${index}`]) return;
-    const fromSize = cardSizeFor(renderedGroup?.tables.find((table) => cardKey(table) === relation.from));
-    const toSize = cardSizeFor(renderedGroup?.tables.find((table) => cardKey(table) === relation.to));
-    edgeRequests.push({
-      index,
-      from: { key: relation.from, x: from.x, y: from.y, width: fromSize.width, height: fromSize.height },
-      to: { key: relation.to, x: to.x, y: to.y, width: toSize.width, height: toSize.height },
+  const relationEdges = useMemo(() => {
+    const allPositions = { ...layout.positions, ...positions };
+    const panned = (key: string) => {
+      const position = allPositions[key];
+      return position && { x: position.x + graphPan.x, y: position.y + graphPan.y };
+    };
+    const movedKeys = new Set(Object.keys(positions));
+    const requests: RouteRequest[] = [];
+    relationships.forEach((relation, index) => {
+      const from = panned(relation.from);
+      const to = panned(relation.to);
+      if (!from || !to) return;
+      const touchesMoved = movedKeys.has(relation.from) || movedKeys.has(relation.to);
+      if (!touchesMoved && compactLayout?.edgePaths[`edge-${index}`]) return;
+      const fromSize = cardSizeFor(renderedGroup?.tables.find((table) => cardKey(table) === relation.from));
+      const toSize = cardSizeFor(renderedGroup?.tables.find((table) => cardKey(table) === relation.to));
+      requests.push({
+        index,
+        from: { key: relation.from, x: from.x, y: from.y, width: fromSize.width, height: fromSize.height },
+        to: { key: relation.to, x: to.x, y: to.y, width: toSize.width, height: toSize.height },
+      });
     });
-  });
-  const reroutedPaths = routeRelationPaths(edgeRequests);
+    const reroutedPaths = routeRelationPaths(requests);
+    const offset = { x: compactOffsetX + graphPan.x, y: compactOffsetY + graphPan.y };
+    return relationships.flatMap((relation, index) => {
+      if (!panned(relation.from) || !panned(relation.to)) return [];
+      const routedPath = compactLayout?.edgePaths[`edge-${index}`];
+      const path = reroutedPaths.get(index) ?? (routedPath ? translateEdgePath(routedPath, offset) : undefined);
+      return path ? [{ key: `${relation.name}-${index}`, path, manyToMany: Boolean(relation.isManyToMany) }] : [];
+    });
+  }, [layout, positions, graphPan, relationships, renderedGroup, compactLayout, compactOffsetX, compactOffsetY, compactCards, badges]);
 
   // Handlers are stable across renders so memoized cards don't re-render on drag; they read the latest layout from this ref.
   const latest = useRef(null);
@@ -1019,144 +929,10 @@ export default function DiagramView({
   function endGraphDrag(event) {
     if (graphDrag.current?.pointerId === event.pointerId) graphDrag.current = null;
   }
-
-  function renderFieldList(table) {
-    return (
-      <ul className="diagram-column-list">
-        {table.columns.map((column) => (
-          <li key={column.name} title={`${column.name} — ${column.dataType || "unknown type"}`}>
-            <span className="diagram-column-type" title={column.dataType || "unknown type"} aria-label={`Data type: ${column.dataType || "unknown type"}`}>
-              <Icon name={getDataTypeIcon(column.dataType || "String")} size={13} />
-            </span>
-            <span className={`diagram-column-name${column.isPrimaryKey ? " primary" : ""}`}>{column.name}</span>
-            <span className="diagram-column-key primary">
-              {column.isPrimaryKey && <Icon name="key" size={13} />}
-            </span>
-          </li>
-        ))}
-        {table.columns.length === 0 && <li className="diagram-no-columns">No columns</li>}
-      </ul>
-    );
-  }
-
-  function popupRelations(table) {
-    return relationsForTable(table, suppliedRelationships || schema.relationships);
-  }
-
-  function popupWidthFor(table) {
-    return popupSizes[cardKey(table)]?.width || popupDefaultWidth(table);
-  }
-
-  function popupHeightFor(table) {
-    return popupSizes[cardKey(table)]?.height
-      || popupDefaultHeight(table.columns, popupRelations(table).length);
-  }
-
-  // The card is the header only; expanded fields and relations render in a popup below it.
+  // Card size is the header only; expanded fields are not shown on the diagram.
   function cardSizeFor(table) {
     if (compactCards && table) return { width: cardWidthFor(table), height: COMPACT_CARD_HEIGHT };
     return { width: layout.cardWidth, height: COLLAPSED_CARD_HEIGHT };
-  }
-
-  // Popups live outside the clipped board, so they are placed against the visible diagram area.
-  // Candidates are tried in order (below, above, right, left); a popup never overlaps its own card
-  // or the selected card. If no candidate fits, the popup is not rendered.
-  function popupPlacementFor(table, position) {
-    const cardSize = cardSizeFor(table);
-    const width = popupWidthFor(table);
-    const height = popupHeightFor(table) + POPUP_BORDER_HEIGHT;
-    const areaWidth = boardSize.width;
-    const areaHeight = boardSize.height;
-    const cardVisible = position.x < areaWidth && position.y < areaHeight
-      && position.x + cardSize.width > 0 && position.y + cardSize.height > 0;
-    if (!cardVisible) return null;
-
-    const avoid = [toRect(position.x, position.y, cardSize.width, cardSize.height)];
-    const selected = renderedGroup?.tables.find((item) => item.name === selectedTableName);
-    const selectedPosition = selected && tablePositions[cardKey(selected)];
-    if (selectedPosition) {
-      const selectedSize = cardSizeFor(selected);
-      avoid.push(toRect(selectedPosition.x, selectedPosition.y, selectedSize.width, selectedSize.height));
-    }
-
-    const candidates = [
-      { left: position.x, top: position.y + cardSize.height },
-      { left: position.x, top: position.y - height },
-      { left: position.x + cardSize.width, top: position.y },
-      { left: position.x - width, top: position.y },
-    ];
-    for (const candidate of candidates) {
-      const left = Math.max(0, Math.min(candidate.left, areaWidth - width));
-      const top = Math.max(0, Math.min(candidate.top, areaHeight - height));
-      const rect = toRect(left, top, width, height);
-      if (avoid.every((other) => !rectsOverlap(rect, other))) return { left, top, width, height };
-    }
-    return null;
-  }
-
-  function renderPopupSections(table) {
-    const relations = popupRelations(table);
-    const { fieldsHeight, relationsHeight } = splitPopupHeight(popupHeightFor(table), table.columns, relations.length);
-    return (
-      <>
-        <div className="diagram-popup-section diagram-popup-fields" style={{ height: fieldsHeight }}>
-          <div className="diagram-popup-title">Fields</div>
-          {renderFieldList(table)}
-        </div>
-        <div className="diagram-popup-section diagram-popup-relations" style={{ height: relationsHeight }}>
-          <div className="diagram-popup-title">Relations</div>
-          {relations.length === 0
-            ? <div className="diagram-relation-empty">No relations</div>
-            : <ul className="diagram-relation-list">
-              {relations.map((relation, index) => <li key={`${relation.type}-${relation.name}-${index}`} title={`${relation.name} → ${relation.target} (${relation.type})`}>
-                <span className="diagram-relation-type" title={relation.type} aria-label={relation.type}>
-                  <Icon name={relation.icon} size={13} />
-                </span>
-                <span className="diagram-relation-name">{relation.name}</span>
-                <span className="diagram-relation-target">→ {relation.target}</span>
-              </li>)}
-            </ul>}
-        </div>
-      </>
-    );
-  }
-
-  function startResize(event, table) {
-    event.preventDefault();
-    event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    resizeDrag.current = {
-      key: cardKey(table),
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      originWidth: popupWidthFor(table),
-      originHeight: popupHeightFor(table),
-    };
-  }
-
-  function moveResize(event) {
-    if (!resizeDrag.current || resizeDrag.current.pointerId !== event.pointerId) return;
-    const currentResize = resizeDrag.current;
-    const table = renderedGroup?.tables.find((item) => cardKey(item) === currentResize.key);
-    if (!table) return;
-    setPopupSizes((current) => ({
-      ...current,
-      [currentResize.key]: {
-        width: Math.max(
-          popupDefaultWidth(table),
-          currentResize.originWidth + event.clientX - currentResize.startX,
-        ),
-        height: Math.min(
-          popupMaxHeight(table.columns, popupRelations(table).length),
-          Math.max(popupMinHeight(), currentResize.originHeight + event.clientY - currentResize.startY),
-        ),
-      },
-    }));
-  }
-
-  function endResize(event) {
-    if (resizeDrag.current?.pointerId === event.pointerId) resizeDrag.current = null;
   }
 
   const previewTable = useCallback((table) => {
@@ -1170,10 +946,6 @@ export default function DiagramView({
     dispatch(selectDbTable({ name: table.name, schema: table.schema }));
     latest.current.onOpenTable?.(table);
   }, [dispatch]);
-
-  const toggleExpanded = useCallback((key) => {
-    setExpandedTables((current) => (current[key] ? {} : { [key]: true }));
-  }, []);
 
   if (!suppliedTables && (schemaStatus === "loading" || schemaStatus === "idle")) {
     return <div className="diagram-state"><Icon name="schema" size={20} /><span>Loading database relationships…</span></div>;
@@ -1213,29 +985,7 @@ export default function DiagramView({
           onPointerUp={endGraphDrag}
           onPointerCancel={endGraphDrag}
         >
-          <svg className="diagram-relations" width={renderedBoardSize.width} height={renderedBoardSize.height} aria-label="Table relationships">
-            <defs>
-              <marker id="diagram-relation-arrow" markerWidth="5" markerHeight="5" refX="5" refY="2.5" orient="auto">
-                <path d="M0,0 L5,2.5 L0,5 Z" />
-              </marker>
-            </defs>
-            {relationships.map((relation, index) => {
-              const from = tablePositions[relation.from];
-              const to = tablePositions[relation.to];
-              if (!from || !to) return null;
-              const routedPath = compactLayout?.edgePaths[`edge-${index}`];
-              const path = reroutedPaths.get(index)
-                ?? (routedPath ? translateEdgePath(routedPath, { x: compactOffsetX + graphPan.x, y: compactOffsetY + graphPan.y }) : undefined);
-              if (!path) return null;
-              return (
-                <DiagramEdge
-                  key={`${relation.name}-${index}`}
-                  path={path}
-                  manyToMany={Boolean(relation.isManyToMany)}
-                />
-              );
-            })}
-          </svg>
+          <DiagramRelations width={renderedBoardSize.width} height={renderedBoardSize.height} edges={relationEdges} />
           {(renderedGroup?.tables || []).map((table) => {
             const key = cardKey(table);
             const position = tablePositions[key];
@@ -1251,14 +1001,11 @@ export default function DiagramView({
                 width={width}
                 height={height}
                 compact={compactCards}
-                expanded={Boolean(expandedTables[key])}
                 selected={selectedTableName === table.name}
                 status={cardStatus(table.name)}
                 badge={badges?.[table.name]}
-                toggleable={!readOnly}
                 onSelect={readOnly ? noopSelect : selectTable}
                 onPreview={readOnly ? noopSelect : previewTable}
-                onToggleExpand={toggleExpanded}
                 onHeaderPointerDown={startDrag}
                 onHeaderPointerMove={moveDrag}
                 onHeaderPointerUp={endDrag}
@@ -1266,33 +1013,6 @@ export default function DiagramView({
             );
           })}            </div>
           </div>
-          {(renderedGroup?.tables || []).map((table) => {
-            const key = cardKey(table);
-            const position = tablePositions[key];
-            if (!position || !expandedTables[key]) return null;
-            const placement = popupPlacementFor(table, position);
-            if (!placement) return null;
-            return (
-              <div
-                className="diagram-field-popup"
-                key={`${key}-fields`}
-                style={placement}
-                aria-label={`${table.name} fields and relations`}
-                onPointerDown={(event) => event.stopPropagation()}
-              >
-                {renderPopupSections(table)}
-                <button
-                  type="button"
-                  className="diagram-card-resize-handle"
-                  aria-label={`Resize ${table.name} fields`}
-                  onPointerDown={(event) => startResize(event, table)}
-                  onPointerMove={moveResize}
-                  onPointerUp={endResize}
-                  onPointerCancel={endResize}
-                />
-              </div>
-            );
-          })}
         {loading && (
           <div className="diagram-loading-overlay" role="status" aria-label="Loading diagram entities">
             <span className="diagram-loading-icon" aria-hidden="true">

@@ -26,10 +26,19 @@ export const databaseExplorerProjectIdOf = (pathname: string) => {
 // Domain lists per project, kept across MainLayout mounts so page changes don't flash an empty selector.
 const projectDomainsCache = new Map<string, WorkspaceDomain[]>();
 const domainListListeners = new Set<(projectId: string) => void>();
+// A domain created in this session is listed first, ahead of the backend order, for the rest of the session.
+const promotedDomainIds = new Map<string, string>();
 
 // Tells a mounted layout to refetch its domain selector after a domain is created or deleted.
-export function notifyWorkspaceDomainsChanged(projectId: string) {
+export function notifyWorkspaceDomainsChanged(projectId: string, promoteDomainId?: string) {
+  if (promoteDomainId) promotedDomainIds.set(projectId, promoteDomainId);
   domainListListeners.forEach((listener) => listener(projectId));
+}
+
+function orderWorkspaceDomains(projectId: string, domains: WorkspaceDomain[]): WorkspaceDomain[] {
+  const promotedId = promotedDomainIds.get(projectId);
+  if (!promotedId) return domains;
+  return [...domains.filter((domain) => domain.id === promotedId), ...domains.filter((domain) => domain.id !== promotedId)];
 }
 
 type HeaderProps = {
@@ -227,7 +236,7 @@ export default function MainLayout({ view, projects, projectId, domainId, connec
     getProject(projectId)
       .then((details) => {
         if (!active) return;
-        const next = details.domains.map((domain) => ({ id: domain.id, name: domain.name, entityCount: domain.entities.length }));
+        const next = orderWorkspaceDomains(projectId, details.domains.map((domain) => ({ id: domain.id, name: domain.name, entityCount: domain.entities.length })));
         projectDomainsCache.set(projectId, next);
         setDomains(next);
       })

@@ -95,6 +95,10 @@ export function applyWizardToGraph(input: WizardApplyInput): { graph: DomainGrap
         dbColumn: column.name,
         dataType: current?.fields.find((field) => field.dbColumn === column.name)?.dataType ?? toAbstractDataType(column.dataType, column.name),
         isRawSql: false,
+        // Column metadata drives the PK / nullable / identity display and must survive create and re-apply.
+        isPrimaryKey: column.isPrimaryKey === true,
+        isNullable: column.isNullable,
+        isIdentity: column.isIdentity === true,
       }));
     // Fields the wizard does not model (raw SQL expressions) are preserved.
     const unmodeled = (current?.fields ?? []).filter((field) => !field.dbColumn || !columnNames.has(field.dbColumn));

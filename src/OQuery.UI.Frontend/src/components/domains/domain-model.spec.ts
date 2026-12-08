@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { navigableRelationsForEntity, relationsForEntity, type DomainRelation } from "./domain-model";
+import { fieldConstraints, navigableRelationsForEntity, relationsForEntity, type DomainRelation } from "./domain-model";
+
+describe("fieldConstraints", () => {
+  it("reports the primary key, identity and NOT NULL state from database metadata", () => {
+    expect(fieldConstraints({ name: "Id", isPrimaryKey: true, isIdentity: true, hasDefault: true, isNullable: false })).toEqual({
+      primaryKey: true,
+      identity: true,
+      nullable: false,
+      defaultText: null,
+    });
+  });
+
+  it("quotes a string default and marks a non-literal default as DEFAULT", () => {
+    expect(fieldConstraints({ name: "Status", hasDefault: true, defaultValue: "new", isNullable: true }).defaultText).toBe("'new'");
+    expect(fieldConstraints({ name: "CreatedAt", hasDefault: true, defaultValue: null }).defaultText).toBe("DEFAULT");
+  });
+
+  it("leaves nullable unknown for raw SQL fields", () => {
+    expect(fieldConstraints({ name: "Total", isRawSql: true, isNullable: true }).nullable).toBeNull();
+  });
+});
 
 describe("navigableRelationsForEntity", () => {
   it("returns both sides of a self-referencing relation", () => {

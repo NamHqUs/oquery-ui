@@ -38,6 +38,14 @@ type DatabaseSchemaPayload = {
   tables: { schema: string; name: string; columns: { name: string; dataType: string; isPrimaryKey: boolean }[] }[];
 };
 
+// Returns the previous reference while the content is unchanged, so memoized diagram children skip re-rendering on selection.
+function useStableValue<T>(value: T): T {
+  const cache = useRef<{ key: string; value: T } | null>(null);
+  const key = JSON.stringify(value);
+  if (!cache.current || cache.current.key !== key) cache.current = { key, value };
+  return cache.current.value;
+}
+
 function nextEntityName(entities: MetadataEntity[]) {
   const taken = new Set(entities.map((entity) => entity.name.trim().toLowerCase()));
   let name = "NewEntity";
@@ -98,7 +106,10 @@ export default function DomainPage({ route, projects, connectionStatus, provider
             domainId={returnDomainId}
             onCancel={returnToDiagram}
             onApplied={returnToDiagram}
-            onCreated={(newDomainId) => onNavigate(domainDiagramPath(projectId, newDomainId))}
+            onCreated={(newDomainId) => {
+              notifyWorkspaceDomainsChanged(projectId, newDomainId);
+              onNavigate(domainDiagramPath(projectId, newDomainId));
+            }}
           />
         )}
       </MainLayout>
@@ -351,14 +362,14 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   const displayedEntities = working.entities.map((entity) => (draft && entity.name === selectedName ? draft : entity));
   const changedNames = useMemo(() => changedEntityNames(baseline, working), [baseline, working]);
   const schemaChangedNames = useMemo(() => dbSchemaChangedEntityNames(working.entities, databaseTables), [working.entities, databaseTables]);
-  const tables = toDiagramTables(displayedEntities, idOf);
-  const relationships = toDiagramRelationships(displayedEntities, working.relations);
-  const groups = domainOptions.map((option, index) => ({
+  const tables = useStableValue(toDiagramTables(displayedEntities, idOf));
+  const relationships = useStableValue(toDiagramRelationships(displayedEntities, working.relations));
+  const groups = useStableValue(domainOptions.map((option, index) => ({
     id: option.id,
     name: option.name,
     tone: diagramGroupTone(index),
     tables: toDiagramTables(option.id === domainId || (!domainId && option.id === "All") ? displayedEntities : [], idOf),
-  }));
+  })));
   const activeDomain = domainOptions.find((option) => option.id === domainId);
   const entityActions: HeaderAction[] = [
     { key: "remove", label: "Remove entity", icon: "trash", onSelect: removeEntity, disabled: !draft || loading || saving, title: "Remove the selected entity and its relations", className: "domain-action-button danger", danger: true },

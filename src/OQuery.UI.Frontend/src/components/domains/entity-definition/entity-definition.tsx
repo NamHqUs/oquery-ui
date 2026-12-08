@@ -3,9 +3,6 @@ import Icon from "../../shared/icon/icon";
 import { MetadataEntity, type DomainRelation } from "../../domain-model";
 import { EditableEntity } from "./types";
 import FieldsDefinition from "./fields-definition/fields-definition";
-import RelationsDefinition from "./relations-definition/relations-definition";
-import PanelSplitter from "../../shared/panel-splitter/panel-splitter";
-import { useResizablePanel } from "../../../utils/use-resizable-panel";
 import "./entity-definition.css";
 
 type EntityDefinitionProps = {
@@ -23,13 +20,12 @@ type EntityDefinitionProps = {
   onSelectTable?: (table: DatabaseTableOption) => void;
   onSelectRawSql?: () => void;
   compact?: boolean;
-  showFieldsRelationsSplitter?: boolean;
 };
 
 export type DatabaseTableOption = {
   schema: string;
   name: string;
-  columns: { name: string; dataType?: string; isPrimaryKey?: boolean }[];
+  columns: { name: string; dataType?: string; isPrimaryKey?: boolean; isNullable?: boolean; isIdentity?: boolean }[];
 };
 
 export default function EntityDefinition({
@@ -47,11 +43,9 @@ export default function EntityDefinition({
   onSelectTable,
   onSelectRawSql,
   compact = false,
-  showFieldsRelationsSplitter = true,
 }: EntityDefinitionProps) {
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tableSearch, setTableSearch] = useState("");
-  const splitPanel = useResizablePanel("metadata-entity-fields-width", 340, 240, 640);
   const tablePickerRef = useRef<HTMLDivElement>(null);
   const showRawSql = Boolean(draft?.isRawSql);
 
@@ -61,7 +55,7 @@ export default function EntityDefinition({
       `${table.schema} ${table.name}`.toLowerCase().includes(query),
     );
   }, [databaseTables, tableSearch]);
-  const selectedTableColumns = selectedTable?.columns ?? [];
+
   useEffect(() => {
     function handleOutsidePointerDown(event: PointerEvent) {
       if (!tablePickerRef.current?.contains(event.target as Node)) {
@@ -214,36 +208,21 @@ export default function EntityDefinition({
         )}
         </div>
 
-        <div className={`entity-split split-workspace${showFieldsRelationsSplitter ? "" : " entity-split-stacked"}`} style={splitPanel.style}>
-          <div className="entity-fields-pane">
-            <FieldsDefinition
-              fields={draft.fields}
-              selectedTableColumns={selectedTableColumns}
-              allowDataTypeEdit
-              onChange={(fieldsUpdater) =>
-                onDraftChange((entity) => ({
-                  ...entity,
-                  fields: fieldsUpdater(entity.fields),
-                }))
-              }
-            />
-          </div>
-
-          {showFieldsRelationsSplitter && (
-            <PanelSplitter panel={splitPanel} label="fields and relations" collapsible={false} />
-          )}
-
-          <div className="entity-relations-pane">
-            <RelationsDefinition
-              domainRelations={domainRelations}
-              currentEntity={draft}
-              allEntities={allEntities}
-              databaseTables={databaseTables}
-              selectedTable={selectedTable}
-              onRelationsChange={onRelationsChange}
-            />
-          </div>
-        </div>
+        <FieldsDefinition
+          entity={draft}
+          selectedTable={selectedTable}
+          allowDataTypeEdit
+          allEntities={allEntities}
+          databaseTables={databaseTables}
+          domainRelations={domainRelations}
+          onChange={(fieldsUpdater) =>
+            onDraftChange((entity) => ({
+              ...entity,
+              fields: fieldsUpdater(entity.fields),
+            }))
+          }
+          onRelationsChange={onRelationsChange}
+        />
             </fieldset>
           </div>
         </>}
