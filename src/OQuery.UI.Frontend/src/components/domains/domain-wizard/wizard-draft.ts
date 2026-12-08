@@ -1,4 +1,4 @@
-import type { DomainRelation, MetadataEntity } from "../domain-model";
+import { isSameSchema, type DomainRelation, type MetadataEntity } from "../domain-model";
 import type { DomainGraph } from "../domain-draft-slice";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
 import { findEntityNameProblem, findRelationProblem, toAbstractDataType } from "../entity-definition/types";
@@ -16,12 +16,15 @@ export type RelationNames = { lookup: string; collection: string };
 
 export const tableKey = (schema: string | null | undefined, table: string) => `${schema ?? ""}.${table}`;
 export const tableKeyOf = (table: DatabaseTableOption) => tableKey(table.schema, table.name);
+// Identifies a domain entity whose database table is missing, so its decision survives re-renders.
+export const missingEntityKeyOf = (entity: MetadataEntity) => tableKey(entity.schema, entity.dbTable ?? entity.name);
 
 // Maps each database table to the domain entity built from it. An entity without a schema matches by table name.
+// Schemas compare case-insensitively, since saved domains and the database can differ in case (e.g. "main" vs "Main").
 export function tableEntityMap(entities: MetadataEntity[], tables: DatabaseTableOption[]): Map<string, MetadataEntity> {
   const map = new Map<string, MetadataEntity>();
   for (const table of tables) {
-    const entity = entities.find((item) => item.dbTable === table.name && (!item.schema || item.schema === table.schema));
+    const entity = entities.find((item) => item.dbTable === table.name && (!item.schema || isSameSchema(item.schema, table.schema)));
     if (entity) map.set(tableKeyOf(table), entity);
   }
   return map;
@@ -79,6 +82,8 @@ export type WizardDecisions = {
   removedRelations: Set<string>;
   // Database relation keys to add as new relations.
   acceptedRelations: Set<string>;
+  // Missing entity keys (see missingEntityKeyOf) to remove from the domain.
+  removedEntities: Set<string>;
 };
 
 export type WizardDiff = {
@@ -164,17 +169,25 @@ export function computeWizardDiff(input: { graph: DomainGraph; tables: DatabaseT
   const databaseIdentities = new Set(relationships.map(databaseIdentityOf));
   const domainIdentities = new Set<string>();
   const missingRelations: DomainRelation[] = [];
+  // The same relation can be stored twice in the graph; list it once so its row key and decision stay unique.
+  const missingRelationKeys = new Set<string>();
+  const addMissing = (relation: DomainRelation) => {
+    const key = domainRelationKey(relation);
+    if (missingRelationKeys.has(key)) return;
+    missingRelationKeys.add(key);
+    missingRelations.push(relation);
+  };
   for (const relation of graph.relations) {
     if (!isDatabaseBacked(relation.sourceEntity) || !isDatabaseBacked(relation.targetEntity)) continue;
     const source = domainEndpoint(relation.sourceEntity, relation.sourceFields);
     const target = domainEndpoint(relation.targetEntity, relation.targetFields);
     if (!source || !target) {
-      missingRelations.push(relation);
+      addMissing(relation);
       continue;
     }
     const identity = identityOf(source, target);
     domainIdentities.add(identity);
-    if (!databaseIdentities.has(identity)) missingRelations.push(relation);
+    if (!databaseIdentities.has(identity)) addMissing(relation);
   }
   const newRelations = relationships.filter((relationship) =>
     mapped.has(tableKey(relationship.sourceSchema, relationship.sourceTable))
@@ -199,7 +212,7 @@ export type WizardApplyInput = {
 
 // Produces the domain graph after the wizard is applied. Only the in-memory graph changes; nothing is saved.
 // - A table that was deselected removes its entity and every relation that touches it.
-// - Entities the wizard does not manage (no database table, or a table that is not listed) are kept as they are.
+// - Entities the wizard does not manage (no database table, or a table that is not listed) are kept unless removed by a decision.
 // - Relations already in the domain are kept when both entities and their fields still exist, unless removed by a decision.
 // - Foreign keys between the chosen tables become relations unless an equivalent relation already exists or it is not accepted.
 // - An existing field keeps its domain DataType and Nullable unless its change is synced by a decision.
@@ -248,7 +261,7 @@ export function applyWizardToGraph(input: WizardApplyInput): { graph: DomainGrap
   for (const entity of graph.entities) {
     const key = tableKeyByEntity.get(entity);
     if (key === undefined) {
-      entities.push(entity);
+      if (!decisions?.removedEntities.has(missingEntityKeyOf(entity))) entities.push(entity);
       continue;
     }
     const next = built.get(key);

@@ -209,7 +209,7 @@
   color: #f0c674;
 }
 
-.domain-wizard-page .domain-missing-relations {
+.domain-wizard-page .domain-missing-list {
   display: grid;
   gap: 6px;
   margin-bottom: 10px;
@@ -276,10 +276,6 @@
 .domain-wizard-page .domain-relation-preview .domain-relation-row,
 .domain-wizard-page .domain-relation-header {
   grid-template-columns: 1fr 1fr 1fr auto;
-}
-
-.domain-wizard-page .domain-missing-relations .domain-relation-row {
-  grid-template-columns: 1fr auto;
 }
 
 .domain-wizard-page .domain-decision-tick.applied {

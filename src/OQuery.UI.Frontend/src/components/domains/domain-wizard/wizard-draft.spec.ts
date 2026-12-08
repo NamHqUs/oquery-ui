@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DomainRelation, MetadataEntity } from "../domain-model";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
-import { applyWizardToGraph, computeWizardDiff, seedWizardSelection, wizardChangeCounts, type DatabaseRelationship, type WizardApplyInput } from "./wizard-draft";
+import { applyWizardToGraph, computeWizardDiff, missingEntityKeyOf, seedWizardSelection, wizardChangeCounts, type DatabaseRelationship, type WizardApplyInput } from "./wizard-draft";
 
 describe("wizardChangeCounts", () => {
   it("counts added, removed and kept entities against the selection", () => {
@@ -92,6 +92,16 @@ describe("computeWizardDiff", () => {
     expect(diffOf({ entities: [customerEntity, orderEntity], relations: [domainRelation] })).toEqual(emptyDiff);
   });
 
+  it("matches an entity to its table when the schema differs only by case", () => {
+    const diff = computeWizardDiff({
+      graph: { entities: [typedEntity({ ...customerEntity, schema: "main", dbTable: "Users" })], relations: [] },
+      tables: typedTables([{ ...customers, schema: "Main", name: "Users" }]),
+      relationships: [],
+    });
+    expect(diff.missingEntities).toEqual([]);
+    expect(diff.newTables).toEqual([]);
+  });
+
   it("reports database tables without an entity as new, without adding them", () => {
     const diff = diffOf({ entities: [customerEntity, orderEntity], relations: [domainRelation] }, [foreignKey], [products]);
     expect(diff.newTables.map((table) => table.name)).toEqual(["Products"]);
@@ -103,6 +113,19 @@ describe("computeWizardDiff", () => {
     const diff = diffOf({ entities: [broken, orderEntity, ghost], relations: [] });
     expect(diff.missingEntities.map((entity) => entity.name)).toEqual(["Ghost"]);
     expect(diff.missingFields).toEqual([{ entity: "Customer", field: "Legacy", dbColumn: "LegacyCode" }]);
+  });
+
+  it("removes a missing entity only when its removal is applied", () => {
+    const ghost: MetadataEntity = { name: "Ghost", schema: "dbo", dbTable: "Ghosts", rawSql: "Ghosts", fields: [] };
+    const graph = { entities: [customerEntity, orderEntity, ghost], relations: [] };
+    const base = { graph, tables, chosen: tables, relationships: [], excludedColumns: {}, entityName: (table: DatabaseTableOption) => table.name, fieldName: (_table: DatabaseTableOption, column: string) => column, relationNames: () => ({ lookup: "", collection: "" }) };
+    const decisions = (removedEntities: string[]) => ({ syncedFields: new Set<string>(), removedRelations: new Set<string>(), acceptedRelations: new Set<string>(), removedEntities: new Set(removedEntities) });
+
+    const kept = applyWizardToGraph({ ...base, decisions: decisions([]) });
+    expect("graph" in kept && kept.graph.entities.map((entity) => entity.name)).toContain("Ghost");
+
+    const removed = applyWizardToGraph({ ...base, decisions: decisions([missingEntityKeyOf(ghost)]) });
+    expect("graph" in removed && removed.graph.entities.map((entity) => entity.name)).not.toContain("Ghost");
   });
 
   it("reports DataType and Nullable differences between the domain field and the database column", () => {
@@ -146,10 +169,10 @@ describe("computeWizardDiff", () => {
       return result.graph.entities.find((entity) => entity.fields.some((field) => field.dbColumn === "Name"))?.fields.find((field) => field.dbColumn === "Name");
     };
 
-    const pending = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(), removedRelations: new Set(), acceptedRelations: new Set() } }));
+    const pending = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(), removedRelations: new Set(), acceptedRelations: new Set(), removedEntities: new Set() } }));
     expect(pending).toMatchObject({ dataType: "Number", isNullable: false });
 
-    const applied = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(["dbo.Customers|Name"]), removedRelations: new Set(), acceptedRelations: new Set() } }));
+    const applied = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(["dbo.Customers|Name"]), removedRelations: new Set(), acceptedRelations: new Set(), removedEntities: new Set() } }));
     expect(applied).toMatchObject({ dataType: "String", isNullable: true });
   });
 
@@ -172,6 +195,11 @@ describe("computeWizardDiff", () => {
 
     const unmodeled = diffOf({ entities: [customerEntity, orderEntity], relations: [] });
     expect(unmodeled.newRelations).toEqual([foreignKey]);
+  });
+
+  it("lists a missing relation once even when the graph stores it twice", () => {
+    const diff = diffOf({ entities: [customerEntity, orderEntity], relations: [domainRelation, { ...domainRelation }] }, []);
+    expect(diff.missingRelations).toEqual([domainRelation]);
   });
 });
 
