@@ -85,9 +85,10 @@ const describeEnds = (source: string, sourceColumns: string[], target: string, t
 const describeDomainRelation = (relation: DomainRelation) =>
   describeEnds(relation.sourceEntity, relation.sourceFields, relation.targetEntity, relation.targetFields);
 const describeFieldChange = (change: FieldChange) => {
+  const yesNo = (value: boolean) => (value ? "Yes" : "No");
   const parts = [
     change.dataType && `DataType ${change.dataType.from || "none"} → ${change.dataType.to}`,
-    change.nullable && `Nullable ${String(change.nullable.from ?? "unknown")} → ${String(change.nullable.to ?? "unknown")}`,
+    change.required && `Required ${yesNo(change.required.from)} → ${yesNo(change.required.to)}`,
   ].filter((part): part is string => Boolean(part));
   return `${change.entity}.${change.field}: ${parts.join(", ")}`;
 };
@@ -190,9 +191,10 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     if (database.connectionStatus === "idle") void dispatch(fetchDbProvider());
   }, [database.connectionStatus, dispatch]);
 
+  // Forced on every visit: the database can change outside the app, and the cached schema would hide it.
   useEffect(() => {
-    if (connected && database.schemaStatus === "idle") void dispatch(fetchDbSchema());
-  }, [connected, database.schemaStatus, dispatch]);
+    if (connected) void dispatch(fetchDbSchema({ force: true }));
+  }, [connected, dispatch]);
 
   useEffect(() => {
     if (mode !== "edit") return;

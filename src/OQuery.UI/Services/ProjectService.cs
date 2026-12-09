@@ -3,14 +3,12 @@ using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Repositories;
 using OQuery.UI.Abstracts.Services;
 using OQuery;
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace OQuery.UI.Services;
 
-public sealed partial class ProjectService(
+public sealed class ProjectService(
     IProjectRepository repository,
     IUserSectionManager userSectionManager,
     IDatabaseService databaseService,
@@ -487,39 +485,10 @@ public sealed partial class ProjectService(
         return new Field(column.Name, column.Name, dataType)
         {
             IsRequired = !column.IsNullable && !hasDefault,
-            IsNullable = column.IsNullable,
             IsPrimaryKey = column.IsPrimaryKey,
-            HasDefault = hasDefault,
             IsIdentity = column.IsIdentity,
-            DefaultValue = ParseDefaultValue(column.DefaultExpression, dataType),
             NumericKind = dataType == DataType.Number ? ToNumericKind(column.DataType) : NumericKind.None,
         };
-    }
-
-    /// <summary>Returns the value of a simple literal default such as <c>((0))</c> or <c>('abc')</c>; expressions such as <c>getdate()</c> yield null.</summary>
-    internal static object? ParseDefaultValue(string? expression, DataType dataType)
-    {
-        if (string.IsNullOrWhiteSpace(expression))
-            return null;
-
-        var literal = expression.Trim();
-        while (literal.Length >= 2 && literal[0] == '(' && literal[^1] == ')')
-            literal = literal[1..^1].Trim();
-
-        var quoted = QuotedLiteral().Match(literal);
-        if (quoted.Success)
-        {
-            var text = quoted.Groups["text"].Value.Replace("''", "'", StringComparison.Ordinal);
-            if (dataType == DataType.Number)
-                return decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
-            return dataType == DataType.Boolean ? null : text;
-        }
-
-        if (dataType == DataType.Boolean && literal is "0" or "1")
-            return literal == "1";
-        if (dataType == DataType.Number && decimal.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out var numeric))
-            return numeric;
-        return null;
     }
 
     private static NumericKind ToNumericKind(string databaseType)
@@ -530,9 +499,6 @@ public sealed partial class ProjectService(
             "float" or "real" or "double" => NumericKind.Float,
             _ => NumericKind.None,
         };
-
-    [GeneratedRegex("^N?'(?<text>(?:[^']|'')*)'$")]
-    private static partial Regex QuotedLiteral();
 
     private static DataType ToDataType(string databaseType, string columnName)
     {

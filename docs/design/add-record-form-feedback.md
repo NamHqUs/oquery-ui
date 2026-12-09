@@ -6,6 +6,7 @@
 |---|---|
 | `ProjectServiceTests` (`src/OQuery.UI.Api.UnitTest`), includes `CreateFromDatabaseDerivesRequiredDefaultsIdentityAndNumericKind` | 10/10 pass |
 | `grid-add-record.spec.ts` (required split, defaults, validation, insert text) | 12/12 pass |
+| `wizard-draft.spec.ts` (wizard derives `isRequired` from NOT NULL, default, and identity columns; Sellers-style table) | 32/32 pass across wizard and add-record specs; `vite build` passes |
 | `npx vite build` (`src/OQuery.UI.Frontend`) | Builds |
 | Type check of changed files (ad-hoc `tsc`, no project tsconfig) | No errors in `grid-add-record*.ts`, `grid-types.ts`, grid menu, grid view, grid state, detail section |
 | Backend metadata | Committed in `oquery` submodule (`0df84b5`) |
@@ -30,7 +31,7 @@ Known pre-existing type errors remain in `oquery-inline-zones.ts` (`cached`, `co
 
 ## Manual test script
 
-1. Re-create a domain from a SQL Server database. Confirm `isRequired`, `hasDefault`, `isIdentity`, and `numericKind` are set on fields (for example, `User.Name` NOT NULL, `User.Id` identity).
+1. Re-create a domain from a SQL Server database. Confirm `isRequired`, `isIdentity`, and `numericKind` are set on fields (for example, `User.Name` NOT NULL, `User.Id` identity).
 2. Open a grid for `User` and choose `...` > **Add new...**. The form opens under the grid with no popup. The header shows the entity name, and **Insert** sits in the detail head. The head keeps its height when the bottom splitter is dragged; it must not squeeze. The grid toolbar has no search box.
 3. Check the **Required** section lists only NOT NULL fields without defaults. The **Optional** section lists the rest. Click each group heading to collapse and expand it (`aria-expanded` toggles). The "Blank saves NULL" note appears once, at the top of the body.
 4. Submit with a required field blank. Expect the field to highlight and the status line to show an error. Nothing is sent.

@@ -44,18 +44,15 @@ export function toEntityPayload(entity: MetadataEntity) {
     dbTable: entity.dbTable || entity.rawSql || entity.name,
     rawSql: entity.rawSql || entity.name,
     isRawSql: entity.isRawSql ?? false,
-  // isIdentity/hasDefault/isRequired/isPrimaryKey/isNullable are read-only metadata from the database; they are sent back so saving keeps them.
+  // isIdentity/isRequired/isPrimaryKey are read-only metadata from the database; they are sent back so saving keeps them.
     fields: entity.fields.map((field) => ({
       name: field.name,
       dbColumn: field.dbColumn,
       dataType: field.dataType,
       isRawSql: field.isRawSql,
       isRequired: field.isRequired,
-      isNullable: field.isNullable,
       isPrimaryKey: field.isPrimaryKey,
       isIdentity: field.isIdentity,
-      hasDefault: field.hasDefault,
-      defaultValue: field.defaultValue,
       numericKind: field.numericKind,
     })),
   };

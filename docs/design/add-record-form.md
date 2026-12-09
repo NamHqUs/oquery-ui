@@ -34,20 +34,19 @@ The result grid's `...` overflow menu gets a working **Add new...** item. It ope
 
 | Property | Meaning |
 |---|---|
-| `IsRequired` | NOT NULL and no database default. Set by `ProjectService.BuildMainDomain`. |
-| `DefaultValue` | Literal default only (number, boolean, quoted text, date). Null for expressions. |
-| `HasDefault` | Any database default, including identity and expressions. Blank fields with `HasDefault` are omitted from the insert. |
-| `IsIdentity` | Auto-generated identity column. Implies `HasDefault`. |
+| `IsRequired` | NOT NULL and no database default (`DefaultExpression` or identity). Set by `ProjectService.ToField` and, for wizard-created domains, by `wizard-draft.ts` `buildEntity` from the same rule. |
+| `IsIdentity` | Auto-generated identity column. |
 | `NumericKind` | Derived from the database type name for Number fields. |
+
+The domain `Field` carries no nullability, default value, or `HasDefault`. Nullability is read only from the database column during domain creation and is reflected only through `IsRequired`.
 
 `DatabaseColumn` (submodule `oquery/src/OQuery.Abstracts/Database/DatabaseSchema.cs`) gets `DefaultExpression` (raw database default text, nullable) and `IsIdentity`. Each `DbSchemaLoader` SQL query returns both. Fields are optional trailing constructor parameters, so existing callers still compile.
 
 Rules for a blank value on insert:
 
-1. Required field, blank: validation error. Required fields never have a default.
-2. Optional field with `HasDefault`, blank: omitted from the header, so the database default or identity applies.
-3. Optional nullable field without a default, blank: explicit `null`.
-4. Any field with a value: written as an OQuery literal, validated first.
+1. Required field, blank: validation error.
+2. Optional field, blank: omitted from the header, so the database applies its default, identity, or NULL.
+3. Any field with a value: written as an OQuery literal, validated first.
 
 ## Insert text
 
@@ -69,7 +68,7 @@ Frontend validation runs on Insert, before anything is sent to the server, and t
 - Number kind: integer, decimal, or float format.
 - Datetime: a parseable date, with or without a time.
 - Single line: text with a line break is rejected, because a line break would split the row.
-- Nullable: a blank optional field is written as `null`, so it needs no check.
+- Optional: a blank optional field is omitted, so it needs no check.
 
 The engine remains the source of truth for constraint and type errors, and its message is shown in the form summary.
 
@@ -112,5 +111,5 @@ The zone owns the pick chain (`LookupChain.pick`). It writes the draft and rebui
 
 ## Known gaps
 
-- Domains saved before this change have no `HasDefault`, `IsIdentity`, or `IsRequired`. Their fields behave as optional until the domain is re-created from the database.
+- Domains saved before this change have no `IsIdentity` or `IsRequired`. Their fields behave as optional until the domain is re-created from the database or re-saved through the domain wizard (the wizard now writes these flags).
 - Dialects whose schema loaders cannot read defaults return null for `DefaultExpression`. Those fields become optional with no default.

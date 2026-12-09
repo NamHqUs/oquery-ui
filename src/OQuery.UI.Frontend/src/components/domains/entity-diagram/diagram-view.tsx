@@ -13,7 +13,7 @@ export type DiagramTable = {
   name: string;
   dbTable?: string | null;
   isRawSql?: boolean;
-  columns: { name: string; dataType: string; isPrimaryKey: boolean; isIdentity?: boolean; isNullable?: boolean | null; defaultText?: string | null }[];
+  columns: { name: string; dataType: string; isPrimaryKey: boolean; isIdentity?: boolean }[];
 };
 export type DiagramGroupTone = "revenue" | "customer" | "product" | "finance" | "custom";
 export type DiagramRelationship = {

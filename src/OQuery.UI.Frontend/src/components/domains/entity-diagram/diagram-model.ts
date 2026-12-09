@@ -56,8 +56,6 @@ export function toDiagramTables(metadata: MetadataEntity[], idOf?: (name: string
         dataType: field.dataType || "String",
         isPrimaryKey: constraints.primaryKey,
         isIdentity: constraints.identity,
-        isNullable: constraints.nullable,
-        defaultText: constraints.defaultText,
       };
     }),
   }));

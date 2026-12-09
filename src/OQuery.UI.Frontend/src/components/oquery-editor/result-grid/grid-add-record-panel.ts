@@ -24,11 +24,6 @@ export type AddRecordPanelOptions = {
   onClose: () => void;
 };
 
-function defaultPlaceholderOf(field: AddRecordField): string | undefined {
-  if (!field.hasDefault) return undefined;
-  return field.defaultText !== null ? `Default: ${field.defaultText}` : "Set by the database";
-}
-
 function optionOf(value: string, text: string): HTMLOptionElement {
   const option = document.createElement("option");
   option.value = value;
@@ -90,7 +85,7 @@ export function buildAddRecordPanel(options: AddRecordPanelOptions): DetailSecti
     let control: HTMLElement;
     if (field.dataType === "boolean" && !field.lookup) {
       const select = document.createElement("select");
-      const blank = field.required ? "Choose…" : field.hasDefault ? "Default" : "Not set";
+      const blank = field.required ? "Choose…" : "Not set";
       select.append(optionOf("", blank), optionOf("true", "True"), optionOf("false", "False"));
       select.value = options.values[field.name] ?? "";
       select.addEventListener("change", () => setValue(field, select.value));
@@ -102,7 +97,7 @@ export function buildAddRecordPanel(options: AddRecordPanelOptions): DetailSecti
       input.inputMode = field.dataType === "number" ? "decimal" : "text";
       input.autocomplete = "off";
       input.spellcheck = false;
-      input.placeholder = defaultPlaceholderOf(field) ?? "";
+      input.placeholder = "";
       inputs.set(field.name, input);
       if (field.lookup) {
         // A lookup value only comes from picking a row, so the input is read-only and shows `<key> - <cell value>`.

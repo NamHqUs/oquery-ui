@@ -3,7 +3,7 @@ import { isEntityNameMismatch, getFieldSchemaMismatch, isRelationColumnMismatch,
 import type { EditableField } from "./types";
 import type { DatabaseRelationship } from "../domain-wizard/wizard-draft";
 
-const idColumn = { name: "Id", dataType: "int", isNullable: false };
+const idColumn = { name: "Id", dataType: "int" };
 
 const employeeForeignKey: DatabaseRelationship = {
   name: "FK_Employee_Manager",
@@ -77,12 +77,5 @@ describe("getFieldSchemaMismatch", () => {
     const field = { name: "Id", dataType: "number" } as EditableField;
     expect(getFieldSchemaMismatch(field, idColumn, true).dataType).toBe(false);
     expect(getFieldSchemaMismatch({ ...field, dataType: "String" }, idColumn, true).dataType).toBe(true);
-  });
-
-  it("flags nullable only when both the stored and database flags are known and differ", () => {
-    const field = { name: "Id", dataType: "Number", isNullable: true } as EditableField;
-    expect(getFieldSchemaMismatch(field, idColumn, true).nullable).toBe(true);
-    expect(getFieldSchemaMismatch({ ...field, isNullable: undefined }, idColumn, true).nullable).toBe(false);
-    expect(getFieldSchemaMismatch(field, { ...idColumn, isNullable: null }, true).nullable).toBe(false);
   });
 });

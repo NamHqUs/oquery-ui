@@ -77,7 +77,7 @@ describe("computeWizardDiff", () => {
     fields: entity.fields.map((field) => ({
       ...field,
       dataType: field.dataType ?? (field.dbColumn === "Id" || field.dbColumn === "CustomerId" ? "Number" : "String"),
-      isNullable: field.isNullable ?? false,
+      isRequired: field.isRequired ?? true,
     })),
   });
   const typedTables = (list: DatabaseTableOption[]) => list.map((table) => ({ ...table, columns: table.columns.map((column) => ({ ...column, isNullable: column.isNullable ?? false })) }));
@@ -100,6 +100,22 @@ describe("computeWizardDiff", () => {
     });
     expect(diff.missingEntities).toEqual([]);
     expect(diff.newTables).toEqual([]);
+  });
+
+  it("reports a new self-referencing foreign key on a mapped table", () => {
+    const employees: DatabaseTableOption = {
+      schema: "Main",
+      name: "Employees",
+      columns: [{ name: "Id", dataType: "int", isPrimaryKey: true }, { name: "ManagerId", dataType: "int", isPrimaryKey: false, isNullable: true }],
+    };
+    const sellers: MetadataEntity = { name: "Sellers", schema: "main", dbTable: "Employees", rawSql: "Employees", fields: [{ name: "Id", dbColumn: "Id" }, { name: "ManagerId", dbColumn: "ManagerId" }] };
+    const selfKey: DatabaseRelationship = {
+      name: "FK__Employees__ManagerId",
+      sourceSchema: "Main", sourceTable: "Employees", sourceColumns: ["ManagerId"],
+      targetSchema: "Main", targetTable: "Employees", targetColumns: ["Id"],
+    };
+    const diff = computeWizardDiff({ graph: { entities: [sellers], relations: [] }, tables: typedTables([employees]), relationships: [selfKey] });
+    expect(diff.newRelations).toEqual([selfKey]);
   });
 
   it("reports database tables without an entity as new, without adding them", () => {
@@ -128,7 +144,7 @@ describe("computeWizardDiff", () => {
     expect("graph" in removed && removed.graph.entities.map((entity) => entity.name)).not.toContain("Ghost");
   });
 
-  it("reports DataType and Nullable differences between the domain field and the database column", () => {
+  it("reports DataType differences between the domain field and the database column", () => {
     const nullableName: DatabaseTableOption = {
       schema: "dbo",
       name: "Customers",
@@ -136,15 +152,15 @@ describe("computeWizardDiff", () => {
     };
     const domainCustomer: MetadataEntity = {
       ...customerEntity,
-      fields: [{ name: "Id", dbColumn: "Id", dataType: "Number", isNullable: false }, { name: "Name", dbColumn: "Name", dataType: "Number", isNullable: false }],
+      fields: [{ name: "Id", dbColumn: "Id", dataType: "Number", isRequired: true }, { name: "Name", dbColumn: "Name", dataType: "Number", isRequired: false }],
     };
     const diff = computeWizardDiff({ graph: { entities: [domainCustomer, typedEntity(orderEntity)], relations: [domainRelation] }, tables: typedTables([nullableName, orders]), relationships: [foreignKey] });
     expect(diff.fieldChanges).toEqual([
-      { key: "dbo.Customers|Name", entity: "Customer", field: "Name", dbColumn: "Name", dataType: { from: "Number", to: "String" }, nullable: { from: false, to: true } },
+      { key: "dbo.Customers|Name", entity: "Customer", field: "Name", dbColumn: "Name", dataType: { from: "Number", to: "String" } },
     ]);
   });
 
-  it("keeps the domain DataType and Nullable of a field until its change is applied", () => {
+  it("reports Required differences between the domain field and the database column", () => {
     const nullableName: DatabaseTableOption = {
       schema: "dbo",
       name: "Customers",
@@ -152,7 +168,23 @@ describe("computeWizardDiff", () => {
     };
     const domainCustomer: MetadataEntity = {
       ...customerEntity,
-      fields: [{ name: "Id", dbColumn: "Id", dataType: "Number", isNullable: false }, { name: "Name", dbColumn: "Name", dataType: "Number", isNullable: false }],
+      fields: [{ name: "Id", dbColumn: "Id", dataType: "Number", isRequired: true }, { name: "Name", dbColumn: "Name", dataType: "String", isRequired: true }],
+    };
+    const diff = computeWizardDiff({ graph: { entities: [domainCustomer, typedEntity(orderEntity)], relations: [domainRelation] }, tables: typedTables([nullableName, orders]), relationships: [foreignKey] });
+    expect(diff.fieldChanges).toEqual([
+      { key: "dbo.Customers|Name", entity: "Customer", field: "Name", dbColumn: "Name", required: { from: true, to: false } },
+    ]);
+  });
+
+  it("takes the database Required flag only when the Required change is applied", () => {
+    const nullableName: DatabaseTableOption = {
+      schema: "dbo",
+      name: "Customers",
+      columns: [{ name: "Id", dataType: "int", isPrimaryKey: true, isNullable: false }, { name: "Name", dataType: "nvarchar", isPrimaryKey: false, isNullable: true }],
+    };
+    const domainCustomer: MetadataEntity = {
+      ...customerEntity,
+      fields: [{ name: "Id", dbColumn: "Id", dataType: "Number", isRequired: true }, { name: "Name", dbColumn: "Name", dataType: "String", isRequired: true }],
     };
     const input = {
       graph: { entities: [domainCustomer, typedEntity(orderEntity)], relations: [domainRelation] },
@@ -170,10 +202,42 @@ describe("computeWizardDiff", () => {
     };
 
     const pending = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(), removedRelations: new Set(), acceptedRelations: new Set(), removedEntities: new Set() } }));
-    expect(pending).toMatchObject({ dataType: "Number", isNullable: false });
+    expect(pending).toMatchObject({ isRequired: true });
 
     const applied = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(["dbo.Customers|Name"]), removedRelations: new Set(), acceptedRelations: new Set(), removedEntities: new Set() } }));
-    expect(applied).toMatchObject({ dataType: "String", isNullable: true });
+    expect(applied).toMatchObject({ isRequired: false });
+  });
+
+  it("keeps the domain DataType of a field until its change is applied", () => {
+    const nullableName: DatabaseTableOption = {
+      schema: "dbo",
+      name: "Customers",
+      columns: [{ name: "Id", dataType: "int", isPrimaryKey: true, isNullable: false }, { name: "Name", dataType: "nvarchar", isPrimaryKey: false, isNullable: true }],
+    };
+    const domainCustomer: MetadataEntity = {
+      ...customerEntity,
+      fields: [{ name: "Id", dbColumn: "Id", dataType: "Number" }, { name: "Name", dbColumn: "Name", dataType: "Number" }],
+    };
+    const input = {
+      graph: { entities: [domainCustomer, typedEntity(orderEntity)], relations: [domainRelation] },
+      tables: typedTables([nullableName, orders]),
+      chosen: typedTables([nullableName, orders]),
+      relationships: [foreignKey],
+      excludedColumns: {},
+      entityName: (table: DatabaseTableOption) => table.name,
+      fieldName: (_table: DatabaseTableOption, column: string) => column,
+      relationNames: () => ({ lookup: "Customer", collection: "Orders" }),
+    };
+    const nameFieldOf = (result: ReturnType<typeof applyWizardToGraph>) => {
+      if (!("graph" in result)) throw new Error(result.error);
+      return result.graph.entities.find((entity) => entity.fields.some((field) => field.dbColumn === "Name"))?.fields.find((field) => field.dbColumn === "Name");
+    };
+
+    const pending = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(), removedRelations: new Set(), acceptedRelations: new Set(), removedEntities: new Set() } }));
+    expect(pending).toMatchObject({ dataType: "Number" });
+
+    const applied = nameFieldOf(applyWizardToGraph({ ...input, decisions: { syncedFields: new Set(["dbo.Customers|Name"]), removedRelations: new Set(), acceptedRelations: new Set(), removedEntities: new Set() } }));
+    expect(applied).toMatchObject({ dataType: "String" });
   });
 
   it("reports database columns the entity does not map yet as new, without adding them", () => {
@@ -212,7 +276,7 @@ describe("applyWizardToGraph DataType sync", () => {
 });
 
 describe("domain wizard create mode", () => {
-  it("carries primary key, nullable and identity flags from the database columns into new fields", () => {
+  it("carries primary key, identity and required flags from the database columns into new fields", () => {
     const withFlags: DatabaseTableOption = {
       schema: "dbo",
       name: "Employees",
@@ -234,8 +298,39 @@ describe("domain wizard create mode", () => {
     });
 
     expect("graph" in result && result.graph.entities[0].fields).toEqual([
-      expect.objectContaining({ name: "Id", isPrimaryKey: true, isNullable: false, isIdentity: true }),
-      expect.objectContaining({ name: "ManagerId", isPrimaryKey: false, isNullable: true, isIdentity: false }),
+      expect.objectContaining({ name: "Id", isPrimaryKey: true, isIdentity: true }),
+      expect.objectContaining({ name: "ManagerId", isPrimaryKey: false, isIdentity: false }),
+    ]);
+  });
+
+  it("marks a field required only when it is NOT NULL and has no default or identity", () => {
+    const sellers: DatabaseTableOption = {
+      schema: "dbo",
+      name: "Sellers",
+      columns: [
+        { name: "Id", dataType: "int", isPrimaryKey: true, isNullable: false, isIdentity: true },
+        { name: "Name", dataType: "nvarchar", isPrimaryKey: false, isNullable: false },
+        { name: "Status", dataType: "nvarchar", isPrimaryKey: false, isNullable: false, defaultExpression: "('new')" },
+        { name: "ManagerId", dataType: "int", isPrimaryKey: false, isNullable: true },
+      ],
+    };
+
+    const result = applyWizardToGraph({
+      graph: { entities: [], relations: [] },
+      tables: [sellers],
+      chosen: [sellers],
+      relationships: [],
+      excludedColumns: {},
+      entityName: () => "Seller",
+      fieldName: (_table, column) => column,
+      relationNames: () => ({ lookup: "", collection: "" }),
+    });
+
+    expect("graph" in result && result.graph.entities[0].fields.map(({ name, isRequired }) => ({ name, isRequired }))).toEqual([
+      { name: "Id", isRequired: false },
+      { name: "Name", isRequired: true },
+      { name: "Status", isRequired: false },
+      { name: "ManagerId", isRequired: false },
     ]);
   });
 });

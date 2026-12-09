@@ -28,7 +28,7 @@ type EntityDefinitionProps = {
 export type DatabaseTableOption = {
   schema: string;
   name: string;
-  columns: { name: string; dataType?: string; isPrimaryKey?: boolean; isNullable?: boolean; isIdentity?: boolean }[];
+  columns: { name: string; dataType?: string; isPrimaryKey?: boolean; isNullable?: boolean; isIdentity?: boolean; defaultExpression?: string | null }[];
 };
 
 export default function EntityDefinition({

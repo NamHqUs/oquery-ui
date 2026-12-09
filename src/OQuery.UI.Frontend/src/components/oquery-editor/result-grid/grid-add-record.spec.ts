@@ -3,7 +3,6 @@ import type { MetadataField } from "../../domains/domain-model";
 import {
   addRecordErrors,
   addRecordFieldsOf,
-  defaultTextOf,
   insertTextOf,
   partitionAddRecordFields,
   validateAddRecordValue,
@@ -16,24 +15,22 @@ const field = (overrides: Partial<AddRecordField>): AddRecordField => ({
   control: "text",
   numericKind: "none",
   required: false,
-  hasDefault: false,
-  defaultText: null,
   ...overrides,
 });
 
 describe("addRecordFieldsOf", () => {
-  it("drops identity and raw SQL fields and keeps the metadata flags", () => {
+  it("drops identity and raw SQL fields and keeps the required flag", () => {
     const fields: MetadataField[] = [
-      { name: "Id", dataType: "Number", isIdentity: true, hasDefault: true, isRequired: false },
+      { name: "Id", dataType: "Number", isIdentity: true, isRequired: false },
       { name: "Computed", dataType: "Text", isRawSql: true },
-      { name: "Name", dataType: "String", isRequired: true, hasDefault: false },
-      { name: "Status", dataType: "String", isRequired: false, hasDefault: true, defaultValue: "new" },
+      { name: "Name", dataType: "String", isRequired: true },
+      { name: "Status", dataType: "String", isRequired: false },
     ];
 
     const result = addRecordFieldsOf(fields, () => undefined);
 
     expect(result.map((item) => item.name)).toEqual(["Name", "Status"]);
-    expect(result[1]).toMatchObject({ required: false, hasDefault: true, defaultText: "new" });
+    expect(result[1]).toMatchObject({ required: false });
   });
 
   it("reads the data type and numeric kind as names or numbers", () => {
@@ -92,10 +89,10 @@ describe("validateAddRecordValue", () => {
 });
 
 describe("insertTextOf", () => {
-  it("leaves out a blank field that has a default", () => {
+  it("leaves out a blank optional field so the database supplies it", () => {
     const fields = [
       field({ name: "Name", required: true }),
-      field({ name: "Status", hasDefault: true }),
+      field({ name: "Status" }),
     ];
 
     const text = insertTextOf("User", fields, { Name: "Ann", Status: "" });
@@ -103,20 +100,20 @@ describe("insertTextOf", () => {
     expect(text).toBe("User: Name\n  Insert\n    'Ann'");
   });
 
-  it("writes a blank optional field as null and escapes quotes", () => {
+  it("omits a blank optional field while writing the filled ones and escapes quotes", () => {
     const fields = [
       field({ name: "Name", required: true }),
       field({ name: "Note", dataType: "text" }),
       field({ name: "Age", dataType: "number", numericKind: "integer" }),
     ];
 
-    const text = insertTextOf("User", fields, { Name: "O'Brien", Note: "", Age: "34" });
+    const text = insertTextOf("User", fields, { Name: "O'Brien", Note: "x", Age: "" });
 
-    expect(text).toBe("User: Name, Note, Age\n  Insert\n    'O''Brien', null, 34");
+    expect(text).toBe("User: Name, Note\n  Insert\n    'O''Brien', 'x'");
   });
 
   it("returns null when every field would be left to its default", () => {
-    expect(insertTextOf("User", [field({ hasDefault: true })], { Name: "" })).toBeNull();
+    expect(insertTextOf("User", [field({})], { Name: "" })).toBeNull();
   });
 });
 
@@ -132,12 +129,5 @@ describe("addRecordErrors and partitionAddRecordFields", () => {
       Age: "Enter a whole number",
     });
     expect(partitionAddRecordFields(fields).required.map((item) => item.name)).toEqual(["Name"]);
-  });
-});
-
-describe("defaultTextOf", () => {
-  it("returns null for a computed default", () => {
-    expect(defaultTextOf(null)).toBeNull();
-    expect(defaultTextOf(true)).toBe("true");
   });
 });

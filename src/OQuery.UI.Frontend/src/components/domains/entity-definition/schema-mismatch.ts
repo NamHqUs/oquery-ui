@@ -2,13 +2,13 @@ import { isSameSchema } from "../domain-model";
 import type { DatabaseRelationship } from "../domain-wizard/wizard-draft";
 import { toAbstractDataType, type EditableField } from "./types";
 
-export type SchemaColumn = { name: string; dataType?: string; isNullable?: boolean | null };
+export type SchemaColumn = { name: string; dataType?: string };
 
 export type ForeignKeySide = { schema?: string | null; table: string; columns: string[] };
 
-export type FieldSchemaMismatch = { name: boolean; dataType: boolean; nullable: boolean };
+export type FieldSchemaMismatch = { name: boolean; dataType: boolean };
 
-const noFieldMismatch: FieldSchemaMismatch = { name: false, dataType: false, nullable: false };
+const noFieldMismatch: FieldSchemaMismatch = { name: false, dataType: false };
 
 export function isEntityNameMismatch(entityName: string, table?: { name: string }): boolean {
   if (!table) return false;
@@ -64,11 +64,9 @@ export function getFieldSchemaMismatch(
 
   const storedDataType = (field.dataType || "String").trim().toLowerCase();
   const databaseDataType = toAbstractDataType(column.dataType, column.name).toLowerCase();
-  const nullableKnown = typeof field.isNullable === "boolean" && typeof column.isNullable === "boolean";
 
   return {
     name: field.name.trim().toLowerCase() !== column.name.trim().toLowerCase(),
     dataType: storedDataType !== databaseDataType,
-    nullable: nullableKnown && field.isNullable !== column.isNullable,
   };
 }

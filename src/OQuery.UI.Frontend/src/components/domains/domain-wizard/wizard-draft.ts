@@ -71,12 +71,18 @@ export type FieldChange = {
   field: string;
   dbColumn: string;
   dataType?: { from?: string; to: string };
-  nullable?: { from?: boolean; to?: boolean };
+  required?: { from: boolean; to: boolean };
 };
+
+type DatabaseColumnOption = DatabaseTableOption["columns"][number];
+
+// Same rule as the server's ToField: NOT NULL without a default (or identity) is required by the Add new... form.
+const requiredOf = (column: DatabaseColumnOption) =>
+  column.isNullable !== true && !(column.isIdentity === true || !!column.defaultExpression);
 
 // Per-item decisions from step 2. Anything not listed stays pending, which means it is not applied.
 export type WizardDecisions = {
-  // Field keys whose DataType and Nullable follow the database.
+  // Field keys whose DataType follows the database.
   syncedFields: Set<string>;
   // Domain relation keys to remove because they are missing in the database.
   removedRelations: Set<string>;
@@ -136,15 +142,16 @@ export function computeWizardDiff(input: { graph: DomainGraph; tables: DatabaseT
       mappedColumns.add(field.dbColumn);
       const dataType = toAbstractDataType(column.dataType, column.name);
       const dataTypeChanged = (field.dataType ?? "").toLowerCase() !== dataType.toLowerCase();
-      const nullableChanged = field.isNullable !== column.isNullable;
-      if (!dataTypeChanged && !nullableChanged) continue;
+      const required = requiredOf(column);
+      const requiredChanged = !!field.isRequired !== required;
+      if (!dataTypeChanged && !requiredChanged) continue;
       fieldChanges.push({
         key: fieldDecisionKey(key, field.dbColumn),
         entity: entity.name,
         field: field.name,
         dbColumn: field.dbColumn,
-        ...(dataTypeChanged ? { dataType: { from: field.dataType, to: dataType } } : {}),
-        ...(nullableChanged ? { nullable: { from: field.isNullable, to: column.isNullable } } : {}),
+        dataType: dataTypeChanged ? { from: field.dataType, to: dataType } : undefined,
+        required: requiredChanged ? { from: !!field.isRequired, to: required } : undefined,
       });
     }
     for (const column of table.columns) {
@@ -215,7 +222,7 @@ export type WizardApplyInput = {
 // - Entities the wizard does not manage (no database table, or a table that is not listed) are kept unless removed by a decision.
 // - Relations already in the domain are kept when both entities and their fields still exist, unless removed by a decision.
 // - Foreign keys between the chosen tables become relations unless an equivalent relation already exists or it is not accepted.
-// - An existing field keeps its domain DataType and Nullable unless its change is synced by a decision.
+// - An existing field keeps its domain DataType unless its change is synced by a decision.
 export function applyWizardToGraph(input: WizardApplyInput): { graph: DomainGraph } | { error: string } {
   const { graph, tables, chosen, relationships, excludedColumns, entityName, fieldName, relationNames, decisions } = input;
   const mapped = tableEntityMap(graph.entities, tables);
@@ -238,10 +245,10 @@ export function applyWizardToGraph(input: WizardApplyInput): { graph: DomainGrap
           dbColumn: column.name,
           dataType: kept ? kept.dataType : toAbstractDataType(column.dataType, column.name),
           isRawSql: false,
-          // PK and identity flags are display metadata from the database.
+          // PK and identity are display metadata from the database.
           isPrimaryKey: column.isPrimaryKey === true,
-          isNullable: kept ? kept.isNullable : column.isNullable,
           isIdentity: column.isIdentity === true,
+          isRequired: kept ? !!kept.isRequired : requiredOf(column),
         };
       });
     // Fields the wizard does not model (raw SQL expressions) are preserved.

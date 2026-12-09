@@ -207,7 +207,7 @@ internal sealed class ProjectServiceTests
             [new PlaygroundDto("Clients") { DomainId = "main", Id = "p1", Name = "P" }]);
 
     [Test]
-    public void CreateFromDatabaseDerivesRequiredDefaultsIdentityAndNumericKind()
+    public void CreateFromDatabaseDerivesRequiredIdentityAndNumericKind()
     {
         _loader.Schema = new DatabaseSchema(
             [new DatabaseTable("dbo", "Orders",
@@ -216,7 +216,6 @@ internal sealed class ProjectServiceTests
                 new DatabaseColumn("Name", "nvarchar", false, false),
                 new DatabaseColumn("Status", "nvarchar", false, false, "('new')"),
                 new DatabaseColumn("CreatedAt", "datetime2", false, false, "(getdate())"),
-                new DatabaseColumn("Active", "bit", false, false, "((1))"),
                 new DatabaseColumn("Total", "decimal", false, true),
             ])],
             []);
@@ -227,14 +226,10 @@ internal sealed class ProjectServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(fields["Id"].IsIdentity, Is.True);
-            Assert.That(fields["Id"].HasDefault, Is.True);
             Assert.That(fields["Id"].IsRequired, Is.False);
             Assert.That(fields["Name"].IsRequired, Is.True);
             Assert.That(fields["Status"].IsRequired, Is.False);
-            Assert.That(JsonSerializer.Serialize(fields["Status"].DefaultValue), Is.EqualTo("\"new\""));
-            Assert.That(fields["CreatedAt"].HasDefault, Is.True);
-            Assert.That(fields["CreatedAt"].DefaultValue, Is.Null);
-            Assert.That(JsonSerializer.Serialize(fields["Active"].DefaultValue), Is.EqualTo("true"));
+            Assert.That(fields["CreatedAt"].IsRequired, Is.False);
             Assert.That(fields["Total"].NumericKind, Is.EqualTo(NumericKind.Decimal));
             Assert.That(fields["Total"].IsRequired, Is.False);
         });

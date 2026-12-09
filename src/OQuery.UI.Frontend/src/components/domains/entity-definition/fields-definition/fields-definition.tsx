@@ -30,7 +30,7 @@ type Side = "source" | "target";
 type DatabaseTable = {
   schema: string;
   name: string;
-  columns: { name: string; dataType?: string; isPrimaryKey?: boolean; isNullable?: boolean | null }[];
+  columns: { name: string; dataType?: string; isPrimaryKey?: boolean }[];
 };
 type PickerPlacement = { left: number; width: number; anchorY: number; flipUp: boolean };
 type EntityPicker = PickerPlacement & { key: string; pair: RelationPairCell; anchor: HTMLElement };
@@ -535,7 +535,7 @@ export default function FieldsDefinition({
     const primaryKey = isPrimaryKeyField(field);
     const column = getDatabaseColumn(field);
     const schemaMismatch = getFieldSchemaMismatch(field, column, schemaChecked);
-    const nullable = fieldConstraints({ ...field, isNullable: field.isNullable ?? column?.isNullable ?? undefined }).nullable === true;
+    const required = field.isRequired === true;
     const dataTypeText = toAbstractDataType(getDatabaseColumn(field)?.dataType || field.dataType, field.name);
     return (
       <>
@@ -657,10 +657,9 @@ export default function FieldsDefinition({
         </td>
         <td
           rowSpan={span}
-          className={`field-nullable-cell field-fit${schemaMismatch.nullable ? " schema-mismatch" : ""}`}
-          title={schemaMismatch.nullable ? (column?.isNullable ? "Yes" : "No") : undefined}
+          className="field-nullable-cell field-fit"
         >
-          <span className={`field-nullable-value${nullable ? " yes" : ""}`}>{nullable ? "Yes" : "No"}</span>
+          <span className={`field-nullable-value${required ? " yes" : ""}`}>{required ? "Yes" : "No"}</span>
         </td>
         <td rowSpan={span} className="field-remove-cell">
           <button
@@ -1082,7 +1081,7 @@ export default function FieldsDefinition({
               <th>Name</th>
               <th>Column</th>
               <th>DataType</th>
-              <th className="field-nullable-col">Nullable</th>
+              <th className="field-nullable-col">Required</th>
               <th aria-label="Remove field" />
               <th className="relation-block-start">Relation</th>
               <th>To.Entity</th>

@@ -56,20 +56,22 @@ export const disconnectDatabase = createAsyncThunk(
   },
 );
 
+// `force` drops the cached schema and reloads it, so changes made directly in the database appear.
 export const fetchDbSchema = createAsyncThunk(
   "database/fetchSchema",
-  async (_, { rejectWithValue }) => {
+  async (options: { force?: boolean } | undefined, { rejectWithValue }) => {
     try {
+      if (options?.force) dbSchemaService.invalidateSchema();
       return await dbSchemaService.getSchema();
     } catch (error) {
       return rejectWithValue(error instanceof Error ? error.message : "Unable to load database schema.");
     }
   },
   {
-    condition: (_, { getState }) => {
+    condition: (options, { getState }) => {
       const { schemaStatus, connectionStatus } = getState().database;
-      return connectionStatus !== "failed" && connectionStatus !== "loading"
-        && schemaStatus !== "loading" && schemaStatus !== "succeeded";
+      if (connectionStatus === "failed" || connectionStatus === "loading" || schemaStatus === "loading") return false;
+      return options?.force === true || schemaStatus !== "succeeded";
     },
   },
 );

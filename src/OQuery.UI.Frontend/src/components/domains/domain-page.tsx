@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Icon from "../shared/icon/icon";
 import { deleteDomain, updateDomain, type ProjectSummary } from "../../services/project-service";
-import { getSchema } from "../../services/db-schema-service";
+import { getSchema, invalidateSchema } from "../../services/db-schema-service";
 import type { AppDispatch, RootState } from "../../store/store";
 import { isSameSchema, metadataEntityFromDto, type DomainRelation, type MetadataEntity } from "./domain-model";
 import { clearDomainDraft, domainDraftSaved, setDomainDraftWorking, type DomainGraph } from "./domain-draft-slice";
@@ -176,6 +176,8 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
 
   useEffect(() => {
     let active = true;
+    // The database may have changed outside the app, so the editor reads the schema fresh instead of the cached copy.
+    invalidateSchema();
     getSchema()
       .then((schema) => {
         if (!active) return;

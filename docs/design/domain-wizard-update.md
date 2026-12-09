@@ -35,7 +35,7 @@ selection. Table keys follow `tableEntityMap`: `schema.table`, entities match by
 | New tables | DB table with no entity. Listed, not added. |
 | Missing entities | Entity with `dbTable` that matches no DB table. Kept. |
 | Missing fields | Field with `dbColumn` that is not a column of its mapped table. Kept. |
-| Field changes | Mapped field where the abstract DataType (`toAbstractDataType`, compared case-insensitively) or `isNullable` differs from the column. Apply syncs both. |
+| Field changes | Mapped field where the abstract DataType (`toAbstractDataType`, compared case-insensitively) or `isRequired` differs from the column. `isRequired` is derived as `requiredOf(column)`: NOT NULL and no default and not identity, mirroring `ProjectService.ToField`. Shown as `Required Yes/No → Yes/No`. Apply syncs the changed item. |
 | New columns | DB column of a mapped table with no field. Listed, not added. |
 | Missing relations | Domain relation between two DB-managed entities whose relation identity is not a DB foreign key. Kept. |
 | New relations | DB foreign key between two mapped tables with no matching domain relation. Apply adds it when both tables stay selected. |
