@@ -456,6 +456,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const showMessageBox = useMessageBox();
   const editorRef = useRef<OQueryEditorHandle>(null);
   const inlineRequests = useRef(new Map<string, { abort: () => void }>());
+  const refreshAfterDeleteRef = useRef<(contextName: string) => void>(() => undefined);
   const nextTabNumber = useRef(2);
   const copilotSlotRef = useRef<HTMLDivElement>(null);
   const entitiesRef = useRef<HTMLElement>(null);
@@ -1102,15 +1103,16 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }
   };
-  const clearInlineResultRows = (contextName: string) => {
+  const refreshAfterInlineDelete = (contextName: string) => {
     clearInlineChanges(contextName);
-    dispatch(clearInlineResult(contextName));
+    void requeryInlineContext(contextName, gridViewOf(contextName));
   };
+  refreshAfterDeleteRef.current = refreshAfterInlineDelete;
   // Explore Relations: shows the related rows of the selected rows, read-only.
   const deleteInlineRows = async (contextName: string, selected: InlineRowSelection[]) => {
     const result = inlineResults[contextName]?.result;
     if (!result) return;
-    await deleteResultRows(contextName, result, selected, () => clearInlineResultRows(contextName), true);
+    await deleteResultRows(contextName, result, selected, () => refreshAfterDeleteRef.current(contextName), true);
   };
   // Delete and Delete Cascade. Cascade previews the related rows and confirms in the preview; without Cascade, rows that have
   // related rows are refused, as the Delete text does, and the rest are confirmed in a message box before they are deleted.
@@ -1118,7 +1120,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const result = inlineResults[contextName]?.result;
     if (!result || !projectId || !domainId || selected.length === 0) return;
     if (cascade) {
-      await deleteResultRows(contextName, result, selected, () => clearInlineResultRows(contextName));
+      await deleteResultRows(contextName, result, selected, () => refreshAfterDeleteRef.current(contextName));
       return;
     }
     const rows = keyRowsOf(result, selected);
@@ -1141,7 +1143,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       if (choice !== "delete") return;
       const deleted = await deleteResultGridRows(projectId, domainId, result.name, rows);
       notify(`Deleted ${deleted.deletedRows} record${deleted.deletedRows === 1 ? "" : "s"}.`, "success");
-      clearInlineResultRows(contextName);
+      refreshAfterInlineDelete(contextName);
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to delete selected rows.", "error");
     }

@@ -7,6 +7,7 @@ import Playground from "./playground";
 import { store } from "../../store/store";
 import { clearAllInlineResults } from "./playground-slice";
 import * as monacoMock from "../oquery-editor/monaco-test-double";
+import { gridState } from "../oquery-editor/result-grid/grid-state";
 
 vi.mock("monaco-editor", () => import("../oquery-editor/monaco-test-double"));
 vi.mock("../../services/oquery-editor-service", () => ({ load: vi.fn().mockResolvedValue(undefined) }));
@@ -194,4 +195,68 @@ describe("Playground selected text execution", () => {
     expect(store.getState().playground.inlineResults.Orders.status).toBe("failed");
     expect(container.querySelector(".playground-toast.error")?.textContent).toContain("Invalid query");
   });
+});
+
+describe("Playground grid deletion", () => {
+  const plan = {
+    entities: [{ entityName: "Orders", count: 1, columns: ["Id"] }],
+    totalRows: 1,
+    tree: [{ id: "1", entityName: "Orders", relation: null, key: { Id: "1" }, values: { Id: "1" }, status: "new", children: [] }],
+  };
+
+  for (const cascade of [false, true]) {
+    it(`refreshes the existing grid after ${cascade ? "cascade" : "confirmed"} delete`, async () => {
+      const initial = cascade ? table : { ...table, page: 2, totalRecords: 11 };
+      fetchMock.mockImplementation(async (url: string, options?: RequestInit) => {
+        if (url.includes("/result-grid/delete/preview")) return Response.json(plan);
+        if (url.includes("/result-grid/rows") && options?.method === "DELETE") return Response.json({ deletedRows: 1 });
+        if (url.includes("/dynamic-query/query/run")) return Response.json({ kind: "query", statement: { entity: "Orders" }, data: initial });
+        if (url.includes("/dynamic-query/query?")) {
+          if (!cascade && url.includes("page=2")) return Response.json({ ...initial, rows: [], totalRecords: 10 });
+          return Response.json({ ...table, rows: [["2"]], totalRecords: 10 });
+        }
+        if (url.includes("to-string-from-text")) return new Response("SELECT 1");
+        return Response.json(table);
+      });
+
+      const editor = monacoMock.lastEditor()!;
+      act(() => { editor.model.applyEdit(0, 0, "Orders:"); editor.setSelectionOffsets(0); });
+      await act(async () => {
+        editor.emitMouseDown({ target: { type: monacoMock.editor.MouseTargetType.GUTTER_GLYPH_MARGIN, position: { lineNumber: 1 } } });
+      });
+      const zone = () => editor.viewZones.at(-1)!.domNode;
+      act(() => {
+        const checkbox = zone().querySelector<HTMLInputElement>(".query-oquery-inline-row-select")!;
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(gridState("Orders").selection.size).toBe(1);
+      act(() => { zone().querySelector<HTMLButtonElement>(".query-oquery-inline-toolbar-overflow")!.click(); });
+      const label = cascade ? "Delete Cascade" : "Delete Selected Rows";
+      await act(async () => {
+        const action = zone().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+        expect(action.disabled).toBe(false);
+        action.click();
+      });
+      expect(fetchMock.mock.calls.filter(([url]) => url.includes("/result-grid/delete/preview"))).toHaveLength(1);
+
+      if (cascade) {
+        await act(async () => { zone().querySelector<HTMLButtonElement>('button[aria-label="Delete all"]')!.click(); });
+      } else {
+        await act(async () => {
+          [...container.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
+            .find((button) => button.textContent === "Delete")!.click();
+        });
+      }
+
+      expect(fetchMock.mock.calls.filter(([url, options]) => url.includes("/result-grid/rows") && options?.method === "DELETE")).toHaveLength(1);
+      const requeries = fetchMock.mock.calls.filter(([url]) => url.includes("/dynamic-query/query?"));
+      expect(requeries).toHaveLength(cascade ? 1 : 2);
+      expect(requeries[0][0]).toContain(`page=${cascade ? 1 : 2}`);
+      if (!cascade) expect(requeries[1][0]).toContain("page=1");
+      expect(store.getState().playground.inlineResults.Orders.result?.rows).toEqual([["2"]]);
+      expect(zone().querySelector(".query-oquery-inline-result")).not.toBeNull();
+      expect(zone().querySelector<HTMLInputElement>(".query-oquery-inline-row-select")?.checked).toBe(false);
+    });
+  }
 });

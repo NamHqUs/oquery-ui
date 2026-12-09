@@ -57,7 +57,7 @@ User: Name, Age, Birthday, ManagerId
 ```
 
 - Header lists only fields that are present or explicitly null. Values follow the header order.
-- Text: single quotes, `''` escapes a quote. Numbers are bare and validated as numbers. Booleans are `true`/`false`. Datetimes are quoted ISO text.
+- Text: single quotes, `''` escapes a quote. Numbers are bare and validated as numbers. Booleans are `true`/`false`. Datetimes are quoted ISO text including seconds; date-only inputs use midnight. A database date-only column stores only the date.
 - Text containing a line break is rejected, because a line break would split the row.
 
 ## Validation

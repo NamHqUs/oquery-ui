@@ -112,6 +112,15 @@ describe("insertTextOf", () => {
     expect(text).toBe("User: Name, Note\n  Insert\n    'O''Brien', 'x'");
   });
 
+  it("writes datetime values with seconds for database-compatible ISO parsing", () => {
+    const datetime = field({ name: "Created", dataType: "datetime" });
+
+    expect(insertTextOf("User", [datetime], { Created: "2024-01-31T14:30" }))
+      .toBe("User: Created\n  Insert\n    '2024-01-31T14:30:00'");
+    expect(insertTextOf("User", [datetime], { Created: "2024-01-31" }))
+      .toBe("User: Created\n  Insert\n    '2024-01-31T00:00:00'");
+  });
+
   it("returns null when every field would be left to its default", () => {
     expect(insertTextOf("User", [field({})], { Name: "" })).toBeNull();
   });

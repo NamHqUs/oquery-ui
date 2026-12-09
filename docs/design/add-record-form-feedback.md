@@ -2,6 +2,12 @@
 
 ## Verified
 
+### Datetime insert regression
+
+- The Sellers form inserted the supplied record successfully in the browser; the refreshed grid shows it as ID 99 with HireDate `2026-12-16`. The database column stores a date, so the grid shows midnight.
+- `grid-add-record.spec.ts`: 13 tests passed. `npx vite build` passed with CSS minification and chunk-size warnings.
+- The original open page retained the old frontend code; a fresh page loaded the fix.
+
 | Check | Result |
 |---|---|
 | `ProjectServiceTests` (`src/OQuery.UI.Api.UnitTest`), includes `CreateFromDatabaseDerivesRequiredDefaultsIdentityAndNumericKind` | 10/10 pass |

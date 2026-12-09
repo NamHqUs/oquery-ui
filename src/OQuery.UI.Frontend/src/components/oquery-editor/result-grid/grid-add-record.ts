@@ -97,10 +97,19 @@ export function addRecordErrors(fields: AddRecordField[], values: AddRecordValue
 
 // One value as OQuery literal text. Text and dates use single quotes with '' for a quote; numbers and booleans are bare.
 function literalOf(field: AddRecordField, raw: string): string {
-  const value = field.dataType === "text" ? raw : raw.trim();
+  const value = field.dataType === "text"
+    ? raw
+    : field.dataType === "datetime" ? normalizeDateTime(raw.trim()) : raw.trim();
   if (value.trim() === "") return "null";
   if (field.dataType === "number" || field.dataType === "boolean") return value;
   return `'${value.replace(/'/g, "''")}'`;
+}
+
+function normalizeDateTime(value: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::(\d{2}(?:\.\d{1,7})?))?)?$/.exec(value);
+  if (!match) return value;
+  if (!match[2]) return `${match[1]}T00:00:00`;
+  return `${match[1]}T${match[2]}:${match[3] ?? "00"}`;
 }
 
 // The Insert text for one row, or null when no field has a value to write. A blank optional field is left out,
