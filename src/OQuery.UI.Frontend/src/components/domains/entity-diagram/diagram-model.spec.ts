@@ -34,6 +34,15 @@ describe("dbSchemaChangedEntityNames", () => {
     expect(toDiagramTables([entity({ isRawSql: true })])[0].isRawSql).toBe(true);
   });
 
+  it("marks entities mapped to database views for a distinct diagram icon", () => {
+    const [view] = toDiagramTables(
+      [entity({ name: "OrderSummary", dbTable: "OrderSummary" })],
+      undefined,
+      [{ schema: "sa", name: "OrderSummary", isView: true, columns: [{ name: "OrderCount" }] }],
+    );
+    expect(view.isView).toBe(true);
+  });
+
   it("matches the entity schema to the table schema case-insensitively", () => {
     expect(dbSchemaChangedEntityNames([entity({ name: "Order", schema: "SA" })], databaseTables).has("Order")).toBe(true);
     expect(dbSchemaChangedEntityNames([entity({ schema: "SA" })], databaseTables).size).toBe(0);

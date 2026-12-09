@@ -127,7 +127,7 @@ const databaseSlice = createSlice({
     viewMode: "diagram",
     schemaStatus: "idle",
     schemaError: "",
-    schema: { tables: [], relationships: [] },
+    schema: { tables: [], relationships: [], views: [] },
     dataByTable: {},
     debugUiEnabled: true,
   },
@@ -197,7 +197,7 @@ const databaseSlice = createSlice({
           state.previewTable = null;
           state.schemaStatus = "idle";
           state.schemaError = "";
-          state.schema = { tables: [], relationships: [] };
+          state.schema = { tables: [], relationships: [], views: [] };
           state.dataByTable = {};
         }
       })
@@ -222,7 +222,7 @@ const databaseSlice = createSlice({
         state.previewTable = null;
         state.schemaStatus = "idle";
         state.schemaError = "";
-        state.schema = { tables: [], relationships: [] };
+        state.schema = { tables: [], relationships: [], views: [] };
         state.dataByTable = {};
       })
       .addCase(connectDatabase.rejected, (state, action) => {
@@ -239,7 +239,7 @@ const databaseSlice = createSlice({
         state.previewTable = null;
         state.schemaStatus = "idle";
         state.schemaError = "";
-        state.schema = { tables: [], relationships: [] };
+        state.schema = { tables: [], relationships: [], views: [] };
         state.dataByTable = {};
       })
       .addCase(disconnectDatabase.rejected, (state, action) => {

@@ -42,13 +42,14 @@ function markRelation(changed: Set<string>, relation: DomainRelation) {
   changed.add(relation.targetEntity);
 }
 
-export function toDiagramTables(metadata: MetadataEntity[], idOf?: (name: string) => string): DiagramTable[] {
+export function toDiagramTables(metadata: MetadataEntity[], idOf?: (name: string) => string, databaseTables: DatabaseTableOption[] = []): DiagramTable[] {
   return metadata.map((item) => ({
     id: idOf?.(item.name),
     schema: item.schema || "dbo",
     name: item.name,
     dbTable: item.dbTable,
     isRawSql: Boolean(item.isRawSql),
+    isView: databaseTables.some((table) => table.isView && table.name === item.dbTable && isSameSchema(table.schema, item.schema)),
     columns: item.fields.map((field) => {
       const constraints = fieldConstraints(field);
       return {

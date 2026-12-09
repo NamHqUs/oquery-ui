@@ -8,11 +8,12 @@ Status: design, approved decisions recorded below. Applies to edit mode of the d
 - DataType and Nullable differences: **Apply syncs** the domain field to the database value.
 - Entities, fields, and relations that exist in the domain but not in the database: **kept and shown**. The user decides; Apply never removes them.
 - Tables in the database that have no entity: **never added automatically**. They are listed and the user selects them in step 1.
+- Database views are listed alongside tables as selectable query sources. They remain separate in schema metadata and use an eye icon in the domain diagram.
 - Columns in the database that have no field: **never added automatically**. They are listed and stay excluded unless the user checks them in step 2.
 
-## Step 1 (table picker)
+## Step 1 (source picker)
 
-- **Select all** selects every database table (ignores the current filter). Shown in create and edit modes.
+- **Select all** selects every database table and view (ignores the current filter). Shown in create and edit modes.
 - Edit mode has no separate update button. **Next** moves to step 2 and is enabled when at least one table is selected.
   The diff is computed live from the in-memory domain and the loaded database schema, so it always reflects the current
   selection and draft.

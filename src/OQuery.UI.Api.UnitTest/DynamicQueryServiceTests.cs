@@ -318,7 +318,7 @@ internal sealed class DynamicQueryServiceTests
     private sealed class FakeDatabaseService : IDatabaseService
     {
         public void Connect(string provider, string connectionString) => throw new NotSupportedException();
-        public DatabaseSchema GetDatabaseSchema() => new([], []);
+        public DatabaseSchema GetDatabaseSchema() => new([], [], []);
         public DatabaseTableData GetTableData(string tableName, string? schema = null, int? limit = null)
             => throw new NotSupportedException();
     }

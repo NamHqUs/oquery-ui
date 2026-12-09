@@ -102,9 +102,9 @@ internal sealed class ProjectServiceTests
     }
 
     [Test]
-    public void CreateFromDatabaseRejectsADatabaseWithoutTables()
+    public void CreateFromDatabaseRejectsADatabaseWithoutTablesOrViews()
     {
-        _loader.Schema = new DatabaseSchema([], []);
+        _loader.Schema = new DatabaseSchema([], [], []);
 
         Assert.Throws<InvalidOperationException>(() =>
             _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Empty", "", "Sqlite", "Data Source=empty.db")));
@@ -218,31 +218,47 @@ internal sealed class ProjectServiceTests
                 new DatabaseColumn("CreatedAt", "datetime2", false, false, "(getdate())"),
                 new DatabaseColumn("Total", "decimal", false, true),
             ])],
-            []);
+            [],
+            [new DatabaseTable("dbo", "OrderSummary", [new DatabaseColumn("OrderCount", "int", false, false)])]);
 
         var project = _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Sales", "", "SqlServer", "Server=s"));
-        var fields = project.Domains.Single().Entities.Single().Fields.ToDictionary(field => field.Name);
+        var orderFields = project.Domains.Single().Entities.Single(entity => entity.Name == "Orders").Fields.ToDictionary(field => field.Name);
 
         Assert.Multiple(() =>
         {
-            Assert.That(fields["Id"].IsIdentity, Is.True);
-            Assert.That(fields["Id"].IsRequired, Is.False);
-            Assert.That(fields["Name"].IsRequired, Is.True);
-            Assert.That(fields["Status"].IsRequired, Is.False);
-            Assert.That(fields["CreatedAt"].IsRequired, Is.False);
-            Assert.That(fields["Total"].NumericKind, Is.EqualTo(NumericKind.Decimal));
-            Assert.That(fields["Total"].IsRequired, Is.False);
+            Assert.That(orderFields["Id"].IsIdentity, Is.True);
+            Assert.That(orderFields["Id"].IsRequired, Is.False);
+            Assert.That(orderFields["Name"].IsRequired, Is.True);
+            Assert.That(orderFields["Status"].IsRequired, Is.False);
+            Assert.That(orderFields["CreatedAt"].IsRequired, Is.False);
+            Assert.That(orderFields["Total"].NumericKind, Is.EqualTo(NumericKind.Decimal));
+            Assert.That(orderFields["Total"].IsRequired, Is.False);
+            Assert.That(project.Domains.Single().Entities.Select(entity => entity.Name), Does.Contain("OrderSummary"));
         });
+    }
+
+    [Test]
+    public void CreateFromDatabaseAcceptsADatabaseWithOnlyViews()
+    {
+        _loader.Schema = new DatabaseSchema(
+            [],
+            [],
+            [new DatabaseTable("dbo", "OrderSummary", [new DatabaseColumn("OrderCount", "int", false, false)])]);
+
+        var project = _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Sales", "", "SqlServer", "Server=s"));
+
+        Assert.That(project.Domains.Single().Entities.Select(entity => entity.Name), Does.Contain("OrderSummary"));
     }
 
     private static DatabaseSchema CreateSchema(params string[] tables)
         => new(
             tables.Select(name => new DatabaseTable("dbo", name, [new DatabaseColumn("Id", "int", true, false)])).ToArray(),
+            [],
             []);
 
     private sealed class FakeSchemaLoader : IProjectDatabaseSchemaLoader
     {
-        public DatabaseSchema Schema { get; set; } = new([], []);
+        public DatabaseSchema Schema { get; set; } = new([], [], []);
         public Exception? Error { get; set; }
 
         public void TestConnection(string provider, string connectionString)

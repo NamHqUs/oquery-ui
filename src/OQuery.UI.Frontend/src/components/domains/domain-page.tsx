@@ -37,6 +37,7 @@ const EMPTY_GRAPH: DomainGraph = { entities: [], relations: [] };
 
 type DatabaseSchemaPayload = {
   tables: { schema: string; name: string; columns: { name: string; dataType: string; isPrimaryKey: boolean; isNullable?: boolean }[] }[];
+  views?: { schema: string; name: string; columns: { name: string; dataType: string; isPrimaryKey: boolean; isNullable?: boolean }[] }[];
   relationships: DatabaseRelationship[];
 };
 
@@ -56,12 +57,17 @@ function nextEntityName(entities: MetadataEntity[]) {
 }
 
 function toDatabaseTableOptions(schema: unknown): DatabaseTableOption[] {
-  const tables = (schema as DatabaseSchemaPayload | null)?.tables ?? [];
-  return tables.map((table) => ({
+  const payload = schema as DatabaseSchemaPayload | null;
+  const toOption = (table: DatabaseSchemaPayload["tables"][number], isView: boolean): DatabaseTableOption => ({
     schema: table.schema,
     name: table.name,
+    isView,
     columns: table.columns.map((column) => ({ name: column.name, dataType: column.dataType, isPrimaryKey: column.isPrimaryKey, isNullable: column.isNullable })),
-  }));
+  });
+  return [
+    ...(payload?.tables ?? []).map((table) => toOption(table, false)),
+    ...(payload?.views ?? []).map((view) => toOption(view, true)),
+  ];
 }
 
 const encode = (segment: string) => encodeURIComponent(segment);
@@ -372,13 +378,13 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   const displayedEntities = working.entities.map((entity) => (draft && entity.name === selectedName ? draft : entity));
   const changedNames = useMemo(() => changedEntityNames(baseline, working), [baseline, working]);
   const schemaChangedNames = useMemo(() => dbSchemaChangedEntityNames(working.entities, databaseTables), [working.entities, databaseTables]);
-  const tables = useStableValue(toDiagramTables(displayedEntities, idOf));
+  const tables = useStableValue(toDiagramTables(displayedEntities, idOf, databaseTables));
   const relationships = useStableValue(toDiagramRelationships(displayedEntities, working.relations));
   const groups = useStableValue(domainOptions.map((option, index) => ({
     id: option.id,
     name: option.name,
     tone: diagramGroupTone(index),
-    tables: toDiagramTables(option.id === domainId || (!domainId && option.id === "All") ? displayedEntities : [], idOf),
+    tables: toDiagramTables(option.id === domainId || (!domainId && option.id === "All") ? displayedEntities : [], idOf, databaseTables),
   })));
   const activeDomain = domainOptions.find((option) => option.id === domainId);
   const entityActions: HeaderAction[] = [

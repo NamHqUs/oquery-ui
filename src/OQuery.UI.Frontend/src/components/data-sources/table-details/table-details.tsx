@@ -9,7 +9,7 @@ export default function TableDetails({ dataLoadingEnabled }: { dataLoadingEnable
   const dispatch = useDispatch();
   const { schema, selectedTable, selectedSchema, dataByTable } = useSelector((state) => state.database);
   const [activeTab, setActiveTab] = useState<"structure" | "data">("structure");
-  const table = schema.tables.find((item) => item.name === selectedTable && item.schema === selectedSchema);
+  const table = [...schema.tables, ...schema.views].find((item) => item.name === selectedTable && item.schema === selectedSchema);
   const tableDataKey = selectedSchema ? `${selectedSchema}.${selectedTable}` : selectedTable;
   const tableData = dataByTable[tableDataKey];
 

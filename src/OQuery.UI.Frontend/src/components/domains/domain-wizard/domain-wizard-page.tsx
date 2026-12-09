@@ -148,7 +148,10 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   const database = useSelector((state: RootState) => state.database);
   const draft = useSelector((state: RootState) => state.domainDraft);
   const connected = database.connectionStatus === "succeeded";
-  const tables: DatabaseTableOption[] = database.schema.tables;
+  const tables: DatabaseTableOption[] = useMemo(() => [
+    ...database.schema.tables.map(table => ({ ...table, isView: false })),
+    ...database.schema.views.map(view => ({ ...view, isView: true })),
+  ], [database.schema.tables, database.schema.views]);
   const relationships: DatabaseRelationship[] = database.schema.relationships;
 
   const [step, setStep] = useState<WizardStep>(1);
@@ -339,7 +342,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
         {TABLE_FILTER_OPTIONS.map(([option, text]) => (
           <button key={option} type="button" className={value === option ? "active" : ""} aria-pressed={value === option} onClick={() => onChange(option)}>
             {text}
-            {option === "unselected" && <small className="domain-filter-badge" aria-label={`${unselectedCount} unselected tables`}>{unselectedCount}</small>}
+            {option === "unselected" && <small className="domain-filter-badge" aria-label={`${unselectedCount} unselected sources`}>{unselectedCount}</small>}
           </button>
         ))}
       </div>
@@ -350,22 +353,22 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   const sourceStep = !connected ? (
     <div className="domain-connection-prompt">
       <strong>Connect to a database</strong>
-      <p>Choose the database that provides the tables for this domain.</p>
+      <p>Choose the database that provides the tables and views for this domain.</p>
       <DatabaseConnection onConnected={() => void dispatch(fetchDbSchema())} />
     </div>
   ) : database.schemaStatus === "failed" ? (
     <p className="domain-error" role="alert">{database.schemaError}</p>
   ) : (
     <div className="domain-table-picker">
-      <span>{mode === "edit" ? "Existing domain tables are selected automatically. Choose additional tables to append." : "Tables are read from the active database connection."}</span>
+      <span>{mode === "edit" ? "Existing domain sources are selected automatically. Choose additional tables or views to append." : "Tables and views are read from the active database connection."}</span>
       <div className="domain-filter-row">
-        {filterControl(tableSelectionFilter, setTableSelectionFilter, "Show tables")}
-        {mode === "edit" && <div className="domain-source-legend" aria-label="Source legend"><span className="existing-source"><i /> Existing table</span><span className="append-source"><i /> New table to append</span></div>}
+        {filterControl(tableSelectionFilter, setTableSelectionFilter, "Show sources")}
+        {mode === "edit" && <div className="domain-source-legend" aria-label="Source legend"><span className="existing-source"><i /> Existing source</span><span className="append-source"><i /> New source to append</span></div>}
       </div>
       <div className="domain-table-filter-row">
         <label className="domain-table-filter">
           <Icon name="search" size={14} />
-          <input spellCheck={false} value={tableFilter} onChange={event => setTableFilter(event.target.value)} placeholder="Filter tables by name or schema" aria-label="Filter database tables" />
+          <input spellCheck={false} value={tableFilter} onChange={event => setTableFilter(event.target.value)} placeholder="Filter tables and views by name or schema" aria-label="Filter database sources" />
           {tableFilter && <button type="button" onClick={() => setTableFilter("")} aria-label="Clear table filter">Clear</button>}
         </label>
         <div className="domain-step-actions">
@@ -374,13 +377,13 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
       </div>
       <div className="domain-table-picker-layout">
         <div className="domain-available-tables">
-          <div className="domain-table-list-heading"><strong>Available tables</strong></div>
+          <div className="domain-table-list-heading"><strong>Available sources</strong></div>
           {schemas.map(schema => {
             const schemaTables = filteredTables.filter(table => table.schema === schema);
             if (schemaTables.length === 0) return null;
             return (
               <section key={schema} className="domain-schema-group">
-                <div className="domain-schema-heading"><span>{schema || "default"}</span><small>{schemaTables.length} {schemaTables.length === 1 ? "table" : "tables"}</small></div>
+                <div className="domain-schema-heading"><span>{schema || "default"}</span><small>{schemaTables.length} {schemaTables.length === 1 ? "source" : "sources"}</small></div>
                 <div className="domain-schema-tables">
                   {schemaTables.map(table => {
                     const key = tableKeyOf(table);
@@ -389,6 +392,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                     return (
                       <label key={key} className={sourceClass || undefined}>
                         <input type="checkbox" checked={selectedKeys.has(key)} onChange={() => toggleTable(key)} />
+                        <Icon name={table.isView ? "eye" : "table"} size={14} />
                         <span><strong>{table.name}</strong>{existing && <small className="domain-table-entity">Entity: {existingEntities.get(key)}</small>}</span>
                       </label>
                     );
@@ -397,12 +401,12 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
               </section>
             );
           })}
-          {tables.length > 0 && filteredTables.length === 0 && <p className="empty-state">No tables match this filter.</p>}
-          {tables.length === 0 && <p className="empty-state">No database tables are available.</p>}
+          {tables.length > 0 && filteredTables.length === 0 && <p className="empty-state">No sources match this filter.</p>}
+          {tables.length === 0 && <p className="empty-state">No database tables or views are available.</p>}
         </div>
-        <aside className="domain-selected-tables" aria-label="Selected database tables">
+        <aside className="domain-selected-tables" aria-label="Selected database sources">
           <div className="domain-table-list-heading">
-            <strong>Selected tables</strong>
+            <strong>Selected sources</strong>
             <span>
               <small>{chosen.length}</small>
               <button type="button" className="domain-clear-selection" onClick={() => setSelectedKeys(new Set())} disabled={chosen.length === 0}>Clear all</button>
@@ -421,7 +425,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                 );
               })}
             </div>
-            : <p className="domain-selected-empty">Choose tables from the list to add them to this domain.</p>}
+            : <p className="domain-selected-empty">Choose tables or views from the list to add them to this domain.</p>}
         </aside>
       </div>
     </div>
@@ -536,7 +540,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                         <small>{table.schema}.{table.name}</small>
                         {tableChanges.length > 0 && <small className="domain-change-count">{tableChanges.length} field change(s)</small>}
                       </div>
-                      <button type="button" className="domain-remove" onClick={() => toggleTable(key)} aria-label={`Remove ${table.name} table`} title="Remove table">
+                      <button type="button" className="domain-remove" onClick={() => toggleTable(key)} aria-label={`Remove ${table.name} source`} title="Remove source">
                         <Icon name="trash" size={15} />
                       </button>
                     </div>
@@ -657,8 +661,8 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     .map(table => existingEntities.get(tableKeyOf(table)) ?? table.name);
   const selectionReport = (
     <dl className="domain-apply-report" aria-label="Apply summary">
-      <div><dt>Selected tables</dt><dd>{chosen.length}</dd></div>
-      <div><dt>Not selected tables</dt><dd>{tables.length - chosen.length}</dd></div>
+      <div><dt>Selected sources</dt><dd>{chosen.length}</dd></div>
+      <div><dt>Not selected sources</dt><dd>{tables.length - chosen.length}</dd></div>
       {mode === "edit" && (
         <>
           <div><dt>Field changes applied</dt><dd>{appliedFieldChanges.length} of {selectedFieldChanges.length}</dd></div>
@@ -712,7 +716,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   );
 
   const stepTitles: Record<WizardStep, string> = {
-    1: mode === "edit" ? "Select tables to append" : "Select database tables",
+    1: mode === "edit" ? "Select sources to append" : "Select database sources",
     2: mode === "edit" ? "Review domain changes" : "Review and generate metadata",
     3: mode === "edit" ? "Summary" : "Create domain",
   };

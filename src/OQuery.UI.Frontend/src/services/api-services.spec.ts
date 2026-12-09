@@ -281,7 +281,20 @@ describe("reply validation", () => {
     const services = await loadServices();
     mockFetch(() => respond({ tables: [{ schema: "dbo", name: "Users", columns: [{ name: "Id" }] }], relationships: [] }));
 
-    await expect(services.schema.getSchema()).rejects.toThrow("Database schema API returned invalid table or relationship metadata.");
+    await expect(services.schema.getSchema()).rejects.toThrow("Database schema API returned invalid table, view, or relationship metadata.");
+  });
+
+  it("returns view metadata with the database schema", async () => {
+    const services = await loadServices();
+    mockFetch(() => respond({
+      tables: [],
+      views: [{ schema: "dbo", name: "OrderSummary", columns: [{ name: "OrderCount", dataType: "int", isPrimaryKey: false, isNullable: false }] }],
+      relationships: [],
+    }));
+
+    const schema = await services.schema.getSchema() as { views: { name: string }[] };
+
+    expect(schema.views.map((view) => view.name)).toEqual(["OrderSummary"]);
   });
 
   it("rejects connection options whose providers are not strings", async () => {

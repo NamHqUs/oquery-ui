@@ -13,6 +13,7 @@ export type DiagramTable = {
   name: string;
   dbTable?: string | null;
   isRawSql?: boolean;
+  isView?: boolean;
   columns: { name: string; dataType: string; isPrimaryKey: boolean; isIdentity?: boolean }[];
 };
 export type DiagramGroupTone = "revenue" | "customer" | "product" | "finance" | "custom";
@@ -639,7 +640,7 @@ const DiagramCard = memo(function DiagramCard({
       className={`diagram-table-card${compact ? " compact" : ""}${selected ? " selected" : ""}${status === "editing" ? " changed" : ""}`}
       data-card-key={cardKey}
       style={{ left: x, top: y, width, height }}
-      aria-label={`${table.name}${selected ? " (selected)" : ""}${statusLabel ? ` (${statusLabel})` : ""}`}
+      aria-label={`${table.name} (${table.isView ? "view" : table.isRawSql ? "raw SQL" : "table"})${selected ? " (selected)" : ""}${statusLabel ? ` (${statusLabel})` : ""}`}
     >
       <button
         type="button"
@@ -653,7 +654,7 @@ const DiagramCard = memo(function DiagramCard({
       >
         {status === "editing" && <span className="diagram-table-changed" role="img" aria-label="Unsaved changes" />}
         {status === "schema-changed" && <span className="diagram-table-schema-changed" role="img" aria-label="Differs from database schema" />}
-        {status === "normal" && !compact && <Icon name={table.isRawSql ? "code" : "table"} size={15} />}
+        <Icon name={table.isRawSql ? "code" : table.isView ? "eye" : "table"} size={compact ? 12 : 15} />
         <span>{table.name}</span>
         {badge !== undefined && <span className={badge > 0 ? "diagram-table-badge" : "diagram-table-badge is-zero"}>{badge}</span>}
         {!compact && table.dbTable && table.dbTable !== table.name && (
@@ -685,7 +686,10 @@ export default function DiagramView({
     changedTableNames?.has(tableName) ? "editing"
       : schemaChangedTableNames?.has(tableName) ? "schema-changed"
         : "normal";
-  const diagramTables = suppliedTables || schema.tables;
+  const diagramTables = useMemo(() => suppliedTables || [
+    ...schema.tables.map((table) => ({ ...table, isView: false })),
+    ...schema.views.map((view) => ({ ...view, isView: true })),
+  ], [suppliedTables, schema.tables, schema.views]);
   const [positions, setPositions] = useState({});
   const [graphPan, setGraphPan] = useState({ x: 0, y: 0 });
   const [boardSize, setBoardSize] = useState({ width: 720, height: 360 });

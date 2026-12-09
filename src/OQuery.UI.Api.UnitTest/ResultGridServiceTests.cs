@@ -431,6 +431,7 @@ internal sealed class ResultGridServiceTests
                     new DatabaseTable("main", "Child",
                         [new DatabaseColumn("Id", "integer", true, false), new DatabaseColumn("UserId", "integer", false, false)]),
                 ],
+                [],
                 []);
         public void Connect(string provider, string connectionString) => throw new NotSupportedException();
         public DatabaseTableData GetTableData(string tableName, string? schema = null, int? limit = null) => throw new NotSupportedException();

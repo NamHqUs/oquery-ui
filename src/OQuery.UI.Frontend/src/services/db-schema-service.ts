@@ -9,15 +9,21 @@ let schemaCache: unknown = null;
 let schemaRequest: Promise<unknown> | null = null;
 const tablePreviewRequests = new Map<string, Promise<TablePreviewPayload>>();
 
+function hasInvalidDatabaseObject(table) {
+  return !table || typeof table.schema !== "string"
+    || typeof table.name !== "string"
+    || !Array.isArray(table.columns)
+    || table.columns.some((column) => typeof column.name !== "string"
+      || typeof column.dataType !== "string"
+      || typeof column.isPrimaryKey !== "boolean"
+      || typeof column.isNullable !== "boolean");
+}
+
 function toDatabaseSchema(payload) {
-  if (!payload || !Array.isArray(payload.tables) || !Array.isArray(payload.relationships)
-    || payload.tables.some((table) => typeof table.schema !== "string"
-      || typeof table.name !== "string"
-      || !Array.isArray(table.columns)
-      || table.columns.some((column) => typeof column.name !== "string"
-        || typeof column.dataType !== "string"
-        || typeof column.isPrimaryKey !== "boolean"
-        || typeof column.isNullable !== "boolean"))
+  const views = payload?.views ?? [];
+  if (!payload || !Array.isArray(payload.tables) || !Array.isArray(views) || !Array.isArray(payload.relationships)
+    || payload.tables.some(hasInvalidDatabaseObject)
+    || views.some(hasInvalidDatabaseObject)
     || payload.relationships.some((relation) => typeof relation.name !== "string"
       || typeof relation.sourceSchema !== "string"
       || typeof relation.sourceTable !== "string"
@@ -26,9 +32,9 @@ function toDatabaseSchema(payload) {
       || typeof relation.targetTable !== "string"
       || !Array.isArray(relation.targetColumns)
       || typeof relation.isUnique !== "boolean")) {
-    throw new Error("Database schema API returned invalid table or relationship metadata.");
+    throw new Error("Database schema API returned invalid table, view, or relationship metadata.");
   }
-  return payload;
+  return { ...payload, views };
 }
 
 function toTablePreview(payload): TablePreviewPayload {

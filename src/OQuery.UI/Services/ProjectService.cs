@@ -68,8 +68,8 @@ public sealed class ProjectService(
         var description = request.Description?.Trim() ?? string.Empty;
 
         var schema = projectDatabaseSchemaLoader.LoadSchema(provider, connectionString);
-        if (schema.Tables.Count == 0)
-            throw new InvalidOperationException("The connected database has no tables to build a domain from.");
+        if (schema.Tables.Count == 0 && schema.Views.Count == 0)
+            throw new InvalidOperationException("The connected database has no tables or views to build a domain from.");
 
         var mainDomain = BuildMainDomain(schema);
         var project = new ProjectFileDto(repository.CreateId(SectionId()), name, description, string.Empty)
@@ -407,13 +407,13 @@ public sealed class ProjectService(
             throw new InvalidOperationException($"A domain named '{domain.Name}' already exists.");
     }
 
-    /// <summary>Maps every table and foreign key in the schema to an entity and relation of the Main domain.</summary>
+    /// <summary>Maps every table, view, and foreign key in the schema to the Main domain.</summary>
     private static DomainDto BuildMainDomain(DatabaseSchema schema)
     {
         var entityNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var takenEntityNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var entities = new List<EntityDto>();
-        foreach (var table in schema.Tables)
+        foreach (var table in schema.Tables.Concat(schema.Views))
         {
             var name = takenEntityNames.Contains(table.Name) ? $"{table.Schema}_{table.Name}" : table.Name;
             takenEntityNames.Add(name);
