@@ -266,6 +266,25 @@ internal sealed class ResultGridServiceTests
     }
 
     [Test]
+    public async Task UpdateAcceptsDatetimeValueWithTimeOfDay()
+    {
+        // The literal "<...T00:00>" holds ':'; unindented it was read as an OQuery header and the save failed.
+        var dynamicQuery = new FakeDynamicQueryService();
+        var users = new EntityDto("User", [new Field("Id", "Id", DataType.Number), new Field("Birthday", "Birthday", DataType.Datetime)], "Users")
+        { DbTable = "Users", DbSchema = "main" };
+        var service = CreateService(new DomainDto { Id = "d", Entities = [users], Relations = [] }, dynamicQuery);
+        var row = new ResultGridUpdateRow(
+            new Dictionary<string, JsonElement?> { ["Id"] = Json("5") },
+            new Dictionary<string, JsonElement?> { ["Birthday"] = Json("\"1988-04-04T00:00\"") },
+            new Dictionary<string, JsonElement?> { ["Id"] = Json("5"), ["Birthday"] = Json("\"1988-04-04T00:00\"") });
+
+        await service.UpdateAsync(new ResultGridUpdateRequest("p", "d", "User", [row]), CancellationToken.None);
+
+        Assert.That(dynamicQuery.Statements, Has.Count.EqualTo(1));
+        Assert.That(dynamicQuery.Statements[0].Update["Birthday"]?.ToString(), Does.Contain("1988-04-04T00:00"));
+    }
+
+    [Test]
     public void UpdateRejectsCollectionRelationCells()
     {
         var service = CreateService(CreateRelatedDomain(), new FakeDynamicQueryService());
@@ -408,7 +427,7 @@ internal sealed class ResultGridServiceTests
             new(
                 [
                     new DatabaseTable("main", "Users",
-                        [new DatabaseColumn("Id", "integer", true, false), new DatabaseColumn("Name", "text", false, true)]),
+                        [new DatabaseColumn("Id", "integer", true, false), new DatabaseColumn("Name", "text", false, true), new DatabaseColumn("Birthday", "datetime", false, true)]),
                     new DatabaseTable("main", "Child",
                         [new DatabaseColumn("Id", "integer", true, false), new DatabaseColumn("UserId", "integer", false, false)]),
                 ],

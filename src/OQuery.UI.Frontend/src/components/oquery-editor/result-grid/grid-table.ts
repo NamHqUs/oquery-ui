@@ -6,14 +6,17 @@ import { button, el, sortIndicator } from "./grid-dom";
 import { collectionOwnerOf } from "./grouped-builder";
 import {
   alignOf,
+  copyValueOf,
   describeColumnFilter,
   displayValue,
   editValueOf,
   filterTextForCells,
   isDateTimeLocal,
   normalizedType,
+  pasteValueOf,
   withDefaultOperator,
 } from "./grid-format";
+import { buildDateTimePicker } from "./grid-datetime-picker";
 import { openFilterMenu } from "./grid-filter-menu";
 import { filterFieldOf } from "./grid-statement";
 import type { GridPopover } from "./grid-popover";
@@ -680,7 +683,6 @@ export function buildGridBody(context: TableContext): HTMLElement {
     target instanceof Element ? target.closest<HTMLTableCellElement>("td.query-oquery-inline-cell") : null;
   const modelOf = (td: HTMLTableCellElement) => models.find((model) => model.name === td.dataset.column)!;
   const rowOf = (td: HTMLTableCellElement) => Number((td.parentElement as HTMLTableRowElement).dataset.row);
-
   const activate = (td: HTMLTableCellElement, focus = true) => {
     for (const cell of Array.from(tbody.querySelectorAll<HTMLElement>('td.query-oquery-inline-cell[tabindex="0"]'))) {
       if (cell !== td) cell.tabIndex = -1;
@@ -704,6 +706,25 @@ export function buildGridBody(context: TableContext): HTMLElement {
     return cellAt(bodyRows[nextRow], nextColumn);
   };
 
+  // Double-clicking a datetime cell opens the calendar popup. Its draft changes with each pick and Apply commits it.
+  // Escape and an outside click discard the draft.
+  const openDateTimePicker = (td: HTMLTableCellElement, model: ColumnModel, rowIndex: number) => {
+    const edit = currentEditValue(rowIndex, model);
+    const content = buildDateTimePicker(edit, {
+      onApply: (value) => {
+        popover.close();
+        if (value === edit) activate(td);
+        else commitCell(rowIndex, model, value);
+      },
+      onClear: () => {
+        popover.close();
+        commitCell(rowIndex, model, null);
+      },
+    });
+    popover.open(td, model.name, content, td, undefined, { picker: "datetime", header: false });
+  };
+
+  // Enter, F2 and a typed character edit the cell's value directly.
   const beginEdit = (td: HTMLTableCellElement, initialText?: string) => {
     if (!editable || td.classList.contains("is-editing")) return;
     const model = modelOf(td);
@@ -713,20 +734,22 @@ export function buildGridBody(context: TableContext): HTMLElement {
       return;
     }
     const edit = currentEditValue(rowIndex, model);
-    // A typed character starts a text edit; a datetime always opens its picker with the current value.
-    const typed = model.type === "Datetime" ? undefined : initialText;
-    const input = el("input", "query-oquery-inline-cell-input");
-    input.type = model.type === "Datetime" && (edit === null || isDateTimeLocal(edit)) ? "datetime-local" : "text";
-    input.value = typed ?? edit ?? "";
-    input.setAttribute("aria-label", `${model.name} row ${rowIndex + 1}`);
+    const label = `${model.name} row ${rowIndex + 1}`;
     const saved = Array.from(td.childNodes);
+    // A typed character starts a text edit. A datetime ignores it, since the value must be a complete date.
+    const typed = model.type === "Datetime" ? undefined : initialText;
+    const focusTarget = el("input", "query-oquery-inline-cell-input");
+    focusTarget.type = model.type === "Datetime" && (edit === null || isDateTimeLocal(edit)) ? "datetime-local" : "text";
+    focusTarget.value = typed ?? edit ?? "";
+    focusTarget.setAttribute("aria-label", label);
+    const readValue = () => (model.type === "Datetime" && focusTarget.value === "" ? null : focusTarget.value);
     td.classList.add("is-editing");
-    td.replaceChildren(input);
+    td.replaceChildren(focusTarget);
     let finished = false;
     const finish = (commit: boolean, move?: HTMLTableCellElement | null, refocus = true) => {
       if (finished) return;
       finished = true;
-      const value = model.type === "Datetime" && input.value === "" ? null : input.value;
+      const value = readValue();
       if (commit && value !== edit) {
         commitCell(rowIndex, model, value, move ? { row: rowOf(move), column: move.dataset.column! } : undefined, refocus);
         return;
@@ -735,7 +758,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       td.replaceChildren(...saved);
       activate(move ?? td, refocus);
     };
-    input.addEventListener("keydown", (event) => {
+    focusTarget.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
         finish(false);
@@ -747,16 +770,16 @@ export function buildGridBody(context: TableContext): HTMLElement {
         finish(true, neighbour(td, 0, event.shiftKey ? -1 : 1));
       }
     });
-    input.addEventListener("blur", () => finish(true, undefined, false));
-    input.focus({ preventScroll: true });
-    if (typed === undefined) input.select();
-    else input.setSelectionRange(input.value.length, input.value.length);
+    focusTarget.addEventListener("blur", () => finish(true, undefined, false));
+    focusTarget.focus({ preventScroll: true });
+    if (typed === undefined) focusTarget.select();
+    else focusTarget.setSelectionRange(focusTarget.value.length, focusTarget.value.length);
   };
 
   const copyCell = (td: HTMLTableCellElement) => {
     const model = modelOf(td);
     const value = currentEditValue(rowOf(td), model);
-    void navigator.clipboard?.writeText(value === null ? "" : displayValue(model.type, value)).catch(() => undefined);
+    void navigator.clipboard?.writeText(copyValueOf(model.type, value)).catch(() => undefined);
     td.classList.add("is-copied");
     window.setTimeout(() => td.classList.remove("is-copied"), 600);
   };
@@ -774,7 +797,7 @@ export function buildGridBody(context: TableContext): HTMLElement {
       const rowIndex = rowOf(cell);
       const values = byRow.get(rowIndex) ?? new Map<number, string>();
       const value = currentEditValue(rowIndex, model);
-      values.set(model.index, value === null ? "" : displayValue(model.type, value));
+      values.set(model.index, copyValueOf(model.type, value));
       byRow.set(rowIndex, values);
     }
     const text = [...byRow.entries()]
@@ -931,7 +954,19 @@ export function buildGridBody(context: TableContext): HTMLElement {
 
   tbody.addEventListener("dblclick", (event) => {
     const td = cellOf(event.target);
-    if (td) beginEdit(td);
+    if (!td) return;
+    const model = modelOf(td);
+    if (model.type === "Datetime" && editable && !td.classList.contains("is-editing")) openDateTimePicker(td, model, rowOf(td));
+    else beginEdit(td);
+  });
+  // Ctrl+V on the active cell writes the clipboard's first line into it as an edit. Text not valid for the column type is ignored.
+  tbody.addEventListener("paste", (event) => {
+    const td = cellOf(event.target);
+    if (!td || event.target !== td || !editable || td.classList.contains("is-editing")) return;
+    event.preventDefault();
+    const model = modelOf(td);
+    const value = pasteValueOf(model.type, event.clipboardData?.getData("text/plain") ?? "");
+    if (value !== undefined) commitCell(rowOf(td), model, value);
   });
   tbody.addEventListener("keydown", (event) => {
     if (event.target instanceof HTMLTableCellElement && event.target.classList.contains("is-empty")) {

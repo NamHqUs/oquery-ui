@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildInlineResultView, clearInlineChanges, forgetInlineScroll, nextGridSorts, type InlineGridOptions, type InlineQueryResult } from "./oquery-inline-result";
-import { filterTextForCells, formatColumnFilter, formatFilterValue, parseColumnFilter, displayValue, splitFilterValues, withDefaultOperator } from "./result-grid/grid-format";
+import { filterTextForCells, copyValueOf, formatColumnFilter, formatFilterValue, parseColumnFilter, pasteValueOf, displayValue, splitFilterValues, withDefaultOperator } from "./result-grid/grid-format";
+import { calendarDays } from "./result-grid/grid-datetime-picker";
 import { setGridSort } from "./result-grid/grid-sort";
 import { computeGridLayout, INLINE_COMPACT_HEAD_HEIGHT, INLINE_ROW_HEIGHT, INLINE_SCROLLBAR_SPACE, LOOKUP_MIN_BODY_HEIGHT, lookupBodyCap } from "./result-grid/grid-layout";
 
@@ -417,16 +418,92 @@ describe("result grid", () => {
     expect(edited.actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "Name", value: "Alicia", originalValue: "Alice", keyValues: { Id: "1" } })]);
   });
 
-  it("opens a datetime picker for a Datetime cell and commits a cleared value as NULL", () => {
+  it("lays out six weeks from Sunday, with the days of neighbouring months marked outside", () => {
+    const days = calendarDays(2024, 1);
+    expect(days).toHaveLength(42);
+    expect(days[0]).toEqual({ date: "2024-01-28", inMonth: false });
+    expect(days[4]).toEqual({ date: "2024-02-01", inMonth: true });
+    expect(days[41]).toEqual({ date: "2024-03-09", inMonth: false });
+  });
+
+  it("keeps a picked day as a draft until Apply, which commits it with the cell's time", () => {
     const { node, actions } = render();
+    cell(node, 0, "Birthday").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const popup = node.querySelector<HTMLElement>('[data-picker="datetime"]')!;
+    expect(popup.querySelector('[aria-label="1993-01-01"]')!.classList.contains("is-selected")).toBe(true);
+    popup.querySelector<HTMLButtonElement>('[aria-label="1993-01-05"]')!.click();
+    expect(actions.save).not.toHaveBeenCalled();
+    expect(node.querySelector('[data-picker="datetime"]')).not.toBeNull();
+    button(popup, "Apply").click();
+    button(render(entry, actions).node, "Save (1)").click();
+    expect(actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "Birthday", value: "1993-01-05T00:00" })]);
+  });
+
+  it("lets the user type a year and pick a month in the calendar header", () => {
+    const { node, actions } = render();
+    cell(node, 0, "Birthday").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const popup = node.querySelector<HTMLElement>('[data-picker="datetime"]')!;
+    const year = popup.querySelector<HTMLInputElement>('input[aria-label="Year"]')!;
+    year.value = "2000";
+    year.dispatchEvent(new Event("input", { bubbles: true }));
+    const month = popup.querySelector<HTMLSelectElement>('select[aria-label="Month"]')!;
+    month.value = "2";
+    month.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(popup.querySelector('[aria-label="2000-03-15"]')).not.toBeNull();
+    popup.querySelector<HTMLButtonElement>('[aria-label="2000-03-15"]')!.click();
+    button(popup, "Apply").click();
+    button(render(entry, actions).node, "Save (1)").click();
+    expect(actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "Birthday", value: "2000-03-15T00:00" })]);
+  });
+
+  it("Apply commits the time typed in the calendar popup with the picked day", () => {
+    const { node, actions } = render();
+    cell(node, 0, "Birthday").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const popup = node.querySelector<HTMLElement>('[data-picker="datetime"]')!;
+    const time = popup.querySelector<HTMLInputElement>('input[aria-label="Time"]')!;
+    expect(time.value).toBe("00:00");
+    time.value = "09:30";
+    button(popup, "Apply").click();
+    button(render(entry, actions).node, "Save (1)").click();
+    expect(actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "Birthday", value: "1993-01-01T09:30" })]);
+  });
+
+  it("Apply stays disabled while the typed time is not a 24-hour HH:mm or HH:mm:ss", () => {
+    const { node } = render();
+    cell(node, 0, "Birthday").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const popup = node.querySelector<HTMLElement>('[data-picker="datetime"]')!;
+    const time = popup.querySelector<HTMLInputElement>('input[aria-label="Time"]')!;
+    const apply = button(popup, "Apply") as HTMLButtonElement;
+    time.value = "9:30 PM";
+    time.dispatchEvent(new Event("input"));
+    expect(apply.disabled).toBe(true);
+    time.value = "21:30:15";
+    time.dispatchEvent(new Event("input"));
+    expect(apply.disabled).toBe(false);
+  });
+
+  it("the typed time keeps only digits and colons, so letters such as AM or PM are removed", () => {
+   const { node } = render();
+   cell(node, 0, "Birthday").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+   const time = node.querySelector<HTMLInputElement>('[data-picker="datetime"] input[aria-label="Time"]')!;
+   time.value = "21:30 PM";
+   time.dispatchEvent(new Event("input"));
+   expect(time.value).toBe("21:30");
+   expect(time.maxLength).toBe(8);
+  });
+
+  it("Enter edits a Datetime cell directly, without the popup", () => {
+    const { node } = render();
     const birthday = cell(node, 0, "Birthday");
-    birthday.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    const input = birthday.querySelector<HTMLInputElement>("input")!;
-    expect(input.type).toBe("datetime-local");
-    expect(input.value).toBe("1993-01-01T00:00");
-    input.value = "";
-    key(input, "Tab");
-    expect(actions.mode).toHaveBeenCalled();
+    key(birthday, "Enter");
+    expect(node.querySelector('[data-picker="datetime"]')).toBeNull();
+    expect(birthday.querySelector<HTMLInputElement>(".query-oquery-inline-cell-input")!.value).toBe("1993-01-01T00:00");
+  });
+
+  it("Set to NULL in the calendar popup commits NULL at once", () => {
+    const { node, actions } = render();
+    cell(node, 0, "Birthday").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    button(node.querySelector<HTMLElement>('[data-picker="datetime"]')!, "Set to NULL").click();
     button(render(entry, actions).node, "Save (1)").click();
     expect(actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "Birthday", value: null })]);
   });
@@ -611,6 +688,12 @@ describe("grid sorting", () => {
 });
 
 describe("grid filter model", () => {
+  afterEach(() => {
+    clearInlineChanges("Grid");
+    forgetInlineScroll("Grid");
+    document.body.replaceChildren();
+  });
+
   it("splits list values on commas, except inside quoted or angle-wrapped values", () => {
     expect(splitFilterValues('"Smith, John",Alice,<Doe, Jane>')).toEqual(["Smith, John", "Alice", "Doe, Jane"]);
     expect(splitFilterValues(" 1 , , 2 ")).toEqual(["1", "2"]);
@@ -667,6 +750,36 @@ describe("grid filter model", () => {
   it("shows NULL and leaves unparseable datetimes as they are", () => {
     expect(displayValue("String", null)).toBe("NULL");
     expect(displayValue("Datetime", "not a date")).toBe("not a date");
+  });
+
+  it("copies a whole datetime with its seconds, and pastes only valid text for the column type", () => {
+    expect(copyValueOf("Datetime", "2024-01-31T14:30")).toBe("2024-01-31 14:30:00");
+    expect(copyValueOf("Datetime", "2024-01-31T14:30:15")).toBe("2024-01-31 14:30:15");
+    expect(copyValueOf("Datetime", null)).toBe("");
+    expect(pasteValueOf("Datetime", "2024-01-31 14:30:15\r\n")).toBe("2024-01-31T14:30:15");
+    expect(pasteValueOf("Datetime", "2024-01-31")).toBe("2024-01-31T00:00");
+    expect(pasteValueOf("Datetime", "2024-02-30 10:00")).toBeUndefined();
+    expect(pasteValueOf("Datetime", "2024-01-31 25:00")).toBeUndefined();
+    expect(pasteValueOf("Datetime", "")).toBeNull();
+    expect(pasteValueOf("Boolean", "TRUE")).toBe("true");
+    expect(pasteValueOf("Boolean", "yes")).toBeUndefined();
+    expect(pasteValueOf("Number", "12.5")).toBe("12.5");
+    expect(pasteValueOf("Number", "12a")).toBeUndefined();
+    expect(pasteValueOf("String", "a\nb")).toBe("a");
+  });
+
+  it("pastes the clipboard into the active Datetime cell as an edit", () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const { node, actions } = render();
+    const birthday = cell(node, 1, "Birthday");
+    birthday.focus();
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: { getData: () => "2020-05-06 07:08:09" } });
+    birthday.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    button(render(entry, actions).node, "Save (1)").click();
+    vi.unstubAllGlobals();
+    expect(actions.save).toHaveBeenCalledWith([expect.objectContaining({ column: "Birthday", value: "2020-05-06T07:08:09", originalValue: null, keyValues: { Id: "2" } })]);
   });
 });
 

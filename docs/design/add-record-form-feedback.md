@@ -39,7 +39,7 @@ Known pre-existing type errors remain in `oquery-inline-zones.ts` (`cached`, `co
 
 1. Re-create a domain from a SQL Server database. Confirm `isRequired`, `isIdentity`, and `numericKind` are set on fields (for example, `User.Name` NOT NULL, `User.Id` identity).
 2. Open a grid for `User` and choose `...` > **Add new...**. The form opens under the grid with no popup. The header shows the entity name, and **Insert** sits in the detail head. The head keeps its height when the bottom splitter is dragged; it must not squeeze. The grid toolbar has no search box.
-3. Check the **Required** section lists only NOT NULL fields without defaults. The **Optional** section lists the rest. Click each group heading to collapse and expand it (`aria-expanded` toggles). The "Blank saves NULL" note appears once, at the top of the body.
+3. Check the **Required** fields (lookups included) come first, marked with `*`, then the optional fields. The title bar shows the Required and Optional counts. The form has no group headings and no note line at the top of the body.
 4. Submit with a required field blank. Expect the field to highlight and the status line to show an error. Nothing is sent.
 5. Enter a non-number in a number field. Expect a validation error.
 6. Click the lookup icon on a foreign-key field. The lookup opens as a drawer over the master grid. The detail-top splitter must still move while the drawer is open. Clicking a cell picks its row and closes the drawer. The field then becomes read-only and shows `<key> - <clicked cell value>`, for example `2 - Bob`. The key is what gets inserted. In pick mode there are no checkboxes and no attach controls.

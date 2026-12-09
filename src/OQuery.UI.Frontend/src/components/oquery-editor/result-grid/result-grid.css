@@ -993,8 +993,146 @@
   outline: 0;
 }
 
-.query-oquery-inline-cell-input[type="datetime-local"] {
+/* ---- Datetime popup (calendar, time field, and Apply) ---- */
+
+/* The dropdown rule zeroes padding on :popover-open, so this selector repeats .is-dropdown to win that cascade. */
+.query-oquery-inline-popover.is-dropdown[data-picker="datetime"]:popover-open {
+  width: 268px;
+  max-width: min(268px, calc(100vw - 16px));
+  padding: 10px;
   color-scheme: dark;
+}
+
+.query-oquery-inline-calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.query-oquery-inline-calendar-month,
+.query-oquery-inline-calendar-year {
+  height: 24px;
+  font: inherit;
+  font-size: 12px;
+  padding: 0 4px;
+  border: 1px solid var(--border, #d0d7de);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+}
+
+.query-oquery-inline-calendar-month {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.query-oquery-inline-calendar-year {
+  width: 74px;
+}
+
+.query-oquery-inline-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.query-oquery-inline-calendar-weekday {
+  padding: 2px 0;
+  text-align: center;
+  color: #8d9bb8;
+  font-size: 10px;
+}
+
+.query-oquery-inline-calendar-day {
+  height: 24px;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 3px;
+  background: transparent !important;
+  color: inherit !important;
+  font: inherit !important;
+  cursor: pointer;
+}
+
+.query-oquery-inline-calendar-day.is-outside {
+  color: #5c6a86 !important;
+}
+
+.query-oquery-inline-calendar-day:hover:not(:disabled) {
+  border-color: var(--grid-accent) !important;
+}
+
+.query-oquery-inline-calendar-day.is-selected {
+  border-color: var(--grid-accent) !important;
+  background: var(--grid-accent-soft) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.query-oquery-inline-time-input {
+  box-sizing: border-box;
+  width: auto;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #3c4b70;
+  border-radius: 3px;
+  background: #0f1420;
+  color: #dbe3f1;
+  font: inherit;
+  font-size: 12px;
+  font-family: var(--grid-data-font);
+}
+
+.query-oquery-inline-time-input::placeholder {
+  color: #5c6a86;
+}
+
+.query-oquery-inline-calendar-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.query-oquery-inline-calendar-actions .query-oquery-inline-time-input {
+  margin-right: auto;
+}
+
+.query-oquery-inline-calendar-actions .button {
+  box-sizing: border-box;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px !important;
+  border: 1px solid #3c4b70;
+  border-radius: 3px;
+  background: transparent;
+  color: #dbe3f1;
+  box-shadow: none;
+  font-size: 11px !important;
+  line-height: 1 !important;
+}
+
+.query-oquery-inline-calendar-actions .button:hover:not(:disabled) {
+  border-color: var(--grid-accent);
+  background: var(--grid-accent-soft);
+}
+
+.query-oquery-inline-calendar-actions .button.primary {
+  border-color: var(--grid-accent);
+  background: var(--grid-accent);
+  color: #0b1220;
+  font-weight: 600;
+}
+
+.query-oquery-inline-calendar-actions .button.primary:hover:not(:disabled) {
+  background: #9bb8ff;
+}
+
+.query-oquery-inline-calendar-actions .button:disabled {
+  opacity: .45;
 }
 
 .query-oquery-inline-cell-check {
@@ -1185,68 +1323,95 @@
   gap: 10px;
 }
 
-.query-oquery-add-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.query-oquery-add-note {
-  margin: 0;
-  font-size: 11px;
-  color: var(--grid-muted);
-}
-
-.query-oquery-add-heading {
-  display: flex;
-  align-items: center;
-  align-self: flex-start;
-  margin: 0;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--grid-muted);
-  cursor: pointer;
-}
-
-.query-oquery-add-heading::before {
-  content: "▾";
-  display: inline-block;
-  width: 12px;
-}
-
-.query-oquery-add-heading[aria-expanded="false"]::before {
-  content: "▸";
-}
-
 .query-oquery-add-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 8px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px 12px;
 }
 
 .query-oquery-add-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
   min-width: 0;
 }
 
-.query-oquery-add-field.is-required > .query-oquery-add-label::after {
+.query-oquery-add-field.is-required > .query-oquery-add-field-head > .query-oquery-add-label::after {
   content: " *";
   color: var(--grid-danger, #d13438);
 }
 
+.query-oquery-add-field-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .query-oquery-add-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.query-oquery-add-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--grid-border-strong);
+  border-radius: 4px;
+  background: var(--grid-surface);
+}
+
+.query-oquery-add-control:focus-within {
+  border-color: var(--grid-accent);
+}
+
+.query-oquery-add-control.is-lookup {
+  cursor: pointer;
+}
+
+.query-oquery-add-type,
+.query-oquery-add-suffix {
+  flex: none;
+  display: inline-flex;
+  color: var(--grid-muted);
+}
+
+.query-oquery-add-control input,
+.query-oquery-add-control select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.query-oquery-add-control input::placeholder {
+  color: var(--grid-muted);
+  opacity: 0.8;
+}
+
+.query-oquery-add-control.is-lookup input {
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.query-oquery-add-field.has-error > .query-oquery-add-control {
+  border-color: var(--grid-danger, #d13438);
+  box-shadow: 0 0 0 1px var(--grid-danger, #d13438);
 }
 
 .query-oquery-add-message {
@@ -1254,40 +1419,8 @@
   color: var(--grid-danger, #d13438);
 }
 
-.query-oquery-add-field input,
-.query-oquery-add-field select {
-  height: 26px;
-  box-sizing: border-box;
-  min-width: 0;
-  padding: 0 6px;
-  border: 1px solid var(--grid-border-strong);
-  border-radius: 3px;
-  background: var(--grid-surface);
-  color: inherit;
-  font: inherit;
-}
-
-.query-oquery-add-field.has-error input,
-.query-oquery-add-field.has-error select {
-  border-color: var(--grid-danger, #d13438);
-  box-shadow: 0 0 0 1px var(--grid-danger, #d13438);
-}
-
-.query-oquery-add-lookup {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.query-oquery-add-lookup > input {
-  flex: 1 1 auto;
-}
-
-.query-oquery-add-lookup-open {
-  flex: none;
-  height: 26px;
-  width: 26px;
-  padding: 0 !important;
+.query-oquery-add-message:empty {
+  display: none;
 }
 
 .query-oquery-add-status {

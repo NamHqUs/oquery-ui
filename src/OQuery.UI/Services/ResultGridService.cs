@@ -175,8 +175,10 @@ public sealed class ResultGridService(
             }
         }
 
-        var lines = new List<string> { $"{context.Entity.Name}:", $"Where {string.Join(" and ", where.Distinct())}", "Update" };
-        lines.AddRange(assignments.Select(item => $"{item.Path} = {Literal(item.Column, row.Values[item.Name])}"));
+        // Clause and assignment lines are indented: an unindented line containing ':' is read as a header, and a datetime literal contains ':'.
+        // Clause and assignment lines are indented: an unindented line containing ':' is read as a header, and a datetime literal contains ':'.
+        var lines = new List<string> { $"{context.Entity.Name}:", $"  Where {string.Join(" and ", where.Distinct())}", "  Update" };
+        lines.AddRange(assignments.Select(item => $"  {item.Path} = {Literal(item.Column, row.Values[item.Name])}"));
         return string.Join("\n", lines);
     }
 

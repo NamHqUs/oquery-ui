@@ -131,9 +131,10 @@ The Playground's Entities panel renders an opened entity with the same model (`r
 | Tab / Shift+Tab while editing | Commit and move right / left. |
 | Escape while editing | Cancel the edit. |
 | Space on a Boolean cell | Cycle NULL → true → false. |
-| Ctrl+C | Copy the cell value. |
+| Ctrl+C | Copy the cell value. A Datetime keeps its seconds (`yyyy-mm-dd hh:mm:ss`). |
+| Ctrl+V | Paste the clipboard's first line into the active cell as an edit. Text not valid for the column type is ignored; Datetime accepts `yyyy-mm-dd[ hh:mm[:ss]]`. |
 
-- Editors are typed: a three-state checkbox for Boolean, `datetime-local` for Datetime, and text for everything else. The change model and save payloads are unchanged.
+- Editors are typed: a three-state checkbox for Boolean, a direct input for Datetime (Enter, F2, or typing edits the cell in place), and text for everything else. Double-clicking a Datetime cell opens one calendar popup (`grid-datetime-picker.ts`, `openDateTimePicker` in `grid-table.ts`), whose header has a month dropdown and a typed year (1000–9999). The time field is typed in 24-hour `HH:mm` or `HH:mm:ss` form (no AM/PM); it accepts only digits and colons, is at most 8 characters, and is sized to its content. **Apply** stays disabled while it is not a valid time. Picking a day or editing the time only changes the draft; **Apply** commits it. The Apply and Set to NULL buttons use the grid's accent colors. A draft with no date commits NULL. **Set to NULL** commits NULL at once. Escape and an outside click discard the draft. The change model and save payloads are unchanged.
 - The selection column has a select-all-on-page checkbox in its header.
 
 ### Action bar (removed)
@@ -208,7 +209,7 @@ Context only decides which items are disabled. Filters and Sort are disabled whe
 ## 4. Unchanged contracts
 
 - Editor props (`onAttachInlineLookupColumn`, `requestLookupRows`, `onSaveInlineChanges`, ...) and the playground wiring.
-- `InlineCellChange` and `InlineRowSelection` payloads, the Boolean NULL cycle, datetime-local values, Changed-only, and delete preview.
+- `InlineCellChange` and `InlineRowSelection` payloads, the Boolean NULL cycle, Datetime values from the calendar popup's Apply (a missing time is midnight), Changed-only, and delete preview.
 - Selection-text runs have no lookup, reorder, or remove. Key columns are never lookups; the lookup chain has no depth limit.
 - Server-side filter, sort, and paging requests.
 
@@ -230,7 +231,7 @@ The lookup has no bottom bar. Staged columns are applied by its close icon, whic
 
 - The Fields list comes from the first page of the lookup entity's result columns, so it is available only after that page loads. A metadata-based list would show it immediately.
 - The key badge appears only when the server returns `keyColumns` for the lookup entity.
-- Cell copy (Ctrl+C) copies one cell; range selection is not supported.
+- Cell copy (Ctrl+C) and paste (Ctrl+V) work on one cell; range paste is not supported.
 
 ## 7. Grouped collection builder (proposal)
 

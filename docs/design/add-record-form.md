@@ -8,7 +8,8 @@ The result grid's `...` overflow menu gets a working **Add new...** item. It ope
 
 - **Required** section: fields that are NOT NULL and have no database default (identity columns are never required).
 - **Optional** section: nullable fields, and NOT NULL fields that have a database default.
-- One control per field type: Boolean (checkbox, tri-state when nullable), Datetime (date-time input), Number (numeric input, validated by `NumericKind`), Text (input), Lookup foreign key (value field plus a lookup button that opens a row picker).
+- One control per field type: Boolean (checkbox, tri-state when nullable), Datetime (text input, `yyyy-mm-dd hh:mm`), Number (numeric input, validated by `NumericKind`), Text (input), Lookup foreign key (a read-only value field that opens the row picker on click, Enter, Space, or ArrowDown).
+- Every field shows a data type icon and a placeholder that names its type. A lookup's placeholder reads `Click to select <Entity>`.
 - Defaults: a literal database default pre-fills the field. Fields with a database default that is an expression (`getdate()`, sequences) stay blank and are omitted from the insert, so the database generates the value.
 - Identity primary keys stay optional. The user may type an ID manually; a blank ID is omitted.
 - Inline validation with error highlights and a summary. Submit runs the OQuery `Insert` text through the existing run path, then reloads the grid.
@@ -24,7 +25,8 @@ The result grid's `...` overflow menu gets a working **Add new...** item. It ope
 | Lookup picker | The lookup icon opens the master grid's lookup drawer in pick mode. No search box and no picker inside the form. |
 | Title and Insert | The panel header shows the entity name. Insert is a primary `.button` in the Detail Section's head, beside the close control. |
 | Sections | Required and Optional are collapsible groups; both start expanded. |
-| Explanation | One note at the top of the body explains that a blank saves NULL. Field rows have no hint text. Defaults show as the input placeholder. |
+| Explanation | No note. A blank optional field is omitted from the insert, and defaults show as the input placeholder. |
+| Lookup groups | Lookup fields are not a separate group. Required fields (lookups included) come first, then the optional fields, in one grid. The title bar shows the Required and Optional counts. |
 | Layout | A lookup never changes the root grid's height, and it never pushes the splitter down (see Layout). This applies to every lookup, including the header lookup. |
 | Number grain | Integer, Decimal, and Float are `NumericKind` values on a `Number` field, not separate `DataType` members. Proposed, not yet implemented: an `IsNumber()` helper on `DataType`. Integer, decimal, and float values are validated in the frontend. |
 
@@ -74,7 +76,7 @@ The engine remains the source of truth for constraint and type errors, and its m
 
 ## Lookup picker
 
-The foreign-key field has a lookup icon button. It opens the master grid's lookup drawer (the same overlay as a header lookup) in **pick mode**:
+The foreign-key field is a read-only input in a control frame with a chevron. Clicking the input or the frame, or pressing Enter, Space, or ArrowDown on it, opens the master grid's lookup drawer (the same overlay as a header lookup) in **pick mode**:
 
 - The drawer shows the referenced entity's rows with the normal filter row, column sort, and paging.
 - Pick mode has no checkboxes, no attach controls, no editing, and no deeper lookups. The title bar keeps its close control.
@@ -91,9 +93,9 @@ The zone owns the pick chain (`LookupChain.pick`). It writes the draft and rebui
 
 ## Panel
 
-- Head: the entity name, the Insert button, and the close control.
-- Body: one note line, then the Required group and the Optional group. Each group heading is a button with `aria-expanded`, and collapses its fields.
-- Field rows: label, input, lookup icon (for foreign keys), and an error message. A default shows as the input placeholder, for example `Default: 0`, or `Set by the database` for expressions.
+- Title bar: the entity name, the summary `Add new record · Required n · Optional n`, and the Insert button, then the close control.
+- Body: one grid with the required fields first (marked with a red `*`), then the optional fields. There are no group headings.
+- Field cards: a label and a control frame with a type icon on the left (and a chevron for lookups). The cards have no border and no type chip. An error outlines the control frame and shows a message under it. A default shows as the input placeholder, for example `Default: 0`, or `Set by the database` for expressions.
 
 ## Performance
 

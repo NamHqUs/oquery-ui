@@ -59,7 +59,7 @@ export function addRecordFieldsOf(fields: MetadataField[], lookupOf: (name: stri
     });
 }
 
-// Required fields come first, then the optional ones; each keeps the order of the entity.
+// Required fields come first, lookups included, then the optional fields; each keeps the order of the entity.
 export function partitionAddRecordFields(fields: AddRecordField[]): { required: AddRecordField[]; optional: AddRecordField[] } {
   return {
     required: fields.filter((field) => field.required),

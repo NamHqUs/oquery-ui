@@ -139,4 +139,17 @@ describe("addRecordErrors and partitionAddRecordFields", () => {
     });
     expect(partitionAddRecordFields(fields).required.map((item) => item.name)).toEqual(["Name"]);
   });
+
+  it("keeps required lookup fields in the required group, above the optional fields", () => {
+    const fields = [
+      field({ name: "Name", required: true }),
+      field({ name: "ManagerId", lookup: { refEntity: "User" }, required: true }),
+      field({ name: "Note" }),
+      field({ name: "DepartmentId", lookup: { refEntity: "Department" } }),
+    ];
+    const groups = partitionAddRecordFields(fields);
+
+    expect(groups.required.map((item) => item.name)).toEqual(["Name", "ManagerId"]);
+    expect(groups.optional.map((item) => item.name)).toEqual(["Note", "DepartmentId"]);
+  });
 });

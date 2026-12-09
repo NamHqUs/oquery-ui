@@ -1,12 +1,17 @@
-// The Add new... panel under the root grid. Its head shows the entity name and Insert. The body has one note, then the Required and Optional groups, one control per datatype.
+// The Add new... panel under the root grid. Its title bar shows the entity name, the Required and Optional counts, and Insert.
+// The body is one grid with the required fields first. Lookups (foreign keys) are picked from the master grid's lookup drawer.
 // Typing only changes the draft; errors are checked on Insert and then as the user edits. The zone decides what to insert.
-import { addRecordErrors, partitionAddRecordFields, validateAddRecordValue, type AddRecordField, type AddRecordValues } from "./grid-add-record";
+import { addRecordErrors, partitionAddRecordFields, validateAddRecordValue, type AddRecordDataType, type AddRecordField, type AddRecordValues } from "./grid-add-record";
 import { buildDetailSection, type DetailSection } from "./grid-detail-section";
-import { button, el } from "./grid-dom";
+import { button, el, icon, type IconName } from "./grid-dom";
 
-const NOTE = "Blank saves NULL for an optional field without a default. A blank field with a database default uses that default.";
-
-let groupCount = 0;
+// The datatype icon, type name and placeholder shown for each field. A lookup has its own icon, name and placeholder.
+const TYPE_BADGE: Record<AddRecordDataType, { icon: IconName; chip: string; placeholder: string }> = {
+  text: { icon: "type", chip: "Text", placeholder: "Enter text" },
+  number: { icon: "type-number", chip: "Number", placeholder: "Enter a number" },
+  datetime: { icon: "type-datetime", chip: "Date", placeholder: "yyyy-mm-dd hh:mm" },
+  boolean: { icon: "type-boolean", chip: "Yes / No", placeholder: "Choose True or False" },
+};
 
 export type AddRecordPanelOptions = {
   entity: string;
@@ -49,7 +54,7 @@ export function buildAddRecordPanel(options: AddRecordPanelOptions): DetailSecti
   const section = buildDetailSection({
     kind: "add",
     title: options.entity,
-    summary: "Add new record",
+    summary: `Add new record · Required ${required.length} · Optional ${optional.length}`,
     ariaLabel: `Add new ${options.entity} record`,
     height: options.height,
     actions: [submit],
@@ -69,78 +74,73 @@ export function buildAddRecordPanel(options: AddRecordPanelOptions): DetailSecti
     if (showErrors) renderMessage(field, validateAddRecordValue(field, raw));
   };
 
-  // The lookup icon opens the master grid's lookup drawer in pick mode. The form itself has no search.
-  const lookupButton = (field: AddRecordField): HTMLButtonElement => button({
-    className: "query-oquery-add-lookup-open",
-    label: `Find ${field.lookup!.refEntity}`,
-    iconName: "lookup",
-    iconSize: 13,
-    onClick: () => options.openLookup(field.name),
-  });
+  // A lookup value only comes from picking a row in the master grid's lookup drawer. The whole control opens it on click or Enter.
+  const lookupPlaceholder = (field: AddRecordField): string => `Click to select ${field.lookup!.refEntity}`;
 
   const fieldRow = (field: AddRecordField): HTMLElement => {
+    const badge = field.lookup ? { icon: "lookup" as IconName, chip: "Lookup", placeholder: lookupPlaceholder(field) } : TYPE_BADGE[field.dataType];
     const row = el("div", field.required ? "query-oquery-add-field is-required" : "query-oquery-add-field");
     row.dataset.field = field.name;
-    const label = el("span", "query-oquery-add-label", field.name);
-    let control: HTMLElement;
+    row.dataset.control = field.lookup ? "lookup" : field.dataType;
+
+    const head = el("div", "query-oquery-add-field-head");
+    head.append(el("span", "query-oquery-add-label", field.name));
+
+    const frame = el("div", field.lookup ? "query-oquery-add-control is-lookup" : "query-oquery-add-control");
+    const prefix = el("span", "query-oquery-add-type");
+    prefix.append(icon(badge.icon, 14));
+    prefix.setAttribute("aria-hidden", "true");
+    frame.append(prefix);
+
     if (field.dataType === "boolean" && !field.lookup) {
       const select = document.createElement("select");
-      const blank = field.required ? "Choose…" : "Not set";
+      const blank = field.required ? badge.placeholder : "Not set (NULL)";
       select.append(optionOf("", blank), optionOf("true", "True"), optionOf("false", "False"));
       select.value = options.values[field.name] ?? "";
       select.addEventListener("change", () => setValue(field, select.value));
       inputs.set(field.name, select);
-      control = select;
+      frame.append(select);
     } else {
       const input = document.createElement("input");
-      input.type = field.dataType === "datetime" ? "datetime-local" : "text";
+      input.type = "text";
       input.inputMode = field.dataType === "number" ? "decimal" : "text";
       input.autocomplete = "off";
       input.spellcheck = false;
-      input.placeholder = "";
+      input.placeholder = badge.placeholder;
+      input.setAttribute("aria-label", `${field.name} (${badge.chip})`);
       inputs.set(field.name, input);
+      frame.append(input);
       if (field.lookup) {
         // A lookup value only comes from picking a row, so the input is read-only and shows `<key> - <cell value>`.
         input.readOnly = true;
         input.value = options.labels[field.name] ?? "";
-        control = el("div", "query-oquery-add-lookup");
-        control.append(input, lookupButton(field));
+        input.addEventListener("click", () => options.openLookup(field.name));
+        input.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " " && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          options.openLookup(field.name);
+        });
+        // A click on the frame's padding opens the drawer too, so the whole control is the target.
+        frame.addEventListener("click", (event) => {
+          if (event.target !== input) options.openLookup(field.name);
+        });
+        const chevron = el("span", "query-oquery-add-suffix");
+        chevron.append(icon("chevron-down", 13));
+        chevron.setAttribute("aria-hidden", "true");
+        frame.append(chevron);
       } else {
         input.value = options.values[field.name] ?? "";
         input.addEventListener("input", () => setValue(field, input.value));
-        control = input;
       }
     }
     const message = el("span", "query-oquery-add-message");
     message.setAttribute("aria-live", "polite");
     messages.set(field.name, message);
     rows.set(field.name, row);
-    row.append(label, control, message);
+    row.append(head, frame, message);
     return row;
   };
 
-  // A group heading toggles its fields. Both groups start expanded.
-  const group = (title: string, fields: AddRecordField[]): HTMLElement | undefined => {
-    if (fields.length === 0) return undefined;
-    groupCount += 1;
-    const node = el("section", "query-oquery-add-group");
-    const gridId = `query-oquery-add-group-${groupCount}`;
-    const heading = el("button", "query-oquery-add-heading");
-    heading.type = "button";
-    heading.setAttribute("aria-expanded", "true");
-    heading.setAttribute("aria-controls", gridId);
-    heading.append(el("span", "query-oquery-add-heading-text", `${title} (${fields.length})`));
-    const grid = el("div", "query-oquery-add-grid");
-    grid.id = gridId;
-    grid.append(...fields.map(fieldRow));
-    heading.addEventListener("click", () => {
-      const expanded = heading.getAttribute("aria-expanded") !== "true";
-      heading.setAttribute("aria-expanded", String(expanded));
-      grid.hidden = !expanded;
-    });
-    node.append(heading, grid);
-    return node;
-  };
 
   const save = async () => {
     showErrors = true;
@@ -176,8 +176,9 @@ export function buildAddRecordPanel(options: AddRecordPanelOptions): DetailSecti
     event.preventDefault();
     void save();
   });
-  const note = el("p", "query-oquery-add-note", NOTE);
-  form.append(note, group("Required", required) ?? el("div"), group("Optional", optional) ?? el("div"), status);
+  const grid = el("div", "query-oquery-add-grid");
+  grid.append(...options.fields.map(fieldRow));
+  form.append(grid, status);
   section.body.append(form);
   return section;
 }
