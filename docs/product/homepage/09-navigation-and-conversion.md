@@ -1,5 +1,10 @@
 # Homepage item 09: navigation and conversion
 
+> Status: the compact static homepage has no "View database connections" action.
+> It uses in-page section links and conversion actions for Open Playground and
+> Read the documentation. See
+> [homepage-spec.md](../homepage-spec.md#compact-static-homepage-current-redesign).
+
 ## Purpose
 
 The homepage should move a visitor from curiosity to a useful next action.
@@ -10,14 +15,14 @@ understanding of what they just saw.
 
 Use concise labels:
 
-- Playground
+- The method
 - Examples
+- Is it for me?
 - Documentation
-- Metadata
-- GitHub
 
-The primary action is **Try Playground** or **Open Playground**, but the label
-must be consistent across the header and final section.
+The header's Documentation action is secondary. The primary conversion is
+**Open the Playground**, used consistently in the hero, example panel, and
+final section.
 
 ## Section actions
 
@@ -38,12 +43,11 @@ must be consistent across the header and final section.
 
 ### Heading
 
-**Start with one query.**
+**Bring your next question.**
 
 ### Supporting copy
 
-Try a simple query, explore what OQuery can do, and see how it fits into your
-application.
+See how quickly a business question can become a useful query.
 
 ### Actions
 

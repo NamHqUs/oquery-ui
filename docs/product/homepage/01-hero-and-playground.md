@@ -1,5 +1,9 @@
 # Homepage item 01: hero and live playground
 
+> Status: superseded for the compact static homepage. The hero shows a static,
+> read-only query sample; it does not run queries or connect to the database.
+> See [homepage-spec.md](../homepage-spec.md#compact-static-homepage-current-redesign).
+
 ## Purpose
 
 The hero must answer two questions in the first viewport:

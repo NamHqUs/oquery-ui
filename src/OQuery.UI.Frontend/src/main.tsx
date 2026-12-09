@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Provider, useSelector } from "react-redux";
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import Icon, { getDatabaseIconName } from "./components/shared/icon/icon";
+import Icon from "./components/shared/icon/icon";
 import DataSources from "./components/data-sources/data-sources";
 import DatabaseConnection from "./components/data-sources/database-connection/database-connection";
 import { fetchDbProvider } from "./components/data-sources/database-slice";
@@ -59,11 +59,8 @@ type NavigationGuard = (continueNavigation: () => void, cancelNavigation?: () =>
 type MetadataSection = "diagram" | "domains" | "explorer";
 
 const HOME_SUBMENU = [
-  { label: "Playground", target: "hp-playground" },
-  { label: "Examples", target: "hp-examples" },
-  { label: "Capabilities", target: "hp-capabilities" },
-  { label: "How it works", target: "hp-how-it-works" },
-  { label: "For developers", target: "hp-developers" },
+  { label: "Workflow", target: "hp-workflow" },
+  { label: "Capabilities", target: "hp-capabilities-title" },
 ] as const;
 
 const PAGE_SUBMENUS: Record<Exclude<Page, "home">, readonly string[]> = {
@@ -303,7 +300,7 @@ function PageSubnav({
       <nav className="hp-subnav app-subnav" aria-label="Home sections">
         <span className="hp-subnav-brand">{PRODUCT_NAME}</span>
         <div className="hp-subnav-links">
-          {HOME_SUBMENU.map((item) => <button key={item.target} type="button" onClick={() => item.target === "hp-playground" ? onNavigateToPage("builder", true) : scrollToSection(item.target)}>{item.label}</button>)}
+          {HOME_SUBMENU.map((item) => <button key={item.target} type="button" onClick={() => scrollToSection(item.target)}>{item.label}</button>)}
           <button type="button" onClick={() => onNavigateToPage("documentation")}>Documentation</button>
           <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
         </div>
@@ -609,9 +606,13 @@ function App() {
     return null;
   };
 
+  // The homepage is static and must not touch the database, so the provider fetch waits for the first non-home page.
+  const dbProviderRequested = useRef(false);
   useEffect(() => {
+    if (page === "home" || dbProviderRequested.current) return;
+    dbProviderRequested.current = true;
     void store.dispatch(fetchDbProvider());
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     if (connectionPromptShown.current
@@ -822,51 +823,17 @@ function App() {
         <div className="topbar-workspace-context">
           <WorkspaceContextBar page={page} projects={workspaceProjects.projects} onNavigate={navigateWorkspace} />
         </div>
-        <div className="top-actions">
-          {database.providerCheckStatus === "loading" ? (
-            <button className="database-status connecting" type="button" onClick={() => setConnectionDialogOpen(true)} aria-live="polite">
-              <span className="database-status-dot" />
-              <Icon name="database" size={15} />
-              <span>Checking connection…</span>
-            </button>
-          ) : database.providerCheckStatus === "failed" ? (
-            <button className="database-status failed" type="button" onClick={() => setConnectionDialogOpen(true)} title={database.connectionError}>
-              <span className="database-status-dot" />
-              <Icon name="database" size={15} />
-              <span>Connection status unavailable</span>
-            </button>
-          ) : database.connectionStatus === "loading" ? (
-            <button className="database-status connecting" type="button" onClick={() => setConnectionDialogOpen(true)} aria-live="polite">
-              <span className="database-status-dot" />
-              <Icon name={getDatabaseIconName(database.connectingProvider)} size={15} />
-              <span>Connecting{database.connectingProvider ? ` · ${database.connectingProvider}` : ""}</span>
-            </button>
-          ) : database.connectionStatus === "succeeded" ? (
-            <button className="database-status connected" type="button" onClick={() => setConnectionDialogOpen(true)} title="Change database connection">
-              <span className="database-status-dot" />
-              <Icon name={getDatabaseIconName(database.connectedProvider)} size={15} />
-              <span>{database.connectedProvider || "Connecting"}</span>
-            </button>
-          ) : (
-            <button className={`database-status${database.connectionStatus === "failed" ? " failed" : ""}`} type="button" onClick={() => setConnectionDialogOpen(true)}>
-              <span className="database-status-dot" />
-              <Icon name="database" size={15} />
-              <span>{database.connectionStatus === "failed" ? "Connection failed · Retry" : "Not connected"}</span>
-            </button>
-          )}
-          <button className="avatar" type="button" aria-label="User profile">N</button>
-        </div>
+        <PageSubnav
+          page={page}
+          onNavigateToPage={navigateToPage}
+          onBuilderDomainSelect={navigateToBuilderDomain}
+          onMetadataSectionSelect={(section) => {
+            routerNavigate(section === "explorer" ? databaseExplorerPath(workspaceProjectId) : section === "domains" ? DOMAINS_PATH : DIAGRAMS_PATH);
+          }}
+        />
       </header>
 
       <WorkspaceNavigation page={page} onNavigate={navigateWorkspace} />
-      <PageSubnav
-        page={page}
-        onNavigateToPage={navigateToPage}
-        onBuilderDomainSelect={navigateToBuilderDomain}
-        onMetadataSectionSelect={(section) => {
-          routerNavigate(section === "explorer" ? databaseExplorerPath(workspaceProjectId) : section === "domains" ? DOMAINS_PATH : DIAGRAMS_PATH);
-        }}
-      />
       <div className="page-content">
         {showWorkspaceGate && (
           <WorkspaceGate
@@ -878,7 +845,7 @@ function App() {
           />
         )}
         <Routes>
-          <Route path={PAGE_PATHS.home} element={<div className="page-transition page-transition-no-slide"><Home onNavigateToPage={navigateToPage} onBuilderDomainSelect={navigateToBuilderDomain} onRequestConnection={requestDatabaseConnection} /></div>} />
+          <Route path={PAGE_PATHS.home} element={<div className="page-transition page-transition-no-slide"><Home onNavigateToPage={navigateToPage} /></div>} />
           <Route path={PAGE_PATHS.documentation} element={<div className="page-transition page-transition-no-slide"><Documentation /></div>} />
           <Route path={PAGE_PATHS.builder} element={null} />
           <Route path={LEGACY_BUILDER_PATH} element={<LegacyQueryBuilderRedirect />} />

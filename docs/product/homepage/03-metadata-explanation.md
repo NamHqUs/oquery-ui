@@ -1,5 +1,9 @@
 # Homepage item 03: metadata explanation
 
+> Status: superseded for the compact static homepage. The bridge figure is a
+> static illustration. The live domain diagram is not shown on the homepage.
+> See [homepage-spec.md](../homepage-spec.md#compact-static-homepage-current-redesign).
+
 ## Purpose
 
 This section explains why a short logical query can produce useful results.

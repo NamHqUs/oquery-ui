@@ -1,5 +1,9 @@
 # Homepage item 02: query examples
 
+> Status: superseded for the compact static homepage. Examples are static,
+> read-only query text. They are not executed and no result is shown on the
+> homepage. See [homepage-spec.md](../homepage-spec.md#compact-static-homepage-current-redesign).
+
 ## Purpose
 
 The examples section proves that the hero is not a single hardcoded demo.

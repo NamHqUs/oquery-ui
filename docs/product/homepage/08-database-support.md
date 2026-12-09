@@ -1,5 +1,9 @@
 # Homepage item 08: database support
 
+> Status: not shown on the compact static homepage. The homepage does not
+> query the database or the provider endpoint. See
+> [homepage-spec.md](../homepage-spec.md#compact-static-homepage-current-redesign).
+
 ## Purpose
 
 Database support is a technical evaluation concern. The homepage should show
