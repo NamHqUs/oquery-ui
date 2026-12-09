@@ -12,7 +12,10 @@
   color: var(--hp-text);
 }
 .hp button { cursor: pointer; }
-.home-shell .topbar { height: auto; min-height: 82px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+/* Same bottom line as the /projects root header (73px incl. border) so navigating from Home does not jump. */
+.home-shell .topbar { height: 73px; }
+/* Home has no workspace context; hiding the empty slot lets the toolbar take its space. */
+.home-shell .topbar > .topbar-workspace-context { display: none; }
 .home-shell .topbar > .app-subnav {
   position: static;
   z-index: 5;
@@ -21,10 +24,9 @@
   height: 52px;
   align-items: center;
   gap: 20px;
-  flex-basis: 100%;
-  order: 3;
-  width: 100%;
-  margin: 8px 0 0;
+  flex: 1 1 0;
+  width: auto;
+  margin: 0;
   padding: 6px 8px 6px 16px;
   overflow: hidden;
   border: 1px solid #302b47;
@@ -76,6 +78,11 @@
   white-space: nowrap;
 }
 .home-shell .topbar > .app-subnav .hp-subnav-cta:hover { background: #8169e3; }
+@media (max-width: 760px) {
+  /* Matches the workspace header height (211px at 700px), whose context row wraps. */
+  .home-shell .topbar { min-height: 211px; }
+  .home-shell .topbar > .app-subnav { order: 3; flex-basis: 100%; width: 100%; margin-top: 8px; }
+}
 .hp-hero {
   position: relative;
   display: grid;

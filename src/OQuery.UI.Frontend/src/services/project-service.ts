@@ -110,6 +110,27 @@ export type DatabaseProjectRequest = {
   connectionString: string;
 };
 
+function connectionValue(connectionString: string, keys: string[]) {
+  for (const part of connectionString.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0) continue;
+    const key = part.slice(0, separator).trim().toLowerCase();
+    if (keys.includes(key)) return part.slice(separator + 1).trim();
+  }
+  return "";
+}
+
+/** Builds the default project label without retaining or exposing the connection string. */
+export function projectNameFromConnection(provider: string, connectionString: string) {
+  const normalizedProvider = provider.trim() || "Database";
+  let database = connectionValue(connectionString, ["database", "initial catalog", "dbname", "filename", "data source"]);
+  if (!database && /^(postgres|postgresql|mysql|mariadb|cockroach)/i.test(connectionString.trim())) {
+    database = connectionString.trim().split("/").pop()?.split("?")[0] ?? "";
+  }
+  database = database.replace(/^.*[\\/]/, "").trim();
+  return `${normalizedProvider}-${database || "Database"}`;
+}
+
 // Opens the connection without saving anything. Failures reject with the database's error details.
 export async function testDatabaseConnection(provider: string, connectionString: string): Promise<void> {
   await requestJson(apiUrls.database.testConnection, jsonRequest("POST", { provider, connectionString }));

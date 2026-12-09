@@ -128,9 +128,10 @@ service and store its result; they must not contain `fetch` calls.
 
 Try Playground on the Home page opens this page, and the main menu's **Global >
 Workspace** item opens it too. The page renders inside `MainLayout` (view
-`workspace`), so the menu stays visible. It always shows the three actions, even
-when no project exists: the project list, **New project** (`/projects/create`)
-and **Load Project From Disk**.
+`workspace`), so the menu stays visible. It offers **New DB connection**
+(`/projects/create`) and **Open project folder**, followed by a list of projects
+ordered with recently opened folders first. Recent project IDs are kept in browser
+local storage; the server remains the source of project data.
 
 Each project row offers **Edit** and **Delete**:
 
@@ -143,7 +144,7 @@ Each project row offers **Edit** and **Delete**:
 
 Both actions refresh the project list and the main layout's project selector.
 
-**Load Project From Disk** asks the browser for a project folder (the
+**Open project folder** asks the browser for a project folder (the
 `projects/{projectId}` folder of the server's data directory) through
 `showDirectoryPicker`. This needs a Chromium-based browser; elsewhere the button
 is disabled with a message. The page reads these files and sends them in one
@@ -157,15 +158,15 @@ request:
 | Service call | Trigger | Purpose |
 | --- | --- | --- |
 | `ProjectService.listProjects()` | Page load | Lists project IDs, names and descriptions. Ciphertext is never returned. |
-| `ProjectService.importProjectFromDisk(bundle)` (`POST /metadata/projects/import`) | Load Project From Disk | Imports the project. The server keeps the project ID when it is free and assigns a new one otherwise. The import fails if the encrypted connection cannot be decrypted with this server's key, or if the name or a domain name already exists. Nothing is written on failure. On success the page opens `/playground/{projectId}/{firstDomainId}`. |
+| `ProjectService.importProjectFromDisk(bundle)` (`POST /metadata/projects/import`) | Open project folder | Imports the project. The server keeps the project ID when it is free and assigns a new one otherwise. The import fails if the encrypted connection cannot be decrypted with this server's key, or if the name or a domain name already exists. Nothing is written on failure. On success the page opens `/playground/{projectId}/{firstDomainId}` and records it as recent. |
 
 ### Create Project (`/projects/create`)
 
 Rendered inside the main layout (view `workspace`) from the Workspace page's **New project** button.
 
-Fields: project name (default `Default`, editable), description (default
-`the first project`, editable), DBMS (from `GET /db/connections`), and
-connection string. Connection strings are encrypted by the server with the
+Fields: generated project name (`{DB type}-{database name}`), description, DBMS
+(from `GET /db/connections`), and connection string. The generated name updates
+from the connection string and is saved automatically. Connection strings are encrypted by the server with the
 configured `OQuery:Security:EncryptionKey` before they are saved.
 
 | Service call | Trigger | Purpose |

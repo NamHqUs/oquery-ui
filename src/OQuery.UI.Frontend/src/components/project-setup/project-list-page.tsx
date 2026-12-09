@@ -7,6 +7,8 @@ import { deleteProject, importProjectFromDisk, listProjects, updateProject, type
 import { isFolderPickerSupported, pickProjectFolder, readProjectFolder } from "./project-folder-reader";
 import "./projects.css";
 
+const RECENT_PROJECTS_KEY = "oquery.projects.recent";
+
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
@@ -20,7 +22,22 @@ function projectInitials(name: string) {
     : (words[0]?.slice(0, 2) || "PR").toUpperCase();
 }
 
-// Lists every project with Edit and Delete, and offers New project and Load Project From Disk. The page stays open when the list is empty.
+function recentProjectIds() {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(RECENT_PROJECTS_KEY) || "[]");
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    window.localStorage.removeItem(RECENT_PROJECTS_KEY);
+    return [];
+  }
+}
+
+function rememberProject(projectId: string) {
+  const ids = [projectId, ...recentProjectIds().filter((id) => id !== projectId)].slice(0, 8);
+  window.localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(ids));
+}
+
+// The project landing page offers the two entry points: create a database connection or reopen a recent project folder.
 export default function ProjectListPage() {
   const navigate = useNavigate();
   const showMessageBox = useMessageBox();
@@ -28,7 +45,18 @@ export default function ProjectListPage() {
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<EditDraft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [recentIds, setRecentIds] = useState<string[]>(recentProjectIds);
   const folderPickerSupported = isFolderPickerSupported();
+  const orderedProjects = state.projects
+    ? [...state.projects].sort((left, right) => {
+      const leftIndex = recentIds.indexOf(left.id);
+      const rightIndex = recentIds.indexOf(right.id);
+      if (leftIndex < 0 && rightIndex < 0) return 0;
+      if (leftIndex < 0) return 1;
+      if (rightIndex < 0) return -1;
+      return leftIndex - rightIndex;
+    })
+    : null;
 
   const refresh = () => listProjects().then((projects) => setState({ projects, error: "" }));
 
@@ -106,6 +134,8 @@ export default function ProjectListPage() {
       const folder = await pickProjectFolder();
       if (!folder) return;
       const imported = await importProjectFromDisk(await readProjectFolder(folder));
+      rememberProject(imported.id);
+      setRecentIds(recentProjectIds());
       navigate(`/playground/${encodeURIComponent(imported.id)}/${encodeURIComponent(imported.domains[0]?.id ?? "main")}`);
     } catch (error) {
       setState((current) => ({ ...current, error: messageOf(error) }));
@@ -129,14 +159,14 @@ export default function ProjectListPage() {
               disabled={importing || !folderPickerSupported}
               title={folderPickerSupported ? "Choose a project folder on this computer" : "Loading from disk needs a Chromium-based browser"}
             >
-              <Icon name="folder" size={14} /> {importing ? "Loading project…" : "Load Project From Disk"}
+              <Icon name="folder" size={14} /> {importing ? "Opening project…" : "Open project folder"}
             </button>
-            <Link className="button primary" to="/projects/create"><Icon name="plus" size={14} /> New project</Link>
+            <Link className="button primary" to="/projects/create"><Icon name="database" size={14} /> New DB connection</Link>
           </>}
         />
       </PageHeader>
     <section className="projects-page projects-list-page">
-      <p className="connection-intro">A focused home for your data, domains, and query work.</p>
+      <p className="connection-intro">Connect a database or reopen one of your recent project folders.</p>
 
       {state.error && <p className="connection-message error" role="alert">{state.error}</p>}
       {state.projects && state.projects.length > 0 && (
@@ -149,7 +179,7 @@ export default function ProjectListPage() {
             <span className="projects-summary-icon projects-summary-icon-green"><Icon name="database" size={16} /></span>
             <span><strong>{state.projects.filter((project) => project.connection?.provider || project.dbConnectionProfile).length}</strong><small>connected</small></span>
           </div>
-          <p>Choose a project to continue where your data work lives.</p>
+          <p>Choose a recent project folder to continue where your data work lives.</p>
         </div>
       )}
       {!state.projects && !state.error && (
@@ -161,11 +191,11 @@ export default function ProjectListPage() {
         <div className="projects-empty">
           <span className="projects-empty-icon"><Icon name="folder" size={25} /></span>
           <div>
-            <h3>Your workspace is ready</h3>
-            <p>Create your first project or load an existing project folder to start exploring your data.</p>
+            <h3>Open a project folder</h3>
+            <p>Start with a new database connection, or open an existing project folder from disk.</p>
           </div>
           <div className="projects-empty-actions">
-            <Link className="button primary" to="/projects/create"><Icon name="plus" size={14} /> Create a project</Link>
+            <Link className="button primary" to="/projects/create"><Icon name="database" size={14} /> New DB connection</Link>
             <button className="button secondary" type="button" onClick={loadFromDisk} disabled={importing || !folderPickerSupported}>
               <Icon name="folder" size={14} /> Load from disk
             </button>
@@ -174,8 +204,10 @@ export default function ProjectListPage() {
       )}
 
       {state.projects && state.projects.length > 0 && (
-        <ul className="projects-list" aria-label="Projects">
-          {state.projects.map((project) => (
+        <>
+          <h2 className="projects-section-title">Recent project folders</h2>
+          <ul className="projects-list" aria-label="Recent project folders">
+            {orderedProjects?.map((project) => (
             <li key={project.id} className="projects-item">
               {editing?.project.id === project.id ? (
                 <form className="projects-edit" aria-label={`Edit ${project.name}`} onSubmit={saveEdit}>
@@ -195,7 +227,14 @@ export default function ProjectListPage() {
                 </form>
               ) : (
                 <>
-                  <Link className="projects-card" to={`/playground/${encodeURIComponent(project.id)}`}>
+                  <Link
+                    className="projects-card"
+                    to={`/playground/${encodeURIComponent(project.id)}`}
+                    onClick={() => {
+                      rememberProject(project.id);
+                      setRecentIds(recentProjectIds());
+                    }}
+                  >
                     <span className="projects-card-top">
                       <span className="projects-card-icon">{projectInitials(project.name)}</span>
                       <span className="projects-card-provider">{project.connection?.provider || project.dbConnectionProfile || "No database"}</span>
@@ -215,8 +254,9 @@ export default function ProjectListPage() {
                 </>
               )}
             </li>
-          ))}
-        </ul>
+            ))}
+          </ul>
+        </>
       )}
     </section>
     </>

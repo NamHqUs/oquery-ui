@@ -4,7 +4,7 @@ import Icon from "../shared/icon/icon";
 import { Heading, PageHeader } from "../main-layout/main-layout";
 import "../data-sources/database-connection/database-connection.css";
 import { getConnectionOptions } from "../../services/database-connection-service";
-import { createProjectFromDatabase, testDatabaseConnection } from "../../services/project-service";
+import { createProjectFromDatabase, projectNameFromConnection, testDatabaseConnection } from "../../services/project-service";
 import ConnectionStringInput from "../data-sources/database-connection/connection-string-input";
 import "./projects.css";
 
@@ -21,7 +21,6 @@ function messageOf(error: unknown) {
 // any failure stays here with the server's error details.
 export default function CreateProjectPage() {
   const navigate = useNavigate();
-  const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [providers, setProviders] = useState<string[]>([]);
   const [provider, setProvider] = useState("");
@@ -69,10 +68,6 @@ export default function CreateProjectPage() {
 
   const createProject = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim()) {
-      setFeedback({ tone: "error", message: "Project name is required." });
-      return;
-    }
     if (!provider || !connectionString.trim()) {
       setFeedback({ tone: "error", message: "Select a DBMS and enter a connection string before creating the project." });
       return;
@@ -81,7 +76,7 @@ export default function CreateProjectPage() {
     setFeedback(null);
     try {
       const created = await createProjectFromDatabase({
-        name: name.trim(),
+        name: projectNameFromConnection(provider, connectionString),
         description: description.trim(),
         provider,
         connectionString,
@@ -113,10 +108,11 @@ export default function CreateProjectPage() {
       {providerMessage && <p className="connection-message error" role="alert">{providerMessage}</p>}
 
       <form className="connection-form" onSubmit={createProject}>
-        <label>
+        <div className="connection-generated-name" aria-live="polite">
           <span>Project name</span>
-          <input type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Sales analytics" aria-required="true" disabled={disabled} />
-        </label>
+          <strong>{projectNameFromConnection(provider, connectionString)}</strong>
+          <small>Saved automatically as DB type and database name.</small>
+        </div>
         <label>
           <span>Description</span>
           <input type="text" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Optional" disabled={disabled} />
