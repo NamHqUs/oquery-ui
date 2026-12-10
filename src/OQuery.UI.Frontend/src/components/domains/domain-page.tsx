@@ -427,9 +427,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
           selectedTableName={selectedName}
           changedTableNames={changedNames}
           schemaChangedTableNames={schemaChangedNames}
-          loading={loading}
-          relationships={relationships}
-          onOpenTable={(table) => setSelectedName(table.name)}
+          searchable
         />
       </div>
       <ToastNotice message={notice?.message} isError={notice?.isError} onDismiss={() => setNotice(null)} />

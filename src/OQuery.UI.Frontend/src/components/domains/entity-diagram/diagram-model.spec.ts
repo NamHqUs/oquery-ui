@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MetadataEntity } from "../domain-model";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
-import { dbSchemaChangedEntityNames, toDiagramTables } from "./diagram-model";
+import { dbSchemaChangedEntityNames, findDiagramSearchMatch, toDiagramTables } from "./diagram-model";
 
 const databaseTables: DatabaseTableOption[] = [
   { schema: "sa", name: "Orders", columns: [{ name: "Id" }, { name: "CustomerId" }] },
@@ -52,5 +52,26 @@ describe("dbSchemaChangedEntityNames", () => {
     const rawSql = entity({ name: "Summary", dbTable: "SELECT 1", rawSql: "SELECT 1" });
     expect(dbSchemaChangedEntityNames([entity({})], databaseTables).size).toBe(0);
     expect(dbSchemaChangedEntityNames([rawSql], databaseTables).size).toBe(0);
+  });
+});
+
+describe("findDiagramSearchMatch", () => {
+  const tables = toDiagramTables([
+    entity({ name: "CustomerOrders", dbTable: "CustomerOrders" }),
+    entity({ name: "Orders", dbTable: "Orders" }),
+    entity({ name: "OrderLines", dbTable: "tbl_line_items" }),
+  ]);
+
+  it("prefers the shortest entity name among matches", () => {
+    expect(findDiagramSearchMatch(tables, "order")?.name).toBe("Orders");
+  });
+
+  it("matches the table name as well as the entity name", () => {
+    expect(findDiagramSearchMatch(tables, "LINE_ITEMS")?.name).toBe("OrderLines");
+  });
+
+  it("returns nothing for a blank or unmatched query", () => {
+    expect(findDiagramSearchMatch(tables, "   ")).toBeUndefined();
+    expect(findDiagramSearchMatch(tables, "invoice")).toBeUndefined();
   });
 });

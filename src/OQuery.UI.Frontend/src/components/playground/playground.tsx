@@ -94,18 +94,19 @@ function dataTypeIcon(dataType = ""): { icon: IconName; label: string } {
   return { icon: "type", label: dataType || "unknown" };
 }
 
+// Search matches entity names only. With a search term, matches are listed shortest name first (then alphabetically);
+// without one, the entities keep their metadata order.
 // Collapsed entities show only their name. An opened entity lists the same rows as the grid's Fields visibility popup:
-// a Fields section (primitive and lookup fields) and a Collection relations section. Fields and relations appear when an
-// entity is opened, or when a search term matches one of its fields.
+// a Fields section (primitive and lookup fields) and a Collection relations section.
 function buildExplorerRows(entities: MetadataEntity[], children: Map<string, InlineRelationNode[]>, term: string, expanded: Set<string>): ExplorerRow[] {
   const rows: ExplorerRow[] = [];
-  for (const entity of entities) {
-    const entityMatches = !term || entity.name.toLowerCase().includes(term);
+  const matches = term ? entities.filter((entity) => entity.name.toLowerCase().includes(term)) : entities;
+  if (term) matches.sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name));
+  for (const entity of matches) {
     const nodes = children.get(entity.name) ?? [];
-    const fields = nodes.filter((node) => node.kind === "field" && (entityMatches || node.label.toLowerCase().includes(term)));
+    const fields = nodes.filter((node) => node.kind === "field");
     const collections = nodes.filter((node) => node.kind === "relation");
-    if (!entityMatches && fields.length === 0) continue;
-    const open = expanded.has(entity.name) || (Boolean(term) && !entityMatches);
+    const open = expanded.has(entity.name);
     rows.push({ kind: "entity", key: `entity:${entity.name}`, entity, open });
     if (!open) continue;
     if (fields.length) {
@@ -316,7 +317,7 @@ function EntityExplorer({ entities, relations, error, onInsertEntity, sqlMode = 
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(480);
   const listRef = useRef<HTMLDivElement>(null);
-  const term = search.trim().toLowerCase();
+  const searchInputRef = useRef<HTMLInputElement>(null);
   // Each entity's rows come from the same model as the grid's Fields visibility popup. It depends only on the metadata, not the search.
   const children = useMemo(() => new Map(entities.map((entity) => [entity.name, relationPickerChildren({ rootEntity: entity.name, expression: null, relations, entities })])), [entities, relations]);
   const rows = useMemo(() => buildExplorerRows(entities, children, term, expanded), [entities, children, term, expanded]);
@@ -375,8 +376,18 @@ function EntityExplorer({ entities, relations, error, onInsertEntity, sqlMode = 
   const first = Math.max(0, rowAt(offsets, scrollTop) - ROW_OVERSCAN);
   const last = Math.min(rows.length, rowAt(offsets, scrollTop + viewportHeight) + 1 + ROW_OVERSCAN);
 
+  // Keyboard focus (Tab) selects the whole value; collapse it to the end so typing appends. Mouse clicks keep their caret.
+  const collapseSelectionOnFocus = (event: { currentTarget: HTMLInputElement }) => {
+    const input = event.currentTarget;
+    setTimeout(() => {
+      if (input.selectionStart !== input.selectionEnd) input.setSelectionRange(input.value.length, input.value.length);
+    }, 0);
+  };
+
   return <>
-    <label className="playground-search"><Icon name="search" size={14} /><input value={search} onChange={(event) => changeSearch(event.target.value)} onKeyDown={onSearchKeyDown} placeholder={sqlMode ? "Search tables or columns..." : "Search entities or fields..."} aria-label={sqlMode ? "Search tables or columns" : "Search entities or fields"} /></label>
+    <label className="playground-search"><Icon name="search" size={14} /><input ref={searchInputRef} value={search} onChange={(event) => changeSearch(event.target.value)} onKeyDown={onSearchKeyDown} onFocus={collapseSelectionOnFocus} placeholder={sqlMode ? "Search tables..." : "Search entities..."} aria-label={sqlMode ? "Search tables" : "Search entities"} />
+      {search && <button type="button" className="playground-search-clear" aria-label="Clear search" title="Clear search" onClick={() => { changeSearch(""); searchInputRef.current?.focus(); }}><Icon name="close" size={11} /></button>}
+    </label>
     {error && <p className="playground-message error">{error}</p>}
     {!error && rows.length === 0 && <p className="playground-message">{entities.length ? "No matches" : sqlMode ? "No tables in this domain" : "No entities in this domain"}</p>}
     <div className="playground-list" ref={listRef} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
@@ -1343,7 +1354,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       <aside ref={entitiesRef} className={`playground-entities${entityWidth < ENTITY_HIDDEN_WIDTH ? " is-collapsed" : ""}`}>
         <div className="playground-tabs" role="tablist">
           <div className={`playground-tab${sidePanel === "entities" ? " active" : ""}`}>
-            <button type="button" role="tab" aria-selected={sidePanel === "entities"} onClick={() => selectSidePanel("entities")}>{sqlMode ? "Tables" : "Entities"}</button>
+            <button type="button" role="tab" aria-selected={sidePanel === "entities"} onClick={() => selectSidePanel("entities")}>{sqlMode ? "Tables" : "Entities"}<span className="playground-count-badge" aria-label={`${metadata.length} ${sqlMode ? "tables" : "entities"}`}>{metadata.length}</span></button>
           </div>
           <div className={`playground-tab${sidePanel === "saved" ? " active" : ""}`}>
             <button type="button" role="tab" aria-selected={sidePanel === "saved"} onClick={() => selectSidePanel("saved")}><Icon name="pin" size={13} />Saved</button>

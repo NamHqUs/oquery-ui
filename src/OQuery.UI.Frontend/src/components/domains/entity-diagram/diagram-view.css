@@ -125,6 +125,24 @@
   box-shadow: inset 0 0 0 1px #4b918d;
 }
 
+.diagram-search-input {
+  box-sizing: border-box;
+  width: 180px;
+  height: 28px;
+  padding: 0 8px;
+  color: #e6e9f0;
+  border: 1px solid #424958;
+  border-radius: 3px;
+  background: #171d28;
+  font-size: 12px;
+  outline: 0;
+}
+
+.diagram-search-input:focus-visible {
+  border-color: #68d1cc;
+  box-shadow: inset 0 0 0 1px #4b918d;
+}
+
 .diagram-group-button {
   --diagram-accent: #a7b4c8;
   display: inline-flex;

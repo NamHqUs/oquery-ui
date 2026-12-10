@@ -6,6 +6,7 @@ import { useDispatch, useSelector } from "react-redux";
 import Icon from "../../shared/icon/icon";
 import { fetchDbTableData, selectDbTable, setPreviewDbTable } from "../../data-sources/database-slice";
 import "./diagram-view.css";
+import { findDiagramSearchMatch } from "./diagram-model";
 
 export type DiagramTable = {
   id?: string;
@@ -46,6 +47,8 @@ type DiagramViewProps = {
   badges?: Record<string, number>;
   // Cards do not select, preview, or open tables; only their layout responds.
   readOnly?: boolean;
+  // Shows an entity search box; Enter pans the best match into the center of the diagram.
+  searchable?: boolean;
 };
 
 const CARD_WIDTH = 170;
@@ -679,6 +682,7 @@ export default function DiagramView({
   compactCards = false,
   badges,
   readOnly = false,
+  searchable = false,
 }: DiagramViewProps) {
   const dispatch = useDispatch();
   const { schema, schemaStatus, schemaError } = useSelector((state) => state.database);
@@ -701,6 +705,7 @@ export default function DiagramView({
   const graphDrag = useRef(null);
   const hasInitialLayoutSize = useRef(false);
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     if (!scrollElement) return undefined;
@@ -951,6 +956,20 @@ export default function DiagramView({
     latest.current.onOpenTable?.(table);
   }, [dispatch]);
 
+  // Pans the diagram so the best-matching card sits at the center of the visible board. Card positions
+  // are stored without the pan offset, so the pan is solved directly from the card's center.
+  function commitSearch(query: string) {
+    const match = findDiagramSearchMatch(renderedGroup?.tables || [], query);
+    if (!match) return;
+    const base = basePositions[cardKey(match)];
+    if (!base) return;
+    const { width, height } = cardSizeFor(match);
+    setGraphPan({
+      x: boardSize.width / 2 - (base.x + width / 2),
+      y: boardSize.height / 2 - (base.y + height / 2),
+    });
+  }
+
   if (!suppliedTables && (schemaStatus === "loading" || schemaStatus === "idle")) {
     return <div className="diagram-state"><Icon name="schema" size={20} /><span>Loading database relationships…</span></div>;
   }
@@ -966,6 +985,19 @@ export default function DiagramView({
       <div className="diagram-content">
         <div className="diagram-layout-controls">
           {navigationActions}
+          {searchable && (
+            <input
+              type="search"
+              className="diagram-search-input"
+              aria-label="Search entities"
+              placeholder="Search entities"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") commitSearch(event.currentTarget.value);
+              }}
+            />
+          )}
           <button
             type="button"
             className="diagram-layout-button"

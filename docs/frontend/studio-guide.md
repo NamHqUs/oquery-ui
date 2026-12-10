@@ -35,6 +35,12 @@ On the Diagram page, the section header has **Delete**, **Save**, **Reload**, **
 (the diagram has no separate toolbar). **Edit** opens `/domains/diagrams/edit/:projectId/main`, the domain wizard for the Main
 domain. The wizard and the diagram share one in-memory draft of the domain, so unsaved
 diagram edits are visible in the wizard and wizard changes are visible in the diagram.
+
+The Metadata diagram has an entity search box beside its reset button. Typing filters nothing; pressing
+**Enter** commits the search. It matches entity names and their table names (case-insensitive) among the
+entities in the current domain tab, picks the match with the shortest entity name (ties broken alphabetically),
+and pans the diagram so that card is centered in the visible area. Cards are not selected by the search.
+If no entity matches, the diagram does not move.
 Step 1 connects to the database when no connection is active (the existing connection form
 is shown inline) and then lists its tables. Deselecting a mapped table removes its entity
 and relations on apply; new tables become entities with their foreign keys as relations.

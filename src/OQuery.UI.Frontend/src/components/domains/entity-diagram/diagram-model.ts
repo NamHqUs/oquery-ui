@@ -37,6 +37,23 @@ export function dbSchemaChangedEntityNames(entities: MetadataEntity[], databaseT
   return changed;
 }
 
+// The diagram search target: the card whose entity or table name contains the query (case-insensitive),
+// preferring the shortest entity name so an exact-ish name beats longer names that merely include it.
+export function findDiagramSearchMatch(tables: DiagramTable[], query: string): DiagramTable | undefined {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return undefined;
+  let best: DiagramTable | undefined;
+  for (const table of tables) {
+    const matches = table.name.toLowerCase().includes(needle) || (table.dbTable || "").toLowerCase().includes(needle);
+    if (!matches) continue;
+    if (!best || table.name.length < best.name.length
+      || (table.name.length === best.name.length && table.name.localeCompare(best.name) < 0)) {
+      best = table;
+    }
+  }
+  return best;
+}
+
 function markRelation(changed: Set<string>, relation: DomainRelation) {
   changed.add(relation.sourceEntity);
   changed.add(relation.targetEntity);

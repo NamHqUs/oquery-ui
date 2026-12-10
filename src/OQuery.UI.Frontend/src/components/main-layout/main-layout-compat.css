@@ -743,6 +743,27 @@
   font-size: 11px !important;
 }
 
+.playground-search-clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #8993a5;
+  background: transparent;
+  cursor: pointer;
+}
+
+.playground-search-clear:hover {
+  color: #e9edf4;
+  background: #252b38;
+}
+
 .playground-entities .playground-tabs {
   min-height: 28px;
 }
@@ -1112,6 +1133,20 @@
 
 .playground-message.error {
   color: #f0a6ae;
+}
+
+.playground-count-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid #2f3746;
+  border-radius: 999px;
+  color: #aeb6c5;
+  background: #1a1f2a;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  vertical-align: middle;
 }
 
 .playground-name {
