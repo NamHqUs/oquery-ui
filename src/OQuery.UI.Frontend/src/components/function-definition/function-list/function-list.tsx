@@ -29,7 +29,7 @@ export default function FunctionList({
   onSelect,
 }: FunctionListProps) {
   const [filter, setFilter] = useState("");
-  const [activeTab, setActiveTab] = useState<FunctionGroup["id"]>("builtin");
+  const [activeTab, setActiveTab] = useState<FunctionGroup["id"]>("custom");
   const listRef = useRef<HTMLDivElement>(null);
   // A newly saved custom function is selected by the workspace; show the tab that contains it.
   useEffect(() => {

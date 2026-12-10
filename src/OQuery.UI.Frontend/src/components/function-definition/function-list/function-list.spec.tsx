@@ -56,7 +56,7 @@ test("keeps the find box inside the tab header", () => {
 
 test("switches to the Custom tab when the selected function is custom", () => {
   const element = render("");
-  expect(activeTabTitle(element)).toMatch(/^Builtin/);
+  expect(activeTabTitle(element)).toMatch(/^Custom/);
 
   act(() => {
     root?.render(<FunctionList definitions={definitions} selectedName="MyFunction" status="ready" onSelect={() => undefined} />);

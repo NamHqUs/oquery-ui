@@ -186,8 +186,6 @@ export default function FunctionDetail({
   );
   const usage = (builtinFunctionCatalog as BuiltinFunctionEntry[]).find((entry) => entry.name === selectedName);
   const origin = !selectedName ? "New" : canEdit ? "Custom" : "Built-in";
-  const argumentCount = draft?.arguments.length ?? 0;
-  const templateCount = draft?.sqlTemplateRows.length ?? 0;
 
   return (
     <div className="metadata-editor function-detail">
@@ -199,13 +197,6 @@ export default function FunctionDetail({
               <h3>{selectedName || (draft ? "New function" : "Select a function")}</h3>
               {draft && <span className={`function-origin-badge ${origin.toLowerCase()}`}>{origin}</span>}
             </div>
-            {draft && (
-              <p className="function-detail-meta">
-                <span>{argumentCount} {argumentCount === 1 ? "argument" : "arguments"}</span>
-                <span>Returns {draft.resultType}</span>
-                <span>{templateCount} SQL {templateCount === 1 ? "template" : "templates"}</span>
-              </p>
-            )}
           </div>
         </div>
         {draft && !selectedName

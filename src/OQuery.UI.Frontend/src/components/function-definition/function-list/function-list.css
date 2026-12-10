@@ -23,3 +23,7 @@
 @media (max-width: 760px) {
   .function-list { border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+@media (min-width: 761px) {
+  .function-list-tabs { margin-top: 20px; }
+}
