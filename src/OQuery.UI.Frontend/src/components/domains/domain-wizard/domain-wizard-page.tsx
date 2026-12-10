@@ -269,7 +269,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     setStep(next);
   };
 
-  // Edit mode: writes the result to the in-memory domain only. The diagram's Save is the only path that persists it.
+  // Edit mode: writes the result to the in-memory domain only. Files > Save is the only path that persists it.
   const applyChanges = () => {
     setError("");
     const decisions: WizardDecisions = {
@@ -686,7 +686,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
           Entities: {changeCounts.added} new, {changeCounts.removed} removed, {changeCounts.kept} kept.
         </p>
         <p className="domain-generation-warning" role="note">
-          Changes are only in memory until you save the domain from the diagram&apos;s Save button.
+          Changes are only in memory until you choose Files &gt; Save in the top menu (or press Ctrl+S).
         </p>
       </div>
       <button type="button" className="domain-primary domain-generate-content-button" onClick={applyChanges} disabled={saving}>

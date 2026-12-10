@@ -158,6 +158,11 @@ export function importProjectFromDisk(bundle: ProjectImportBundle): Promise<Proj
   return requestJson<ProjectDetails>(apiUrls.metadata.importProject, jsonRequest("POST", bundle));
 }
 
+// Copies the saved project on the server under a new name. The copy gets a new ID and keeps the source's connection.
+export function copyProject(projectId: string, body: { name: string; description: string }): Promise<ProjectDetails> {
+  return requestJson<ProjectDetails>(apiUrls.metadata.copyProject(projectId.trim()), jsonRequest("POST", body));
+}
+
 export async function listDomainNames(projectId: string): Promise<DomainName[]> {
   const domains = await requestJson<Array<{ id: string; name: string }>>(apiUrls.metadata.domainNames(projectId.trim()));
   return domains.map((domain) => ({ id: domain.id, name: domain.name, description: "" }));

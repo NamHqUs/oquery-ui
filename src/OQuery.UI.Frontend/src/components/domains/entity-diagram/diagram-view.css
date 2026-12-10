@@ -22,12 +22,12 @@
 .diagram-toolbar p {
   margin: 6px 0 0;
   color: #818b9d;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .diagram-toolbar-title {
   color: #e6e6ed;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -38,7 +38,7 @@
   border: 1px solid #51446e;
   border-radius: 3px;
   background: #211b32;
-  font: 600 11px "Manrope", sans-serif;
+  font: 600 12px "Manrope", sans-serif;
 }
 
 .diagram-group-toolbar {
@@ -154,7 +154,7 @@
 }
 
 .diagram-group-button strong {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -174,7 +174,7 @@
   border-radius: 999px;
   color: #929cad;
   background: #252b35;
-  font: 11px "Manrope", sans-serif;
+  font: 12px "Manrope", sans-serif;
   text-align: center;
 }
 
@@ -209,14 +209,14 @@
 .diagram-group-dashboard-heading h3 {
   margin: 5px 0 0;
   color: #e6e6ed;
-  font-size: 17px;
+  font-size: 18px;
   letter-spacing: -.3px;
 }
 
 .diagram-group-dashboard-heading p {
   margin: 5px 0 0;
   color: #929cad;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .diagram-content {
@@ -244,7 +244,7 @@
   gap: 7px;
   padding-bottom: 2px;
   color: var(--diagram-accent);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -258,7 +258,7 @@
   border: 1px solid #39334f;
   border-radius: 3px;
   background: #201b31;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .diagram-arrange-button:hover {
@@ -445,7 +445,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 400 11px "Manrope", sans-serif;
+  font: 400 12px "Manrope", sans-serif;
   white-space: nowrap;
 }
 
@@ -453,7 +453,7 @@
   flex: 0 0 auto;
   margin-left: auto;
   color: #808a9c;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .diagram-table-schema {
@@ -465,7 +465,7 @@
   border: 1px solid #3d7180;
   border-radius: 2px;
   background: #263d4a;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
@@ -482,7 +482,7 @@
   border: 1px solid #71333d;
   border-radius: 9px;
   background: #43252c;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 14px;
   text-align: center;
 }
@@ -523,7 +523,7 @@
   padding: 10px 12px;
   color: #818b9d;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .diagram-legend > span {
@@ -548,7 +548,7 @@
 
 .diagram-legend b {
   color: #cab8f1;
-  font: 700 11px "Manrope", sans-serif;
+  font: 700 12px "Manrope", sans-serif;
 }
 
 .diagram-state {
@@ -558,7 +558,7 @@
   justify-content: center;
   gap: 10px;
   color: #818b9d;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .diagram-loading-icon {

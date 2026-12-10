@@ -13,6 +13,9 @@ public interface IProjectService
 
     /// <summary>Imports a project folder as a new project. Keeps the project ID when it is free, otherwise assigns a new one. Nothing is kept on failure.</summary>
     ProjectDto Import(ProjectImportDto request);
+
+    /// <summary>Copies a project under a new name: its domains, playgrounds, queries and connection. Nothing is kept on failure.</summary>
+    ProjectDto Copy(string projectId, ProjectCopyRequestDto request);
     ProjectDto Update(string projectId, ProjectFileDto project);
     void Delete(string projectId);
 

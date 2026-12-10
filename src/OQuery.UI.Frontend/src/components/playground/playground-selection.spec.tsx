@@ -5,7 +5,7 @@ import { MessageBoxProvider } from "../shared/message-box/message-box";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Playground from "./playground";
 import { store } from "../../store/store";
-import { clearAllInlineResults } from "./playground-slice";
+import { clearAllInlineResults, clearSession, saveSession } from "./playground-slice";
 import * as monacoMock from "../oquery-editor/monaco-test-double";
 import { gridState } from "../oquery-editor/result-grid/grid-state";
 
@@ -30,6 +30,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", fetchMock);
   monacoMock.reset();
   store.dispatch(clearAllInlineResults());
+  store.dispatch(clearSession());
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -194,6 +195,38 @@ describe("Playground selected text execution", () => {
     expect(runCalls()[0][1].body).toBe("Orders");
     expect(store.getState().playground.inlineResults.Orders.status).toBe("failed");
     expect(container.querySelector(".playground-toast.error")?.textContent).toContain("Invalid query");
+  });
+});
+
+describe("Playground navigation", () => {
+  it("restores unsaved editor text and inline results after leaving and returning", async () => {
+    const text = "Customers:\n  Name\nOrders:\n  Id";
+    const editor = monacoMock.lastEditor()!;
+    act(() => { editor.model.applyEdit(0, 0, text); editor.setSelectionOffsets(0); });
+    await act(async () => {
+      editor.emitMouseDown({ target: { type: monacoMock.editor.MouseTargetType.GUTTER_GLYPH_MARGIN, position: { lineNumber: 3 } } });
+    });
+    expect(store.getState().playground.inlineResults.Orders?.status).toBe("succeeded");
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<Provider store={store}><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></Provider>);
+    });
+
+    expect(monacoMock.lastEditor()!.model.getValue()).toBe(text);
+    expect(store.getState().playground.inlineResults.Orders?.status).toBe("succeeded");
+    expect(monacoMock.lastEditor()!.viewZones.at(-1)!.domNode.querySelector(".query-oquery-inline-result")).not.toBeNull();
+  });
+
+  it("does not restore the session for another domain", async () => {
+    act(() => root.unmount());
+    store.dispatch(saveSession({ projectId: "p1", domainId: "other", tabs: [{ id: "tab-9", title: "Saved", text: "Stale:" }], activeTabId: "tab-9", nextTabNumber: 10, baseline: "", savedPlaygroundId: null, playgroundName: "", openedRouteId: "" }));
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<Provider store={store}><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></Provider>);
+    });
+    expect(monacoMock.lastEditor()!.model.getValue()).toBe("");
   });
 });
 

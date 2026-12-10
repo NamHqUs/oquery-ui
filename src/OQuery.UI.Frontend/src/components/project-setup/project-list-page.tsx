@@ -3,34 +3,18 @@ import { Link, useNavigate } from "react-router-dom";
 import Icon from "../shared/icon/icon";
 
 import { useMessageBox } from "../shared/message-box/message-box";
-import { deleteProject, importProjectFromDisk, listProjects, updateProject, type ProjectSummary } from "../../services/project-service";
+import { deleteProject, listProjects, updateProject, type ProjectSummary } from "../../services/project-service";
 import { getConnectionProfiles, type ConnectionProfile } from "../../services/database-connection-service";
-import { isFolderPickerSupported, pickProjectFolder, readProjectFolder } from "./project-folder-reader";
+import { isFolderPickerSupported } from "./project-folder-reader";
+import { openProjectFromDisk, projectPlaygroundPath, recentProjectIds, rememberProject } from "./project-open";
 import CreateProjectDialog from "./create-project-dialog";
 import "./projects.css";
-
-const RECENT_PROJECTS_KEY = "oquery.projects.recent";
 
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
 type EditDraft = { project: ProjectSummary; name: string; description: string; error: string };
-
-function recentProjectIds() {
-  try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(RECENT_PROJECTS_KEY) || "[]");
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    window.localStorage.removeItem(RECENT_PROJECTS_KEY);
-    return [];
-  }
-}
-
-function rememberProject(projectId: string) {
-  const ids = [projectId, ...recentProjectIds().filter((id) => id !== projectId)].slice(0, 8);
-  window.localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(ids));
-}
 
 function formatUpdatedAt(iso: string | null | undefined) {
   if (!iso) return "";
@@ -148,12 +132,10 @@ export default function ProjectListPage() {
     setImporting(true);
     setState((current) => ({ ...current, error: "" }));
     try {
-      const folder = await pickProjectFolder();
-      if (!folder) return;
-      const imported = await importProjectFromDisk(await readProjectFolder(folder));
-      rememberProject(imported.id);
+      const imported = await openProjectFromDisk();
+      if (!imported) return;
       setRecentIds(recentProjectIds());
-      navigate(`/playground/${encodeURIComponent(imported.id)}/${encodeURIComponent(imported.domains[0]?.id ?? "main")}`);
+      navigate(projectPlaygroundPath(imported));
     } catch (error) {
       setState((current) => ({ ...current, error: messageOf(error) }));
     } finally {

@@ -39,13 +39,13 @@
 .projects-start-card h3 {
   margin: 4px 0 0;
   color: #e9edf4;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .projects-start-card p {
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -76,7 +76,7 @@
   padding: 0;
   list-style: none;
   color: #e9edf4;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .projects-connection-list li {
@@ -145,13 +145,13 @@
 
 .project-create-head h2 {
   margin: 0 0 4px;
-  font-size: 18px;
+  font-size: 19px;
 }
 
 .project-create-head p,
 .project-create-note {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   opacity: .8;
 }
 
@@ -187,7 +187,7 @@
 .projects-page-head h2 {
   margin: 8px 0 7px;
   color: #f5f8ff;
-  font-size: clamp(30px, 4vw, 42px);
+  font-size: clamp(31px, 4vw, 43px);
   letter-spacing: -1.5px;
 }
 
@@ -195,7 +195,7 @@
   max-width: 480px;
   margin: 0;
   color: #91afd5;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .projects-page-actions {
@@ -248,13 +248,13 @@
 
 .projects-summary-item strong {
   color: #f1f6ff;
-  font-size: 18px;
+  font-size: 19px;
 }
 
 .projects-summary-item small,
 .projects-summary p {
   color: #84a7d2;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .projects-summary p {
@@ -305,14 +305,14 @@
 .projects-empty h3 {
   margin: 0 0 6px;
   color: #f3f7ff;
-  font-size: 16px;
+  font-size: 17px;
 }
 
 .projects-empty p {
   max-width: 460px;
   margin: 0;
   color: #91afd5;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -334,7 +334,7 @@
 .projects-section-title {
   margin: 4px 0 -8px;
   color: #dce5f5;
-  font-size: 15px;
+  font-size: 16px;
   letter-spacing: -.2px;
 }
 
@@ -349,17 +349,17 @@
 
 .connection-generated-name span {
   color: #91afd5;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .connection-generated-name strong {
   color: #f0f6ff;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .connection-generated-name small {
   color: #7894b9;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .projects-card {
@@ -405,7 +405,7 @@
 
 .projects-card-text strong {
   overflow: hidden;
-  font-size: 14px;
+  font-size: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -413,7 +413,7 @@
 .projects-card-text small {
   overflow: hidden;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -421,7 +421,7 @@
 .projects-card-provider {
   flex-shrink: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -429,7 +429,7 @@
   flex-shrink: 0;
   min-width: 140px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
   white-space: nowrap;
 }
@@ -462,6 +462,30 @@
 .projects-edit label {
   display: grid;
   gap: 4px;
+}
+
+/* Same 12px label size as the New project form (.connection-form label); the page-level font rules would otherwise inherit 15px. */
+.projects-page .projects-edit label {
+  font-size: 12px;
+}
+
+/* The page-level `.root-workspace input { font: inherit }` rule would otherwise override the input font, so this selector is more specific. */
+.projects-page .projects-edit input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #333847;
+  border-radius: 3px;
+  outline: none;
+  color: #e7e9ef;
+  background: #0e121a;
+  color-scheme: dark;
+  font: 13px "Manrope", sans-serif;
+}
+
+.projects-page .projects-edit input:focus {
+  border-color: #8d78ce;
+  box-shadow: 0 0 0 3px #8d78ce22;
 }
 
 @media (max-width: 760px) {

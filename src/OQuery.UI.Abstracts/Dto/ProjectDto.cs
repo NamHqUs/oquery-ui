@@ -34,6 +34,9 @@ public sealed record ProjectFileDto(string Id, string Name, string Description, 
 /// <summary>The DBMS and the AES-GCM encrypted connection string of a project.</summary>
 public sealed record ProjectConnectionDto(string Provider, string EncryptedConnectionString);
 
+/// <summary>Name and description of the project copy. Domains, playgrounds, queries and the connection are copied from the source project.</summary>
+public sealed record ProjectCopyRequestDto(string Name, string Description);
+
 /// <summary>Request to create a project whose Main domain is read from the database.</summary>
 public sealed record ProjectFromDatabaseRequestDto(string Name, string Description, string Provider, string ConnectionString, string? ConnectionProfile = null);
 

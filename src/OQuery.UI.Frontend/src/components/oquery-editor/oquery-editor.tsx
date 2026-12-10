@@ -161,7 +161,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
   const {
     textOverride, disabled = false, onBlur,
     functionDefinitions, errorFunctionName = "", errorPosition = null, errorMessage = "",
-    compact = false, showGutter = true, showLineNumbers = true, showFoldControls = true, gutterWidth = 16, fontSize = 13,    onExecuteContext, suggestionEntitiesMetadata, inlineResults, onClearInlineResult, deletePreview,
+    compact = false, showGutter = true, showLineNumbers = true, showFoldControls = true, gutterWidth = 16, fontSize = 14,    onExecuteContext, suggestionEntitiesMetadata, inlineResults, onClearInlineResult, deletePreview,
   } = props;
   const instanceId = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const hostRef = useRef<HTMLDivElement>(null);

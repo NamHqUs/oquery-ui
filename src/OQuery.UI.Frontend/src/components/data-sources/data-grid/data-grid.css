@@ -9,13 +9,13 @@
 .database-content-heading h2 {
   margin: 7px 0 0;
   color: #e9edf4;
-  font-size: 19px;
+  font-size: 20px;
   letter-spacing: -.4px;
 }
 
 .database-record-count {
   color: #919bad;
-  font: 12px "Manrope", sans-serif;
+  font: 13px "Manrope", sans-serif;
 }
 
 .database-grid-wrap {
@@ -31,7 +31,7 @@
   border: 1px solid #252b38;
   border-radius: 3px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .database-grid {
@@ -92,7 +92,7 @@
   color: inherit;
   background: transparent;
   border: 0;
-  font: 500 11px "Manrope", sans-serif;
+  font: 500 12px "Manrope", sans-serif;
   letter-spacing: .6px;
   text-align: left;
   text-transform: uppercase;
@@ -104,7 +104,7 @@
 
 .database-sort-indicator {
   color: #6f798a;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .database-filter-box {
@@ -160,7 +160,7 @@
   border: 1px solid #303847;
   border-radius: 2px;
   outline: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   text-transform: none;
 }
@@ -178,7 +178,7 @@
   padding: 13px 15px;
   color: #c8ced9;
   border-bottom: 1px solid #1e2430;
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 

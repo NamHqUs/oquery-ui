@@ -160,6 +160,31 @@ internal sealed class ProjectServiceTests
     }
 
     [Test]
+    public void CopyStoresAnotherProjectWithTheSourceContentUnderANewId()
+    {
+        var source = _service.Import(ImportRequest("abc123", "Imported"));
+
+        var copy = _service.Copy(source.Id, new ProjectCopyRequestDto("Imported copy", "Second"));
+
+        Assert.That(copy.Id, Is.Not.EqualTo(source.Id));
+        Assert.That(copy.Name, Is.EqualTo("Imported copy"));
+        Assert.That(copy.Domains.Select(domain => domain.Id), Is.EqualTo(new[] { "main" }));
+        var scope = new StorageScope(Section, copy.Id);
+        Assert.That(_provider.Queries.GetAll(scope).Select(query => query.Id), Is.EqualTo(new[] { "q1" }));
+        Assert.That(_provider.Playgrounds.GetAll(scope, "main").Select(playground => playground.Name), Is.EqualTo(new[] { "P" }));
+    }
+
+    [Test]
+    public void CopyRejectsADuplicateProjectName()
+    {
+        var source = _service.Import(ImportRequest("abc123", "Imported"));
+
+        Assert.Throws<InvalidOperationException>(() => _service.Copy(source.Id, new ProjectCopyRequestDto("Imported", "")));
+
+        Assert.That(_service.GetAll().Select(project => project.Name), Is.EqualTo(new[] { "Imported" }));
+    }
+
+    [Test]
     public void ImportRejectsAConnectionEncryptedWithAnotherKeyAndWritesNothing()
     {
         var foreignProtector = new AesGcmConnectionStringProtector(Options.Create(new OQueryOptions

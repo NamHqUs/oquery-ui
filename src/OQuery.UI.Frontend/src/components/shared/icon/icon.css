@@ -25,3 +25,35 @@
 .icon--sqlite {
   color: #e8a34c;
 }
+
+.main-layout-top-nav .icon--folder {
+  color: #6bb6ff;
+}
+
+.main-layout-top-nav .icon--code {
+  color: #b28cff;
+}
+
+.main-layout-top-nav .icon--database {
+  color: #63d8c0;
+}
+
+.main-layout-top-nav .icon--schema {
+  color: #f0bd68;
+}
+
+.main-layout-top-nav .icon--function {
+  color: #ff91c8;
+}
+
+.main-layout-top-nav .icon--file-text {
+  color: #79c9ff;
+}
+
+.main-layout-top-nav-menu-item .icon--plus {
+  color: #63d8c0;
+}
+
+.main-layout-top-nav-menu-item .icon--save {
+  color: #b28cff;
+}

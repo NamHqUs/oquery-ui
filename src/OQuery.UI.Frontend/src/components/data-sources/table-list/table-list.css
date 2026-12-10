@@ -30,7 +30,7 @@
   color: #bbb0e4;
   background: #28223d;
   border-radius: 6px;
-  font: 12px "Manrope", sans-serif;
+  font: 13px "Manrope", sans-serif;
 }
 
 .database-table-search {
@@ -45,7 +45,7 @@
   outline: 0;
   color: #c8ced9;
   background: #11151d;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .database-table-search input {
@@ -79,7 +79,7 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 3px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .database-table-name {
@@ -98,7 +98,7 @@
   color: #757e90;
   background: #1a1e29;
   border-radius: 2px;
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;

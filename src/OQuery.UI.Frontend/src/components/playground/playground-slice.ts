@@ -47,6 +47,23 @@ export const deletePlayground = createAsyncThunk(
 
 export const INLINE_PAGE_SIZE = 10;
 
+export type PlaygroundEditorTab = { id: string; title: string; text: string };
+
+// The editor state of the open playground. It lives in the store so leaving the playground page (for example for
+// Custom functions) and coming back restores the same tabs, saved selection, and unsaved edits.
+export type PlaygroundSession = {
+  projectId: string;
+  domainId: string;
+  tabs: PlaygroundEditorTab[];
+  activeTabId: string;
+  nextTabNumber: number;
+  // Snapshot of the tabs as last loaded or saved; differs from the current tabs when there are unsaved edits.
+  baseline: string;
+  savedPlaygroundId: string | null;
+  playgroundName: string;
+  openedRouteId: string;
+};
+
 type ContextPayload = { name?: unknown; columns?: unknown; rows?: unknown; totalRecords?: unknown; page?: unknown; pageSize?: unknown; keyColumns?: unknown; columnTypes?: unknown } | null;
 
 // Maps an execute response (name, column names, rows of cell values) to a QueryResult.
@@ -212,6 +229,7 @@ const playgroundSlice = createSlice({
   name: "playground",
   initialState: {
     inlineResults: {} as Record<string, InlineQueryResult>,
+    session: null as PlaygroundSession | null,
     saved: {
       items: [] as SavedPlayground[],
       status: "idle" as "idle" | "loading" | "succeeded" | "failed",
@@ -230,6 +248,12 @@ const playgroundSlice = createSlice({
     },
     clearAllInlineResults(state) {
       state.inlineResults = {};
+    },
+    saveSession(state, action: PayloadAction<PlaygroundSession>) {
+      state.session = action.payload;
+    },
+    clearSession(state) {
+      state.session = null;
     },
   },
   extraReducers: (builder) => {
@@ -339,5 +363,5 @@ const playgroundSlice = createSlice({
   },
 });
 
-export const { clearAllInlineResults, clearInlineResult } = playgroundSlice.actions;
+export const { clearAllInlineResults, clearInlineResult, clearSession, saveSession } = playgroundSlice.actions;
 export default playgroundSlice.reducer;

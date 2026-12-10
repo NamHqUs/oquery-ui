@@ -442,8 +442,9 @@ function WorkspaceContextBar({
 }
 
 // Refreshes on every route change and after a project is edited or deleted. It keeps the last loaded list while refreshing so the shell does not unmount.
+// loadedKey is the refreshKey the current list was fetched for, so a route can tell a stale list from a fresh one.
 function useWorkspaceProjects(refreshKey: string) {
-  const [state, setState] = useState<{ projects: ProjectSummary[] | null; failed: boolean }>({ projects: null, failed: false });
+  const [state, setState] = useState<{ projects: ProjectSummary[] | null; failed: boolean; loadedKey: string | null }>({ projects: null, failed: false, loadedKey: null });
   const [changes, setChanges] = useState(0);
   useEffect(() => {
     const onProjectsChanged = () => setChanges((count) => count + 1);
@@ -454,10 +455,10 @@ function useWorkspaceProjects(refreshKey: string) {
     let active = true;
     listProjects()
       .then((projects) => {
-        if (active) setState({ projects, failed: false });
+        if (active) setState({ projects, failed: false, loadedKey: refreshKey });
       })
       .catch(() => {
-        if (active) setState({ projects: null, failed: true });
+        if (active) setState({ projects: null, failed: true, loadedKey: refreshKey });
       });
     return () => {
       active = false;
@@ -711,7 +712,10 @@ function App() {
   const playgroundRoute = playgroundRouteOf(location.pathname);
   if (playgroundRoute?.projectId) {
     if (!workspaceProjects.projects) return <main className="app-shell"><p className="metadata-message">Loading projects…</p></main>;
-    if (workspaceProjects.projects && !workspaceProjects.projects.some((project) => project.id === playgroundRoute.projectId)) {
+    if (!workspaceProjects.projects.some((project) => project.id === playgroundRoute.projectId)) {
+      // A project created just before this route can be missing from the list kept from the previous route. Wait for the list fetched for this route.
+      const routeKey = `${location.pathname}${location.search}`;
+      if (workspaceProjects.loadedKey !== routeKey) return <main className="app-shell"><p className="metadata-message">Loading projects…</p></main>;
       return <Navigate to={WORKSPACE_PATH} replace />;
     }
     return (

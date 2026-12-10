@@ -147,6 +147,30 @@ public sealed class ProjectService(
         };
     }
 
+    /// <summary>
+    /// Copies the saved project through <see cref="Import"/>, so the copy gets a new ID and passes the same checks as an import.
+    /// Function definitions are section-wide and are not copied.
+    /// </summary>
+    public ProjectDto Copy(string projectId, ProjectCopyRequestDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var sectionId = SectionId();
+        var source = RequireProject(projectId);
+        var scope = new StorageScope(sectionId, source.Id);
+        var domains = repository.GetDomains(sectionId, source.Id).ToList();
+        var playgrounds = domains.SelectMany(domain => playgroundRepository.GetAll(scope, domain.Id)).ToList();
+        var queries = queryRepository.GetAll(scope)
+            .Where(query => !query.IsBuiltin)
+            .Select(query => JsonDocument.Parse(query.Json).RootElement.Clone())
+            .ToList();
+
+        var project = new ProjectFileDto(string.Empty, RequireName(request.Name, "Project"), request.Description ?? string.Empty, source.DbConnectionProfile)
+        {
+            Connection = source.Connection,
+        };
+        return Import(new ProjectImportDto(project, domains, queries, playgrounds));
+    }
+
     public ProjectDto Update(string projectId, ProjectFileDto project)
     {
         ArgumentNullException.ThrowIfNull(project);

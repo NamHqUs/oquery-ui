@@ -8,7 +8,7 @@
   --p-purple: #a78bfa;
   --p-cyan: #9dc5ff;
   --p-mint: #53d5a1;
-  font-size: 17px;
+  font-size: 18px;
   background: radial-gradient(circle at 76% -10%, #1b1630 0, transparent 32%), #080a0f;
 }
 
@@ -27,8 +27,86 @@
   height: 36px;
 }
 
+.root-header .main-layout-top-nav {
+  align-self: stretch;
+  align-items: stretch;
+  margin-bottom: -1px; /* lets the active bar sit on the header's bottom line */
+}
+
 .root-header .main-layout-top-nav button {
   min-height: 32px;
+  font-size: 13px !important; /* beats the global button rule in styles.css */
+  font-weight: 700 !important; /* same reason as font-size */
+}
+
+.root-header .main-layout-top-nav button:hover:not(:disabled):not(.active) {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent;
+}
+
+.root-header .main-layout-top-nav button.active,
+.root-header .main-layout-top-nav button.active:hover:not(:disabled) {
+  border: 0;
+  border-bottom: 3px solid #8064e8;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #f0edff;
+}
+
+.main-layout-top-nav-dropdown {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.main-layout-top-nav-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1000;
+  display: grid;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid #2b3140;
+  border-radius: 8px;
+  background: #151923;
+  box-shadow: 0 8px 24px #0008;
+}
+
+.main-layout-top-nav-separator {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid #2b3140;
+}
+
+.main-layout-top-nav .main-layout-top-nav-menu button.main-layout-top-nav-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #8993a5;
+  background: transparent;
+  font-size: 12px !important; /* beats the global button rule in styles.css */
+  font-weight: 500 !important;
+  text-align: left;
+}
+
+.main-layout-top-nav-menu-item span {
+  flex: 1;
+}
+
+.main-layout-top-nav-menu-item kbd {
+  color: #6b7384;
+  font: inherit;
+  font-size: 11px;
 }
 
 .root-header > .database-status {
@@ -107,11 +185,11 @@
 }
 
 .main-layout-heading h1 {
-  font-size: 24px;
+  font-size: 25px;
 }
 
 .main-layout-heading p {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .main-layout-heading-icon {
@@ -134,7 +212,7 @@
   border-color: #8064e8;
   background: #7054d4;
   box-shadow: 0 4px 18px #5f48c433;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .main-layout-stats article > svg {
@@ -156,7 +234,7 @@
 }
 
 .main-layout-stats b {
-  font-size: 25px;
+  font-size: 26px;
 }
 
 .main-layout-stats em {
@@ -168,7 +246,7 @@
   border-color: #2b3340;
   color: #e9edf4;
   background: #0e1117;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .main-layout-search {
@@ -186,7 +264,7 @@
   border-color: #303847;
   color: #bbc3cf;
   background: #1a1f29;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .main-layout-editor pre,
@@ -194,25 +272,25 @@
 .main-layout-policy pre {
   color: #c9bcff;
   background: #0c0f15;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .main-layout-results th,
 .main-layout-results td,
 .table-detail th,
 .table-detail td {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .query-list article b,
 .function-list article b {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .query-list article p,
 .function-list article p,
 .query-list article > small {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .root-footer {
@@ -277,7 +355,7 @@
   color: #e9edf4;
   background: #151923;
   font: inherit;
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
@@ -349,7 +427,7 @@
   color: #c8ced9;
   background: transparent;
   font: inherit;
-  font-size: 11px !important;
+  font-size: 12px !important;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -373,7 +451,7 @@
   border-radius: 8px;
   color: #c6ccda;
   background: #11151e;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .main-layout-actions .database-status.connecting {
@@ -388,20 +466,20 @@
 
 /* App palette and reduced type scale for the playground. */
 .root-workspace {
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .main-layout-heading h1 {
-  font-size: 20px;
+  font-size: 21px;
 }
 
 .main-layout-heading p {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .main-layout-panel > header {
   color: #e9edf4;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .root-footer {
@@ -417,12 +495,12 @@
 }
 
 .main-layout-entity > b {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .main-layout-entity p {
   color: #a9b1bf;
-  font-size: 8px;
+  font-size: 9px;
 }
 
 .main-layout-entity p small {
@@ -433,15 +511,15 @@
   border-color: #252b38;
   color: #bbc3cf;
   background: #151923;
-  font-size: 8px;
+  font-size: 9px;
 }
 
 .main-layout-primary {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .main-layout-editor pre {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .main-layout-results th,
@@ -449,7 +527,7 @@
 .table-detail th,
 .table-detail td {
   border-bottom-color: #1e2430;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .main-layout-results th,
@@ -490,7 +568,7 @@
   margin: 0;
   padding: 12px 16px;
   color: #8993a5;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .main-layout-message.error {
@@ -592,7 +670,7 @@
 .playground-eyebrow {
   margin: 0;
   color: #a78bfa;
-  font: 600 10px "Space Grotesk", sans-serif;
+  font: 600 11px "Space Grotesk", sans-serif;
   letter-spacing: 1.4px;
   text-transform: uppercase;
 }
@@ -643,7 +721,7 @@
   color: #e9edf4;
   background: transparent;
   font: inherit;
-  font-size: 10px !important;
+  font-size: 11px !important;
 }
 
 .playground-entities .playground-tabs {
@@ -692,7 +770,7 @@
   color: #c8ced9;
   background: transparent;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
@@ -705,7 +783,7 @@
 .page-header-status {
   padding: 0 4px;
   color: #8993a5;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -740,7 +818,7 @@
   border-radius: 3px;
   color: #c8ced9;
   background: transparent;
-  font: 500 12px "Manrope", sans-serif;
+  font: 500 13px "Manrope", sans-serif;
   text-align: left;
   cursor: pointer;
 }
@@ -788,14 +866,14 @@
 
 .playground-name-dialog h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .playground-name-dialog label {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: #8993a5;
 }
 
@@ -840,7 +918,7 @@
   box-sizing: border-box;
   padding: 2px 6px;
   color: #c8ced9;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -876,7 +954,7 @@
   padding-left: 2px;
   padding-right: 0;
   color: #e9edf4;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -891,7 +969,7 @@
 
 .playground-row-field {
   color: #7d8799;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .playground-row-field > .playground-row-icon {
@@ -920,13 +998,13 @@
   align-items: center;
   gap: 6px;
   color: #c9bcff;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* Fields and relations share one block under their entity; the tint spans the indent too. */
 .playground-row-section {
   color: #687385;
-  font-size: 9px;
+  font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   left: 0;
@@ -998,19 +1076,19 @@
   border-radius: 4px;
   color: #fff;
   background: linear-gradient(100deg, #6330ea, #314cda);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
 }
 
 .playground-copilot button.playground-primary {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .playground-message {
   margin: 0;
   padding: 12px 16px;
   color: #8993a5;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .playground-message.error {
@@ -1135,7 +1213,7 @@
   border: 0;
   color: inherit;
   background: transparent;
-  font: 600 12px "Manrope", sans-serif;
+  font: 600 13px "Manrope", sans-serif;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1166,7 +1244,7 @@
   color: #e9edf4;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .playground-saved-icon {
@@ -1217,7 +1295,7 @@ button.playground-saved-item {
   color: #e9edf4;
   background: #151923;
   box-shadow: 0 6px 20px #05060bcc;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .playground-toast.success > svg {
@@ -1276,7 +1354,7 @@ button.playground-saved-item {
 }
 
 .playground-editor-host .margin-view-overlays .line-numbers {
-  font-size: 9px;
+  font-size: 10px;
 }
 
 /* The slot keeps the column in the grid. The panel inside it is positioned in the viewport from playground.tsx,
@@ -1349,7 +1427,7 @@ button.playground-saved-item {
   padding: 8px 10px;
   border-radius: 6px;
   color: #c8ced9;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -1393,7 +1471,7 @@ button.playground-saved-item {
   color: #e9edf4;
   background: transparent;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   box-sizing: border-box;
 }
 
@@ -1433,7 +1511,7 @@ button.playground-saved-item {
   align-items: center;
   gap: 8px;
   color: #e9edf4;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .playground-copilot-title svg {
@@ -1443,14 +1521,14 @@ button.playground-saved-item {
 .playground-copilot-intro {
   margin: 0;
   color: #8993a5;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
 .playground-copilot h3 {
   margin: 10px 0 2px;
   color: #d9ebff;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .playground-copilot button.playground-suggestion {
@@ -1462,7 +1540,7 @@ button.playground-saved-item {
   border-radius: 4px;
   color: #dbeaff;
   background: #0e1117;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   text-align: left;
 }
@@ -1476,12 +1554,12 @@ button.playground-saved-item {
   color: #e9edf4;
   background: #0e1117;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   resize: vertical;
 }
 
 .playground-copilot button.playground-primary {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .playground-copilot-rail {

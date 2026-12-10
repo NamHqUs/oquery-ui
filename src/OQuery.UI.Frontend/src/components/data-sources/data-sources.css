@@ -8,7 +8,7 @@
   border-radius: 3px;
   color: #c6ccda;
   background: #11151e;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .database-browser {
@@ -49,7 +49,7 @@
   margin: 0;
   padding: 20px 10px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .database-message.error {
@@ -73,7 +73,7 @@
 
 .database-placeholder p {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 @media (max-width: 760px) {

@@ -24,7 +24,7 @@
 
 .table-details-heading .section-kicker {
   color: #b8a9ee;
-  font: 700 11px "Manrope", sans-serif;
+  font: 700 12px "Manrope", sans-serif;
   letter-spacing: 1.3px;
 }
 
@@ -39,14 +39,14 @@
   margin: 7px 0 0;
   overflow: hidden;
   color: #e9edf4;
-  font-size: 18px;
+  font-size: 19px;
   text-overflow: ellipsis;
 }
 
 .metadata-editor-heading .table-details-title h3 {
   display: block;
   color: #e9edf4;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -63,7 +63,7 @@
   flex: 0 1 auto;
   overflow: hidden;
   color: #a998d9;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -89,7 +89,7 @@
   border-radius: 3px;
   color: #aaa4bd;
   background: #ffffff06;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -110,7 +110,7 @@
 .table-details-relation-head {
   min-height: 38px;
   color: #828b9d;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .55px;
   text-transform: uppercase;
@@ -128,7 +128,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .table-details-current-column {
@@ -153,7 +153,7 @@
   border-radius: 3px;
   color: #d2c5fa;
   background: #242039;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .table-details-relation button:hover {
@@ -184,7 +184,7 @@
   border-radius: 3px 6px 0 0;
   color: #939bad;
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   transition: color .16s ease, background .16s ease;
 }
@@ -224,14 +224,14 @@
 .table-details-column-head {
   color: #828b9d;
   background: #10141c;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .55px;
   text-transform: uppercase;
 }
 
 .table-details-column {
   color: #c1c6d1;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .table-details-column-last {
@@ -247,7 +247,7 @@
   padding: 0 12px;
   border-bottom: 1px solid #252b38;
   color: #828b9d;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .55px;
   text-transform: uppercase;
@@ -282,7 +282,7 @@
   border-radius: 2px;
   color: #c2b2fa;
   background: #5b478b2e;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .3px;
 }
 
@@ -293,7 +293,7 @@
 .table-details-data-note {
   margin: 0 0 11px;
   color: #929bad;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .table-details-data-panel .database-grid-wrap {

@@ -1,7 +1,16 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Icon, { type IconName } from "../shared/icon/icon";
+import { useMessageBox } from "../shared/message-box/message-box";
 import { CUSTOM_FUNCTIONS_PATH, DOCUMENTATION_PATH, databaseExplorerPath, type WorkspaceView } from "./main-layout";
 import { domainDiagramPath } from "../domains/domain-routes";
 import { rememberedPlaygroundPath, rememberedPlaygroundSelection } from "../playground/playground-memory";
+import { reloadPages, saveDirtyPages } from "./page-save-registry";
+import { getConnectionProfiles, type ConnectionProfile } from "../../services/database-connection-service";
+import CreateProjectDialog from "../project-setup/create-project-dialog";
+import CopyProjectDialog from "../project-setup/copy-project-dialog";
+import { openProjectFromDisk, projectPlaygroundPath } from "../project-setup/project-open";
+import { isFolderPickerSupported } from "../project-setup/project-folder-reader";
 
 export const WORKSPACE_PATH = "/projects";
 
@@ -19,11 +28,31 @@ export function pathForTopNavView(view: WorkspaceView): string {
 }
 
 // A null view means the item has no destination yet; it is rendered but disabled.
-type TopNavItem = { label: string; icon: IconName; view: WorkspaceView | null };
+type FileCommand = "new" | "open" | "save" | "saveAs" | "reload";
+type TopNavMenuEntry = "separator" | { label: string; icon: IconName; shortcut?: string; command: FileCommand };
+type TopNavItem = { label: string; icon: IconName; view: WorkspaceView | null; menu?: TopNavMenuEntry[] };
+
+// Menu entries are always enabled. New and Open reuse the Project page flows; Save As asks for a name first.
+const FILES_MENU: TopNavMenuEntry[] = [
+  { label: "New...", icon: "plus", command: "new" },
+  "separator",
+  { label: "Open...", icon: "folder", command: "open" },
+  "separator",
+  { label: "Save", icon: "save", shortcut: "Ctrl+S", command: "save" },
+  { label: "Save As...", icon: "save", command: "saveAs" },
+  "separator",
+  { label: "Reload", icon: "refresh", command: "reload" },
+];
+
+// Save posts every dirty page to the API; Reload reloads every open page from the API.
+function runSaveOrReload(command: "save" | "reload") {
+  if (command === "save") void saveDirtyPages();
+  else void reloadPages();
+}
 
 export const TOP_NAV_ITEMS: TopNavItem[] = [
-  { label: "Files", icon: "folder", view: "workspace" },
-  { label: "Playground", icon: "play", view: "playground" },
+  { label: "Files", icon: "folder", view: "workspace", menu: FILES_MENU },
+  { label: "Playground", icon: "code", view: "playground" },
   { label: "SQL", icon: "database", view: null },
   { label: "Metadata", icon: "schema", view: "diagram" },
   { label: "Function definitions", icon: "function", view: "functions" },
@@ -36,21 +65,154 @@ type MainLayoutTopNavProps = {
   onSelect: (view: WorkspaceView) => void;
 };
 
+type TopNavDropdownProps = {
+  item: TopNavItem;
+  menu: TopNavMenuEntry[];
+  active: boolean;
+  onSelect: MainLayoutTopNavProps["onSelect"];
+  onCommand: (command: FileCommand) => void;
+};
+
+// A top-menu item with a dropdown. Hovering opens the menu, leaving closes it; clicking navigates to its view and opens the menu.
+function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+
+  return <div className="main-layout-top-nav-dropdown" ref={rootRef} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+    <button
+      type="button"
+      className={active ? "active" : ""}
+      aria-current={active ? "page" : undefined}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      onClick={() => {
+        setOpen(true);
+        if (item.view) onSelect(item.view);
+      }}
+    >
+      <Icon name={item.icon} size={16} />
+      <span>{item.label}</span>
+    </button>
+    {open && <div className="main-layout-top-nav-menu" role="menu">
+      {menu.map((entry, index) => entry === "separator"
+        ? <hr key={`separator-${index}`} className="main-layout-top-nav-separator" />
+        : <button key={entry.label} type="button" role="menuitem" className="main-layout-top-nav-menu-item" onClick={() => {
+          setOpen(false);
+          onCommand(entry.command);
+        }}>
+          <Icon name={entry.icon} size={15} />
+          <span>{entry.label}</span>
+          {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
+        </button>)}
+    </div>}
+  </div>;
+}
+
 export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavProps) {
-  return <nav className="main-layout-top-nav" aria-label="Main menu">
-    {TOP_NAV_ITEMS.map((item) => {
-      const active = item.view !== null && item.view === view;
-      return <button
-        key={item.label}
-        type="button"
-        className={active ? "active" : ""}
-        aria-current={active ? "page" : undefined}
-        disabled={item.view === null}
-        onClick={() => item.view && onSelect(item.view)}
-      >
-        <Icon name={item.icon} size={16} />
-        <span>{item.label}</span>
-      </button>;
-    })}
-  </nav>;
+  const navigate = useNavigate();
+  const showMessageBox = useMessageBox();
+  // Which popup is open. Save As needs the project to copy, which comes from the Playground selection.
+  const [popup, setPopup] = useState<{ kind: "new"; profiles: ConnectionProfile[] | null } | { kind: "saveAs"; sourceProjectId: string } | null>(null);
+
+  const showError = (title: string, error: unknown) => showMessageBox({
+    eyebrow: "Files",
+    title,
+    message: error instanceof Error ? error.message : "Something went wrong.",
+    actions: [{ value: "ok", label: "OK" }],
+  });
+
+  const openProject = async () => {
+    if (!isFolderPickerSupported()) {
+      await showMessageBox({
+        eyebrow: "Files",
+        title: "Open is not available",
+        message: "Opening a project folder needs a Chromium-based browser.",
+        actions: [{ value: "ok", label: "OK" }],
+      });
+      return;
+    }
+    try {
+      const imported = await openProjectFromDisk();
+      if (imported) navigate(projectPlaygroundPath(imported));
+    } catch (error) {
+      await showError("Open failed", error);
+    }
+  };
+
+  const saveAs = async () => {
+    const sourceProjectId = rememberedPlaygroundSelection()?.projectId;
+    if (!sourceProjectId) {
+      await showMessageBox({
+        eyebrow: "Files",
+        title: "Nothing to save as",
+        message: "Open a project in the Playground first, then use Save As.",
+        actions: [{ value: "ok", label: "OK" }],
+      });
+      return;
+    }
+    setPopup({ kind: "saveAs", sourceProjectId });
+  };
+
+  const newProject = () => {
+    setPopup({ kind: "new", profiles: null });
+    getConnectionProfiles()
+      .then((profiles) => setPopup((current) => current?.kind === "new" ? { kind: "new", profiles } : current))
+      .catch(() => setPopup((current) => current?.kind === "new" ? { kind: "new", profiles: [] } : current));
+  };
+
+  const runCommand = (command: FileCommand) => {
+    if (command === "new") newProject();
+    else if (command === "open") void openProject();
+    else if (command === "saveAs") void saveAs();
+    else runSaveOrReload(command);
+  };
+
+  // Ctrl+S saves from anywhere in the app, not only while the Files menu is open.
+  useEffect(() => {
+    const saveOnShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      runSaveOrReload("save");
+    };
+    document.addEventListener("keydown", saveOnShortcut);
+    return () => document.removeEventListener("keydown", saveOnShortcut);
+  }, []);
+
+  return <>
+    <nav className="main-layout-top-nav" aria-label="Main menu">
+      {TOP_NAV_ITEMS.map((item) => {
+        const active = item.view !== null && item.view === view;
+        if (item.menu) return <TopNavDropdown key={item.label} item={item} menu={item.menu} active={active} onSelect={onSelect} onCommand={runCommand} />;
+        return <button
+          key={item.label}
+          type="button"
+          className={active ? "active" : ""}
+          aria-current={active ? "page" : undefined}
+          disabled={item.view === null}
+          onClick={() => item.view && onSelect(item.view)}
+        >
+          <Icon name={item.icon} size={16} />
+          <span>{item.label}</span>
+        </button>;
+      })}
+    </nav>
+    {popup?.kind === "new" && <CreateProjectDialog profiles={popup.profiles} initialProfile={null} onClose={() => setPopup(null)} />}
+    {popup?.kind === "saveAs" && <CopyProjectDialog sourceProjectId={popup.sourceProjectId} onClose={() => setPopup(null)} />}
+  </>;
 }

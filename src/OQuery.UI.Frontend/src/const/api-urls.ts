@@ -28,6 +28,7 @@ export const apiUrls = {
     createFromDatabase: `${backendApiUrl}/metadata/projects/from-database`,
     importProject: `${backendApiUrl}/metadata/projects/import`,
     projectById: (projectId: string) => `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}`,
+    copyProject: (projectId: string) => `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}/copy`,
     domainNames: (projectId: string) => `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}/domains/names`,
     domains: (projectId: string) => `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}/domains`,
     domainById: (projectId: string, domainId: string) =>

@@ -8,6 +8,7 @@ import { isSameSchema, metadataEntityFromDto, type DomainRelation, type Metadata
 import { clearDomainDraft, domainDraftSaved, setDomainDraftWorking, type DomainGraph } from "./domain-draft-slice";
 import { loadDomainDraft } from "./domain-draft-actions";
 import MainLayout, { PageActions, PageHeader, notifyWorkspaceDomainsChanged } from "../main-layout/main-layout";
+import { usePageSaveHandler } from "../main-layout/page-save-registry";
 import DiagramView, { diagramGroupTone } from "./entity-diagram/diagram-view";
 import { changedEntityNames, dbSchemaChangedEntityNames, toDiagramRelationships, toDiagramTables } from "./entity-diagram/diagram-model";
 import PanelSplitter from "../shared/panel-splitter/panel-splitter";
@@ -342,9 +343,15 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
     onNavigate(domainDiagramPath(projectId, nextDomain.id));
   };
 
+  usePageSaveHandler({
+    isDirty: () => dirty,
+    fingerprint: () => JSON.stringify([draftState.name, draftState.description, working]),
+    save,
+    reload,
+  });
+
   const headerActions: HeaderAction[] = [
     { key: "delete", label: "Delete", icon: "trash", onSelect: () => void deleteCurrentDomain(), disabled: !nextDomain || loading || saving, title: nextDomain ? "Delete this domain" : "A project needs at least one other domain to delete this one", className: "domain-action-button danger", danger: true },
-    { key: "save", label: "Save", icon: "save", onSelect: () => void save(), disabled: !dirty || saving, title: "Save domain", className: "domain-action-button primary" },
     { key: "reload", label: "Reload", icon: "reset", onSelect: () => void reload(), disabled: loading || saving, title: "Reload domain from the server", className: "domain-action-button" },
     { key: "edit", label: "Edit", icon: "edit", onSelect: () => onNavigate(domainEditPath(projectId, domainId)), title: "Edit this domain in the wizard", className: "domain-action-button" },
     { key: "create", label: "Create", icon: "file-plus", onSelect: () => void openCreate(), disabled: saving, title: "Create a domain in the wizard", className: "domain-action-button create" },

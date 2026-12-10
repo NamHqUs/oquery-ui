@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import Icon, { type IconName } from "../shared/icon/icon";
 import { PageActions, PageHeader } from "../main-layout/main-layout";
+import { usePageSaveHandler } from "../main-layout/page-save-registry";
 import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-editor";
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
 import { useMessageBox } from "../shared/message-box/message-box";
@@ -26,8 +27,11 @@ import {
   INLINE_PAGE_SIZE,
   loadInlineOQuery,
   loadInlineSql,
+  type PlaygroundEditorTab,
+  type PlaygroundSession,
   requeryInlineResult,
   runQueryText,
+  saveSession,
   savePlayground,
 } from "./playground-slice";
 import {
@@ -53,7 +57,7 @@ const COPILOT_WIDTH = { default: 250, min: 200, max: 460 };
 const COPILOT_COLLAPSED_WIDTH = 36;
 // Gap between the screen top and the entity list while it is pinned during scroll.
 const ENTITY_PIN_TOP = 6;
-type EditorTab = { id: string; title: string; text: string };
+type EditorTab = PlaygroundEditorTab;
 // A transient save or error message. It hides after 5 seconds unless the user pins it.
 type Notice = { id: number; text: string; kind: "success" | "error"; pinned: boolean };
 const NOTICE_TIMEOUT_MS = 5000;
@@ -139,13 +143,11 @@ function rowAt(offsets: number[], y: number) {
 
 // Run and Save are listed first, then the other actions; the ⋯ menu takes whatever does not fit.
 // Format is a placeholder that stays in the menu until it is wired up.
-function PlaygroundHeading({ dirty, onRun, onDelete, onNew, onReload, onSave, saving, deleting, running }: { dirty: boolean; onRun: () => void; onDelete?: () => void; onNew: () => void; onReload: () => void; onSave: () => void; saving: boolean; deleting: boolean; running: boolean }) {
+function PlaygroundHeading({ dirty, onRun, onDelete, onNew, saving, deleting, running }: { dirty: boolean; onRun: () => void; onDelete?: () => void; onNew: () => void; saving: boolean; deleting: boolean; running: boolean }) {
   const busy = saving || deleting;
   const actions: HeaderAction[] = [
     { key: "run", label: running ? "Running..." : "Run", icon: "play", onSelect: onRun, disabled: busy || running, className: "button primary" },
-    { key: "save", label: saving ? "Saving..." : "Save", icon: "save", onSelect: onSave, disabled: busy, className: "button secondary" },
     { key: "format", label: "Format", icon: "code", onSelect: () => undefined, disabled: true, title: "Not available yet", overflowOnly: true },
-    { key: "reload", label: "Reload", icon: "refresh", onSelect: onReload, disabled: busy, className: "button secondary" },
     { key: "new", label: "New", icon: "file-plus", onSelect: onNew, disabled: busy, className: "button secondary" },
   ];
   if (onDelete) actions.push({ key: "delete", label: deleting ? "Deleting..." : "Delete", icon: "trash", onSelect: onDelete, disabled: busy, danger: true, className: "button danger" });
@@ -447,18 +449,24 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const runState = useSelector((state: RootState) => state.playground.run);
   const runStatus = runState.status;
   const dispatch = useDispatch();
+  const reduxStore = useStore<RootState>();
   const showMessageBox = useMessageBox();
   const editorRef = useRef<OQueryEditorHandle>(null);
   const inlineRequests = useRef(new Map<string, { abort: () => void }>());
   const refreshAfterDeleteRef = useRef<(contextName: string) => void>(() => undefined);
-  const nextTabNumber = useRef(2);
+  // The editor session saved for this same project and domain, read once at mount. Leaving the playground page and coming back restores it.
+  const [restored] = useState<PlaygroundSession | null>(() => {
+    const session = reduxStore.getState().playground.session;
+    return session && session.projectId === projectId && session.domainId === domainId ? session : null;
+  });
+  const nextTabNumber = useRef(restored?.nextTabNumber ?? 2);
   const copilotSlotRef = useRef<HTMLDivElement>(null);
   const entitiesRef = useRef<HTMLElement>(null);
   const entitiesSlotRef = useRef<HTMLDivElement>(null);
-  const [tabs, setTabs] = useState<EditorTab[]>(() => [{ id: "tab-1", title: "Untitled query", text: "" }]);
+  const [tabs, setTabs] = useState<EditorTab[]>(() => restored?.tabs ?? [{ id: "tab-1", title: "Untitled query", text: "" }]);
   // Snapshot of the tabs as last loaded or saved. Changes compare against it to detect unsaved edits.
-  const [baseline, setBaseline] = useState(() => snapshotOf(tabs, ""));
-  const [activeTabId, setActiveTabId] = useState("tab-1");
+  const [baseline, setBaseline] = useState(() => restored?.baseline ?? snapshotOf(tabs, ""));
+  const [activeTabId, setActiveTabId] = useState(restored?.activeTabId ?? "tab-1");
   const [loadError, setLoadError] = useState("");
   const [entityWidth, setEntityWidth] = useState(ENTITY_WIDTH.default);
   // Width to restore when the entities list is expanded again by double-clicking its splitter.
@@ -466,8 +474,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [copilotWidth, setCopilotWidth] = useState(COPILOT_WIDTH.default);
   const [copilotCollapsed, setCopilotCollapsed] = useState(false);
   const [sidePanel, setSidePanel] = useState<"entities" | "saved">("entities");
-  const [savedPlaygroundId, setSavedPlaygroundId] = useState<string | null>(null);
-  const [playgroundName, setPlaygroundName] = useState("");
+  const [savedPlaygroundId, setSavedPlaygroundId] = useState<string | null>(restored?.savedPlaygroundId ?? null);
+  const [playgroundName, setPlaygroundName] = useState(restored?.playgroundName ?? "");
   // null means the name dialog is closed; otherwise it holds the name shown in the dialog.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   // Set when the user asked to switch playgrounds while the current one has unsaved changes.
@@ -571,11 +579,17 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   }, [projectId, domainId]);
 
   // Switching domains leaves the saved selection. Typed text stays as a New playground, which is not dirty.
+  // A restored session already belongs to this domain, so its mount does not count as a switch.
+  const domainKeyRef = useRef(restored ? `${restored.projectId}/${restored.domainId}` : "");
   useEffect(() => {
     if (!projectId || !domainId) return;
-    setSavedPlaygroundId(null);
-    setPlaygroundName("");
-    setBaseline(snapshotOf(tabs, ""));
+    const domainKey = `${projectId}/${domainId}`;
+    if (domainKeyRef.current !== domainKey) {
+      domainKeyRef.current = domainKey;
+      setSavedPlaygroundId(null);
+      setPlaygroundName("");
+      setBaseline(snapshotOf(tabs, ""));
+    }
     dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
   }, [dispatch, projectId, domainId]);
 
@@ -586,18 +600,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     return { name, entity, domainId, tabs: tabsPayload };
   };
 
-  // Save first asks for the playground name; the request is sent only after the name is confirmed.
-  const savePlaygroundClick = () => {
-    if (!projectId || !domainId) {
-      notify("Choose a project and an active domain before saving.", "error");
-      return;
-    }
-    if (saveExisting()) confirmSave(playgroundName);
-    else setNameDraft(playgroundName);
-  };
-
   // Saves the current playground. A pending switch runs only after the save succeeds.
-  const confirmSave = async (name: string) => {
+  const confirmSave = async (name: string): Promise<boolean> => {
     const snapshot = snapshotOf(tabs, name);
     const pending = pendingAction;
     setNameDraft(null);
@@ -606,13 +610,27 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     if (!savePlayground.fulfilled.match(result)) {
       setPendingAction(null);
       notify(String(result.payload ?? "Unable to save playground."), "error");
-      return;
+      return false;
     }
     setSavedPlaygroundId(result.payload.id);
     setBaseline(snapshot);
     notify(`Saved "${name}"`, "success");
     setPendingAction(null);
     if (pending) applyAction(pending);
+    return true;
+  };
+
+  // Files > Save: a new playground asks for its name first, so it reports not saved until the name is confirmed.
+  const savePlaygroundFromMenu = async (): Promise<boolean> => {
+    if (!projectId || !domainId) {
+      notify("Choose a project and an active domain before saving.", "error");
+      return false;
+    }
+    if (!saveExisting()) {
+      setNameDraft(playgroundName);
+      return false;
+    }
+    return confirmSave(playgroundName);
   };
 
   // An existing playground saves directly (update); only a new one asks for its name first.
@@ -653,7 +671,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
 
   // A saved playground in the URL (/playground/:projectId/:domainId/:queryId) opens once per URL value.
   // Later list refreshes do not reopen it, so a new unsaved playground is not replaced.
-  const openedRouteId = useRef("");
+  const openedRouteId = useRef(restored?.openedRouteId ?? "");
   useEffect(() => {
     if (!queryId || !projectId || !domainId) return;
     dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
@@ -665,6 +683,22 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     openedRouteId.current = queryId;
     applyAction({ kind: "open", item });
   }, [queryId, savedPlaygrounds.items]);
+
+  // Mirrors the editor state into the store, so leaving the playground page and coming back restores it.
+  useEffect(() => {
+    if (!projectId || !domainId) return;
+    dispatch(saveSession({
+      projectId,
+      domainId,
+      tabs,
+      activeTabId,
+      nextTabNumber: nextTabNumber.current,
+      baseline,
+      savedPlaygroundId,
+      playgroundName,
+      openedRouteId: openedRouteId.current,
+    }));
+  }, [dispatch, projectId, domainId, tabs, activeTabId, baseline, savedPlaygroundId, playgroundName]);
 
   const requestDelete = () => {
     if (savedPlaygroundId) setDeleteConfirmOpen(true);
@@ -698,6 +732,13 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     if (isDirty) setReloadConfirmOpen(true);
     else performReload();
   };
+
+  usePageSaveHandler({
+    isDirty: () => isDirty,
+    fingerprint: () => snapshotOf(tabs, playgroundName),
+    save: savePlaygroundFromMenu,
+    reload: async () => reloadCurrent(),
+  });
 
   const selectSidePanel = (panel: "entities" | "saved") => {
     setSidePanel(panel);
@@ -1218,7 +1259,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
 
   return <div className="playground-shell">
-      <PlaygroundHeading dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onReload={reloadCurrent} onSave={savePlaygroundClick} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
+      <PlaygroundHeading dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
       {nameDraft !== null && <PlaygroundNameDialog initial={nameDraft} onConfirm={confirmSave} onCancel={() => { setNameDraft(null); setPendingAction(null); }} />}
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
@@ -1286,7 +1327,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           suggestionEntities={suggestionData.entities}
           suggestionEntitiesMetadata={suggestionData.entitiesMetadata}
           gutterWidth={2}
-          fontSize={12}
+          fontSize={13}
           onExecuteQuery={() => runEntry()}
           onExecuteContext={runContext}
           onReloadInlineResult={reloadInlineResult}

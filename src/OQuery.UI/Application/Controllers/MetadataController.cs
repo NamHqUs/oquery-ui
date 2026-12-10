@@ -47,6 +47,28 @@ public sealed class MetadataController(
         }
     }
 
+    [HttpPost("{projectId}/copy")]
+    public ActionResult<ProjectDto> CopyProject(string projectId, [FromBody] ProjectCopyRequestDto request)
+    {
+        try
+        {
+            var copied = projectService.Copy(projectId, request);
+            return Created($"/metadata/projects/{Uri.EscapeDataString(copied.Id)}", copied);
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("Copy project failed ({ExceptionType}).", exception.GetType().Name);
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Copy project failed",
+                detail: exception.Message);
+        }
+    }
+
     [HttpPost("import")]
     public ActionResult<ProjectDto> ImportProject([FromBody] ProjectImportDto request)
     {

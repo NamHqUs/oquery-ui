@@ -8,6 +8,7 @@ import PanelSplitter from "../shared/panel-splitter/panel-splitter";
 import { useResizablePanel } from "../../utils/use-resizable-panel";
 import { useMessageBox } from "../shared/message-box/message-box";
 import { PageActions, PageHeader } from "../main-layout/main-layout";
+import { usePageSaveHandler } from "../main-layout/page-save-registry";
 import type { HeaderAction } from "../shared/page-header/page-header-actions";
 import FunctionDetail from "./function-detail/function-detail";
 import FunctionList from "./function-list/function-list";
@@ -249,11 +250,21 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
   };
 
   const saving = status === "saving";
+  // Files > Reload: drops the cached definitions so the status effect refetches them from the server.
+  const reloadFromServer = async () => {
+    if (dirty && !window.confirm("Discard unsaved function changes and reload from the server?")) return;
+    dispatch(invalidateFunctionDefinitions());
+  };
+  usePageSaveHandler({
+    isDirty: () => dirty,
+    fingerprint: () => JSON.stringify([selectedName, draft]),
+    save,
+    reload: reloadFromServer,
+  });
   const headerActions: HeaderAction[] = [
     ...(selectedName && canEditSelectedDefinition
       ? [{ key: "delete", label: "Delete", icon: "trash" as const, onSelect: () => void removeDefinition(), disabled: saving, title: "Delete this custom function", className: "domain-action-button danger", danger: true }]
       : []),
-    { key: "save", label: "Save", icon: "save", onSelect: () => void save(), disabled: !dirty || !draft || !canEditSelectedDefinition || saving, title: "Save function", className: "domain-action-button primary" },
     { key: "reload", label: "Reload", icon: "reset", onSelect: discardChanges, disabled: !dirty || saving, title: "Discard unsaved changes", className: "domain-action-button" },
     { key: "new", label: "New function", icon: "plus", onSelect: () => void createDefinition(), disabled: saving, title: "Create a custom function", className: "domain-action-button create" },
   ];

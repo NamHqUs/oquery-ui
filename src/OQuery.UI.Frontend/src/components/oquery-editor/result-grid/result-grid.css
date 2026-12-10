@@ -81,7 +81,7 @@
   background: var(--grid-bg);
   color: var(--grid-text);
   font-family: var(--grid-data-font);
-  font-size: 12px;
+  font-size: 13px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
 }
 
@@ -133,7 +133,7 @@
   background: var(--grid-surface);
   border-bottom: 1px solid var(--grid-border);
   font-family: var(--grid-ui-font);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .query-oquery-inline-head.is-compact {
@@ -208,7 +208,7 @@
   border-radius: 10px;
   background: rgba(140, 153, 178, .12);
   color: var(--grid-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -239,7 +239,7 @@
   background: transparent;
   color: var(--grid-muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -326,7 +326,7 @@
   background: transparent;
   color: var(--grid-muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -366,7 +366,7 @@
   border-radius: 7px;
   background: var(--grid-accent);
   color: #0d1320;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
   line-height: 14px;
   text-align: center;
@@ -382,7 +382,7 @@
   align-items: center;
   gap: 0;
   color: var(--grid-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -429,7 +429,7 @@
   background: transparent;
   color: #ffcf8a;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   /* Fades in and out; visibility follows the fade so a hidden button takes no pointer input. */
   opacity: 0;
@@ -538,7 +538,7 @@
   border-bottom: 0;
   color: #c4cee0;
   font-family: var(--grid-ui-font);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .01em;
   user-select: none;
@@ -675,7 +675,7 @@
   color: inherit;
   cursor: pointer;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-align: left;
 }
@@ -721,7 +721,7 @@
   transform: scale(0);
   color: #fff;
   content: "✓";
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
   line-height: 10px;
   text-align: center;
@@ -772,7 +772,7 @@
   top: -2px;
   left: 100%;
   margin-left: 2px;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
   line-height: 1;
 }
@@ -885,7 +885,7 @@
   background: var(--grid-bg);
   color: var(--grid-text);
   font-family: var(--grid-data-font);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -1015,7 +1015,7 @@
 .query-oquery-inline-calendar-year {
   height: 24px;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   padding: 0 4px;
   border: 1px solid var(--border, #d0d7de);
   border-radius: 4px;
@@ -1042,7 +1042,7 @@
   padding: 2px 0;
   text-align: center;
   color: #8d9bb8;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .query-oquery-inline-calendar-day {
@@ -1081,7 +1081,7 @@
   background: #0f1420;
   color: #dbe3f1;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-family: var(--grid-data-font);
 }
 
@@ -1111,7 +1111,7 @@
   background: transparent;
   color: #dbe3f1;
   box-shadow: none;
-  font-size: 11px !important;
+  font-size: 12px !important;
   line-height: 1 !important;
 }
 
@@ -1241,7 +1241,7 @@
   border-top: 1px solid var(--grid-border-strong);
   background: var(--grid-surface);
   font-family: var(--grid-ui-font);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .query-oquery-inline-detail-head {
@@ -1351,7 +1351,7 @@
 .query-oquery-add-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -1415,7 +1415,7 @@
 }
 
 .query-oquery-add-message {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--grid-danger, #d13438);
 }
 
@@ -1426,7 +1426,7 @@
 .query-oquery-add-status {
   margin: auto 0 0;
   min-width: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--grid-danger, #d13438);
 }
 
@@ -1574,7 +1574,7 @@ tr.is-pickable {
   border: none;
   background: transparent;
   color: var(--grid-muted);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 20px;
   text-align: center;
   cursor: pointer;
@@ -1592,7 +1592,7 @@ tr.is-pickable {
   border-radius: 9px;
   color: #ff9b9b;
   background: #43252c;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 15px;
   text-align: center;
 }
@@ -1613,7 +1613,7 @@ tr.is-pickable {
   background: transparent;
   color: var(--grid-muted);
   font-family: var(--grid-ui-font);
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -1635,7 +1635,7 @@ tr.is-pickable {
   background: transparent;
   color: var(--grid-muted);
   font-family: inherit;
-  font-size: 16px !important;
+  font-size: 17px !important;
   line-height: 1 !important;
   text-align: center;
   vertical-align: middle;
@@ -1680,7 +1680,7 @@ tr.is-pickable {
   background: var(--grid-surface);
   color: var(--grid-muted);
   font-family: var(--grid-ui-font);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .025em;
 }
@@ -1717,7 +1717,7 @@ tr.is-pickable {
 
 .query-oquery-inline-delete-sort-indicator {
   color: var(--purple);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .query-oquery-inline-delete-filter {
@@ -1729,7 +1729,7 @@ tr.is-pickable {
   border-radius: 3px;
   background: var(--grid-bg);
   color: var(--grid-text);
-  font: 11px var(--grid-ui-font);
+  font: 12px var(--grid-ui-font);
 }
 
 .query-oquery-inline-delete-filter:focus {
@@ -1947,12 +1947,12 @@ tr.is-pickable {
   height: 28px;
   padding: 4px 10px !important;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-detail-summary {
   color: #b6b5b4;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Use the same neutral segmented-control treatment as the root Data/SQL/OQuery switch. */
@@ -2021,7 +2021,7 @@ tr.is-pickable {
 
 .query-oquery-inline-delete-grid-meta {
   color: #9aa8c2;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-delete-grid-scroll {
@@ -2064,7 +2064,7 @@ tr.is-pickable {
 
 .query-oquery-inline-delete-table tbody td {
   font-family: "Segoe UI", system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* Match the candidate-count tags used by the Diagram cards. */
@@ -2072,7 +2072,7 @@ tr.is-pickable {
   border: 1px solid #71333d;
   background: #43252c;
   color: #ff9b9b;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 14px;
 }
 
@@ -2096,7 +2096,7 @@ tr.is-pickable {
   border-radius: 8px;
   background: #202e47;
   color: #b7ccff;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 14px;
 }
 
@@ -2368,7 +2368,7 @@ tr.is-pickable {
   border-radius: 2px;
   background: linear-gradient(160deg, #1d263b 0%, #151c2d 100%);
   color: #dbe3f1;
-  font: 11px var(--grid-ui-font);
+  font: 12px var(--grid-ui-font);
   box-shadow: 0 18px 44px rgba(0, 0, 0, .6), 0 3px 10px rgba(0, 0, 0, .35);
 }
 
@@ -2399,12 +2399,12 @@ tr.is-pickable {
   overflow-wrap: anywhere;
   font-family: var(--grid-ui-font);
   font-weight: 400;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-popover-subtitle {
   color: #8c99b2;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-popover-remove {
@@ -2413,7 +2413,7 @@ tr.is-pickable {
   height: 24px;
   padding: 0 8px !important;
   border-radius: 2px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -2464,7 +2464,7 @@ tr.is-pickable {
 
 .query-oquery-inline-menu-hint {
   color: #a7b3d0;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* The picker wraps its content and never grows past the viewport: the popover's max-height caps it, and each list scrolls inside its panel. */
@@ -2564,7 +2564,7 @@ tr.is-pickable {
   border-radius: 4px;
   background: transparent;
   color: #8299c8;
-  font: 600 11px/1 var(--grid-ui-font);
+  font: 600 12px/1 var(--grid-ui-font);
   line-height: 1 !important;
   cursor: pointer;
 }
@@ -2601,7 +2601,7 @@ tr.is-pickable {
   padding: 0 8px !important;
   border: 1px solid transparent;
   border-radius: 4px;
-  font-size: 10px !important;
+  font-size: 11px !important;
   line-height: 1 !important;
 }
 
@@ -2670,7 +2670,7 @@ tr.is-pickable {
   border-radius: 10px;
   background: #1d2a42;
   color: #b7c8e8;
-  font: 600 11px/16px var(--grid-ui-font);
+  font: 600 12px/16px var(--grid-ui-font);
   text-align: center;
 }
 
@@ -2691,7 +2691,7 @@ tr.is-pickable {
   border: 1px dashed #35415a;
   border-radius: 5px;
   color: #6f7d98;
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -2723,7 +2723,7 @@ tr.is-pickable {
   border-radius: 5px;
   background: transparent;
   color: #a9bde5;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-relation-add-custom:hover {
@@ -2818,7 +2818,7 @@ tr.is-pickable {
   color: #8ea6d8;
   cursor: pointer;
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: .04em;
   text-align: left;
@@ -2832,7 +2832,7 @@ tr.is-pickable {
   margin: 0;
   padding: 6px 4px;
   color: #8ea6d8;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .04em;
 }
@@ -2917,7 +2917,7 @@ tr.is-pickable {
   outline: 0;
   background: transparent !important;
   color: #dce5f5;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-relation-search::placeholder {
@@ -2926,7 +2926,7 @@ tr.is-pickable {
 
 .query-oquery-inline-relation-group {
   color: #7f8ba5;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -2946,7 +2946,7 @@ tr.is-pickable {
   padding: 1px 5px 1px 4px;
   border-radius: 4px;
   color: #d3dbe9;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   transition: background .12s, color .12s;
 }
@@ -3105,7 +3105,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   border-radius: 3px;
   background: #0f1523;
   color: #d3dbe9;
-  font: 11px var(--grid-ui-font);
+  font: 12px var(--grid-ui-font);
 }
 
 .query-oquery-inline-relation-alias::placeholder {
@@ -3129,7 +3129,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   flex: none;
   width: 8px;
   color: #4f5c75;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1;
   cursor: grab;
   opacity: 0;
@@ -3153,7 +3153,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   gap: 2px;
   min-height: 28px;
   margin: 0 -4px 6px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 22px;
 }
 
@@ -3241,7 +3241,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 .query-oquery-inline-custom-label {
   padding: 0 2px;
   color: #a9b8d4;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -3286,7 +3286,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   border-radius: 2px;
   background: transparent;
   color: #c9d6ee;
-  font: 11px/1.2 var(--grid-ui-font);
+  font: 12px/1.2 var(--grid-ui-font);
   text-align: left;
   cursor: pointer;
 }
@@ -3303,7 +3303,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 .query-oquery-inline-relation-crumbs .query-oquery-inline-relation-crumb-item .query-oquery-inline-relation-mapping {
   margin-left: auto;
   color: #7a8aa8;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* Every row reserves the chevron's slot, so the entity names and the chevrons line up in one column. Only rows with a submenu draw it. */
@@ -3352,7 +3352,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 .query-oquery-inline-relation-crumb-empty {
   padding: 4px 6px;
   color: #7a8aa8;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-relation-separator {
@@ -3397,7 +3397,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   overflow: hidden;
   color: #7f8ba5;
   font-family: var(--grid-ui-font);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3446,7 +3446,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   background: transparent;
   color: #cfc3fb;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -3623,7 +3623,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   height: 28px;
   padding: 0 10px;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-filters-toggle {
@@ -3636,7 +3636,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   background: transparent;
   color: #8993a5;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3681,7 +3681,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   border: 1px solid rgba(255, 255, 255, .35);
   border-radius: 3px;
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   opacity: .8;
 }
@@ -3770,7 +3770,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 .query-oquery-inline-filter-hint {
   margin: 0;
   color: #f87171;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-field-type {
@@ -3783,7 +3783,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   height: 28px;
   padding: 0 10px !important;
   border-radius: 2px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-sort-menu {
@@ -3820,7 +3820,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   color: #dbe3f1;
   cursor: pointer;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-sort-action:hover:not(:disabled) {
@@ -3852,7 +3852,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   background: #151c2b;
   color: #dbe3f1;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-sort-columns {
@@ -3882,7 +3882,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 .query-oquery-inline-sort-handle {
   display: none;
   color: #5d6b86;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: -2px;
   cursor: grab;
   user-select: none;
@@ -3927,7 +3927,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   color: #dbe3f1;
   cursor: pointer;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   text-align: center;
 }
@@ -3960,7 +3960,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   position: relative;
   padding: 3px 8px 3px 10px;
   text-align: left;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .08em;
   line-height: 1;
@@ -4075,7 +4075,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   gap: 10px;
   min-width: 0;
   padding: 2px 0 4px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .query-oquery-inline-custom-editor {
@@ -4095,7 +4095,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   border-radius: 4px;
   background: #0b1120;
   color: #dce5f5;
-  font: 11px var(--grid-ui-font);
+  font: 12px var(--grid-ui-font);
 }
 
 .query-oquery-inline-custom-name:focus {
@@ -4117,7 +4117,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   border-radius: 4px;
   background: #141d30;
   color: #a9b8d4;
-  font-size: 11px !important;
+  font-size: 12px !important;
 }
 
 .query-oquery-inline-custom-modes .button:hover,
@@ -4130,7 +4130,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   align-self: flex-start;
   margin-bottom: 6px;
   color: #a9b8d4;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 22px;
   text-transform: uppercase;
@@ -4163,20 +4163,20 @@ button.query-oquery-inline-relation-custom-edit > svg {
   overflow: hidden;
   color: #dce5f5;
   font-family: var(--grid-data-font);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .query-oquery-inline-custom-alias {
   color: #8ea6d8;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .query-oquery-inline-custom-where {
   overflow: hidden;
   color: #71809d;
-  font-size: 10px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4230,7 +4230,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   border-radius: 4px;
   background: #0b1120;
   color: #dce5f5;
-  font: 11px var(--grid-ui-font);
+  font: 12px var(--grid-ui-font);
 }
 
 /* Expressions, conditions, and computed fields take several lines. They use the popup's dark input surface, and the native scrollbar and resize grip follow the dark theme. */
@@ -4246,7 +4246,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   background: #0f1523;
   color: #dce5f5;
   color-scheme: dark;
-  font: 11px var(--grid-data-font);
+  font: 12px var(--grid-data-font);
   line-height: 1.4;
   resize: vertical;
 }
@@ -4279,7 +4279,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 .query-oquery-inline-field-suggest-item {
   padding: 3px 7px;
   color: #dbe3f1;
-  font: 11px var(--grid-data-font);
+  font: 12px var(--grid-data-font);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -4317,7 +4317,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 .query-oquery-inline-group-problem {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--grid-danger, #e5484d);
 }
 
@@ -4345,7 +4345,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   padding: 0 8px !important;
   border: 1px solid transparent;
   border-radius: 4px;
-  font-size: 10px !important;
+  font-size: 11px !important;
   line-height: 1 !important;
 }
 
