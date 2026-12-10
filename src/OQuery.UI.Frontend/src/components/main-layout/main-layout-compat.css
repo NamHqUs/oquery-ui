@@ -58,6 +58,8 @@
 
 .main-layout-top-nav-dropdown {
   position: relative;
+  display: flex;
+  align-items: stretch;
 }
 
 /* Count of areas with unsaved edits, on the Files item and the Save entry. */
@@ -73,9 +75,6 @@
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
-}
-  display: flex;
-  align-items: stretch;
 }
 
 .main-layout-top-nav-menu {
