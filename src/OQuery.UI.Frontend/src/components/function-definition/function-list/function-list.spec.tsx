@@ -50,7 +50,7 @@ function activeTabTitle(element: HTMLElement) {
 test("keeps the find box inside the tab header", () => {
   const element = render("");
   const head = element.querySelector(".function-list-head");
-  expect(head?.querySelector('input.function-list-search')).not.toBeNull();
+  expect(head?.querySelector('label.function-list-search input')).not.toBeNull();
   expect(head?.querySelector('[role="tablist"]')).not.toBeNull();
 });
 
