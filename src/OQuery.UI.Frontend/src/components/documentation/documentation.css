@@ -1,4 +1,4 @@
-/* Documentation page: sidebar agenda, reading column, sections built from doc-blocks. */
+/* Documentation: sidebar tree, one page per route, captioned screenshots, and previous/next links. */
 
 .doc-page {
   display: grid;
@@ -86,50 +86,23 @@
   min-width: 0;
   max-width: 780px;
 }
-.doc-hero {
-  padding: 12px 0 48px;
+.doc-page-head {
+  padding: 12px 0 28px;
   border-bottom: 1px solid var(--line);
 }
-.doc-hero h1 {
-  max-width: 680px;
-  margin: 18px 0 16px;
+.doc-page-head h1 {
+  margin: 14px 0 12px;
   color: #f0eef7;
-  font-size: clamp(31px, 4.4vw, 47px);
-  line-height: 1.08;
-  letter-spacing: -1.3px;
+  font-size: clamp(28px, 3.6vw, 40px);
+  line-height: 1.1;
+  letter-spacing: -0.9px;
 }
-.doc-hero p {
+.doc-page-head p {
   max-width: 680px;
   margin: 0;
   color: #aeb4c3;
   font-size: 16px;
-  line-height: 1.75;
-}
-.doc-hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 20px;
-  margin-top: 26px;
-}
-.doc-text-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: #aefffb;
-  font-size: 13px;
-  text-decoration: none;
-}
-.doc-text-link:hover {
-  color: #fff;
-}
-
-.doc-section {
-  padding-top: 56px;
-  scroll-margin-top: 16px;
-}
-.doc-section-head {
-  margin-bottom: 22px;
+  line-height: 1.7;
 }
 .doc-kicker {
   color: #7bd6d1;
@@ -137,18 +110,31 @@
   letter-spacing: 1px;
   text-transform: uppercase;
 }
-.doc-section h2 {
-  margin: 10px 0 10px;
-  color: #e8e7ef;
-  font-size: 25px;
-  letter-spacing: -0.6px;
+.doc-body > :first-child {
+  margin-top: 28px;
 }
-.doc-section-head p {
-  max-width: 640px;
-  margin: 0;
+.doc-body h2 {
+  margin: 40px 0 10px;
+  color: #e8e7ef;
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+.doc-body p,
+.doc-body li {
   color: #9099aa;
   font-size: 15px;
   line-height: 1.7;
+}
+.doc-body p {
+  margin: 12px 0;
+}
+.doc-body ul,
+.doc-body ol {
+  padding-left: 22px;
+}
+.doc-body code {
+  color: #bffffc;
+  font-size: 13px;
 }
 .doc-subhead {
   margin: 28px 0 4px;
@@ -244,9 +230,6 @@
   border-radius: 5px;
   background: linear-gradient(145deg, #151923, #11141b);
 }
-.doc-card-plain {
-  border-color: #354b4a;
-}
 .doc-card-icon {
   display: grid;
   width: 32px;
@@ -316,62 +299,100 @@
   background: #437673;
 }
 
-/* Providers */
-.doc-provider-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 22px;
+/* Figures */
+.doc-figure {
+  margin: 22px 0 0;
 }
-.doc-provider-list span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 10px;
-  border: 1px solid #2c3540;
-  border-radius: 3px;
-  color: #aeb9c4;
-  background: #121920;
-  font-size: 12px;
+.doc-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #2b3040;
+  border-radius: 5px;
+  background: #0b0e14;
 }
-.doc-provider-list svg {
-  color: var(--green);
+.doc-figure figcaption {
+  margin-top: 8px;
+  color: #7d8699;
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 
-/* Next steps */
-.doc-next-links {
-  display: grid;
-  gap: 8px;
-  margin-top: 22px;
+/* Tables and keys */
+.doc-table,
+.doc-shortcuts {
+  width: 100%;
+  margin-top: 18px;
+  border-collapse: collapse;
+  font-size: 13.5px;
 }
-.doc-next-links a {
+.doc-table th,
+.doc-shortcuts th {
+  padding: 8px 12px;
+  border-bottom: 1px solid #2b3040;
+  color: #7d8699;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-align: left;
+  text-transform: uppercase;
+}
+.doc-table td,
+.doc-shortcuts td {
+  padding: 9px 12px;
+  border-bottom: 1px solid #1d2230;
+  color: #aab2c2;
+  vertical-align: top;
+}
+.doc-table td:first-child {
+  color: #d9d6e8;
+  white-space: nowrap;
+}
+.doc-shortcuts kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid #3a4356;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: #dfe7f5;
+  background: #161b26;
+  font: 12px ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+/* Previous / next */
+.doc-pager {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 16px;
-  align-items: center;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
-  padding: 15px;
+  margin-top: 56px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.doc-pager-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
   border: 1px solid #2d3340;
   border-radius: 4px;
   color: #aaf0ec;
   background: #131720;
   text-decoration: none;
 }
-.doc-next-links a:hover {
+.doc-pager-link:hover {
   border-color: #54a09c;
   background: #1a2928;
 }
-.doc-next-links a > span {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.doc-next-links strong {
-  color: #e1dfeb;
-  font-size: 13px;
-}
-.doc-next-links small {
-  color: #8c95a6;
+.doc-pager-link span {
+  color: #7d8699;
   font-size: 12px;
+}
+.doc-pager-link strong {
+  color: #e1dfeb;
+  font-size: 14px;
+}
+.doc-pager-link.next {
+  text-align: right;
 }
 
 @media (max-width: 1040px) {
@@ -421,7 +442,8 @@
 
 @media (max-width: 640px) {
   .doc-cards.cols-3,
-  .doc-cards.cols-2 {
+  .doc-cards.cols-2,
+  .doc-pager {
     grid-template-columns: 1fr;
   }
   .doc-flow {
@@ -432,8 +454,5 @@
     width: 1px;
     height: 12px;
     margin-left: 4px;
-  }
-  .doc-hero h1 {
-    font-size: 35px;
   }
 }

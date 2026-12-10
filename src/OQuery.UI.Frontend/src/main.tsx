@@ -11,6 +11,7 @@ import CustomFunctionsPage from "./components/function-definition/custom-functio
 import DatabaseExplorerPage from "./components/data-sources/database-explorer-page";
 import Home from "./components/home/home";
 import Documentation from "./components/documentation/documentation";
+import { isDocumentationPath } from "./components/documentation/doc-paths";
 import AdminAnalytics from "./components/admin/admin-analytics";
 import { MessageBoxProvider } from "./components/shared/message-box/message-box";
 import { readAnalyticsConsent } from "./services/api-client";
@@ -227,6 +228,7 @@ function LegacyMetadataDiagramRedirect() {
 function pageForPath(path: string): Page | null {
   if (builderProjectIdOf(path)) return "builder";
   if (path === DOMAINS_PATH || path === DIAGRAMS_PATH || isDatabaseExplorerPath(path)) return "metadata";
+  if (isDocumentationPath(path)) return "documentation";
   return (Object.keys(PAGE_PATHS) as Page[]).find((page) => PAGE_PATHS[page] === path) ?? null;
 }
 
@@ -766,6 +768,7 @@ function App() {
         <Routes>
           <Route path={PAGE_PATHS.home} element={<div className="page-transition page-transition-no-slide"><Home onNavigateToPage={navigateToPage} /></div>} />
           <Route path={PAGE_PATHS.documentation} element={<div className="page-transition page-transition-no-slide"><Documentation /></div>} />
+          <Route path={`${PAGE_PATHS.documentation}/:pageId`} element={<div className="page-transition page-transition-no-slide"><Documentation /></div>} />
           <Route path={PAGE_PATHS.builder} element={null} />
           <Route path={LEGACY_BUILDER_PATH} element={<LegacyQueryBuilderRedirect />} />
           <Route path={PAGE_PATHS.metadata} element={null} />
