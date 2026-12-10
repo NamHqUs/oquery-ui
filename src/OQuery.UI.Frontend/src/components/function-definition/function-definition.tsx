@@ -1,24 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchFunctionDefinitions, invalidateFunctionDefinitions } from "./function-definition-slice";
+import {
+  fetchFunctionDefinitions,
+  functionDefinitionDeleted,
+  functionDefinitionSaved,
+  invalidateFunctionDefinitions,
+} from "./function-definition-slice";
 import { fetchDatabaseConnections } from "../data-sources/database-slice";
 import * as functionDefinitionService from "../../services/function-definition-service";
 import type { AppDispatch, RootState } from "../../store/store";
 import PanelSplitter from "../shared/panel-splitter/panel-splitter";
 import { useResizablePanel } from "../../utils/use-resizable-panel";
 import { useMessageBox } from "../shared/message-box/message-box";
-import { PageActions, PageHeader } from "../main-layout/main-layout";
 import { usePageSaveHandler } from "../main-layout/page-save-registry";
-import type { HeaderAction } from "../shared/page-header/page-header-actions";
 import FunctionDetail from "./function-detail/function-detail";
 import FunctionList from "./function-list/function-list";
 import {
+  canEditFunctionDefinition,
   EditableFunctionDefinition,
   FunctionDefinition,
   FunctionDefinitionPayload,
   emptyFunction,
+  isBuiltinFunctionDefinition,
   toEditableFunction,
 } from "./types";
+import {
+  definitionsWithPendingChanges,
+  stageFunctionDefinitionDelete,
+  stageFunctionDefinitionUpsert,
+  type PendingFunctionDefinitionChange,
+} from "./function-definition-pending";
 import "./function-definition.css";
 
 type FunctionDefinitionWorkspaceProps = {
@@ -92,9 +103,16 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
   const [status, setStatus] = useState("loading");
   const [message, setMessage] = useState("");
   const [dirty, setDirty] = useState(false);
-  const selectedDefinition = definitions.find((definition) => definition.name === selectedName);
-  const selectedIsBuiltin = selectedDefinition?.isBuiltin === true
-    || selectedDefinition?.canDelete === false;
+  const [pendingChanges, setPendingChanges] = useState<PendingFunctionDefinitionChange[]>([]);
+  const nextPendingId = useRef(0);
+  const definitionsInitialized = useRef(false);
+  const workingDefinitions = useMemo(
+    () => definitionsWithPendingChanges(definitions, pendingChanges),
+    [definitions, pendingChanges],
+  );
+  const selectedDefinition = workingDefinitions.find((definition) => definition.name === selectedName);
+  const selectedIsBuiltin = selectedDefinition ? isBuiltinFunctionDefinition(selectedDefinition) : false;
+  const hasUnsavedChanges = dirty || pendingChanges.length > 0;
 
   // Database types populate the SQL template dropdowns; the thunk skips the request once loaded.
   useEffect(() => {
@@ -126,6 +144,8 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
 
   useEffect(() => {
     if (functionDefinitionsStatus === "succeeded") {
+      if (definitionsInitialized.current) return;
+      definitionsInitialized.current = true;
       const next = definitions[0];
       setSelectedName(next?.name || "");
       setDraft(next ? toEditableFunction(next) : null);
@@ -134,73 +154,158 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
       return;
     }
     if (functionDefinitionsStatus === "idle" || functionDefinitionsStatus === "failed") {
+      definitionsInitialized.current = false;
       void loadDefinitions(true);
     }
   }, [definitions, functionDefinitionsStatus]);
 
   const discardChanges = () => {
-    const original = definitions.find((definition) => definition.name === selectedName);
+    const original = workingDefinitions.find((definition) => definition.name === selectedName);
     if (!selectedName) setDraft(emptyFunction(providers));
     else setDraft(original ? toEditableFunction(original) : null);
     setDirty(false);
     setMessage("");
   };
 
-  const save = async (): Promise<boolean> => {
+  const makePendingUpsert = () => {
+    if (!draft) return null;
     if (selectedIsBuiltin) {
       setMessage("Built-in function definitions are read-only.");
-      return false;
+      return null;
     }
-    if (!draft?.name.trim()) {
+    if (!draft.name.trim()) {
       setMessage("Function name is required.");
-      return false;
+      return null;
     }
+
     let payload: FunctionDefinitionPayload;
     try {
       payload = toPayload(draft);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Function definition contains invalid values.");
-      return false;
+      return null;
     }
+    if (workingDefinitions.some((definition) => definition.name === payload.name && definition.name !== selectedName)) {
+      setMessage(`A function named "${payload.name}" already exists.`);
+      return null;
+    }
+
+    const definition: FunctionDefinition = {
+      ...payload,
+      isAggregate: (payload.applyFor & 1) === 1,
+      canDelete: true,
+      isBuiltin: false,
+    };
+    return stageFunctionDefinitionUpsert(
+      pendingChanges,
+      selectedName,
+      definition,
+      payload,
+      `new-function-${++nextPendingId.current}`,
+    );
+  };
+
+  const stageDraft = (): boolean => {
+    if (!draft || (selectedName && !dirty)) return true;
+    const staged = makePendingUpsert();
+    if (!staged) return false;
+    setPendingChanges(staged.changes);
+    setSelectedName(staged.change.definition.name);
+    setDraft(toEditableFunction(staged.change.definition));
+    setDirty(false);
+    setMessage("");
+    setStatus("succeeded");
+    return true;
+  };
+
+  const save = async (): Promise<boolean> => {
+    let changesToSave = pendingChanges;
+    let selectedNameToKeep = selectedName;
+    if (dirty) {
+      const staged = makePendingUpsert();
+      if (!staged) return false;
+      changesToSave = staged.changes;
+      selectedNameToKeep = staged.change.definition.name;
+      setPendingChanges(changesToSave);
+      setSelectedName(selectedNameToKeep);
+      setDraft(toEditableFunction(staged.change.definition));
+      setDirty(false);
+    }
+    if (!changesToSave.length) return true;
+
     setStatus("saving");
     setMessage("");
     try {
-      const savedDefinition = await functionDefinitionService.saveDefinition(selectedName || undefined, payload);
-      dispatch(invalidateFunctionDefinitions());
-      await loadDefinitions(false, savedDefinition.name);
-      setSelectedName(savedDefinition.name);
-      setDraft(toEditableFunction(savedDefinition));
-      setDirty(false);
+      for (const change of changesToSave) {
+        if (change.kind === "delete") {
+          await functionDefinitionService.deleteDefinition(change.name);
+          dispatch(functionDefinitionDeleted(change.name));
+        } else {
+          const savedDefinition = await functionDefinitionService.saveDefinition(change.originalName, change.payload);
+          dispatch(functionDefinitionSaved({ originalName: change.originalName, definition: savedDefinition }));
+          if (selectedNameToKeep === change.definition.name || selectedNameToKeep === change.originalName) {
+            setSelectedName(savedDefinition.name);
+            setDraft(toEditableFunction(savedDefinition));
+          }
+        }
+        setPendingChanges((current) => current.filter((pending) => pending.id !== change.id));
+      }
       setStatus("succeeded");
       setMessage("");
       return true;
     } catch (error) {
       setStatus("failed");
-      setMessage(error instanceof Error ? error.message : "Unable to save function definition.");
+      setMessage(error instanceof Error ? error.message : "Unable to save function definitions.");
       return false;
     }
   };
 
-  const resolveDirtyChanges = async () => {
+  const resolveDraftChanges = async () => {
     if (!dirty) return true;
     if (!window.confirm("Discard pending function changes?")) return false;
     discardChanges();
     return true;
   };
 
+  const discardWorkspaceChanges = () => {
+    const selectedChange = pendingChanges.find((change) =>
+      change.kind === "upsert"
+      && (change.definition.name === selectedName || change.originalName === selectedName),
+    );
+    const originalName = selectedChange?.kind === "upsert" ? selectedChange.originalName || selectedName : selectedName;
+    const original = definitions.find((definition) => definition.name === originalName);
+    setPendingChanges([]);
+    setDirty(false);
+    setMessage("");
+    if (original) {
+      setSelectedName(original.name);
+      setDraft(toEditableFunction(original));
+    } else {
+      setSelectedName("");
+      setDraft(null);
+    }
+  };
+
+  const resolveWorkspaceChanges = async () => {
+    if (!hasUnsavedChanges) return true;
+    if (!window.confirm("Discard pending function changes?")) return false;
+    discardWorkspaceChanges();
+    return true;
+  };
+
   useEffect(() => {
     const guard = (continueNavigation: () => void, cancelNavigation?: () => void) => {
       void (async () => {
-        if (await resolveDirtyChanges()) continueNavigation();
+        if (await resolveWorkspaceChanges()) continueNavigation();
         else cancelNavigation?.();
       })();
     };
     onNavigationGuardChange?.(guard);
     return () => onNavigationGuardChange?.(null);
-  }, [onNavigationGuardChange, dirty, draft, definitions, selectedName]);
+  }, [onNavigationGuardChange, hasUnsavedChanges, dirty, pendingChanges, draft, definitions, selectedName]);
 
   const selectDefinition = async (definition: FunctionDefinition) => {
-    if (definition.name === selectedName || !(await resolveDirtyChanges())) return;
+    if (status === "saving" || definition.name === selectedName || !(await resolveDraftChanges())) return;
     setSelectedName(definition.name);
     setDraft(toEditableFunction(definition));
     setDirty(false);
@@ -208,7 +313,7 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
   };
 
   const createDefinition = async () => {
-    if (!(await resolveDirtyChanges())) return;
+    if (status === "saving" || !(await resolveDraftChanges())) return;
     setSelectedName("");
     setDraft(emptyFunction(providers));
     setDirty(false);
@@ -216,6 +321,7 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
   };
 
   const cancelNewDefinition = () => {
+    if (status === "saving") return;
     setSelectedName("");
     setDraft(null);
     setDirty(false);
@@ -223,70 +329,58 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
   };
 
   const removeDefinition = async () => {
-    if (!selectedName || selectedIsBuiltin) return;
+    if (!selectedName || selectedIsBuiltin || status === "saving") return;
     const choice = await showMessageBox({
       eyebrow: "Delete function",
       title: `Delete "${selectedName}"?`,
-      message: "This permanently deletes the custom function.",
+      message: "This removes the function from the in-memory list. Use Files > Save to apply the deletion to the API.",
       actions: [
         { value: "cancel", label: "Cancel" },
         { value: "delete", label: "Delete", variant: "danger" },
       ],
     });
-    if (choice !== "delete") return;
-    setStatus("saving");
+    if (choice !== "delete" || status === "saving") return;
+    setPendingChanges(stageFunctionDefinitionDelete(
+      pendingChanges,
+      selectedName,
+      `delete-function-${++nextPendingId.current}`,
+    ));
+    setSelectedName("");
+    setDraft(null);
+    setDirty(false);
+    setStatus("succeeded");
     setMessage("");
-    try {
-      await functionDefinitionService.deleteDefinition(selectedName);
-      setSelectedName("");
-      dispatch(invalidateFunctionDefinitions());
-      await loadDefinitions(true);
-    } catch (error) {
-      setStatus("failed");
-      setMessage(error instanceof Error ? error.message : "Unable to delete function definition.");
-    }
   };
 
-  const canEditSelectedDefinition = !selectedName ||
-    Boolean(definitions.find((definition) => definition.name === selectedName)?.canDelete);
+  const canEditSelectedDefinition = !selectedName || canEditFunctionDefinition(selectedDefinition);
 
   const updateDraft = (update: (current: EditableFunctionDefinition) => EditableFunctionDefinition) => {
-    if (!draft) return;
+    if (!draft || status === "saving") return;
     setDraft(update(draft));
     setDirty(true);
   };
 
   const saving = status === "saving";
-  // Files > Reload: drops the cached definitions so the status effect refetches them from the server.
   const reloadFromServer = async () => {
-    if (dirty && !window.confirm("Discard pending function changes and reload from the server?")) return;
+    if (status === "saving") return;
+    if (hasUnsavedChanges && !window.confirm("Discard pending function changes and reload from the server?")) return;
+    discardWorkspaceChanges();
     dispatch(invalidateFunctionDefinitions());
   };
   usePageSaveHandler({
-    isDirty: () => dirty,
-    fingerprint: () => JSON.stringify([selectedName, draft]),
+    category: "functionDefinitions",
+    isDirty: () => hasUnsavedChanges,
+    fingerprint: () => JSON.stringify([selectedName, draft, pendingChanges]),
     save,
     reload: reloadFromServer,
   });
-  const headerActions: HeaderAction[] = [
-    ...(selectedName && canEditSelectedDefinition
-      ? [{ key: "delete", label: "Delete", icon: "trash" as const, onSelect: () => void removeDefinition(), disabled: saving, title: "Delete this custom function", className: "domain-action-button danger", danger: true }]
-      : []),
-  ];
-
   return (
-    <>
-      <PageHeader>
-        <PageActions
-          actionItems={headerActions}
-        />
-      </PageHeader>
       <section
         className={`function-workspace split-workspace${panel.collapsed ? " panel-collapsed" : ""}`}
         style={panel.style}
       >
         <FunctionList
-          definitions={definitions}
+          definitions={workingDefinitions}
           selectedName={selectedName}
           status={status}
           onSelect={(definition) => void selectDefinition(definition)}
@@ -298,13 +392,15 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
           canEdit={canEditSelectedDefinition}
           message={message}
           onDraftChange={updateDraft}
+          onDeleteFunction={() => void removeDefinition()}
           onNewFunction={() => void createDefinition()}
           onCancelNew={cancelNewDefinition}
-          onApply={() => void save()}
+          onApply={() => void stageDraft()}
+          deleteDisabled={saving}
           newFunctionDisabled={saving}
           applyDisabled={saving}
+          isSaving={saving}
         />
       </section>
-    </>
   );
 }

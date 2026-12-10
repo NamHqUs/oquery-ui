@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import * as functionDefinitionService from "../../services/function-definition-service";
 import type { FunctionDefinition } from "./types";
 
@@ -32,6 +32,21 @@ const functionDefinitionsSlice = createSlice({
       state.status = "idle";
       state.error = "";
     },
+    functionDefinitionSaved(state, action: PayloadAction<{ originalName?: string; definition: FunctionDefinition }>) {
+      const { originalName, definition } = action.payload;
+      const existingIndex = state.definitions.findIndex((item) =>
+        item.name === originalName || item.name === definition.name,
+      );
+      if (existingIndex < 0) state.definitions.push(definition);
+      else state.definitions[existingIndex] = definition;
+      state.status = "succeeded";
+      state.error = "";
+    },
+    functionDefinitionDeleted(state, action: PayloadAction<string>) {
+      state.definitions = state.definitions.filter((definition) => definition.name !== action.payload);
+      state.status = "succeeded";
+      state.error = "";
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -50,5 +65,9 @@ const functionDefinitionsSlice = createSlice({
   },
 });
 
-export const { invalidateFunctionDefinitions } = functionDefinitionsSlice.actions;
+export const {
+  functionDefinitionDeleted,
+  functionDefinitionSaved,
+  invalidateFunctionDefinitions,
+} = functionDefinitionsSlice.actions;
 export default functionDefinitionsSlice.reducer;

@@ -12,7 +12,6 @@ import DatabaseExplorerPage from "./components/data-sources/database-explorer-pa
 import Home from "./components/home/home";
 import Documentation from "./components/documentation/documentation";
 import AdminAnalytics from "./components/admin/admin-analytics";
-import { documentationSubmenu } from "./components/documentation/doc-agenda";
 import { MessageBoxProvider } from "./components/shared/message-box/message-box";
 import { readAnalyticsConsent } from "./services/api-client";
 import ProjectListPage from "./components/project-setup/project-list-page";
@@ -230,10 +229,6 @@ function pageForPath(path: string): Page | null {
   return (Object.keys(PAGE_PATHS) as Page[]).find((page) => PAGE_PATHS[page] === path) ?? null;
 }
 
-function scrollToSection(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
 function PageSubnav({
   page,
   onNavigateToPage,
@@ -303,9 +298,6 @@ function PageSubnav({
             <span className="query-builder-subnav-item" aria-disabled="true">Query Builder <small>Hide</small></span>
             <span className="query-builder-subnav-item" aria-disabled="true">AI Assistant <small>Roadmap</small></span>
           </> : <>
-            {page === "documentation" && documentationSubmenu.map((item) => (
-              <button key={item.target} type="button" onClick={() => scrollToSection(item.target)}>{item.label}</button>
-            ))}
             {PAGE_SUBMENUS[page].map((item) => {
             const metadataItemSection = item === "Explore database" ? "explorer" : undefined;
             const isActive = page === "metadata" && metadataItemSection === metadataSection;
@@ -733,7 +725,7 @@ function App() {
 
   return (
     <main className={`app-shell${page === "home" ? " home-shell" : " workspace-shell"}`}>
-      {page !== "home" && (
+      {page !== "home" && page !== "documentation" && (
         <div className="topbar">
           <div className="topbar-workspace-context">
             <WorkspaceContextBar page={page} projects={workspaceProjects.projects} onNavigate={navigateWorkspace} />

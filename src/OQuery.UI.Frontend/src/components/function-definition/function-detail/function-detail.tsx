@@ -25,11 +25,14 @@ type FunctionDetailProps = {
   canEdit: boolean;
   message: string;
   onDraftChange: (update: (current: EditableFunctionDefinition) => EditableFunctionDefinition) => void;
+  onDeleteFunction: () => void;
   onNewFunction: () => void;
   onCancelNew: () => void;
   onApply: () => void;
+  deleteDisabled: boolean;
   newFunctionDisabled: boolean;
   applyDisabled: boolean;
+  isSaving: boolean;
 };
 
 const NAME_PLACEHOLDER = "Function Name";
@@ -157,11 +160,14 @@ export default function FunctionDetail({
   canEdit,
   message,
   onDraftChange,
+  onDeleteFunction,
   onNewFunction,
   onCancelNew,
   onApply,
+  deleteDisabled,
   newFunctionDisabled,
   applyDisabled,
+  isSaving,
 }: FunctionDetailProps) {
   const providers = useSelector((state: RootState) => state.database.providers);
   const updateDraft = (
@@ -201,7 +207,7 @@ export default function FunctionDetail({
         </div>
         {draft && !selectedName
           ? <div className="function-detail-actions">
-              <button className="button secondary compact" type="button" onClick={onCancelNew}>
+              <button className="button secondary compact" type="button" onClick={onCancelNew} disabled={isSaving}>
                 <Icon name="close" size={13} />
                 Cancel
               </button>
@@ -210,15 +216,26 @@ export default function FunctionDetail({
                 Apply
               </button>
             </div>
-          : <button
-              className="button primary compact function-detail-new-button"
-              type="button"
-              onClick={onNewFunction}
-              disabled={newFunctionDisabled}
-            >
-              <Icon name="plus" size={13} />
-              New
-            </button>}
+          : <div className="function-detail-actions">
+              {selectedName && canEdit && <button
+                className="button danger compact function-detail-delete-button"
+                type="button"
+                onClick={onDeleteFunction}
+                disabled={deleteDisabled}
+              >
+                <Icon name="trash" size={13} />
+                Delete
+              </button>}
+              <button
+                className="button primary compact function-detail-new-button"
+                type="button"
+                onClick={onNewFunction}
+                disabled={newFunctionDisabled}
+              >
+                <Icon name="plus" size={13} />
+                New
+              </button>
+            </div>}
       </header>
       {!draft
         ? <div className="metadata-empty">
@@ -227,7 +244,7 @@ export default function FunctionDetail({
           </div>
         : <div className="function-detail-body">
           {message && <p className="metadata-alert" role="alert">{message}</p>}
-          <fieldset className="function-form" disabled={!canEdit}>
+          <fieldset className="function-form" disabled={!canEdit || isSaving}>
         <section className="function-section function-signature" aria-label="General">
           <div className="function-section-head">
             <h4 className="eyebrow function-eyebrow">Definition</h4>

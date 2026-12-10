@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test } from "vitest";
 import FunctionList from "./function-list";
-import type { FunctionDefinition } from "../types";
+import { canEditFunctionDefinition, type FunctionDefinition } from "../types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has no layout engine or ResizeObserver; the selected-item scroll effect only needs the constructor to exist.
@@ -72,4 +72,10 @@ test("starts on the Builtin tab even when a custom function is initially selecte
     root?.render(<FunctionList definitions={definitions} selectedName="MyFunction" status="succeeded" onSelect={() => undefined} />);
   });
   expect(activeTabTitle(element)).toMatch(/^Builtin/);
+});
+
+test("allows editing and deleting custom definitions without canDelete metadata", () => {
+  expect(canEditFunctionDefinition({ ...definition("Custom", false), canDelete: undefined })).toBe(true);
+  expect(canEditFunctionDefinition(definition("Any", true))).toBe(false);
+  expect(canEditFunctionDefinition(undefined)).toBe(false);
 });

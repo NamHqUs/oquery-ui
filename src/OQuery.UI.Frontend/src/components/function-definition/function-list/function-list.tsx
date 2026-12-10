@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Icon from "../../shared/icon/icon";
 import { useKeepSelectedInView } from "../../../utils/use-keep-selected-in-view";
-import { FunctionDefinition } from "../types";
+import { isBuiltinFunctionDefinition, type FunctionDefinition } from "../types";
 import "./function-list.css";
 
 type FunctionGroup = {
@@ -18,9 +18,6 @@ type FunctionListProps = {
   status: string;
   onSelect: (definition: FunctionDefinition) => void;
 };
-
-const isBuiltInDefinition = (definition: FunctionDefinition) =>
-  definition.isBuiltin === true || definition.canDelete === false;
 
 export default function FunctionList({
   definitions,
@@ -40,14 +37,14 @@ export default function FunctionList({
     }
 
     const selected = definitions.find((definition) => definition.name === selectedName);
-    if (selected) setActiveTab(isBuiltInDefinition(selected) ? "builtin" : "custom");
+    if (selected) setActiveTab(isBuiltinFunctionDefinition(selected) ? "builtin" : "custom");
   }, [definitions, selectedName, status]);
   useKeepSelectedInView(listRef, ".metadata-entity.active", [activeTab, filter, definitions, selectedName]);
   const visibleDefinitions = definitions.filter((definition) =>
     definition.name.toLowerCase().includes(filter.toLowerCase()),
   );
-  const customDefinitions = visibleDefinitions.filter((definition) => !isBuiltInDefinition(definition));
-  const builtInDefinitions = visibleDefinitions.filter(isBuiltInDefinition);
+  const customDefinitions = visibleDefinitions.filter((definition) => !isBuiltinFunctionDefinition(definition));
+  const builtInDefinitions = visibleDefinitions.filter(isBuiltinFunctionDefinition);
   const renderDefinition = (definition: FunctionDefinition) => (
     <button
       className={`metadata-entity${definition.name === selectedName ? " active" : ""}`}

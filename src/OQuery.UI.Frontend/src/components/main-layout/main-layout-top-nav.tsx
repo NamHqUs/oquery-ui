@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import Icon, { type IconName } from "../shared/icon/icon";
 import { useMessageBox } from "../shared/message-box/message-box";
 import { CUSTOM_FUNCTIONS_PATH, DOCUMENTATION_PATH, databaseExplorerPath, type WorkspaceView } from "./main-layout";
 import { domainDiagramPath } from "../domains/domain-routes";
 import { rememberedPlaygroundPath, rememberedPlaygroundSelection } from "../playground/playground-memory";
-import { reloadPages, saveDirtyPages } from "./page-save-registry";
+import { getUnsavedChangeCount, reloadPages, saveDirtyPages, subscribeToUnsavedChangeCount } from "./page-save-registry";
 import { getConnectionProfiles, type ConnectionProfile } from "../../services/database-connection-service";
 import CreateProjectDialog from "../project-setup/create-project-dialog";
 import CopyProjectDialog from "../project-setup/copy-project-dialog";
@@ -69,12 +69,13 @@ type TopNavDropdownProps = {
   item: TopNavItem;
   menu: TopNavMenuEntry[];
   active: boolean;
+  changeCount: number;
   onSelect: MainLayoutTopNavProps["onSelect"];
   onCommand: (command: FileCommand) => void;
 };
 
 // A top-menu item with a dropdown. Hovering opens the menu, leaving closes it; clicking navigates to its view and opens the menu.
-function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropdownProps) {
+function TopNavDropdown({ item, menu, active, changeCount, onSelect, onCommand }: TopNavDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -99,6 +100,7 @@ function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropd
       type="button"
       className={active ? "active" : ""}
       aria-current={active ? "page" : undefined}
+      aria-label={item.label === "Files" && changeCount > 0 ? `Files, ${changeCount} areas with unsaved changes` : undefined}
       aria-haspopup="menu"
       aria-expanded={open}
       onClick={() => {
@@ -108,6 +110,7 @@ function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropd
     >
       <Icon name={item.icon} size={16} />
       <span>{item.label}</span>
+      {item.label === "Files" && changeCount > 0 && <span className="main-layout-top-nav-change-count" aria-hidden="true">{changeCount}</span>}
     </button>
     {open && <div className="main-layout-top-nav-menu" role="menu">
       {menu.map((entry, index) => entry === "separator"
@@ -117,7 +120,7 @@ function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropd
           onCommand(entry.command);
         }}>
           <Icon name={entry.icon} size={15} />
-          <span>{entry.label}</span>
+          <span>{entry.command === "save" && changeCount > 0 ? `${entry.label} (${changeCount})` : entry.label}</span>
           {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
         </button>)}
     </div>}
@@ -127,6 +130,7 @@ function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropd
 export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavProps) {
   const navigate = useNavigate();
   const showMessageBox = useMessageBox();
+  const changeCount = useSyncExternalStore(subscribeToUnsavedChangeCount, getUnsavedChangeCount, getUnsavedChangeCount);
   // Which popup is open. Save As needs the project to copy, which comes from the Playground selection.
   const [popup, setPopup] = useState<{ kind: "new"; profiles: ConnectionProfile[] | null } | { kind: "saveAs"; sourceProjectId: string } | null>(null);
 
@@ -198,7 +202,7 @@ export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavPro
     <nav className="main-layout-top-nav" aria-label="Main menu">
       {TOP_NAV_ITEMS.map((item) => {
         const active = item.view !== null && item.view === view;
-        if (item.menu) return <TopNavDropdown key={item.label} item={item} menu={item.menu} active={active} onSelect={onSelect} onCommand={runCommand} />;
+        if (item.menu) return <TopNavDropdown key={item.label} item={item} menu={item.menu} active={active} changeCount={changeCount} onSelect={onSelect} onCommand={runCommand} />;
         return <button
           key={item.label}
           type="button"

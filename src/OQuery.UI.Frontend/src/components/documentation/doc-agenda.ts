@@ -113,8 +113,3 @@ export const docSections: DocSection[] = [
   },
 ];
 
-// Header sub-nav entries: one per group, each jumping to the group's first section.
-export const documentationSubmenu = docGroups.map((group) => ({
-  label: group.label,
-  target: docSections.find((section) => section.group === group.id)?.id ?? "",
-}));

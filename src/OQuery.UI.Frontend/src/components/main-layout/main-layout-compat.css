@@ -173,6 +173,22 @@
   font-size: 13px;
 }
 
+.main-layout-top-nav-change-count {
+  display: inline-flex;
+  min-width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 999px;
+  color: #e9edf4;
+  background: #344052;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .main-layout-top-nav button:hover:not(:disabled),
 .main-layout-top-nav button.active {
   border-color: #235d5d;

@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 
 // A page with editable state registers its unsaved-change check, save, and reload so the Files menu can act on every open page.
+export type PageSaveCategory = "metadata" | "functionDefinitions" | "playground";
+
 export type PageSaveHandler = {
+  category: PageSaveCategory;
   isDirty: () => boolean;
   // Serialized content that save sends. Equal fingerprints mean the API already has this content.
   fingerprint: () => string;
@@ -16,13 +19,24 @@ type RegisteredPage = {
   lastSavedHash: string | null;
 };
 
-// Ignores repeated Ctrl+S presses (for example key auto-repeat) within this window after a save finishes.
-const SAVE_THROTTLE_MS = 1000;
-
 const pages = new Set<RegisteredPage>();
+const pageChangeListeners = new Set<() => void>();
 let inFlight: Promise<boolean> | null = null;
-let lastFinishedAt = 0;
-let lastResult = true;
+
+function notifyPageChangeListeners() {
+  [...pageChangeListeners].forEach((listener) => listener());
+}
+
+export function getUnsavedChangeCount(): number {
+  return new Set([...pages]
+    .filter((page) => page.handler.isDirty())
+    .map((page) => page.handler.category)).size;
+}
+
+export function subscribeToUnsavedChangeCount(listener: () => void): () => void {
+  pageChangeListeners.add(listener);
+  return () => pageChangeListeners.delete(listener);
+}
 
 // Uses SHA-256 when the browser exposes crypto.subtle (secure origins only); otherwise compares the serialized text itself.
 async function hashOf(text: string): Promise<string> {
@@ -46,12 +60,7 @@ async function saveChangedPages(): Promise<boolean> {
 // Files > Save and Ctrl+S. Calls that arrive while a save runs share its result, and calls within the throttle window after it return the last result without posting again.
 export function saveDirtyPages(): Promise<boolean> {
   if (inFlight) return inFlight;
-  if (Date.now() - lastFinishedAt < SAVE_THROTTLE_MS) return Promise.resolve(lastResult);
-  inFlight = saveChangedPages().then((result) => {
-    lastResult = result;
-    return result;
-  }).finally(() => {
-    lastFinishedAt = Date.now();
+  inFlight = saveChangedPages().finally(() => {
     inFlight = null;
   });
   return inFlight;
@@ -68,10 +77,12 @@ export async function reloadPages(): Promise<void> {
 export function usePageSaveHandler(handler: PageSaveHandler): void {
   const latest = useRef(handler);
   latest.current = handler;
+  const isDirty = handler.isDirty();
   useEffect(() => {
     const page: RegisteredPage = {
       lastSavedHash: null,
       handler: {
+        category: latest.current.category,
         isDirty: () => latest.current.isDirty(),
         fingerprint: () => latest.current.fingerprint(),
         save: () => latest.current.save(),
@@ -79,6 +90,13 @@ export function usePageSaveHandler(handler: PageSaveHandler): void {
       },
     };
     pages.add(page);
-    return () => { pages.delete(page); };
+    notifyPageChangeListeners();
+    return () => {
+      pages.delete(page);
+      notifyPageChangeListeners();
+    };
   }, []);
+  useEffect(() => {
+    notifyPageChangeListeners();
+  }, [handler.category, isDirty]);
 }

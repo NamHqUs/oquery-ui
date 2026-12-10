@@ -734,6 +734,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
 
   usePageSaveHandler({
+    category: "playground",
     isDirty: () => isDirty,
     fingerprint: () => snapshotOf(tabs, playgroundName),
     save: savePlaygroundFromMenu,

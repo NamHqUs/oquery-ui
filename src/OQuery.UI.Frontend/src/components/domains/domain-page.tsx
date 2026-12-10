@@ -344,6 +344,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   };
 
   usePageSaveHandler({
+    category: "metadata",
     isDirty: () => dirty,
     fingerprint: () => JSON.stringify([draftState.name, draftState.description, working]),
     save,

@@ -42,6 +42,14 @@ export type FunctionDefinition = {
   sqlTemplates: Record<string, string>;
 };
 
+export function isBuiltinFunctionDefinition(definition: Pick<FunctionDefinition, "canDelete" | "isBuiltin">): boolean {
+  return definition.isBuiltin === true || definition.canDelete === false;
+}
+
+export function canEditFunctionDefinition(definition: FunctionDefinition | undefined): boolean {
+  return definition !== undefined && !isBuiltinFunctionDefinition(definition);
+}
+
 export type EditableFunctionArgument = FunctionArgumentDefinition & {
   id: string;
   defaultValueText: string;
