@@ -687,6 +687,7 @@
   min-width: 0;
   overflow: hidden;
   box-sizing: border-box;
+  background: #10131a;
 }
 
 .playground-entities.is-collapsed {

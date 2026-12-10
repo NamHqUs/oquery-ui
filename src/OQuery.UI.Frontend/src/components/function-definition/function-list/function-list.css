@@ -1,4 +1,4 @@
-.function-list { display: flex; align-self: stretch; height: 100%; min-height: 0; box-sizing: border-box; flex-direction: column; gap: 8px; overflow: hidden; background: #080a0f; border-right: 0; padding: 0; }
+.function-list { display: flex; align-self: stretch; height: 100%; min-height: 0; box-sizing: border-box; flex-direction: column; gap: 8px; overflow: hidden; background: #10131a; border-right: 0; padding: 0; }
 .function-list > .function-list-head { flex: 0 0 auto; display: grid; gap: 8px; }
 .function-list-search { display: flex; align-items: center; gap: 8px; width: calc(100% - 10px); height: 32px; box-sizing: border-box; padding: 0 14px 0 10px; border: 1px solid #252b38; border-radius: 4px; color: #8993a5; background: #0e1117; }
 .function-list-search:focus-within { border-color: #248c84; }
