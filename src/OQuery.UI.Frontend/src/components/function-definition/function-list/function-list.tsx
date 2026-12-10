@@ -29,13 +29,19 @@ export default function FunctionList({
   onSelect,
 }: FunctionListProps) {
   const [filter, setFilter] = useState("");
-  const [activeTab, setActiveTab] = useState<FunctionGroup["id"]>("custom");
+  const [activeTab, setActiveTab] = useState<FunctionGroup["id"]>("builtin");
+  const hasInitializedTab = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
-  // A newly saved custom function is selected by the workspace; show the tab that contains it.
   useEffect(() => {
+    if (!hasInitializedTab.current) {
+      if (status !== "succeeded" && status !== "ready") return;
+      hasInitializedTab.current = true;
+      return;
+    }
+
     const selected = definitions.find((definition) => definition.name === selectedName);
     if (selected) setActiveTab(isBuiltInDefinition(selected) ? "builtin" : "custom");
-  }, [definitions, selectedName]);
+  }, [definitions, selectedName, status]);
   useKeepSelectedInView(listRef, ".metadata-entity.active", [activeTab, filter, definitions, selectedName]);
   const visibleDefinitions = definitions.filter((definition) =>
     definition.name.toLowerCase().includes(filter.toLowerCase()),

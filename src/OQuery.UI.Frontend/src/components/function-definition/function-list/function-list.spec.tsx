@@ -33,12 +33,12 @@ afterEach(() => {
   container = null;
 });
 
-function render(selectedName: string) {
+function render(selectedName: string, status = "succeeded") {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root?.render(<FunctionList definitions={definitions} selectedName={selectedName} status="ready" onSelect={() => undefined} />);
+    root?.render(<FunctionList definitions={definitions} selectedName={selectedName} status={status} onSelect={() => undefined} />);
   });
   return container;
 }
@@ -56,10 +56,20 @@ test("keeps the find box inside the tab header", () => {
 
 test("switches to the Custom tab when the selected function is custom", () => {
   const element = render("");
-  expect(activeTabTitle(element)).toMatch(/^Custom/);
+  expect(activeTabTitle(element)).toMatch(/^Builtin/);
 
   act(() => {
     root?.render(<FunctionList definitions={definitions} selectedName="MyFunction" status="ready" onSelect={() => undefined} />);
   });
   expect(activeTabTitle(element)).toMatch(/^Custom/);
+});
+
+test("starts on the Builtin tab even when a custom function is initially selected", () => {
+  const element = render("MyFunction", "loading");
+  expect(activeTabTitle(element)).toMatch(/^Builtin/);
+
+  act(() => {
+    root?.render(<FunctionList definitions={definitions} selectedName="MyFunction" status="succeeded" onSelect={() => undefined} />);
+  });
+  expect(activeTabTitle(element)).toMatch(/^Builtin/);
 });
