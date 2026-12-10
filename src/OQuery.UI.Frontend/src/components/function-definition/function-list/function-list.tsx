@@ -52,14 +52,7 @@ export default function FunctionList({
       type="button"
       onClick={() => onSelect(definition)}
     >
-      <span className="entity-icon"><Icon name="function" size={14} /></span>
-      <span>
-        <b>{definition.name}</b>
-        <small>
-          {definition.arguments.length} arguments · {definition.resultType}
-          {definition.isAggregate ? " · aggregate" : ""}
-        </small>
-      </span>
+      <b>{definition.name}</b>
     </button>
   );
   const groups: FunctionGroup[] = [

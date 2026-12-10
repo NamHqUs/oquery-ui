@@ -131,14 +131,34 @@
   gap: 8px;
 }
 
+.root-main-context .root-main-context-selectors {
+  flex: 0 1 auto;
+}
+
 .root-main-context .root-header-slot .main-layout-heading {
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
   margin: 0;
   padding: 0;
 }
 
 .root-main-context .root-header-slot .main-layout-heading-actions.is-fluid {
-  flex: none;
+  flex: 1 1 0;
+}
+
+.root-main-context .page-header-actions span {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .root-main-context {
+    flex-wrap: nowrap;
+  }
+
+  .root-main-context-selectors > .main-layout-select {
+    flex: 0 1 auto;
+  }
 }
 
 .root-header .main-layout-heading {
@@ -404,9 +424,10 @@
 }
 
 .main-layout-select-trigger:hover:not(:disabled),
+.main-layout-select-trigger:focus-visible:not(:disabled),
 .main-layout-select-trigger[aria-expanded="true"] {
-  border-color: #286767;
-  background: #16343a;
+  border-color: #3a4252;
+  background: #1b202b;
 }
 
 .main-layout-select-trigger:disabled {
@@ -449,8 +470,8 @@
 
 .main-layout-select-menu button:hover,
 .main-layout-select-menu button.selected {
-  color: #dff6f1;
-  background: #244543;
+  color: #edf5fb;
+  background: #303847;
 }
 
 .main-layout-actions .database-status {

@@ -15,11 +15,7 @@
 .function-list .metadata-entity { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; margin: 0 0 2px; padding: 8px 10px !important; border: 1px solid transparent; border-radius: 4px; color: #c9ced9; background: transparent; text-align: left; }
 .function-list .metadata-entity:hover { background: #161b25; }
 .function-list .metadata-entity.active { color: #fff; background: #12343a; border-color: #1d625f; box-shadow: inset 2px 0 #31b9ab; }
-.function-list .entity-icon { display: grid; flex: 0 0 26px; width: 26px; height: 26px; place-items: center; border-radius: 4px; color: #7ad7cb; background: #14343a; }
-.function-list .metadata-entity > span:nth-child(2) { display: grid; flex: 1 1 auto; min-width: 0; gap: 2px; }
 .function-list .metadata-entity b { overflow: hidden; color: #dce1eb; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.function-list .metadata-entity small { overflow: hidden; color: #858fa1; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.function-list .metadata-entity > svg { flex: 0 0 auto; color: #6d7689; }
 @media (max-width: 760px) {
   .function-list { border-right: 0; border-bottom: 1px solid var(--line); }
 }

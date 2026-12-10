@@ -53,6 +53,7 @@ right of the logo. Its items are icon + label, in this order:
 
 - The per-page title block (icon, title, description) is removed from every MainLayout page: Playground, Domains, Custom functions, Database explorer, and the domain wizard.
 - Page actions (Run, Save, Reload, New, More for the Playground; Save, Reload, New function for Custom functions; STEP x OF y with Cancel for the domain wizard) render in the sub-nav: the bar with the project dropdown and domain tabs (`.root-main-context`). `PageActions` in `main-layout.tsx` replaces `Heading`. Pages without the sub-nav (`showWorkspaceContext={false}`) get a standalone slot row.
+- Actions stay inline when space permits; actions that do not fit move into a content-sized More actions menu. On narrow screens the selector and action rows stack.
 - The database connection button sits at the top right of the top menu bar. It is rendered by `DatabaseConnectionButton` in `main-layout.tsx`.
 - The Database explorer page has no actions, so it has no header.
 
