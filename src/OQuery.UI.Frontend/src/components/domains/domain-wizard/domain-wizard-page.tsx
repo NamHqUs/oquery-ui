@@ -8,6 +8,7 @@ import DomainWizard, { type WizardStep } from "./domain-wizard";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
 import { pluralize, singularize, toAbstractDataType, toEntityPayload, toRelationPayload } from "../entity-definition/types";
 import { createDomain } from "../../../services/project-service";
+import { useWorkspaceMode } from "../../main-layout/workspace-mode";
 import { setDomainDraftWorking } from "../domain-draft-slice";
 import { loadDomainDraft } from "../domain-draft-actions";
 import type { DomainRelation } from "../domain-model";
@@ -170,6 +171,7 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   const [relationNames, setRelationNames] = useState<Record<string, RelationNames>>({});
   const [collapsedEntities, setCollapsedEntities] = useState<Record<string, boolean>>({});
   const [domainName, setDomainName] = useState("");
+  const workspaceMode = useWorkspaceMode();
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -324,8 +326,12 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
       const created = await createDomain(projectId, {
         name,
         description: description.trim(),
+        mode: workspaceMode,
         entities: result.graph.entities.map(toEntityPayload),
-        relations: toRelationPayload(result.graph.relations),
+        relations: workspaceMode === "sql"
+          // SQL domains do not use relation names, so the names are sent empty.
+          ? toRelationPayload(result.graph.relations).map(relation => ({ ...relation, sourceRelationName: "", targetRelationName: "" }))
+          : toRelationPayload(result.graph.relations),
       });
       onCreated(created.id);
     } catch (failure) {

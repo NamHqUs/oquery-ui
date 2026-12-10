@@ -10,6 +10,8 @@ import "./oquery-editor.css";
 import { getOQueryCompletions, type OQuerySuggestionEntity } from "./oquery-completions";
 import { getOqueryEnterEdit } from "./oquery-editor-enter";
 import { normalizeOqueryEditorText } from "./oquery-editor-text";
+import SqlMonacoEditor from "./sql-monaco-editor";
+import { sqlTablesFromEntities } from "./sql-completions";
 import { getMinimalTextEdit, getOqueryContextBlocks, getOqueryContextLenses, getOqueryErrorRange, getOqueryFoldingRanges } from "./oquery-monaco-adapters";
 import { createOqueryModel, ensureOqueryLanguage, monaco, OQUERY_THEME_ID, registerOqueryEditorSource } from "./oquery-monaco-setup";
 import type { InlineCellChange, InlineRowSelection } from "./oquery-inline-result";
@@ -34,7 +36,8 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   };
   highlight?: (text: string) => ReactNode;
   oquery?: boolean;
-  functionDefinitions: FunctionDefinition[];
+  // Playground SQL mode: SQL highlighting and suggestions from the domain's tables. Takes precedence over oquery.
+  sql?: boolean;
   operators: FilterOperatorDefinition[];
   suggestionFields?: string[];
   suggestionEntities?: string[];
@@ -673,6 +676,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
 OqueryMonacoEditor.displayName = "OqueryMonacoEditor";
 
 const OQueryEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((props, ref) => {
+  if (props.sql) return <SqlMonacoEditor ref={ref} initialText={props.initialText ?? props.value} onTextChange={props.onTextChange} tables={sqlTablesFromEntities(props.domain.entities)} onExecuteQuery={props.onExecuteQuery} disabled={props.disabled} autoHeight={props.autoHeight} fontSize={props.fontSize} aria-label={props["aria-label"]} />;
   if (props.oquery) return <OqueryMonacoEditor {...props} ref={ref} />;
   const {
     onTextChange, highlight, value, onSelectionChange, onExecuteSelectedText,

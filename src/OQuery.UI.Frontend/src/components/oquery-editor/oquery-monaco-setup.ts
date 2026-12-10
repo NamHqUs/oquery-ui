@@ -29,7 +29,7 @@ const completionKinds: Record<OQueryCompletionKind, monaco.languages.CompletionI
   value: monaco.languages.CompletionItemKind.Value,
 };
 
-function configureEnvironment() {
+export function configureEnvironment() {
   if (environmentConfigured) return;
   environmentConfigured = true;
   (self as typeof self & { MonacoEnvironment?: monaco.Environment }).MonacoEnvironment = {
@@ -89,7 +89,7 @@ function registerProviders() {
   });
 }
 
-function defineTheme() {
+export function defineTheme() {
   monaco.editor.defineTheme(OQUERY_THEME_ID, {
     base: "vs-dark",
     inherit: true,

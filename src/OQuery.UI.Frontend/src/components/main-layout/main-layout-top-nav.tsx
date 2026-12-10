@@ -50,7 +50,6 @@ const FILES_MENU: TopNavMenuEntry[] = [
 export const TOP_NAV_ITEMS: TopNavItem[] = [
   { label: "Files", icon: "folder", view: "workspace", menu: FILES_MENU },
   { label: "Playground", icon: "code", view: "playground" },
-  { label: "SQL", icon: "database", view: null },
   { label: "Metadata", icon: "schema", view: "diagram" },
   { label: "Function definitions", icon: "function", view: "functions" },
   { label: "Docs", icon: "file-text", view: "docs" },

@@ -19,6 +19,8 @@ import { useMessageBox } from "../shared/message-box/message-box";
 import { useResizablePanel } from "../../utils/use-resizable-panel";
 import "./entity-diagram/entity-diagram.css";
 import EntityDefinition, { type DatabaseTableOption } from "./entity-definition/entity-definition";
+import DbTableDetails from "./entity-definition/db-table-details";
+import { useWorkspaceMode } from "../main-layout/workspace-mode";
 import { removeEntityFromRelations, renameEntityInRelations, toEditable, toEntityPayload, toRelationPayload, type EditableEntity } from "./entity-definition/types";
 import { domainCreatePath, domainDiagramPath, domainEditPath, type DomainDiagramRoute } from "./domain-routes";
 import DomainWizardPage from "./domain-wizard/domain-wizard-page";
@@ -135,6 +137,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   const baseline: DomainGraph = isCurrentDraft ? draftState.baseline : EMPTY_GRAPH;
   const working: DomainGraph = isCurrentDraft ? draftState.working : EMPTY_GRAPH;
   const loading = !isCurrentDraft || draftState.status === "loading";
+  const workspaceMode = useWorkspaceMode();
   const [databaseTables, setDatabaseTables] = useState<DatabaseTableOption[]>([]);
   // Null until the schema loads (or when it fails), so relations are not flagged against an unknown schema.
   const [databaseRelationships, setDatabaseRelationships] = useState<DatabaseRelationship[] | null>(null);
@@ -374,6 +377,8 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
     { key: "remove", label: "Remove entity", icon: "trash", onSelect: removeEntity, disabled: !draft || loading || saving, title: "Remove the selected entity and its relations", className: "domain-action-button danger", danger: true },
     { key: "new", label: "New entity", icon: "plus", onSelect: createEntity, disabled: loading || saving, title: "Add a new entity to this domain", className: "domain-action-button create" },
   ];
+  // SQL domains show the database tables themselves: the entity editor is replaced by read-only DbTable details.
+  const isSqlWorkspace = workspaceMode === "sql";
 
   return (
     <>
@@ -381,32 +386,34 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
         <PageActions actionItems={headerActions} />
       </PageHeader>
       <div className="metadata-diagram-mode-content split-workspace" style={panel.style}>
-        <section className="metadata-diagram-editor split-panel" aria-label="Entity definition editor">
+        <section className="metadata-diagram-editor split-panel" aria-label={isSqlWorkspace ? "Table details" : "Entity definition editor"}>
           <div className="table-details-heading metadata-editor-heading">
             <div className="table-details-title">
               <div className="metadata-editor-heading-title">
                 <span className="metadata-editor-heading-icon"><Icon name="table" size={18} /></span>
-                <h3>{draft?.name || "Select an entity"}</h3>
+                <h3>{isSqlWorkspace ? (selectedTable?.name || "Select a table") : (draft?.name || "Select an entity")}</h3>
               </div>
             </div>
-            <div className="editor-actions domain-entity-actions">
+            {!isSqlWorkspace && <div className="editor-actions domain-entity-actions">
               <PageHeaderActions label="Entity actions" actions={entityActions} />
-            </div>
+            </div>}
           </div>
-          <EntityDefinition
-            draft={draft}
-            canEdit
-            message=""
-            allEntities={working.entities}
-            domainRelations={working.relations}
-            onDraftChange={changeDraft}
-            onRelationsChange={changeRelations}
-            databaseTables={databaseTables}
-            databaseRelationships={databaseRelationships}
-            selectedTable={selectedTable}
-            onSelectTable={selectTable}
-            compact
-          />
+          {isSqlWorkspace
+            ? <DbTableDetails table={selectedTable} relationships={databaseRelationships} />
+            : <EntityDefinition
+              draft={draft}
+              canEdit
+              message=""
+              allEntities={working.entities}
+              domainRelations={working.relations}
+              onDraftChange={changeDraft}
+              onRelationsChange={changeRelations}
+              databaseTables={databaseTables}
+              databaseRelationships={databaseRelationships}
+              selectedTable={selectedTable}
+              onSelectTable={selectTable}
+              compact
+            />}
         </section>
         <PanelSplitter
           panel={panel}

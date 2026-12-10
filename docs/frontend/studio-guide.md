@@ -61,6 +61,24 @@ Connection strings are never returned to the frontend. The active database insta
 shared by all clients; `POST /db/disconnect` does not release or dispose it, so
 one client's disconnect cannot interrupt other clients.
 
+## Workspace mode: oQuery and SQL
+
+The **Mode** dropdown in the sub-nav switches the workspace between **oQuery** and **SQL**. The choice is stored in
+`localStorage` (`oquery.workspaceMode`). The SQL item is no longer in the main menu.
+
+Each domain has one `mode` (`oquery` or `sql`), and only domains of the selected mode are listed in the Project
+dropdown. A domain saved without a mode is an oQuery domain. The two modes differ only in Metadata and Playground:
+
+- **Metadata, oQuery**: unchanged. Domains and the entity editor.
+- **Metadata, SQL**: the schema diagram and the Data Sources explorer. Entity Definition shows read-only DbTable
+  details (columns, types, keys, and foreign keys) instead of the entity editor. Relations are shown without names.
+- **Playground, oQuery**: unchanged.
+- **Playground, SQL**: the entity list is labeled **Tables**. The editor uses SQL syntax highlighting, and its
+  suggestions come from the SQL domain's tables and columns (`sql-completions.ts`). Running SQL is not available yet,
+  so Run is disabled and Ctrl+Enter shows a notice.
+
+Relation names are not used in SQL domains. The domain wizard sends empty relation names when the mode is SQL.
+
 ## Entity editor: fields and relations
 
 The entity editor has one **Fields** table. There is no separate relations grid. Each row is either a

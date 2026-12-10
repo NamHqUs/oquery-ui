@@ -9,9 +9,15 @@ public sealed record DomainNameWithDescriptionDto(string Id, string Name, string
 /// </summary>
 public sealed class DomainDto
 {
+    public const string OQueryMode = "oquery";
+    public const string SqlMode = "sql";
+
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
+
+    /// <summary>"oquery" (default, entity-based) or "sql" (table-based). SQL domains have relations without relation names.</summary>
+    public string Mode { get; set; } = OQueryMode;
     public List<EntityDto> Entities { get; set; } = [];
     public List<RelationDto> Relations { get; set; } = [];
 }

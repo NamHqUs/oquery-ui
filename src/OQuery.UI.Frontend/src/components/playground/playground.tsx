@@ -45,6 +45,7 @@ import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type R
 import type { InlineDeletePreviewState } from "../oquery-editor/result-grid/grid-delete-preview";
 import { offlineRecordsLoader } from "../oquery-editor/result-grid/grid-delete-records";
 import type { InlineRowSelection } from "../oquery-editor/oquery-inline-result";
+import { useWorkspaceMode } from "../main-layout/workspace-mode";
 
 const ENTITY_ROW_HEIGHT = 28;
 const SECTION_ROW_HEIGHT = 20;
@@ -143,10 +144,10 @@ function rowAt(offsets: number[], y: number) {
 
 // Run and Save are listed first, then the other actions; the ⋯ menu takes whatever does not fit.
 // Format is a placeholder that stays in the menu until it is wired up.
-function PlaygroundHeading({ dirty, onRun, onDelete, onNew, saving, deleting, running }: { dirty: boolean; onRun: () => void; onDelete?: () => void; onNew: () => void; saving: boolean; deleting: boolean; running: boolean }) {
+function PlaygroundHeading({ dirty, onRun, onDelete, onNew, saving, deleting, running, runDisabled = false }: { dirty: boolean; onRun: () => void; onDelete?: () => void; onNew: () => void; saving: boolean; deleting: boolean; running: boolean; runDisabled?: boolean }) {
   const busy = saving || deleting;
   const actions: HeaderAction[] = [
-    { key: "run", label: running ? "Running..." : "Run", icon: "play", onSelect: onRun, disabled: busy || running, className: "button primary" },
+    { key: "run", label: running ? "Running..." : "Run", icon: "play", onSelect: onRun, disabled: busy || running || runDisabled, className: "button primary" },
     { key: "format", label: "Format", icon: "code", onSelect: () => undefined, disabled: true, title: "Not available yet", overflowOnly: true },
     { key: "new", label: "New", icon: "file-plus", onSelect: onNew, disabled: busy, className: "button secondary" },
   ];
@@ -308,7 +309,7 @@ function Splitter({ label, minimized = false, onDrag, onDoubleClick }: { label: 
   return <div className={`playground-splitter${minimized ? " is-minimized" : ""}`} role="separator" aria-orientation="vertical" aria-label={label} onPointerDown={startDrag} onDoubleClick={onDoubleClick} />;
 }
 
-function EntityExplorer({ entities, relations, error, onInsertEntity }: { entities: MetadataEntity[]; relations: DomainRelation[]; error: string; onInsertEntity: (entityName: string) => void }) {
+function EntityExplorer({ entities, relations, error, onInsertEntity, sqlMode = false }: { entities: MetadataEntity[]; relations: DomainRelation[]; error: string; onInsertEntity: (entityName: string) => void; sqlMode?: boolean }) {
   const [search, setSearch] = useState("");
   const [activeEntity, setActiveEntity] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -375,9 +376,9 @@ function EntityExplorer({ entities, relations, error, onInsertEntity }: { entiti
   const last = Math.min(rows.length, rowAt(offsets, scrollTop + viewportHeight) + 1 + ROW_OVERSCAN);
 
   return <>
-    <label className="playground-search"><Icon name="search" size={14} /><input value={search} onChange={(event) => changeSearch(event.target.value)} onKeyDown={onSearchKeyDown} placeholder="Search entities or fields..." aria-label="Search entities or fields" /></label>
+    <label className="playground-search"><Icon name="search" size={14} /><input value={search} onChange={(event) => changeSearch(event.target.value)} onKeyDown={onSearchKeyDown} placeholder={sqlMode ? "Search tables or columns..." : "Search entities or fields..."} aria-label={sqlMode ? "Search tables or columns" : "Search entities or fields"} /></label>
     {error && <p className="playground-message error">{error}</p>}
-    {!error && rows.length === 0 && <p className="playground-message">{entities.length ? "No matches" : "No entities in this domain"}</p>}
+    {!error && rows.length === 0 && <p className="playground-message">{entities.length ? "No matches" : sqlMode ? "No tables in this domain" : "No entities in this domain"}</p>}
     <div className="playground-list" ref={listRef} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
       <div className="playground-list-content" style={{ height: offsets[rows.length] }}>
         {rows.slice(first, last).map((row, offset) => {
@@ -451,6 +452,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const dispatch = useDispatch();
   const reduxStore = useStore<RootState>();
   const showMessageBox = useMessageBox();
+  // SQL mode lists the domain's tables and uses the SQL editor. Execution is not available yet, so runs are blocked.
+  const sqlMode = useWorkspaceMode() === "sql";
   const editorRef = useRef<OQueryEditorHandle>(null);
   const inlineRequests = useRef(new Map<string, { abort: () => void }>());
   const refreshAfterDeleteRef = useRef<(contextName: string) => void>(() => undefined);
@@ -809,6 +812,10 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
   // `asSelection` marks the run as selected text, which disables reference lookups on its grid. It defaults to whether text was passed.
   const runEntry = (selectedText?: string, inlineContext?: string, asSelection = selectedText !== undefined) => {
+    if (sqlMode) {
+      notify("SQL execution is not available yet.", "error");
+      return;
+    }
     if (!projectId || !domainId) {
       notify("Choose a project and an active domain before running a query.", "error");
       return;
@@ -1260,7 +1267,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
 
   return <div className="playground-shell">
-      <PlaygroundHeading dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
+      <PlaygroundHeading dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} runDisabled={sqlMode} />
+
       {nameDraft !== null && <PlaygroundNameDialog initial={nameDraft} onConfirm={confirmSave} onCancel={() => { setNameDraft(null); setPendingAction(null); }} />}
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
@@ -1277,14 +1285,14 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       <aside ref={entitiesRef} className={`playground-entities${entityWidth < ENTITY_HIDDEN_WIDTH ? " is-collapsed" : ""}`}>
         <div className="playground-tabs" role="tablist">
           <div className={`playground-tab${sidePanel === "entities" ? " active" : ""}`}>
-            <button type="button" role="tab" aria-selected={sidePanel === "entities"} onClick={() => selectSidePanel("entities")}>Entities</button>
+            <button type="button" role="tab" aria-selected={sidePanel === "entities"} onClick={() => selectSidePanel("entities")}>{sqlMode ? "Tables" : "Entities"}</button>
           </div>
           <div className={`playground-tab${sidePanel === "saved" ? " active" : ""}`}>
             <button type="button" role="tab" aria-selected={sidePanel === "saved"} onClick={() => selectSidePanel("saved")}><Icon name="pin" size={13} />Saved</button>
           </div>
         </div>
         {sidePanel === "entities"
-          ? <EntityExplorer entities={metadata} relations={metadataRelations} error={loadError} onInsertEntity={insertEntityAndRun} />
+          ? <EntityExplorer entities={metadata} relations={metadataRelations} error={loadError} onInsertEntity={insertEntityAndRun} sqlMode={sqlMode} />
           : <SavedPlaygroundList items={savedPlaygrounds.items} status={savedPlaygrounds.status} error={savedPlaygrounds.error} activeId={savedPlaygroundId} activeName={playgroundName} dirty={isDirty} onOpen={(item) => requestAction({ kind: "open", item })} onRename={setPlaygroundName} />}
       </aside>
     </div>
@@ -1318,6 +1326,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           key={activeTab.id}
           ref={editorRef}
           oquery
+          sql={sqlMode}
           autoHeight
           initialText={activeTab.text}
           onTextChange={(text) => updateTabText(activeTab.id, text)}

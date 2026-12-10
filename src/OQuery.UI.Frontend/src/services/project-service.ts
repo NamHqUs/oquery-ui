@@ -26,6 +26,8 @@ export type DomainConfig = {
   id: string;
   name: string;
   description: string;
+  // "oquery" or "sql"; a missing value is an oQuery domain.
+  mode?: string;
   entities: DomainEntityDto[];
   relations: DomainRelation[];
 };

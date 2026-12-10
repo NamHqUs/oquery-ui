@@ -5,12 +5,13 @@ import PageHeaderActions, { type HeaderAction } from "../shared/page-header/page
 import { getProject, type ProjectSummary } from "../../services/project-service";
 import MainLayoutSelect from "./main-layout-select";
 import MainLayoutTopNav from "./main-layout-top-nav";
+import { domainMatchesMode, setWorkspaceMode, useWorkspaceMode, WORKSPACE_MODES, type WorkspaceMode } from "./workspace-mode";
 import "./main-layout.css";
 import "./main-layout-compat.css";
 
 // "docs" is not rendered here: selecting it navigates to the documentation page.
 export type WorkspaceView = "playground" | "diagram" | "explorer" | "functions" | "workspace" | "docs";
-export type WorkspaceDomain = { id: string; name: string; entityCount?: number };
+export type WorkspaceDomain = { id: string; name: string; entityCount?: number; mode?: string };
 // Custom functions is project-scoped data, but its URL carries no project or domain; the project is passed as ?project=.
 export const CUSTOM_FUNCTIONS_PATH = "/sqlfunctions";
 export const DOCUMENTATION_PATH = "/documentation";
@@ -98,11 +99,11 @@ type MainLayoutProps = {
   hideDomainSelect?: boolean;
   // Scope selectors belong to the main content area for pages that work inside a project/domain.
   showWorkspaceContext?: boolean;
-  children: (context: { domains: WorkspaceDomain[]; domainId: string }) => ReactNode;
+  children: (context: { domains: WorkspaceDomain[]; domainId: string; mode: WorkspaceMode }) => ReactNode;
 };
 
 // The sub-nav (project and domain switches) also hosts the page actions, so pages render their actions here.
-function WorkspaceContext({ projects, projectId, domains, domainId, onSelectProject, onSelectDomain, hideDomainSelect, setSlot }: Pick<MainLayoutProps, "projects" | "projectId" | "onSelectProject" | "onSelectDomain"> & { domains: WorkspaceDomain[]; domainId: string; hideDomainSelect?: boolean; setSlot: (element: HTMLDivElement | null) => void }) {
+function WorkspaceContext({ projects, projectId, domains, domainId, onSelectProject, onSelectDomain, onSelectMode, mode, hideDomainSelect, setSlot }: Pick<MainLayoutProps, "projects" | "projectId" | "onSelectProject" | "onSelectDomain"> & { domains: WorkspaceDomain[]; domainId: string; mode: WorkspaceMode; onSelectMode: (mode: WorkspaceMode) => void; hideDomainSelect?: boolean; setSlot: (element: HTMLDivElement | null) => void }) {
   return <div className="main-layout-context root-main-context">
     <div className="root-main-context-selectors">
       <MainLayoutSelect
@@ -113,6 +114,15 @@ function WorkspaceContext({ projects, projectId, domains, domainId, onSelectProj
         placeholder={projects.length ? "Choose a project" : "No projects yet"}
         options={projects.map((project) => ({ value: project.id, label: project.name }))}
         onChange={onSelectProject}
+      />
+      <MainLayoutSelect
+        label="Workspace mode"
+        prefix="Mode"
+        icon="database"
+        placeholder="Choose a mode"
+        value={mode}
+        options={WORKSPACE_MODES.map((option) => ({ value: option.value, label: option.label }))}
+        onChange={(value) => onSelectMode(value as WorkspaceMode)}
       />
       {!hideDomainSelect && <MainLayoutSelect
         label="Active domain"
@@ -155,7 +165,7 @@ export default function MainLayout({ view, projects, projectId, domainId, onSele
     getProject(projectId)
       .then((details) => {
         if (!active) return;
-        const next = orderWorkspaceDomains(projectId, details.domains.map((domain) => ({ id: domain.id, name: domain.name, entityCount: domain.entities.length })));
+        const next = orderWorkspaceDomains(projectId, details.domains.map((domain) => ({ id: domain.id, name: domain.name, entityCount: domain.entities.length, mode: domain.mode })));
         projectDomainsCache.set(projectId, next);
         setDomains(next);
       })
@@ -167,10 +177,17 @@ export default function MainLayout({ view, projects, projectId, domainId, onSele
       active = false;
     };
   }, [projectId, domainsVersion]);
-  const selectedDomainId = domains.length === 0
-    ? domainId
-    : (domains.some((domain) => domain.id === domainId) ? domainId : (domains[0]?.id ?? ""));
+  const mode = useWorkspaceMode();
+  // Only domains of the active mode are offered; the other mode's domains stay in the project.
+  const modeDomains = domains.filter((domain) => domainMatchesMode(domain, mode));
+  const selectedDomainId = modeDomains.length === 0
+    ? ""
+    : (modeDomains.some((domain) => domain.id === domainId) ? domainId : modeDomains[0].id);
+  // Changing mode only refreshes the domain list. The selected domain falls back to the first domain of the new mode (selectedDomainId), and project changes never touch the mode.
+  const selectMode = (nextMode: WorkspaceMode) => {
+    setWorkspaceMode(nextMode);
+  };
   return <div className="root-workspace"><div className={`root-body${view === "playground" ? " playground-body" : ""}`}><main className={view === "playground" || view === "functions" || view === "explorer" ? "root-main-playground" : undefined}>{showWorkspaceContext
-    ? <WorkspaceContext projects={projects} projectId={projectId} domains={domains} domainId={selectedDomainId} onSelectProject={onSelectProject} onSelectDomain={onSelectDomain} hideDomainSelect={hideDomainSelect} setSlot={setHeaderSlot} />
-    : null}<PageHeaderSlotContext.Provider value={headerSlot}>{children({ domains, domainId: selectedDomainId })}</PageHeaderSlotContext.Provider></main></div><footer className="root-footer"><Icon name="schema" size={13} /> oQuery engine</footer></div>;
+    ? <WorkspaceContext projects={projects} projectId={projectId} domains={modeDomains} domainId={selectedDomainId} mode={mode} onSelectMode={selectMode} onSelectProject={onSelectProject} onSelectDomain={onSelectDomain} hideDomainSelect={hideDomainSelect} setSlot={setHeaderSlot} />
+    : null}<PageHeaderSlotContext.Provider value={headerSlot}>{children({ domains: modeDomains, domainId: selectedDomainId, mode })}</PageHeaderSlotContext.Provider></main></div><footer className="root-footer"><Icon name="schema" size={13} /> oQuery engine</footer></div>;
 }

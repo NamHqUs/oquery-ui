@@ -212,7 +212,7 @@ public sealed class ProjectService(
         RequireProject(projectId);
         var normalized = Normalize(domain, Guid.NewGuid().ToString("N")[..10]);
         EnsureDomainNameAvailable(projectId, normalized, currentId: null);
-        ProjectMetadataResolver.Resolve(normalized);
+        ResolveEngineMetadata(normalized);
         repository.SaveDomain(SectionId(), projectId, normalized);
         return normalized;
     }
@@ -223,7 +223,7 @@ public sealed class ProjectService(
         var existing = GetDomain(projectId, domainId);
         var normalized = Normalize(domain, existing.Id);
         EnsureDomainNameAvailable(projectId, normalized, currentId: existing.Id);
-        ProjectMetadataResolver.Resolve(normalized);
+        ResolveEngineMetadata(normalized);
         repository.SaveDomain(SectionId(), projectId, normalized);
         return normalized;
     }
@@ -308,7 +308,7 @@ public sealed class ProjectService(
             var normalized = Normalize(domain, id);
             if (!names.Add(normalized.Name))
                 throw new InvalidOperationException($"A domain named '{normalized.Name}' already exists.");
-            ProjectMetadataResolver.Resolve(normalized);
+            ResolveEngineMetadata(normalized);
             return normalized;
         }).ToList();
     }
@@ -346,7 +346,7 @@ public sealed class ProjectService(
     /// <summary>
     /// Trims names and rejects duplicates or dangling references. Names are matched exactly, as the resolver does.
     /// </summary>
-    private static DomainDto NormalizeMetadata(DomainDto domain)
+    private static DomainDto NormalizeMetadata(DomainDto domain, string mode)
     {
         var entityNames = new HashSet<string>(StringComparer.Ordinal);
         var entities = new List<EntityDto>();
@@ -369,7 +369,9 @@ public sealed class ProjectService(
 
         var relations = domain.Relations.Select(relation =>
         {
-            var relationName = RequireName(relation.SourceRelationName, "Source relation");
+            var relationName = mode == DomainDto.SqlMode
+                ? relation.SourceRelationName?.Trim() ?? string.Empty
+                : RequireName(relation.SourceRelationName, "Source relation");
             var sourceFields = NormalizeKeyColumns(relation.SourceFields, relationName);
             var targetFields = NormalizeKeyColumns(relation.TargetFields, relationName);
             if (sourceFields.Count != targetFields.Count)
@@ -380,7 +382,9 @@ public sealed class ProjectService(
                 SourceRelationName = relationName,
                 SourceFields = sourceFields,
                 TargetEntity = RequireKnownEntity(relation.TargetEntity, entityNames, relationName),
-                TargetRelationName = RequireName(relation.TargetRelationName, "Target relation"),
+                TargetRelationName = mode == DomainDto.SqlMode
+                    ? relation.TargetRelationName?.Trim() ?? string.Empty
+                    : RequireName(relation.TargetRelationName, "Target relation"),
                 TargetFields = targetFields,
             };
         }).ToList();
@@ -412,15 +416,34 @@ public sealed class ProjectService(
 
     private static DomainDto Normalize(DomainDto domain, string id)
     {
-        var metadata = NormalizeMetadata(domain);
+        var mode = NormalizeMode(domain.Mode);
+        var metadata = NormalizeMetadata(domain, mode);
         return new()
         {
             Id = id,
             Name = RequireName(domain.Name, "Domain"),
             Description = domain.Description ?? string.Empty,
+            Mode = mode,
             Entities = metadata.Entities,
             Relations = metadata.Relations,
         };
+    }
+
+    /// <summary>Missing mode means oQuery, so domain files written before SQL mode keep loading unchanged.</summary>
+    private static string NormalizeMode(string? mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode) || mode.Trim().Equals(DomainDto.OQueryMode, StringComparison.OrdinalIgnoreCase))
+            return DomainDto.OQueryMode;
+        if (mode.Trim().Equals(DomainDto.SqlMode, StringComparison.OrdinalIgnoreCase))
+            return DomainDto.SqlMode;
+        throw new ArgumentException($"Domain mode '{mode}' is not supported. Use '{DomainDto.OQueryMode}' or '{DomainDto.SqlMode}'.");
+    }
+
+    /// <summary>The oQuery engine needs relation names; SQL domains address relations by foreign key only.</summary>
+    private static void ResolveEngineMetadata(DomainDto domain)
+    {
+        if (domain.Mode == DomainDto.OQueryMode)
+            ProjectMetadataResolver.Resolve(domain);
     }
 
     private void EnsureDomainNameAvailable(string projectId, DomainDto domain, string? currentId)

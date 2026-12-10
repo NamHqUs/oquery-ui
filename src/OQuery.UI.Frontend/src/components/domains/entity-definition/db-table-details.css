@@ -1,0 +1,56 @@
+.db-table-details {
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px;
+  color: #dce1eb;
+  font-size: 12px;
+}
+
+.db-table-details-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: #a6adbb;
+}
+
+.db-table-details h4 {
+  margin: 0 0 6px;
+  color: #f0edfb;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.db-table-details-grid {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.db-table-details-grid th,
+.db-table-details-grid td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #2a303c;
+  text-align: left;
+}
+
+.db-table-details-grid th {
+  color: #858c9d;
+  font-weight: 600;
+}
+
+.db-table-details-keys {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.db-table-details-muted,
+.db-table-details-empty {
+  color: #858c9d;
+}
+
+.db-table-details-empty {
+  padding: 14px 16px;
+  font-size: 12px;
+}
