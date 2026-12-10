@@ -1,5 +1,7 @@
 ﻿namespace OQuery.UI.Abstracts.Dto;
 
+using System.Text.Json.Serialization;
+
 /// <summary>
 /// A project aggregate: its domains, each mapped to database tables.
 /// Queries and custom functions are stored in the project folder and served by their own endpoints.
@@ -21,13 +23,19 @@ public sealed record ProjectFileDto(string Id, string Name, string Description, 
 {
     /// <summary>Set for projects created from a database. The connection string is stored encrypted.</summary>
     public ProjectConnectionDto? Connection { get; init; }
+
+    /// <summary>
+    /// Newest write time of anything in the project folder. Computed when the project is read and never saved to <c>project.json</c>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? LastUpdatedAt { get; init; }
 }
 
 /// <summary>The DBMS and the AES-GCM encrypted connection string of a project.</summary>
 public sealed record ProjectConnectionDto(string Provider, string EncryptedConnectionString);
 
 /// <summary>Request to create a project whose Main domain is read from the database.</summary>
-public sealed record ProjectFromDatabaseRequestDto(string Name, string Description, string Provider, string ConnectionString);
+public sealed record ProjectFromDatabaseRequestDto(string Name, string Description, string Provider, string ConnectionString, string? ConnectionProfile = null);
 
 /// <summary>
 /// A project folder read from disk. <see cref="Queries"/> are stored query request JSON objects, kept as sent.

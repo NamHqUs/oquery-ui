@@ -7,6 +7,7 @@ namespace OQuery.UI.Application.Controllers;
 [Route("metadata/projects")]
 public sealed class MetadataController(
     IProjectService projectService,
+    IConfiguration configuration,
     ILogger<MetadataController> logger) : ControllerBase
 {
     [HttpGet]
@@ -20,11 +21,19 @@ public sealed class MetadataController(
         return Created($"/metadata/projects/{Uri.EscapeDataString(created.Id)}", created);
     }
 
+    /// <summary>Creates a project from a typed connection string, or from a configured profile whose secret is read on the server.</summary>
     [HttpPost("from-database")]
     public ActionResult<ProjectDto> CreateProjectFromDatabase([FromBody] ProjectFromDatabaseRequestDto request)
     {
         try
         {
+            if (!string.IsNullOrWhiteSpace(request.ConnectionProfile))
+            {
+                var profileConnectionString = ConnectionProfiles.ConnectionString(configuration, request.ConnectionProfile)
+                    ?? throw new InvalidOperationException($"Connection profile '{request.ConnectionProfile}' is not configured.");
+                request = request with { ConnectionString = profileConnectionString };
+            }
+
             var created = projectService.CreateFromDatabase(request);
             return Created($"/metadata/projects/{Uri.EscapeDataString(created.Id)}", created);
         }

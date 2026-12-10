@@ -128,9 +128,8 @@ service and store its result; they must not contain `fetch` calls.
 
 Try Playground on the Home page opens this page, and the main menu's **Global >
 Workspace** item opens it too. The page renders inside `MainLayout` (view
-`workspace`), so the menu stays visible. It offers **New DB connection**
-(`/projects/create`) and **Open project folder**, followed by a list of projects
-ordered with recently opened folders first. Recent project IDs are kept in browser
+`workspace`), so the menu stays visible. It offers **New project** and **Open project folder** cards, plus an **Available DB connections** card. Clicking a
+connection opens the New project popup for it. The list is followed by the projects, ordered with recently opened folders first. Recent project IDs are kept in browser
 local storage; the server remains the source of project data.
 
 Each project row offers **Edit** and **Delete**:
@@ -160,24 +159,33 @@ request:
 | `ProjectService.listProjects()` | Page load | Lists project IDs, names and descriptions. Ciphertext is never returned. |
 | `ProjectService.importProjectFromDisk(bundle)` (`POST /metadata/projects/import`) | Open project folder | Imports the project. The server keeps the project ID when it is free and assigns a new one otherwise. The import fails if the encrypted connection cannot be decrypted with this server's key, or if the name or a domain name already exists. Nothing is written on failure. On success the page opens `/playground/{projectId}/{firstDomainId}` and records it as recent. |
 
-### Create Project (`/projects/create`)
+### New project popup (`/projects/create` redirects to `/workspace`)
 
-Rendered inside the main layout (view `workspace`) from the Workspace page's **New project** button.
+Rendered inside the main layout (view `workspace`) from the Workspace page's **New project** card,
+the **New DB connection** button in the empty state, or any item under **Available DB connections**. It opens
+as a popup over the list, with a close button, and Escape or a click outside closes it. Closing is blocked
+while a request runs.
 
-Fields: generated project name (`{DB type}-{database name}`), description, DBMS
-(from `GET /db/connections`), and connection string. The generated name updates
-from the connection string and is saved automatically. Connection strings are encrypted by the server with the
-configured `OQuery:Security:EncryptionKey` before they are saved.
+Fields: project name (a textbox, generated as `{DB type}-{database name}` until the user edits it), description,
+connection (**New connection string** or a configured connection), DBMS, and connection string (new connections
+only). Clicking a configured connection sets the connection and the name automatically. For example,
+`SqlServer-DynamicSqlTest`. If the connection name does not match a DBMS, the user chooses one. Connection strings
+are encrypted by the server with the configured `OQuery:Security:EncryptionKey` before they are saved.
+
+Configured connections come from `ConnectionStrings` in appsettings. Only the name, provider, and database name are
+sent to the browser (`GET /db/connection-profiles`). The server reads the connection string itself
+(`ConnectionProfile` on `POST /metadata/projects/from-database`), so the secret never reaches the browser.
+Test Connection is available only for new connection strings.
 
 | Service call | Trigger | Purpose |
 | --- | --- | --- |
-| `GET /db/connections` via the database connection service | Page load | Fills the DBMS list from the dialects registered in DI. |
-| `ProjectService.testProjectConnection(provider, connectionString)` (`POST /metadata/projects/test-connection`) | Test Connection | Opens the connection and returns a success result or the error details. Nothing is saved. |
-| `ProjectService.createProjectFromDatabase(...)` (`POST /metadata/projects/from-database`) | Create Project | Creates the project, FullDomain and `Main` domain in one server call. On success the page navigates to `/playground/{projectId}/main`. |
+| `GET /db/connections` via the database connection service | Popup open | Fills the DBMS list from the dialects registered in DI. |
+| `GET /db/connection-profiles` via `getConnectionProfiles()` | Page load | Lists configured connections with their provider and database name. |
+| `ProjectService.testProjectConnection(provider, connectionString)` (`POST /metadata/projects/test-connection`) | Test Connection (new connection string only) | Opens the connection and returns a success result or the error details. Nothing is saved. |
+| `ProjectService.createProjectFromDatabase(...)` (`POST /metadata/projects/from-database`) | Create Project | Creates the project, FullDomain and `Main` domain in one server call. Sends `connectionProfile` for a configured connection. On success the page navigates to `/playground/{projectId}/main`. |
 
-Any failure (validation, connection, schema load, or write) keeps the user on
-this page and shows the server's error details. The server removes any partly
-written project folder before it responds. An in-memory SQLite connection
+Any failure (validation, connection, schema load, or write) keeps the popup open and shows the server's error
+details. The server removes any partly written project folder before it responds. An in-memory SQLite connection
 (`Data Source=:memory:`) is first provisioned with the configured seed scripts
 when `OQuery:Seeds:Enabled` is true, so test projects get tables. File databases
 are never seeded, because the seed scripts drop and recreate tables.

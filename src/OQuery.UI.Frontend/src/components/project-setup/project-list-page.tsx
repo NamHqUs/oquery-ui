@@ -4,7 +4,9 @@ import Icon from "../shared/icon/icon";
 import { Heading, PageHeader } from "../main-layout/main-layout";
 import { useMessageBox } from "../shared/message-box/message-box";
 import { deleteProject, importProjectFromDisk, listProjects, updateProject, type ProjectSummary } from "../../services/project-service";
+import { getConnectionProfiles, type ConnectionProfile } from "../../services/database-connection-service";
 import { isFolderPickerSupported, pickProjectFolder, readProjectFolder } from "./project-folder-reader";
+import CreateProjectDialog from "./create-project-dialog";
 import "./projects.css";
 
 const RECENT_PROJECTS_KEY = "oquery.projects.recent";
@@ -14,13 +16,6 @@ function messageOf(error: unknown) {
 }
 
 type EditDraft = { project: ProjectSummary; name: string; description: string; error: string };
-
-function projectInitials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return words.length > 1
-    ? `${words[0][0]}${words[1][0]}`.toUpperCase()
-    : (words[0]?.slice(0, 2) || "PR").toUpperCase();
-}
 
 function recentProjectIds() {
   try {
@@ -37,11 +32,19 @@ function rememberProject(projectId: string) {
   window.localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(ids));
 }
 
+function formatUpdatedAt(iso: string | null | undefined) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 // The project landing page offers the two entry points: create a database connection or reopen a recent project folder.
 export default function ProjectListPage() {
   const navigate = useNavigate();
   const showMessageBox = useMessageBox();
   const [state, setState] = useState<{ projects: ProjectSummary[] | null; error: string }>({ projects: null, error: "" });
+  const [connections, setConnections] = useState<{ profiles: ConnectionProfile[] | null; error: string }>({ profiles: null, error: "" });
+  // The popup opens for a new connection string (profile null) or for a configured connection.
+  const [createDialog, setCreateDialog] = useState<{ profile: ConnectionProfile | null } | null>(null);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<EditDraft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,6 +71,20 @@ export default function ProjectListPage() {
       })
       .catch((error: unknown) => {
         if (active) setState({ projects: null, error: messageOf(error) });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getConnectionProfiles()
+      .then((profiles) => {
+        if (active) setConnections({ profiles, error: "" });
+      })
+      .catch((error: unknown) => {
+        if (active) setConnections({ profiles: null, error: messageOf(error) });
       });
     return () => {
       active = false;
@@ -151,37 +168,66 @@ export default function ProjectListPage() {
           icon="folder"
           title="Projects"
           text="Your workspace"
-          actions={<>
-            <button
-              className="button secondary"
-              type="button"
-              onClick={loadFromDisk}
-              disabled={importing || !folderPickerSupported}
-              title={folderPickerSupported ? "Choose a project folder on this computer" : "Loading from disk needs a Chromium-based browser"}
-            >
-              <Icon name="folder" size={14} /> {importing ? "Opening project…" : "Open project folder"}
-            </button>
-            <Link className="button primary" to="/projects/create"><Icon name="database" size={14} /> New DB connection</Link>
-          </>}
         />
       </PageHeader>
     <section className="projects-page projects-list-page">
-      <p className="connection-intro">Connect a database or reopen one of your recent project folders.</p>
+      <div className="projects-start-grid" aria-label="Start a project">
+        <article
+          className={`projects-start-card${importing || !folderPickerSupported ? " projects-start-card-disabled" : ""}`}
+          role="button"
+          tabIndex={importing || !folderPickerSupported ? -1 : 0}
+          aria-disabled={importing || !folderPickerSupported}
+          title={folderPickerSupported ? "Choose a project folder on this computer" : "Loading from disk needs a Chromium-based browser"}
+          onClick={() => { if (!importing && folderPickerSupported) void loadFromDisk(); }}
+          onKeyDown={(event) => {
+            if ((event.key === "Enter" || event.key === " ") && !importing && folderPickerSupported) {
+              event.preventDefault();
+              void loadFromDisk();
+            }
+          }}
+        >
+          <span className="projects-start-icon"><Icon name="folder" size={18} /></span>
+          <h3>{importing ? "Opening project…" : "Open project"}</h3>
+          <p>Open an existing project folder from this computer.</p>
+        </article>
+        <article
+          className="projects-start-card"
+          role="button"
+          tabIndex={0}
+          onClick={() => setCreateDialog({ profile: null })}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setCreateDialog({ profile: null });
+            }
+          }}
+        >
+          <span className="projects-start-icon"><Icon name="plus" size={18} /></span>
+          <h3>New project</h3>
+          <p>Create a new project by connecting a database.</p>
+        </article>
+        <article className="projects-start-card projects-start-card-static">
+          <span className="projects-start-icon"><Icon name="database" size={18} /></span>
+          <h3>Available DB connections</h3>
+          {connections.error && <p className="connection-message error" role="alert">{connections.error}</p>}
+          {!connections.error && connections.profiles === null && <p>Loading connections…</p>}
+          {connections.profiles?.length === 0 && <p>No connections are configured in appsettings.</p>}
+          {connections.profiles && connections.profiles.length > 0 && (
+            <ul className="projects-connection-list" aria-label="Available DB connections">
+              {connections.profiles.map((profile) => (
+                <li key={profile.name}>
+                  <button className="projects-connection-item" type="button" onClick={() => setCreateDialog({ profile })}>
+                    <span>{profile.name}</span>
+                    <small>{profile.provider ?? "DBMS not set"}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </article>
+      </div>
 
       {state.error && <p className="connection-message error" role="alert">{state.error}</p>}
-      {state.projects && state.projects.length > 0 && (
-        <div className="projects-summary" aria-label="Workspace summary">
-          <div className="projects-summary-item">
-            <span className="projects-summary-icon"><Icon name="folder" size={16} /></span>
-            <span><strong>{state.projects.length}</strong><small>{state.projects.length === 1 ? "project" : "projects"}</small></span>
-          </div>
-          <div className="projects-summary-item">
-            <span className="projects-summary-icon projects-summary-icon-green"><Icon name="database" size={16} /></span>
-            <span><strong>{state.projects.filter((project) => project.connection?.provider || project.dbConnectionProfile).length}</strong><small>connected</small></span>
-          </div>
-          <p>Choose a recent project folder to continue where your data work lives.</p>
-        </div>
-      )}
       {!state.projects && !state.error && (
         <div className="projects-loading" aria-label="Loading projects">
           <span /><span /><span />
@@ -195,7 +241,7 @@ export default function ProjectListPage() {
             <p>Start with a new database connection, or open an existing project folder from disk.</p>
           </div>
           <div className="projects-empty-actions">
-            <Link className="button primary" to="/projects/create"><Icon name="database" size={14} /> New DB connection</Link>
+            <button className="button primary" type="button" onClick={() => setCreateDialog({ profile: null })}><Icon name="database" size={14} /> New DB connection</button>
             <button className="button secondary" type="button" onClick={loadFromDisk} disabled={importing || !folderPickerSupported}>
               <Icon name="folder" size={14} /> Load from disk
             </button>
@@ -205,7 +251,7 @@ export default function ProjectListPage() {
 
       {state.projects && state.projects.length > 0 && (
         <>
-          <h2 className="projects-section-title">Recent project folders</h2>
+          <h2 className="projects-section-title">Recent projects</h2>
           <ul className="projects-list" aria-label="Recent project folders">
             {orderedProjects?.map((project) => (
             <li key={project.id} className="projects-item">
@@ -226,32 +272,32 @@ export default function ProjectListPage() {
                   </div>
                 </form>
               ) : (
-                <>
+                <div className="projects-card">
                   <Link
-                    className="projects-card"
+                    className="projects-card-body"
                     to={`/playground/${encodeURIComponent(project.id)}`}
                     onClick={() => {
                       rememberProject(project.id);
                       setRecentIds(recentProjectIds());
                     }}
                   >
-                    <span className="projects-card-top">
-                      <span className="projects-card-icon">{projectInitials(project.name)}</span>
-                      <span className="projects-card-provider">{project.connection?.provider || project.dbConnectionProfile || "No database"}</span>
+                    <span className="projects-card-icon"><Icon name="folder" size={18} /></span>
+                    <span className="projects-card-text">
+                      <strong>{project.name}</strong>
+                      <small>{project.description || "No description yet"}</small>
                     </span>
-                    <strong>{project.name}</strong>
-                    <small>{project.description || "No description yet"}</small>
-                    <span className="projects-card-open">Open workspace <Icon name="arrow-right" size={13} /></span>
+                    <span className="projects-card-provider">{project.connection?.provider || project.dbConnectionProfile || "No database"}</span>
+                    <span className="projects-card-date">{formatUpdatedAt(project.lastUpdatedAt)}</span>
                   </Link>
                   <div className="projects-card-actions">
-                    <button className="button secondary" type="button" onClick={() => startEdit(project)} aria-label={`Edit ${project.name}`}>
-                      <Icon name="edit" size={14} /> Edit
+                    <button className="button secondary projects-icon-button" type="button" onClick={() => startEdit(project)} aria-label={`Edit ${project.name}`} title="Edit">
+                      <Icon name="edit" size={14} />
                     </button>
-                    <button className="button danger" type="button" onClick={() => removeProject(project)} aria-label={`Delete ${project.name}`}>
-                      <Icon name="trash" size={14} /> Delete
+                    <button className="button secondary projects-icon-button" type="button" onClick={() => removeProject(project)} aria-label={`Remove ${project.name}`} title="Delete">
+                      <Icon name="close" size={14} />
                     </button>
                   </div>
-                </>
+                </div>
               )}
             </li>
             ))}
@@ -259,6 +305,13 @@ export default function ProjectListPage() {
         </>
       )}
     </section>
+    {createDialog && (
+      <CreateProjectDialog
+        profiles={connections.profiles}
+        initialProfile={createDialog.profile}
+        onClose={() => setCreateDialog(null)}
+      />
+    )}
     </>
   );
 }

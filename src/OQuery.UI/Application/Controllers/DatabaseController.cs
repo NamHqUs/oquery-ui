@@ -10,11 +10,27 @@ public sealed class DatabaseController(
     IDatabaseService databaseService,
     IDbConnectionService connectionService,
     IProjectDatabaseSchemaLoader projectDatabaseSchemaLoader,
+    IConfiguration configuration,
     ILogger<DatabaseController> logger) : ControllerBase
 {
     [HttpGet("connections")]
     public ActionResult<DatabaseConnectionOptionsDto> GetConnections()
         => Ok(connectionService.GetConnectionOptions());
+
+    /// <summary>Lists the configured ConnectionStrings entries with their matched provider and database name. Connection strings are never returned.</summary>
+    [HttpGet("connection-profiles")]
+    public ActionResult<IReadOnlyList<ConnectionProfileDto>> GetConnectionProfiles()
+    {
+        var providers = connectionService.GetConnectionOptions().Providers;
+        return Ok(ConnectionProfiles.Names(configuration)
+            .Select(name =>
+            {
+                var connectionString = ConnectionProfiles.ConnectionString(configuration, name) ?? string.Empty;
+                var provider = providers.FirstOrDefault(item => string.Equals(item, name, StringComparison.OrdinalIgnoreCase));
+                return new ConnectionProfileDto(name, provider, ConnectionProfiles.DatabaseName(connectionString));
+            })
+            .ToArray());
+    }
 
     [HttpGet("connections/provider")]
     public ActionResult<string?> GetDbProvider()

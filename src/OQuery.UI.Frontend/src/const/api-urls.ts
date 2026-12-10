@@ -9,6 +9,7 @@ export const apiUrls = {
   dataSource: import.meta.env.VITE_DATA_SOURCE_URL || "",
   database: {
     connections: `${backendApiUrl}/db/connections`,
+    connectionProfiles: `${backendApiUrl}/db/connection-profiles`,
     provider: `${backendApiUrl}/db/connections/provider`,
     connection: `${backendApiUrl}/db/connection`,
     testConnection: `${backendApiUrl}/db/connection/test`,

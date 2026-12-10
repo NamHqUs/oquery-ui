@@ -18,6 +18,8 @@ export type ProjectSummary = {
   dbConnectionProfile: string;
   /** Present for projects created from a database. The connection string is never returned. */
   connection?: { provider: string } | null;
+  /** Newest change to any file in the project folder, as an ISO timestamp. */
+  lastUpdatedAt?: string | null;
 };
 
 export type DomainConfig = {
@@ -107,7 +109,9 @@ export type DatabaseProjectRequest = {
   name: string;
   description: string;
   provider: string;
+  // Empty when connectionProfile is set; the server then reads the configured connection string.
   connectionString: string;
+  connectionProfile?: string;
 };
 
 function connectionValue(connectionString: string, keys: string[]) {

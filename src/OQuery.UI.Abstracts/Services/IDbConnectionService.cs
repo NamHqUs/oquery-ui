@@ -13,3 +13,6 @@ public interface IDbConnectionService
 }
 
 public sealed record DatabaseConnectionOptionsDto(IReadOnlyList<string> Providers);
+
+/// <summary>A configured ConnectionStrings entry. It carries the name, the matched provider and the database name, never the connection string.</summary>
+public sealed record ConnectionProfileDto(string Name, string? Provider, string Database);

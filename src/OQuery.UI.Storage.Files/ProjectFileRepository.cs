@@ -65,7 +65,7 @@ public sealed class ProjectFileRepository(FilePathResolver filePathResolver) : I
 
         var folder = ProjectFolder(userSectionId, project.Id);
         Directory.CreateDirectory(folder);
-        WriteJson(Path.Combine(folder, PROJECT_FILE), project);
+        WriteJson(Path.Combine(folder, PROJECT_FILE), project with { LastUpdatedAt = null });
     }
 
     public bool Delete(string userSectionId, string projectId)
@@ -157,8 +157,25 @@ public sealed class ProjectFileRepository(FilePathResolver filePathResolver) : I
     }
 
     private static ProjectFileDto ReadProject(string path)
-        => ReadOptional<ProjectFileDto>(path)
+    {
+        var project = ReadOptional<ProjectFileDto>(path)
             ?? throw new InvalidDataException($"Project file '{path}' is missing.");
+        return project with { LastUpdatedAt = LastWriteTime(Path.GetDirectoryName(path)!) };
+    }
+
+    /// <summary>
+    /// The newest write time of the folder and everything under it. Covering folders catches deleted files,
+    /// because removing an entry updates its parent folder's write time.
+    /// </summary>
+    private static DateTimeOffset LastWriteTime(string folder)
+    {
+        var root = new DirectoryInfo(folder);
+        var newest = root.LastWriteTimeUtc;
+        foreach (var entry in root.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+            if (entry.LastWriteTimeUtc > newest)
+                newest = entry.LastWriteTimeUtc;
+        return new DateTimeOffset(newest, TimeSpan.Zero);
+    }
 
     private static DomainDto? ReadDomain(string path)
     {

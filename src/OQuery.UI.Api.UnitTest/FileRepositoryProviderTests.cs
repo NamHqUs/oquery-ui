@@ -48,6 +48,21 @@ internal sealed class FileRepositoryProviderTests
     }
 
     [Test]
+    public void LastUpdatedAtFollowsChangesInsideProjectFolderAndIsNotStored()
+    {
+        _provider.Projects.Save(Section, new ProjectFileDto("p1", "Sales", "", ""));
+        var projectJson = Path.Combine(_root, Section, "projects", "p1", "project.json");
+        Assert.That(File.ReadAllText(projectJson), Does.Not.Contain("lastUpdatedAt").IgnoreCase);
+        Assert.That(_provider.Projects.Get(Section, "p1")!.LastUpdatedAt, Is.Not.Null);
+
+        _provider.Projects.SaveDomain(Section, "p1", new DomainDto { Id = "d1", Name = "Sales" });
+        var domainJson = Path.Combine(_root, Section, "projects", "p1", "domains", "d1.json");
+
+        Assert.That(_provider.Projects.Get(Section, "p1")!.LastUpdatedAt,
+            Is.EqualTo(new DateTimeOffset(File.GetLastWriteTimeUtc(domainJson), TimeSpan.Zero)));
+    }
+
+    [Test]
     public void PlaygroundIsStoredInsideDomainPlaygroundFolder()
     {
         _provider.Projects.Save(Section, new ProjectFileDto("p1", "Sales", "", ""));

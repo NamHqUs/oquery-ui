@@ -16,7 +16,6 @@ import { documentationSubmenu } from "./components/documentation/doc-agenda";
 import { GITHUB_URL, PRODUCT_NAME } from "./components/home/home-content";
 import { MessageBoxProvider } from "./components/shared/message-box/message-box";
 import { readAnalyticsConsent } from "./services/api-client";
-import CreateProjectPage from "./components/project-setup/create-project-page";
 import ProjectListPage from "./components/project-setup/project-list-page";
 import ProjectSetupLayout, { WORKSPACE_PATH } from "./components/project-setup/project-setup-layout";
 import { getProject, listProjects, PROJECTS_CHANGED_EVENT, type ProjectSummary } from "./services/project-service";
@@ -756,7 +755,9 @@ function App() {
 
   if (location.pathname === LEGACY_WORKSPACE_PATH) return <Navigate to={WORKSPACE_PATH} replace />;
 
-  if (location.pathname === WORKSPACE_PATH || location.pathname === PROJECT_CREATE_PATH) {
+  if (location.pathname === PROJECT_CREATE_PATH) return <Navigate to={WORKSPACE_PATH} replace />;
+
+  if (location.pathname === WORKSPACE_PATH) {
     return (
       <>
         <ProjectSetupLayout
@@ -766,7 +767,7 @@ function App() {
           onNavigate={navigateWorkspace}
           onOpenConnection={requestDatabaseConnection}
         >
-          {location.pathname === PROJECT_CREATE_PATH ? <CreateProjectPage /> : <ProjectListPage />}
+          <ProjectListPage />
         </ProjectSetupLayout>
         {connectionDialogOpen && <ConnectionDialog onClose={() => setConnectionDialogOpen(false)} />}
       </>
@@ -792,7 +793,7 @@ function App() {
   if (playgroundRoute?.projectId) {
     if (!workspaceProjects.projects) return <main className="app-shell"><p className="metadata-message">Loading projects…</p></main>;
     if (workspaceProjects.projects && !workspaceProjects.projects.some((project) => project.id === playgroundRoute.projectId)) {
-      return <Navigate to={workspaceProjects.projects.length === 0 ? PROJECT_CREATE_PATH : WORKSPACE_PATH} replace />;
+      return <Navigate to={WORKSPACE_PATH} replace />;
     }
     return (
       <>
