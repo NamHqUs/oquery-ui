@@ -1,6 +1,6 @@
 # Documentation page redesign
 
-Status: proposed. Owner: frontend. Replaces the single-page layout described in
+Status: implemented. Pages live in `components/documentation/pages/`; the registry is `doc-pages.ts`.
 [studio-guide.md](../frontend/studio-guide.md#documentation).
 
 ## 1. Problem
@@ -110,24 +110,26 @@ Each `DocFigure` has alt text, a caption, `loading="lazy"`, and `decoding="async
 
 Captured from the running Studio (project **AdventureWorks2022**, SQL Server,
 domain `main`, 119 entities). Read-only work only: the captures never click
-**Confirm**, **Insert**, or **Update** on the live database.
+**Confirm**, **Insert**, **Update**, or **Delete all** on the live database.
 
-| Page | Capture |
+Capture rules: collapse the AI assistant panel first so the editor and grid have
+full width, and clip to the 1024×768 app area. Images live in `components/documentation/images/`.
+
+| Page | Image |
 | --- | --- |
-| `overview` | Playground with the Entities list and editor |
-| `editor` | Editor layout: entity list, text editor, result area |
-| `editor-select` | Select query and its result grid |
-| `editor-insert`, `editor-update` | Query text with the SQL preview (no execution) |
-| `editor-delete` | Delete preview (plan without `Confirm`) |
-| `editor-run` | Run button, gutter Run control, inline result |
-| `dataresult-grid` | Inline grid with toolbar |
-| `dataresult-form` | Add new... panel, empty, validation message |
-| `dataresult-compare` | Compare panel for two selected rows |
-| `dataresult-explore` | Explore relations picker and lookup drawer |
-| `dataresult-delete-cascade` | Delete plan tree and diagram |
-| `dataresult-examples` | Two grids from the examples |
+| `overview`, `editor` | `overview-playground.png` |
+| `editor-select` | `editor-select.png` |
+| `editor-insert`, `editor-update`, `editor-delete` | `editor-insert.png`, `editor-update.png`, `editor-delete.png` (text only, not run) |
+| `editor-run` | `editor-run.png` |
+| `dataresult`, `dataresult-grid` | `dataresult-grid.png` |
+| `dataresult-form` | `dataresult-form.png` |
+| `dataresult-compare` | `dataresult-compare.png` |
+| `dataresult-explore` | `dataresult-explore.png`, `dataresult-explore-lookup.png` |
+| `dataresult-delete-cascade` | `dataresult-delete-cascade.png`, `dataresult-delete-cascade-data.png` (preview, not confirmed) |
+| `dataresult-run` | `dataresult-selection-menu.png`, `dataresult-run-menu.png` |
+| `dataresult-examples` | `dataresult-example-grid.png`, plus the Compare and Explore images |
+| `engine` | `metadata-diagram.png` |
 
-Other pages use text, tables, and code blocks.
 
 ## 7. Testing
 

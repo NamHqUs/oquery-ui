@@ -13,7 +13,7 @@ disagree, the file named as canonical wins.
 | Where is the homepage built? | `src/OQuery.UI.Frontend/src/components/home/` | code |
 | How do I run the demo? | [../README.md](../README.md) | canonical |
 | How does the frontend work, page by page? | [frontend/api-by-page.md](./frontend/api-by-page.md) | canonical |
-| How do I use the Studio UI (Metadata, Playground, Docs)? | [frontend/studio-guide.md](./frontend/studio-guide.md) | guide |
+| How is the Docs page built, and why is each topic its own page? | [design/documentation-redesign.md](./design/documentation-redesign.md) | design |
 | What are the rules for the frontend project? | [projects/OQuery.UI.Frontend.md](./projects/OQuery.UI.Frontend.md) | canonical |
 | What are the rules for the backend projects? | [projects/](./projects/) (one file per project, see below) | canonical |
 | How does the OQuery engine work? | [oquery/README.md](./oquery/README.md) (index of core docs) | canonical |

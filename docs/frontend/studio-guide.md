@@ -8,7 +8,7 @@ This is the React/Vite front end for the oQuery demo. It demonstrates a metadata
 - A responsive dark data grid
 - URL-backed pages with browser back/forward support; Query Builder inputs remain in place while visiting other pages and its design is restored after a refresh
 - A Data Sources explorer with Data View and a draggable schema Diagram, including table columns, primary keys, foreign-key cardinalities, and a top-10 row preview
-- A Documentation page with its content near the top and a sticky section agenda on wider screens
+- A Documentation page with one page per topic at `/documentation/<page-id>`, a grouped sidebar, previous and next links, and captioned Studio screenshots (see [documentation-redesign.md](../design/documentation-redesign.md))
 
 ## Page lifecycle and toolbar ownership
 
