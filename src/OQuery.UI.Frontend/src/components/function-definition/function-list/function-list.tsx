@@ -57,7 +57,6 @@ export default function FunctionList({
           {definition.isAggregate ? " · aggregate" : ""}
         </small>
       </span>
-      <Icon name="chevron" size={14} />
     </button>
   );
   const groups: FunctionGroup[] = [

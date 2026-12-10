@@ -1,4 +1,4 @@
-.function-detail { display: flex; flex-direction: column; min-height: 100%; }
+.function-detail { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
 .function-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-bottom: 1px solid #262d3b; background: #12151d; }
 .function-detail-new-button { flex: 0 0 auto; margin-left: auto; }
 .function-detail-actions { display: flex; flex: 0 0 auto; gap: 6px; margin-left: auto; }
