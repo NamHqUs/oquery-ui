@@ -12,7 +12,7 @@ const SQL = "SELECT 1;\nSELECT 2\nFROM t;";
 let container: HTMLDivElement;
 let root: Root;
 
-function render(sqlText: string, onExecuteSql: (text: string, anchorLine: number, replacesRunIds: number[]) => void, sqlRuns?: SqlRunState[]) {
+function render(sqlText: string, onExecuteSql: (text: string, anchorLine: number, replacesRunIds: number[]) => void, sqlRuns?: SqlRunState[], onCloseSqlRun?: (runId: number) => void) {
   act(() => {
     root.render(<OQueryEditor
       sql
@@ -23,6 +23,7 @@ function render(sqlText: string, onExecuteSql: (text: string, anchorLine: number
       onTextChange={() => undefined}
       onExecuteSql={onExecuteSql}
       sqlRuns={sqlRuns}
+      onCloseSqlRun={onCloseSqlRun}
     />);
   });
   return monacoMock.lastEditor()!;
@@ -102,6 +103,41 @@ describe("playground SQL editor run", () => {
     editor.emitMouseDown({ target: { type: monacoMock.editor.MouseTargetType.GUTTER_GLYPH_MARGIN, position: { lineNumber: 2 } } });
 
     expect(onExecuteSql).toHaveBeenCalledWith("SELECT 2\nFROM t;", 3, []);
+  });
+
+  it("closes a result from its close button and reports the run", () => {
+    const onCloseSqlRun = vi.fn();
+    const sqlRun = {
+      status: "succeeded",
+      statement: "SELECT 2\nFROM t;",
+      result: { columns: ["id"], rows: [[1]] } as unknown as SqlRunState["result"],
+      tabId: "tab-1",
+      runId: 1,
+      anchorLine: 3,
+    } satisfies SqlRunState;
+    const editor = render(SQL, vi.fn(), [sqlRun], onCloseSqlRun);
+
+    const closeButton = editor.viewZones.at(-1)!.domNode.querySelector<HTMLButtonElement>(".sql-result-close")!;
+    act(() => closeButton.click());
+
+    expect(onCloseSqlRun).toHaveBeenCalledWith(1);
+  });
+
+  it("closes a statement's result when its statement is deleted from the text", () => {
+    const onCloseSqlRun = vi.fn();
+    const sqlRun = {
+      status: "succeeded",
+      statement: "SELECT 1;",
+      result: { columns: ["id"], rows: [[1]] } as unknown as SqlRunState["result"],
+      tabId: "tab-1",
+      runId: 1,
+      anchorLine: 1,
+    } satisfies SqlRunState;
+    const editor = render(SQL, vi.fn(), [sqlRun], onCloseSqlRun);
+
+    act(() => editor.model.applyEdit(0, 10, ""));
+
+    expect(onCloseSqlRun).toHaveBeenCalledWith(1);
   });
 
   it("shows a run in a zone under the statement's last line", () => {

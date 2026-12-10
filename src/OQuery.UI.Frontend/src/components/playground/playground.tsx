@@ -1390,6 +1390,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onExecuteQuery={() => runEntry()}
           onExecuteSql={(text, anchorLine, replacesRunIds) => void runSql(text, anchorLine, replacesRunIds)}
           sqlRuns={sqlMode ? activeSqlRuns : undefined}
+          onCloseSqlRun={(runId) => setSqlRuns((prev) => prev.filter((run) => run.runId !== runId))}
           onExecuteContext={runContext}
           onReloadInlineResult={reloadInlineResult}
           onExecuteSelectedText={(text, contextName) => runEntry(text, contextName)}

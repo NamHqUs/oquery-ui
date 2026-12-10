@@ -10,6 +10,10 @@ export class Range {
     public endLineNumber: number,
     public endColumn: number,
   ) {}
+
+  isEmpty() {
+    return this.startLineNumber === this.endLineNumber && this.startColumn === this.endColumn;
+  }
 }
 
 export class Selection extends Range {}
@@ -64,8 +68,28 @@ class FakeModel {
     return { dispose: () => this.listeners.delete(listener) };
   }
 
+  // Decoration collections registered by the editor; their ranges move with edits like Monaco's do.
+  readonly rangeHolders = new Set<{ ranges: Range[] }>();
+
   applyEdit(start: number, end: number, text: string) {
+    const delta = text.length - (end - start);
+    // Offsets inside a deleted span collapse to its start, so a fully deleted range becomes empty.
+    const shift = (offset: number) => (offset <= start ? offset : offset >= end ? offset + delta : start);
+    const moved = [...this.rangeHolders].map((holder) => ({
+      holder,
+      offsets: holder.ranges.map((range) => [
+        this.getOffsetAt({ lineNumber: range.startLineNumber, column: range.startColumn }),
+        this.getOffsetAt({ lineNumber: range.endLineNumber, column: range.endColumn }),
+      ]),
+    }));
     this.value = `${this.value.slice(0, start)}${text}${this.value.slice(end)}`;
+    for (const { holder, offsets } of moved) {
+      holder.ranges = offsets.map(([from, to]) => {
+        const a = this.getPositionAt(shift(from!));
+        const b = this.getPositionAt(shift(to!));
+        return new Range(a.lineNumber, a.column, b.lineNumber, b.column);
+      });
+    }
     this.listeners.forEach((listener) => listener());
   }
 
@@ -213,14 +237,18 @@ class FakeEditor {
 
   readonly decorations: { range: Range; options: { firstLineDecorationClassName?: string } }[] = [];
   createDecorationsCollection() {
-    let own: { range: Range; options: { firstLineDecorationClassName?: string } }[] = [];
+    const holder: { ranges: Range[] } = { ranges: [] };
+    this.model.rangeHolders.add(holder);
     return {
       set: (decorations: typeof this.decorations) => {
-        own = [...decorations];
+        holder.ranges = decorations.map((decoration) => decoration.range);
         this.decorations.splice(0, this.decorations.length, ...decorations);
       },
-      clear: () => { own = []; this.decorations.length = 0; },
-      getRanges: () => own.map((decoration) => decoration.range),
+      clear: () => {
+        holder.ranges = [];
+        this.decorations.length = 0;
+      },
+      getRanges: () => holder.ranges,
     };
   }
 

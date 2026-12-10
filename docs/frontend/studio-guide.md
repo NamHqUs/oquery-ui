@@ -85,7 +85,8 @@ The two modes differ only in Metadata and Playground:
     (`sqlStatementAtLine` in `sql-statements.ts`). Each statement's first line has a gutter Run control that runs that
     statement. **Ctrl+Enter** does not run; when a result is shown, it places the caret on a new line below that result,
     matching OQuery mode. No context blocks are used, and the statement runs against the
-    current database, so no project or domain is needed.
+    current database, so no project or domain is needed. Each result has a close button that removes it, and
+    deleting its statement's text (for example, the whole line) also removes its result.
   - **Alt+Clicking a table** appends `SELECT * FROM schema.table;` as a new statement at the bottom of the editor and runs it. Each Alt+Click adds another statement with its own result.
   - The result appears inline, directly under the statement that ran, as a Monaco view zone (like OQuery mode). Each
     statement has its own result, and several can be shown at once. Each zone follows its statement when lines are

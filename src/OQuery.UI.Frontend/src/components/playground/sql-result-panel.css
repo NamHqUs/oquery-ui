@@ -13,6 +13,38 @@
   font-size: 12px;
 }
 
+.sql-result-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sql-result-header .sql-result-message {
+  flex: 1 1 auto;
+}
+
+.sql-result-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  /* The global button rule forces padding with !important; without it the 6px 10px padding squeezes the icon to 0px. */
+  padding: 0 !important;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #a0a4aa;
+  cursor: pointer;
+}
+
+.sql-result-close:hover {
+  background: #2a2d31;
+  border-color: #3a3d42;
+  color: #d4d4d4;
+}
+
 .sql-result-message {
   margin: 0;
   color: #a0a4aa;

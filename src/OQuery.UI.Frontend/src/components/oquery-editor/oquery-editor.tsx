@@ -62,6 +62,7 @@ export type OQueryEditorProps =  Omit<TextareaHTMLAttributes<HTMLTextAreaElement
   // Playground SQL mode: runs the given SQL text (selection, caret statement, or clicked glyph statement).
   onExecuteSql?: (sqlText: string, anchorLine: number, replacesRunIds: number[]) => void;
   sqlRuns?: SqlRunState[];
+  onCloseSqlRun?: (runId: number) => void;
   onExecuteContext?: (contextName: string) => void;
   // The grid's Reload: runs the context's current statement again, so its columns and grouping stay. Used instead of onExecuteContext for a grid.
   onReloadInlineResult?: (contextName: string) => void;
@@ -680,7 +681,7 @@ const OqueryMonacoEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((pr
 OqueryMonacoEditor.displayName = "OqueryMonacoEditor";
 
 const OQueryEditor = forwardRef<OQueryEditorHandle, OQueryEditorProps>((props, ref) => {
-  if (props.sql) return <SqlMonacoEditor ref={ref} initialText={props.initialText ?? props.value} onTextChange={props.onTextChange} tables={sqlTablesFromEntities(props.domain.entities)} onExecuteSql={props.onExecuteSql} sqlRuns={props.sqlRuns} disabled={props.disabled} autoHeight={props.autoHeight} fontSize={props.fontSize} aria-label={props["aria-label"]} />;
+  if (props.sql) return <SqlMonacoEditor ref={ref} initialText={props.initialText ?? props.value} onTextChange={props.onTextChange} tables={sqlTablesFromEntities(props.domain.entities)} onExecuteSql={props.onExecuteSql} sqlRuns={props.sqlRuns} onCloseRun={props.onCloseSqlRun} disabled={props.disabled} autoHeight={props.autoHeight} fontSize={props.fontSize} aria-label={props["aria-label"]} />;
   if (props.oquery) return <OqueryMonacoEditor {...props} ref={ref} />;
   const {
     onTextChange, highlight, value, onSelectionChange, onExecuteSelectedText,

@@ -15,6 +15,8 @@ export type SqlMonacoEditorProps = {
   onExecuteSql?: (sqlText: string, anchorLine: number, replacesRunIds: number[]) => void;
   // The runs to show. Each run is a view zone under its own statement while the editor is mounted.
   sqlRuns?: SqlRunState[];
+  // Called when a result is closed, or when its statement is deleted from the text, so the owner drops the run.
+  onCloseRun?: (runId: number) => void;
   disabled?: boolean;
   autoHeight?: boolean;
   fontSize?: number;
@@ -233,6 +235,22 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
     const results = new Map<number, ResultEntry>();
 
     const layoutZones = () => {
+      // View zones start at the view-zones origin and span the full width, so the result is placed from the
+      // rendered DOM: its left edge at the line-number column and its right edge at the vertical scrollbar.
+      // Layout info is not used here because its offsets do not match the rendered positions.
+      const dom = editor.getDomNode?.() ?? null;
+      const viewZones = dom?.querySelector<HTMLElement>(".view-zones") ?? null;
+      const lineNumbers = dom?.querySelector<HTMLElement>(".line-numbers") ?? null;
+      let placement: { marginLeft: number; width: number } | null = null;
+      if (dom && viewZones && lineNumbers) {
+        const editorRect = dom.getBoundingClientRect();
+        const lineNumbersLeft = lineNumbers.getBoundingClientRect().left;
+        const scrollbarLeft = editorRect.right - editor.getLayoutInfo().verticalScrollbarWidth;
+        placement = {
+          marginLeft: lineNumbersLeft - viewZones.getBoundingClientRect().left,
+          width: Math.max(0, scrollbarLeft - lineNumbersLeft),
+        };
+      }
       editor.changeViewZones((accessor) => {
         for (const entry of results.values()) {
           if (entry.zoneId !== null) accessor.removeZone(entry.zoneId);
@@ -240,8 +258,14 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
           const anchor = entry.anchor.getRanges()[0];
           if (!anchor) continue;
           const heightInPx = resultZoneHeight(entry.run);
-          entry.node.style.height = `${heightInPx}px`;
           entry.zoneId = accessor.addZone({ afterLineNumber: anchor.endLineNumber, heightInPx, domNode: entry.node, suppressMouseDown: true });
+          // Set after addZone: Monaco resets the zone node's width when it is added.
+          entry.node.style.height = `${heightInPx}px`;
+          if (placement) {
+            entry.node.style.width = `${placement.width}px`;
+            entry.node.style.marginLeft = `${placement.marginLeft}px`;
+            entry.node.style.marginRight = "0px";
+          }
         }
       });
     };
@@ -253,6 +277,15 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
       // Deferred: React rejects a synchronous unmount while the outer tree is still committing.
       queueMicrotask(() => entry.root.unmount());
     };
+    // A closed result leaves at once; the owner is told so it drops the run too.
+    const closeRun = (runId: number) => {
+      const entry = results.get(runId);
+      if (!entry) return;
+      results.delete(runId);
+      dropEntry(entry);
+      latestRef.current.onCloseRun?.(runId);
+    };
+    const panelFor = (run: SqlRunState) => <SqlResultPanel run={run} onClose={() => closeRun(run.runId)} />;
     syncResultRef.current = () => {
       const runs = latestRef.current.sqlRuns ?? [];
       const wanted = new Set(runs.map((run) => run.runId));
@@ -265,7 +298,7 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
         const existing = results.get(run.runId);
         if (existing) {
           existing.run = run;
-          existing.root.render(<SqlResultPanel run={run} />);
+          existing.root.render(panelFor(run));
           continue;
         }
         const node = document.createElement("div");
@@ -279,13 +312,20 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
         }]);
         const entry: ResultEntry = { run, anchor, node, root, zoneId: null };
         results.set(run.runId, entry);
-        root.render(<SqlResultPanel run={run} />);
+        root.render(panelFor(run));
       }
       layoutZones();
     };
 
     const subscriptions = [
+      editor.onDidLayoutChange(() => layoutZones()),
       model.onDidChangeContent(() => {
+        // An anchor that collapsed to nothing means its statement was deleted, so its result goes with it.
+        if (!externalWriteRef.current) {
+          for (const [runId, entry] of [...results]) {
+            if (entry.anchor.getRanges()[0]?.isEmpty()) closeRun(runId);
+          }
+        }
         refreshRunGlyphs();
         layoutZones();
         if (!externalWriteRef.current) latestRef.current.onTextChange(model.getValue());
