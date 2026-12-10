@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../shared/icon/icon";
 import PageHeaderActions, { type HeaderAction } from "../shared/page-header/page-header-actions";
@@ -11,8 +11,6 @@ import "./main-layout-compat.css";
 // "docs" is not rendered here: selecting it navigates to the documentation page.
 export type WorkspaceView = "playground" | "diagram" | "explorer" | "functions" | "workspace" | "docs";
 export type WorkspaceDomain = { id: string; name: string; entityCount?: number };
-// Chip colors cycle through the diagram tones in the order the legacy domain chips used.
-const DOMAIN_CHIP_TONES = ["customer", "product", "finance", "custom", "revenue"] as const;
 // Custom functions is project-scoped data, but its URL carries no project or domain; the project is passed as ?project=.
 export const CUSTOM_FUNCTIONS_PATH = "/sqlfunctions";
 export const DOCUMENTATION_PATH = "/documentation";
@@ -103,102 +101,6 @@ type MainLayoutProps = {
   children: (context: { domains: WorkspaceDomain[]; domainId: string }) => ReactNode;
 };
 
-const DOMAIN_CHIP_GAP = 6;
-
-// Shows as many domain chips as fit on one line; the rest move into a "More..." menu.
-function DomainSwitch({ domains, domainId, projectId, onSelectDomain }: { domains: WorkspaceDomain[]; domainId: string; projectId: string; onSelectDomain: (domainId: string) => void }) {
-  const switchRef = useRef<HTMLDivElement>(null);
-  const rowRef = useRef<HTMLDivElement>(null);
-  // An invisible copy of every chip gives natural widths, so the visible row can be fitted without reflowing.
-  const measureRef = useRef<HTMLDivElement>(null);
-  // Domains picked from "More..." move to the last visible slot, so the order is kept here and applied before fitting.
-  const [order, setOrder] = useState<string[]>([]);
-  const orderedDomains = useMemo(() => {
-    const byId = new Map(domains.map((domain) => [domain.id, domain]));
-    const ids = [...order.filter((id) => byId.has(id)), ...domains.map((domain) => domain.id).filter((id) => !order.includes(id))];
-    return ids.map((id) => byId.get(id)!);
-  }, [domains, order]);
-  const [visibleCount, setVisibleCount] = useState(domains.length);
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-    const measure = measureRef.current;
-    if (!row || !measure) return;
-    const fit = () => {
-      const chipWidths = Array.from(measure.querySelectorAll<HTMLElement>(".main-layout-domain-chip"), (chip) => chip.getBoundingClientRect().width);
-      const moreWidth = measure.querySelector<HTMLElement>(".main-layout-domain-more")?.getBoundingClientRect().width ?? 0;
-      // Width of the first `count` chips, separated by gaps.
-      const rowWidth = (count: number) => chipWidths.slice(0, count).reduce((sum, width) => sum + width + DOMAIN_CHIP_GAP, -DOMAIN_CHIP_GAP);
-      if (rowWidth(chipWidths.length) <= row.clientWidth) {
-        setVisibleCount(chipWidths.length);
-        return;
-      }
-      let count = 0;
-      while (count < chipWidths.length && rowWidth(count + 1) + DOMAIN_CHIP_GAP + moreWidth <= row.clientWidth) count++;
-      setVisibleCount(count);
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, [orderedDomains]);
-
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!switchRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
-  }, [menuOpen]);
-
-  const select = (id: string) => {
-    setMenuOpen(false);
-    onSelectDomain(id);
-  };
-  // The picked domain takes the last visible slot; the chip that held it moves into "More...".
-  const selectHidden = (id: string) => {
-    setOrder(() => {
-      const ids = orderedDomains.map((domain) => domain.id).filter((domainId) => domainId !== id);
-      ids.splice(Math.max(visibleCount - 1, 0), 0, id);
-      return ids;
-    });
-    select(id);
-  };
-  const renderChip = (domain: WorkspaceDomain, onPick: (id: string) => void, extraClass = "") => (
-    <button
-      type="button"
-      key={domain.id}
-      className={`main-layout-domain-chip tone-${DOMAIN_CHIP_TONES[domains.indexOf(domain) % DOMAIN_CHIP_TONES.length]}${domain.id === domainId ? " active" : ""}${extraClass}`}
-      aria-pressed={domain.id === domainId}
-      onClick={() => onPick(domain.id)}
-    >
-      <span className="main-layout-domain-mark" aria-hidden="true" />
-      <strong>{domain.name}</strong>
-      <span className="main-layout-domain-count">{domain.entityCount ?? 0}</span>
-    </button>
-  );
-  const hidden = orderedDomains.slice(visibleCount);
-
-  return <div className="main-layout-domain-switch" ref={switchRef} role="group" aria-label="Active domain">
-    <div className="main-layout-domain-row" ref={rowRef}>
-      {orderedDomains.slice(0, visibleCount).map((domain) => renderChip(domain, select))}
-      {domains.length === 0 && <span className="main-layout-domain-empty">{projectId ? "No domains" : "Choose a project first"}</span>}
-      {hidden.length > 0 && <button type="button" className="main-layout-domain-more" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>More...</button>}
-    </div>
-    {menuOpen && hidden.length > 0 && <div className="main-layout-domain-menu" role="menu">
-      {hidden.map((domain) => renderChip(domain, selectHidden, " menu-item"))}
-    </div>}
-    <div className="main-layout-domain-measure" ref={measureRef} aria-hidden="true">
-      {orderedDomains.map((domain) => renderChip(domain, select))}
-      <button type="button" className="main-layout-domain-more" tabIndex={-1}>More...</button>
-    </div>
-  </div>;
-}
-
-
 // The sub-nav (project and domain switches) also hosts the page actions, so pages render their actions here.
 function WorkspaceContext({ projects, projectId, domains, domainId, onSelectProject, onSelectDomain, hideDomainSelect, setSlot }: Pick<MainLayoutProps, "projects" | "projectId" | "onSelectProject" | "onSelectDomain"> & { domains: WorkspaceDomain[]; domainId: string; hideDomainSelect?: boolean; setSlot: (element: HTMLDivElement | null) => void }) {
   return <div className="main-layout-context root-main-context">
@@ -212,7 +114,16 @@ function WorkspaceContext({ projects, projectId, domains, domainId, onSelectProj
         options={projects.map((project) => ({ value: project.id, label: project.name }))}
         onChange={onSelectProject}
       />
-      {!hideDomainSelect && <DomainSwitch domains={domains} domainId={domainId} projectId={projectId} onSelectDomain={onSelectDomain} />}
+      {!hideDomainSelect && <MainLayoutSelect
+        label="Active domain"
+        prefix="Domain"
+        icon="schema"
+        value={domainId}
+        placeholder={domains.length ? "Choose a domain" : projectId ? "No domains" : "Choose a project first"}
+        options={domains.map((domain) => ({ value: domain.id, label: domain.name }))}
+        disabled={domains.length === 0}
+        onChange={onSelectDomain}
+      />}
     </div>
     <div className="root-header-slot" ref={setSlot} />
   </div>;

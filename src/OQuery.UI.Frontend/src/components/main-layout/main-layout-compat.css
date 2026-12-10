@@ -48,7 +48,8 @@
 .root-header .main-layout-top-nav button.active,
 .root-header .main-layout-top-nav button.active:hover:not(:disabled) {
   border: 0;
-  border-bottom: 2px solid #9aa3b2;
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, #2b9c91, #54c8aa, #7ad7cb) 1;
   border-radius: 0;
   background: transparent !important;
   box-shadow: none !important;
