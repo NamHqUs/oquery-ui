@@ -1,6 +1,6 @@
 .reports-page { padding-bottom: 18px; }
 .home-workspace { overflow: visible; margin: 15px 0 23px; border: 1px solid #37304e; border-radius: 14px; background: linear-gradient(145deg,#151720,#10151c 58%,#10171d); box-shadow: 0 18px 50px #0003; }
-.reports-hero { position: relative; display: flex; min-height: 340px; align-items: center; justify-content: space-between; gap: 44px; overflow: hidden; margin: 0; padding: 46px 48px; border: 0; border-bottom: 1px solid #37304e; border-radius: 0; background: radial-gradient(ellipse at 88% 5%,#7049b944,transparent 32%),radial-gradient(ellipse at 47% 115%,#126c6740,transparent 39%),linear-gradient(108deg,#171526 0%,#121923 58%,#10191e 100%); box-shadow: none; }
+.reports-hero { position: relative; display: flex; min-height: 340px; align-items: center; justify-content: space-between; gap: 44px; overflow: hidden; margin: 0; padding: 46px 48px; border: 0; border-bottom: 1px solid #37304e; border-radius: 0; background: radial-gradient(ellipse at 88% 5%,#1c555744,transparent 32%),radial-gradient(ellipse at 47% 115%,#126c6740,transparent 39%),linear-gradient(108deg,#171526 0%,#121923 58%,#10191e 100%); box-shadow: none; }
 .reports-hero-copy { position: relative; z-index: 2; max-width: 600px; }
 .reports-hero-copy > .eyebrow { display: flex; align-items: center; gap: 9px; }
 .reports-hero-copy > .eyebrow i { width: 4px; height: 4px; border-radius: 50%; background: #67ddbd; box-shadow: 0 0 9px #67ddbd99; }
@@ -176,11 +176,11 @@
 .report-search { display: flex; height: 36px; align-items: center; gap: 8px; padding: 0 10px; color: #758095; border: 1px solid #252c39; border-radius: 3px; background: #0c0f15; }
 .report-search input { width: 100%; border: 0; outline: 0; color: #dce2ec; background: transparent; font-size: 13px; }
 .report-search input::placeholder { color: #667084; }
-.report-type-icon { display: grid; flex: 0 0 29px; width: 29px; height: 29px; place-items: center; border: 1px solid #303346; border-radius: 4px; color: #39b7a5; background: #211d32; }
+.report-type-icon { display: grid; flex: 0 0 29px; width: 29px; height: 29px; place-items: center; border: 1px solid #303346; border-radius: 4px; color: #39b7a5; background: #122e35; }
 .report-type-icon.line { color: #61d8b7; border-color: #2a4842; background: #152822; }.report-type-icon.donut { color: #78afff; border-color: #2c3f58; background: #172334; }.report-type-icon.funnel { color: #f2bd69; border-color: #50422e; background: #292316; }
 .report-list-status { padding: 8px 11px; color: #818a9b; font-size: 12px; line-height: 1.6; }.report-list-status.error { color: #f0a6ae; }
 .demo-icon-button { display: grid; width: 33px; height: 33px; place-items: center; border: 1px solid #2d3440; border-radius: 3px; color: #929bad; background: #141820; }
-.demo-icon-button:hover { border-color: #514277; color: #d0c2ff; background: #211d30; }
+.demo-icon-button:hover { border-color: #514277; color: #b4e6de; background: #211d30; }
 .report-delete-button:hover { border-color: #70404a; color: #ffb8c0; background: #2c1b22; }
 .report-svg-wrap { width: 100%; max-width: 720px; }
 .report-svg-wrap svg { display: block; width: 100%; overflow: visible; }

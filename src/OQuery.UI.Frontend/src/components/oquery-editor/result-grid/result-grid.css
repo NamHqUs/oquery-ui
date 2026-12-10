@@ -3668,7 +3668,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 }
 
 .query-oquery-inline-filters-toggle[aria-pressed="true"] .query-oquery-inline-filters-switch {
-  background: #654f9f;
+  background: #2f7775;
 }
 
 .query-oquery-inline-filters-toggle[aria-pressed="true"] .query-oquery-inline-filters-switch::after {

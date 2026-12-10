@@ -85,16 +85,16 @@
 .relation-entity-picker-empty { display: block; }
 .column-picker-check { display: inline-flex; width: 14px; flex: 0 0 auto; color: #39b7a5; }
 
-.button.compact.add-field-button { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; margin-top: 0; padding: 0; border: 1px solid #3b3d52; border-radius: 3px; color: #c9b8ff; background: #211d32; }
+.button.compact.add-field-button { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; margin-top: 0; padding: 0; border: 1px solid #3b3d52; border-radius: 3px; color: #c9b8ff; background: #122e35; }
 .button.compact.add-field-button:hover { border-color: #2fa99b; color: #fff; background: #30264d; }
 .field-actions { display: flex; align-items: center; gap: 10px; }
 .schema-column-picker { position: relative; }
 .schema-column-menu { position: fixed; z-index: 1000; display: grid; width: min(320px, calc(100vw - 32px)); max-height: 340px; }
-.schema-column-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -5px -5px 8px; padding: 8px 9px; color: #dce1eb; border-bottom: 1px solid #3b3d52; background: #211d32; font-size: 13px; }
+.schema-column-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -5px -5px 8px; padding: 8px 9px; color: #dce1eb; border-bottom: 1px solid #3b3d52; background: #122e35; font-size: 13px; }
 .schema-column-menu-head button { padding: 0; color: var(--accent); border: 0; background: transparent; font-size: 13px; }
 .schema-column-list { display: grid; max-height: 250px; overflow-y: auto; gap: 2px; }
 .schema-column-list label { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 6px; padding: 5px 4px; color: #c0c5d1; font-size: 13px; font-weight: 400; }
-.schema-column-list label:hover { background: #211d32; }
+.schema-column-list label:hover { background: #122e35; }
 .schema-column-list input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
 .schema-column-list small { color: #858c9d; font-size: 13px; }
 .schema-column-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }

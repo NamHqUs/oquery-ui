@@ -9,7 +9,7 @@
   --p-cyan: #9dc5ff;
   --p-mint: #53d5a1;
   font-size: 18px;
-  background: radial-gradient(circle at 76% -10%, #1b1630 0, transparent 32%), #080a0f;
+  background: radial-gradient(circle at 76% -10%, #123f484d 0, transparent 36%), #080a0f;
 }
 
 .root-header {
@@ -146,7 +146,7 @@
 }
 
 .root-header {
-  border-bottom-color: #29243f;
+  border-bottom-color: #1c3e43;
   background: linear-gradient(180deg, #0d0e17f2, #0a0c12e8);
 }
 
@@ -174,9 +174,9 @@
 
 .main-layout-top-nav button:hover:not(:disabled),
 .main-layout-top-nav button.active {
-  border-color: #51446e;
+  border-color: #235d5d;
   color: #dff6f1;
-  background: linear-gradient(135deg, #163d4388, #211d32aa);
+  background: linear-gradient(135deg, #163d4388, #122e35aa);
   box-shadow: inset 0 1px #ffffff0d;
 }
 
@@ -218,7 +218,7 @@
 }
 
 .main-layout-stats article:nth-child(2) > svg {
-  border-color: #51446e;
+  border-color: #235d5d;
   color: #9adbd3;
   background: #163d43;
 }
@@ -389,7 +389,7 @@
 .main-layout-select-trigger:hover:not(:disabled),
 .main-layout-select-trigger[aria-expanded="true"] {
   border-color: #286767;
-  background: #1c1a2c;
+  background: #16343a;
 }
 
 .main-layout-select-trigger:disabled {

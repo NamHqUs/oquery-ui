@@ -19,7 +19,7 @@
   gap: 18px;
   padding: 20px 22px;
   border-radius: 0;
-  background: radial-gradient(ellipse at 92% 10%, #7049b928, transparent 38%), linear-gradient(145deg, #171a28, #11151d);
+  background: radial-gradient(ellipse at 92% 10%, #1c555728, transparent 38%), linear-gradient(145deg, #171a28, #11151d);
 }
 
 .table-details-heading .section-kicker {
@@ -152,13 +152,13 @@
   border: 1px solid #403660;
   border-radius: 3px;
   color: #d2c5fa;
-  background: #242039;
+  background: #163d43;
   font-size: 13px;
 }
 
 .table-details-relation button:hover {
   color: #fff;
-  background: #30284a;
+  background: #1b4e55;
 }
 
 .table-details-relation button .icon:last-child {
@@ -196,7 +196,7 @@
 
 .table-details-tabs button.active {
   color: #d7cbff;
-  background: #211d32;
+  background: #122e35;
   box-shadow: inset 0 -2px #39b7a5;
 }
 
@@ -281,7 +281,7 @@
   border: 1px solid #2e8e884d;
   border-radius: 2px;
   color: #c2b2fa;
-  background: #5b478b2e;
+  background: #2e8e882e;
   font-size: 12px;
   letter-spacing: .3px;
 }

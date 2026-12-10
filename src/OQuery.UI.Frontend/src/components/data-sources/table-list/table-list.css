@@ -106,7 +106,7 @@
 
 .database-table-item.active > .database-table-schema {
   color: #91c9c2;
-  background: #342c4d;
+  background: #1d4549;
 }
 
 .database-table-item > .icon:last-child {
@@ -120,7 +120,7 @@
 
 .database-table-item.active {
   color: #c9eee8;
-  background: #242039;
+  background: #163d43;
   border-color: #403660;
 }
 

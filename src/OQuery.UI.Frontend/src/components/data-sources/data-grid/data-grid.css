@@ -135,7 +135,7 @@
 
 .database-grid th.is-sorted,
 .database-grid th.is-filtered {
-  background: #1f1a35;
+  background: #16343a;
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
@@ -146,7 +146,7 @@
 
 .database-grid th.is-filtered .database-column-filter {
   color: #dff6f1;
-  background: #261f42;
+  background: #163d43;
   border-color: #2fa99b;
   padding-right: 24px;
 }

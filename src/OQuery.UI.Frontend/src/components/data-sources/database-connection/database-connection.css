@@ -5,7 +5,7 @@
   padding: 38px 20px;
   border: 1px solid #252b38;
   border-radius: 5px;
-  background: radial-gradient(ellipse at 50% 0%, #31254740, transparent 48%), #11141c;
+  background: radial-gradient(ellipse at 50% 0%, #163d4340, transparent 48%), #11141c;
 }
 
 .connection-card {
@@ -25,13 +25,13 @@
   place-items: center;
   border: 1px solid #28676780;
   border-radius: 6px;
-  color: #d0c2ff;
+  color: #b4e6de;
   background: linear-gradient(145deg, #1b4e55, #132c34);
 }
 
 .connection-card h2 {
   margin: 8px 0;
-  color: #f1eefb;
+  color: #e5faf6;
   font-size: 24px;
   letter-spacing: -.5px;
 }
@@ -65,8 +65,8 @@
 }
 
 .connection-mode-tabs button.active {
-  border-color: #9b83e54a;
-  color: #f1edff;
+  border-color: #39b7a54a;
+  color: #dff6f1;
   background: #235d5d66;
 }
 
@@ -157,13 +157,13 @@
   border: 1px solid #2f9f964d;
   border-radius: 4px;
   color: #ffffff;
-  background: linear-gradient(135deg, #5a478c, #382a58);
+  background: linear-gradient(135deg, #1f6664, #163d43);
   font-size: 13px;
   font-weight: 600;
 }
 
 .connection-submit:hover:not(:disabled) {
-  background: linear-gradient(135deg, #6a55a2, #433268);
+  background: linear-gradient(135deg, #2f8f87, #1b4e55);
 }
 
 .connection-submit:disabled {
@@ -186,7 +186,7 @@
   overflow: hidden;
   border-color: #ffffff10;
   background:
-    radial-gradient(ellipse at 12% 18%, #51427538, transparent 38%),
+    radial-gradient(ellipse at 12% 18%, #1c555738, transparent 38%),
     radial-gradient(ellipse at 87% 90%, #136b6740, transparent 38%),
     linear-gradient(120deg, #121620, #10151b 58%, #101a1d);
 }
@@ -203,7 +203,7 @@
   place-items: center;
   border: 1px solid #28676780;
   border-radius: 13px;
-  color: #d0c2ff;
+  color: #b4e6de;
   background: linear-gradient(145deg, #1b4e55, #132c34);
   box-shadow: inset 0 1px #ffffff12, 0 9px 24px #00000030;
 }
@@ -211,7 +211,7 @@
 .connection-pitch h2 {
   max-width: 580px;
   margin: 13px 0 14px;
-  color: #f1eefb;
+  color: #e5faf6;
   font-size: clamp(31px, 3.5vw, 46px);
   line-height: 1.12;
   letter-spacing: -1.6px;

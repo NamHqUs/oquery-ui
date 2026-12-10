@@ -35,7 +35,7 @@
   flex: 0 0 auto;
   padding: 7px 10px;
   color: #d7c8ff;
-  border: 1px solid #51446e;
+  border: 1px solid #235d5d;
   border-radius: 3px;
   background: #122e35;
   font: 600 12px "Manrope", sans-serif;
@@ -371,7 +371,7 @@
 }
 
 .diagram-table-card.selected .diagram-table-header {
-  background: linear-gradient(100deg, #403565, #292f43);
+  background: linear-gradient(100deg, #1f4f59, #1a303a);
 }
 
 .diagram-table-header {
@@ -383,7 +383,7 @@
   padding: 0 9px !important;
   color: #e5def5;
   border: 0;
-  background: linear-gradient(100deg, #28243a, #202733);
+  background: linear-gradient(100deg, #172c35, #152831);
   cursor: grab;
   touch-action: none;
   text-align: left;

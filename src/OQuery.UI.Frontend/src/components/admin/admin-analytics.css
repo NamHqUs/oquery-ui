@@ -103,7 +103,7 @@
 }
 
 .admin-analytics-controls [aria-pressed="true"] {
-  background: #28223e;
+  background: #16343a;
   color: #b4e6de;
   font-weight: 600;
 }
@@ -219,7 +219,7 @@
 .admin-analytics-card strong {
   display: block;
   margin-top: 12px;
-  color: #f1eefb;
+  color: #e5faf6;
   font-family: "Space Grotesk", "Manrope", sans-serif;
   font-size: 33px;
   font-weight: 500;

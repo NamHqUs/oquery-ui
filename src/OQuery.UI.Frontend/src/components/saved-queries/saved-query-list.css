@@ -1,5 +1,5 @@
 .saved-query-library { display: flex; min-width: 0; min-height: 0; flex-direction: column; background: linear-gradient(160deg, #171923, #11141c); }
-.saved-query-library-heading { flex: 0 0 auto; padding: 19px 16px 15px; border-bottom: 1px solid #35364a; background: linear-gradient(105deg, #262238a6, #1a1c29a6); }
+.saved-query-library-heading { flex: 0 0 auto; padding: 19px 16px 15px; border-bottom: 1px solid #35364a; background: linear-gradient(105deg, #163d43a6, #121f25a6); }
 .saved-query-library-heading h3 { display: flex; align-items: center; gap: 9px; margin: 7px 0 3px; color: #f0edfb; font-size: 16px; letter-spacing: -.2px; }
 .saved-query-library-heading p { margin: 0; color: #9299aa; font-size: 12px; line-height: 1.5; }
 .saved-query-total { display: inline-grid; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; place-items: center; border: 1px solid #235d5d; border-radius: 4px; background: #2f9f9616; color: #9adbd3; font: 12px "Manrope", sans-serif; }

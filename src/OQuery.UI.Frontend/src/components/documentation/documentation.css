@@ -77,7 +77,7 @@
 }
 .doc-nav a.active {
   border-left-color: var(--accent);
-  color: #f1edff;
+  color: #dff6f1;
   background: #1a1729;
 }
 
