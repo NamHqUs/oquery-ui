@@ -56,7 +56,7 @@ internal sealed class FileRepositoryProviderTests
         Assert.That(_provider.Projects.Get(Section, "p1")!.LastUpdatedAt, Is.Not.Null);
 
         _provider.Projects.SaveDomain(Section, "p1", new DomainDto { Id = "d1", Name = "Sales" });
-        var domainJson = Path.Combine(_root, Section, "projects", "p1", "domains", "d1.json");
+        var domainJson = Path.Combine(_root, Section, "projects", "p1", "oQueryDomains", "d1.json");
 
         Assert.That(_provider.Projects.Get(Section, "p1")!.LastUpdatedAt,
             Is.EqualTo(new DateTimeOffset(File.GetLastWriteTimeUtc(domainJson), TimeSpan.Zero)));
@@ -96,40 +96,32 @@ internal sealed class FileRepositoryProviderTests
     }
 
     [Test]
-    public void DomainsAreStoredOneFilePerDomain()
+    public void DomainsAreStoredPerModeSoSqlAndOQueryMainCoexist()
     {
         _provider.Projects.Save(Section, new ProjectFileDto("p1", "Sales", "", ""));
-        _provider.Projects.SaveDomain(Section, "p1", new DomainDto { Id = "main", Name = "Main" });
-        _provider.Projects.SaveDomain(Section, "p1", new DomainDto { Id = "d1", Name = "Sales only" });
+        _provider.Projects.SaveDomain(Section, "p1", new DomainDto { Id = "main", Name = "Main", Mode = DomainDto.SqlMode });
+        _provider.Projects.SaveDomain(Section, "p1", new DomainDto { Id = "main", Name = "Main", Mode = DomainDto.OQueryMode });
 
-        Assert.That(_provider.Projects.GetDomains(Section, "p1").Select(domain => domain.Name), Is.EqualTo(new[] { "Sales only", "Main" }));
-        Assert.That(File.Exists(Path.Combine(_root, Section, "projects", "p1", "domains", "main.json")), Is.True);
-        Assert.That(File.Exists(Path.Combine(_root, Section, "projects", "p1", "domains", "fulldomain.json")), Is.False);
+        var project = Path.Combine(_root, Section, "projects", "p1");
+        Assert.That(File.Exists(Path.Combine(project, "SqlDomains", "main.json")), Is.True);
+        Assert.That(File.Exists(Path.Combine(project, "oQueryDomains", "main.json")), Is.True);
+        Assert.That(_provider.Projects.GetDomains(Section, "p1").Select(domain => domain.Mode), Is.EqualTo(new[] { DomainDto.SqlMode, DomainDto.OQueryMode }));
+        Assert.That(_provider.Projects.GetDomain(Section, "p1", DomainDto.SqlMode, "main")!.Mode, Is.EqualTo(DomainDto.SqlMode));
     }
 
     [Test]
-    public void LegacyFullDomainFileIsMergedIntoMainAndRemoved()
+    public void SaveDomainDoesNotRewriteUnchangedContent()
     {
         _provider.Projects.Save(Section, new ProjectFileDto("p1", "Sales", "", ""));
-        var domains = Path.Combine(_root, Section, "projects", "p1", "domains");
-        Directory.CreateDirectory(domains);
-        File.WriteAllText(Path.Combine(domains, "fulldomain.json"),
-            """{ "Entities": [ { "Name": "Clients", "Fields": [], "RawSql": "" } ], "Relations": [] }""");
-        File.WriteAllText(Path.Combine(domains, "main.json"),
-            """{ "Id": "main", "Name": "Main", "Description": "", "Entities": [] }""");
+        var domain = new DomainDto { Id = "main", Name = "Main", Mode = DomainDto.SqlMode };
+        _provider.Projects.SaveDomain(Section, "p1", domain);
+        var path = Path.Combine(_root, Section, "projects", "p1", "SqlDomains", "main.json");
+        var past = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, past);
 
-        Assert.That(_provider.Projects.GetDomains(Section, "p1").Select(domain => domain.Id), Is.EqualTo(new[] { "main" }));
-        Assert.That(_provider.Projects.GetDomain(Section, "p1", "main")!.Entities.Select(entity => entity.Name), Is.EqualTo(new[] { "Clients" }));
-        Assert.That(File.Exists(Path.Combine(domains, "fulldomain.json")), Is.False);
-    }
+        _provider.Projects.SaveDomain(Section, "p1", domain);
 
-    [Test]
-    public void LegacyFullDomainIdIsReserved()
-    {
-        _provider.Projects.Save(Section, new ProjectFileDto("p1", "Sales", "", ""));
-
-        Assert.Throws<ArgumentException>(() =>
-            _provider.Projects.SaveDomain(Section, "p1", new DomainDto { Id = "fulldomain", Name = "Bad" }));
+        Assert.That(File.GetLastWriteTimeUtc(path), Is.EqualTo(past));
     }
 
     [Test]

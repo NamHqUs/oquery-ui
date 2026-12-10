@@ -1,13 +1,20 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import SqlResultPanel, { type SqlRunState } from "../playground/sql-result-panel";
 import type { OQueryEditorHandle } from "./oquery-editor";
 import { configureEnvironment, defineTheme, monaco, OQUERY_THEME_ID } from "./oquery-monaco-setup";
 import { getSqlCompletions, type SqlCompletionKind, type SqlSuggestionTable } from "./sql-completions";
+import { splitSqlStatements, sqlStatementSpanAtLine } from "./sql-statements";
 
 export type SqlMonacoEditorProps = {
   initialText?: string;
   tables: SqlSuggestionTable[];
   onTextChange: (text: string) => void;
-  onExecuteQuery?: () => void;
+  // Receives the text to run: the selection when one exists, otherwise the statement under the caret or the clicked glyph.
+  // `anchorLine` is the last line of that statement, where its result is shown.
+  onExecuteSql?: (sqlText: string, anchorLine: number) => void;
+  // The latest run. Its result is shown in a view zone under `anchorLine` while the editor is mounted.
+  sqlRun?: SqlRunState;
   disabled?: boolean;
   autoHeight?: boolean;
   fontSize?: number;
@@ -17,6 +24,34 @@ export type SqlMonacoEditorProps = {
 // Monaco providers are global, so the SQL provider dispatches to the editor that owns the model URI.
 const tablesByUri = new Map<string, () => SqlSuggestionTable[]>();
 let providerRegistered = false;
+
+// The first non-blank line of each statement carries its Run glyph. Comment-only spans get none.
+// `endLineNumber` is the line of the statement's last non-blank character, where its inline result is shown.
+function statementStarts(model: monaco.editor.ITextModel) {
+  return splitSqlStatements(model.getValue())
+    .filter((span) => span.text.replace(/\/\*[\s\S]*?\*\/|--[^\n]*/g, "").trim() !== "")
+    .map((span) => {
+    const leading = span.text.length - span.text.trimStart().length;
+    return {
+      lineNumber: model.getPositionAt(span.start + leading).lineNumber,
+      endLineNumber: model.getPositionAt(span.start + span.text.trimEnd().length).lineNumber,
+      text: span.text.trim(),
+    };
+  });
+}
+
+// Heights of the inline result zone, estimated from the run so the zone can reserve space before the grid renders.
+const RESULT_MESSAGE_PX = 34;
+const RESULT_HEADER_PX = 30;
+const RESULT_ROW_PX = 26;
+const RESULT_MAX_ROWS = 8;
+
+function resultZoneHeight(run: SqlRunState): number {
+  if (run.status !== "succeeded" || !run.result) return RESULT_MESSAGE_PX + 8;
+  const { columns, rows } = run.result;
+  const grid = columns.length > 0 ? RESULT_HEADER_PX + Math.min(rows.length, RESULT_MAX_ROWS) * RESULT_ROW_PX : 0;
+  return RESULT_MESSAGE_PX + grid + 8;
+}
 
 const completionKinds: Record<SqlCompletionKind, monaco.languages.CompletionItemKind> = {
   table: monaco.languages.CompletionItemKind.Class,
@@ -59,6 +94,8 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
   const modelRef = useRef<monaco.editor.ITextModel | null>(null);
   const externalWriteRef = useRef(false);
   const latestRef = useRef(props);
+  // Set by the mount effect; runs whenever the latest run changes.
+  const syncResultRef = useRef<() => void>(() => {});
 
   useLayoutEffect(() => {
     latestRef.current = props;
@@ -97,7 +134,7 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
       ariaLabel: props["aria-label"] ?? "SQL text editor",
       lineNumbers: "on",
       lineNumbersMinChars: 2,
-      glyphMargin: false,
+      glyphMargin: true,
       minimap: { enabled: false },
       wordWrap: "off",
       scrollBeyondLastLine: false,
@@ -118,11 +155,94 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
     modelRef.current = model;
     editorRef.current = editor;
     if (autoHeight) host.classList.add("query-oquery-auto-height");
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => latestRef.current.onExecuteQuery?.());
+    const caretStatement = () => {
+      const lineNumber = editor.getPosition()?.lineNumber ?? 1;
+      const span = sqlStatementSpanAtLine(model.getValue(), lineNumber);
+      const anchorLine = span ? model.getPositionAt(span.start + span.text.trimEnd().length).lineNumber : lineNumber;
+      return { span, anchorLine };
+    };
+    const runSelectionOrStatement = () => {
+      const selection = editor.getSelection();
+      if (selection && !selection.isEmpty()) {
+        latestRef.current.onExecuteSql?.(model.getValueInRange(selection), selection.endLineNumber);
+        return;
+      }
+      const { span, anchorLine } = caretStatement();
+      latestRef.current.onExecuteSql?.(span?.text.trim() ?? "", anchorLine);
+    };
+    // Ctrl+Enter does not run. It moves the caret to the line directly under the shown result, like OQuery mode.
+    const moveBelowResult = () => {
+      const run = latestRef.current.sqlRun;
+      const anchor = run && run.status !== "idle" ? anchorDecoration.getRanges()[0]?.endLineNumber : undefined;
+      if (anchor === undefined) return;
+      const lineCount = model.getLineCount();
+      const targetLine = anchor + 1;
+      const targetContent = targetLine <= lineCount
+        ? model.getValueInRange({ startLineNumber: targetLine, startColumn: 1, endLineNumber: targetLine, endColumn: model.getLineMaxColumn(targetLine) })
+        : "";
+      if (targetLine > lineCount || targetContent.trim() !== "") {
+        // The text below the result is kept below it by inserting a new line right under the anchor.
+        const end = new monaco.Selection(anchor, model.getLineMaxColumn(anchor), anchor, model.getLineMaxColumn(anchor));
+        editor.executeEdits("sql-enter-below-result", [{ range: end, text: "\n" }], [new monaco.Selection(targetLine, 1, targetLine, 1)]);
+      } else {
+        editor.setPosition({ lineNumber: targetLine, column: 1 });
+      }
+    };
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, moveBelowResult);
+    editor.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.Enter, runSelectionOrStatement);
+
+    const runGlyphs = editor.createDecorationsCollection();
+    const refreshRunGlyphs = () => runGlyphs.set(statementStarts(model).map((start) => ({
+      range: new monaco.Range(start.lineNumber, 1, start.lineNumber, 1),
+      options: { glyphMarginClassName: "query-oquery-run-glyph", glyphMarginHoverMessage: { value: "Run statement" } },
+    })));
+    refreshRunGlyphs();
+
+    // The result zone sits under the run's anchor line. The anchor is a decoration, so it follows edits above or inside it.
+    const anchorDecoration = editor.createDecorationsCollection();
+    const resultNode = document.createElement("div");
+    resultNode.className = "sql-inline-result";
+    const resultRoot: Root = createRoot(resultNode);
+    let zoneId: string | null = null;
+    let anchoredRunId: number | undefined;
+
+    const placeZone = () => {
+      const run = latestRef.current.sqlRun;
+      const anchor = anchorDecoration.getRanges()[0];
+      editor.changeViewZones((accessor) => {
+        if (zoneId !== null) accessor.removeZone(zoneId);
+        zoneId = null;
+        if (!run || run.status === "idle" || !anchor) return;
+        const heightInPx = resultZoneHeight(run);
+        resultNode.style.height = `${heightInPx}px`;
+        zoneId = accessor.addZone({ afterLineNumber: anchor.endLineNumber, heightInPx, domNode: resultNode, suppressMouseDown: true });
+      });
+    };
+    syncResultRef.current = () => {
+      const run = latestRef.current.sqlRun;
+      if (run && run.status !== "idle") resultRoot.render(<SqlResultPanel run={run} />);
+      if (run && run.runId !== undefined && run.runId !== anchoredRunId && run.anchorLine !== undefined) {
+        anchoredRunId = run.runId;
+        const line = Math.min(Math.max(run.anchorLine, 1), model.getLineCount());
+        anchorDecoration.set([{
+          range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
+          options: { description: "SQL result anchor", stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
+        }]);
+      }
+      placeZone();
+    };
 
     const subscriptions = [
       model.onDidChangeContent(() => {
+        refreshRunGlyphs();
+        placeZone();
         if (!externalWriteRef.current) latestRef.current.onTextChange(model.getValue());
+      }),
+      editor.onMouseDown((event) => {
+        if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
+        const lineNumber = event.target.position?.lineNumber;
+        const start = statementStarts(model).find((item) => item.lineNumber === lineNumber);
+        if (start) latestRef.current.onExecuteSql?.(start.text, start.endLineNumber);
       }),
       editor.onDidContentSizeChange(() => {
         if (!latestRef.current.autoHeight) return;
@@ -133,6 +253,12 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
 
     return () => {
       for (const subscription of subscriptions) subscription.dispose();
+      syncResultRef.current = () => {};
+      editor.changeViewZones((accessor) => {
+        if (zoneId !== null) accessor.removeZone(zoneId);
+      });
+      // Deferred: React rejects a synchronous unmount while the outer tree is still committing.
+      queueMicrotask(() => resultRoot.unmount());
       tablesByUri.delete(uri.toString());
       editor.dispose();
       model.dispose();
@@ -141,6 +267,10 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
     };
     // The editor is created once per mount; later prop changes are read through latestRef.
   }, [instanceId]);
+
+  useEffect(() => {
+    syncResultRef.current();
+  }, [props.sqlRun]);
 
   useEffect(() => {
     editorRef.current?.updateOptions({ readOnly: disabled });

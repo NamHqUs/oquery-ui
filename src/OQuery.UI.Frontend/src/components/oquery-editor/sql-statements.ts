@@ -55,15 +55,21 @@ function offsetOfLine(text: string, line: number): number {
   return offset;
 }
 
-/** Returns the trimmed statement that covers the caret line. Without one, it uses the nearest statement before the line, then the first statement. */
-export function sqlStatementAtLine(text: string, line: number): string {
+/** Returns the statement span that covers the caret line. Without one, it uses the nearest span before the line, then the first span. */
+export function sqlStatementSpanAtLine(text: string, line: number): SqlStatementSpan | undefined {
   const spans = splitSqlStatements(text);
-  if (spans.length === 0) return "";
+  if (spans.length === 0) return undefined;
   const lineStart = offsetOfLine(text, line);
   const newline = text.indexOf("\n", lineStart);
   const lineEnd = newline === -1 ? text.length : newline;
   const covering = spans.find((span) => span.start <= lineEnd && span.end >= lineStart);
-  if (covering) return covering.text.trim();
+  if (covering) return covering;
   const previous = [...spans].reverse().find((span) => span.end <= lineStart);
-  return (previous ?? spans[0]).text.trim();
+  return previous ?? spans[0];
 }
+
+/** Returns the trimmed statement that covers the caret line. See sqlStatementSpanAtLine for the fallback rules. */
+export function sqlStatementAtLine(text: string, line: number): string {
+  return sqlStatementSpanAtLine(text, line)?.text.trim() ?? "";
+}
+

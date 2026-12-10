@@ -15,7 +15,7 @@ public interface IProjectRepository
     bool Delete(string userSectionId, string projectId);
 
     IReadOnlyList<DomainDto> GetDomains(string userSectionId, string projectId);
-    DomainDto? GetDomain(string userSectionId, string projectId, string domainId);
+    DomainDto? GetDomain(string userSectionId, string projectId, string mode, string domainId);
     void SaveDomain(string userSectionId, string projectId, DomainDto domain);
-    bool DeleteDomain(string userSectionId, string projectId, string domainId);
+    bool DeleteDomain(string userSectionId, string projectId, string mode, string domainId);
 }

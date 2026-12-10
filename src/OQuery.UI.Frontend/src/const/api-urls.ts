@@ -4,9 +4,15 @@ type OQueryRuntimeConfig = { apiBasePath?: string };
 const runtimeConfig = (window as Window & { __OQUERY_CONFIG__?: OQueryRuntimeConfig }).__OQUERY_CONFIG__;
 const backendApiUrl = runtimeConfig?.apiBasePath ?? import.meta.env.VITE_BACKEND_API_URL ?? "";
 
+// The AI assistant is a separate FastAPI service (src/OQuery.UI.AI) that talks to the LLM directly.
+const aiAssistantApiUrl = import.meta.env.VITE_AI_ASSISTANT_URL || "http://127.0.0.1:8000";
+
 export const apiUrls = {
   backend: backendApiUrl,
   dataSource: import.meta.env.VITE_DATA_SOURCE_URL || "",
+  aiAssistant: {
+    chat: `${aiAssistantApiUrl}/assistant/chat`,
+  },
   database: {
     connections: `${backendApiUrl}/db/connections`,
     connectionProfiles: `${backendApiUrl}/db/connection-profiles`,

@@ -48,7 +48,7 @@ internal sealed class ProjectServiceTests
     {
         _loader.Schema = CreateSchema("Clients", "Policies");
         var project = _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Sales", "", "Sqlite", "Data Source=sales.db"));
-        var main = project.Domains.Single();
+        var main = OQueryMain(project);
         var edited = new DomainDto { Id = main.Id, Name = main.Name, Entities = main.Entities.ToList(), Relations = [] };
         edited.Entities[0].Fields[0] = edited.Entities[0].Fields[0] with { DataType = DataType.Number };
         edited.Relations.Add(new RelationDto
@@ -79,7 +79,8 @@ internal sealed class ProjectServiceTests
         var project = _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Sales", "the first project", "Sqlite", "Data Source=sales.db"));
 
         Assert.That(project.DbProvider, Is.EqualTo("Sqlite"));
-        var main = project.Domains.Single();
+        Assert.That(project.Domains.Select(domain => domain.Mode), Is.EquivalentTo(new[] { DomainDto.SqlMode, DomainDto.OQueryMode }));
+        var main = OQueryMain(project);
         Assert.That(main.Name, Is.EqualTo("Main"));
         Assert.That(main.Description, Is.EqualTo("Meta is mirrored from Database Schema"));
         Assert.That(main.Entities.Select(entity => entity.Name), Is.EqualTo(new[] { "Clients", "Policies" }));
@@ -218,6 +219,9 @@ internal sealed class ProjectServiceTests
         Assert.That(_service.GetAll(), Is.Empty);
     }
 
+    private static DomainDto OQueryMain(ProjectDto project) =>
+        project.Domains.Single(domain => domain.Mode == DomainDto.OQueryMode);
+
     private static ProjectImportDto ImportRequest(string projectId, string name)
         => new(
             new ProjectFileDto(projectId, name, "", ""),
@@ -247,7 +251,7 @@ internal sealed class ProjectServiceTests
             [new DatabaseTable("dbo", "OrderSummary", [new DatabaseColumn("OrderCount", "int", false, false)])]);
 
         var project = _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Sales", "", "SqlServer", "Server=s"));
-        var orderFields = project.Domains.Single().Entities.Single(entity => entity.Name == "Orders").Fields.ToDictionary(field => field.Name);
+        var orderFields = OQueryMain(project).Entities.Single(entity => entity.Name == "Orders").Fields.ToDictionary(field => field.Name);
 
         Assert.Multiple(() =>
         {
@@ -258,7 +262,7 @@ internal sealed class ProjectServiceTests
             Assert.That(orderFields["CreatedAt"].IsRequired, Is.False);
             Assert.That(orderFields["Total"].NumericKind, Is.EqualTo(NumericKind.Decimal));
             Assert.That(orderFields["Total"].IsRequired, Is.False);
-            Assert.That(project.Domains.Single().Entities.Select(entity => entity.Name), Does.Contain("OrderSummary"));
+            Assert.That(OQueryMain(project).Entities.Select(entity => entity.Name), Does.Contain("OrderSummary"));
         });
     }
 
@@ -272,7 +276,7 @@ internal sealed class ProjectServiceTests
 
         var project = _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Sales", "", "SqlServer", "Server=s"));
 
-        Assert.That(project.Domains.Single().Entities.Select(entity => entity.Name), Does.Contain("OrderSummary"));
+        Assert.That(OQueryMain(project).Entities.Select(entity => entity.Name), Does.Contain("OrderSummary"));
     }
 
     private static DatabaseSchema CreateSchema(params string[] tables)

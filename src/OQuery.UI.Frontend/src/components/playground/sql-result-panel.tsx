@@ -6,6 +6,10 @@ export type SqlRunState = {
   statement: string;
   result?: SqlQueryResultJson;
   error?: string;
+  // The tab that ran the statement, the run's sequence number, and the statement's last line, where its result is shown.
+  tabId?: string;
+  runId?: number;
+  anchorLine?: number;
 };
 
 /** Plain result grid for SQL mode. It shows raw cell values only: no lookups, filters, sorts, or paging. */

@@ -13,7 +13,7 @@ import type { InlineRelationNode } from "../oquery-editor/result-grid/grid-types
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
 import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-editor/oquery-monaco-adapters";
 import { sqlStatementAtLine } from "../oquery-editor/sql-statements";
-import SqlResultPanel, { type SqlRunState } from "./sql-result-panel";
+import { type SqlRunState } from "./sql-result-panel";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
 import { queryToCsv, runOQueryText, runSqlText, type GridSort, type OQueryDeleteSelectionJson, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
@@ -42,6 +42,7 @@ import {
 } from "../domains/domain-model";
 import { builtinFilterOperators } from "../oquery-editor/filter-operators";
 import CopilotThread from "./copilot-chat/copilot-thread";
+import type { AssistantMode } from "./copilot-chat/langgraph-chat-adapter";
 import type { HeaderAction } from "../shared/page-header/page-header-actions";
 import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type ResultGridCellChange, type ResultGridDeleteRow } from "../../services/result-grid-service";
 import type { InlineDeletePreviewState } from "../oquery-editor/result-grid/grid-delete-preview";
@@ -425,7 +426,14 @@ function EntityExplorer({ entities, relations, error, onInsertEntity, sqlMode = 
   </>;
 }
 
-function CopilotAside({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+function CopilotAside({ collapsed, onToggle, mode, entities, getEditorText, onStatement }: {
+  collapsed: boolean;
+  onToggle: () => void;
+  mode: AssistantMode;
+  entities: MetadataEntity[];
+  getEditorText: () => string;
+  onStatement: (statement: string) => void;
+}) {
   if (collapsed) {
     return <aside className="playground-copilot collapsed">
       <button type="button" className="playground-icon-button" aria-label="Expand AI assistant" onClick={onToggle}><Icon name="chevron-left" size={14} /></button>
@@ -437,7 +445,7 @@ function CopilotAside({ collapsed, onToggle }: { collapsed: boolean; onToggle: (
       <span className="playground-copilot-title"><Icon name="robot" size={16} /><span className="playground-eyebrow">AI assistant</span></span>
       <button type="button" className="playground-icon-button" aria-label="Collapse AI assistant" onClick={onToggle}><Icon name="chevron-right" size={14} /></button>
     </header>
-    <CopilotThread />
+    <CopilotThread mode={mode} entities={entities} getEditorText={getEditorText} onStatement={onStatement} />
   </aside>;
 }
 
@@ -812,21 +820,25 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       .then((action) => settleRun(action, pending.text, pending.contextName));
   };
   // SQL mode runs one statement: the given text, or the statement under the caret. The server uses the current database, so no project or domain is needed.
-  // Only the latest run may update the panel, so a slow earlier run cannot overwrite a newer result.
-  const runSql = async (sqlText?: string) => {
+  // Only the latest run may update the result, so a slow earlier run cannot overwrite a newer result.
+  // `anchorLine` is the statement's last line, where the result is shown inline; it defaults to the caret's statement.
+  const runSql = async (sqlText?: string, anchorLine?: number) => {
     const editor = editorRef.current;
-    const statement = sqlText ?? sqlStatementAtLine(editor?.getText() ?? activeTab.text, editor?.getCursorLine() ?? 1);
+    const caretLine = editor?.getCursorLine() ?? 1;
+    const statement = sqlText ?? sqlStatementAtLine(editor?.getText() ?? activeTab.text, caretLine);
     if (!statement) {
       notify("Write a SQL statement to run.", "error");
       return;
     }
     const sequence = ++sqlRunSequence.current;
-    setSqlRun({ status: "running", statement });
+    const tabId = activeTab.id;
+    const line = anchorLine ?? caretLine;
+    setSqlRun({ status: "running", statement, tabId, runId: sequence, anchorLine: line });
     try {
       const result = await runSqlText(statement);
-      if (sequence === sqlRunSequence.current) setSqlRun({ status: "succeeded", statement, result });
+      if (sequence === sqlRunSequence.current) setSqlRun({ status: "succeeded", statement, result, tabId, runId: sequence, anchorLine: line });
     } catch (error) {
-      if (sequence === sqlRunSequence.current) setSqlRun({ status: "failed", statement, error: error instanceof Error ? error.message : String(error) });
+      if (sequence === sqlRunSequence.current) setSqlRun({ status: "failed", statement, error: error instanceof Error ? error.message : String(error), tabId, runId: sequence, anchorLine: line });
     }
   };
   // `asSelection` marks the run as selected text, which disables reference lookups on its grid. It defaults to whether text was passed.
@@ -1368,6 +1380,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           gutterWidth={2}
           fontSize={13}
           onExecuteQuery={() => runEntry()}
+          onExecuteSql={(text, anchorLine) => void runSql(text, anchorLine)}
+          sqlRun={sqlMode && sqlRun.tabId === activeTab.id ? sqlRun : undefined}
           onExecuteContext={runContext}
           onReloadInlineResult={reloadInlineResult}
           onExecuteSelectedText={(text, contextName) => runEntry(text, contextName)}
@@ -1400,7 +1414,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onCancelDeletePreview={cancelDeletePreview}
         />
       </div>
-      {sqlMode && <SqlResultPanel run={sqlRun} />}
     </section>
     <Splitter
       label="Resize AI assistant"
@@ -1409,7 +1422,14 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       }}
       onDoubleClick={() => setCopilotCollapsed((collapsed) => !collapsed)} />
     <div ref={copilotSlotRef} className="playground-copilot-slot">
-      <CopilotAside collapsed={copilotCollapsed} onToggle={() => setCopilotCollapsed((collapsed) => !collapsed)} />
+      <CopilotAside
+        collapsed={copilotCollapsed}
+        onToggle={() => setCopilotCollapsed((collapsed) => !collapsed)}
+        mode={sqlMode ? "sql" : "oquery"}
+        entities={metadata}
+        getEditorText={() => editorRef.current?.getText() ?? ""}
+        onStatement={(statement) => editorRef.current?.setText(statement)}
+      />
     </div>
         </div>
   </div>;

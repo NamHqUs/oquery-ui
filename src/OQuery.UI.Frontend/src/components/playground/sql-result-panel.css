@@ -54,3 +54,19 @@
   color: #7d8590;
   font-style: italic;
 }
+
+/* Result inside an editor view zone under its statement. The zone sets the height, so the grid scrolls within it. */
+.sql-inline-result {
+  overflow: auto;
+}
+
+.sql-inline-result .sql-result-panel {
+  height: 100%;
+  max-height: none;
+  box-sizing: border-box;
+  border-top: 0;
+}
+
+.sql-inline-result .sql-result-scroll {
+  flex: 1 1 auto;
+}

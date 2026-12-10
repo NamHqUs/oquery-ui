@@ -12,33 +12,30 @@ A `ProjectDto` is the unit of metadata. Projects are stored as files only.
 
 ```text
 projects/{projectId}/
-  project.json        Id, Name, Description, DbConnectionProfile (name only)
-  domains/
-    main.json         Main domain, plus the FullDomain (every entity, field, and relation from the DB schema)
-    {subDomain}.json  one SubDomain per file
-  queries/            as before
-  functions/          as before
+  project.json                  Id, Name, Description, DbConnectionProfile, Connection
+  functions/
+    CustomFunctions.json        all custom functions of the project
+  SqlDomains/
+    {domainId}.json             SQL-mode domains (Mode "sql"), one per file
+  oQueryDomains/
+    {domainId}.json             oQuery-mode domains (Mode "oquery"), one per file
+  SavedQueries/
+    oQuerySavedQueries.json     all oQuery saved queries of the project
+    SqlSavedQueries.json        all SQL saved queries of the project
 ```
 
-- Legacy `domains/fulldomain.json` files are merged into `main.json` and deleted the first time
-  the project's domains or FullDomain are read.
-- `FullDomain` is generated from `LoadDatabaseSchema`. Entity and field names
-  are the original physical names.
-- A `SubDomain` lists only the entities it exposes. An entity that is not
-  listed is excluded. A listed entity with no changes carries only its name.
-- Overrides are keyed by original names:
-  - `EntityName` renames an entity.
-  - `Fields` maps an original field name to a new `Name`; `ExcludedFields`
-    hides fields.
-  - `Relations` keeps relation names on both sides. Relations are defined by
-    physical column pairs (`RefKeys`), so excluding a field does not change a
-    relation, and an entity without a reference field still joins.
-  - Only `Name` can be overridden for entities, fields, and relations.
-    `DbColumn`, raw SQL statements (`RawSqlEntity`, `RawField`), and reference
-    DB columns stay as in the `FullDomain`.
-- `MetadataProvider` resolves a request by starting from `FullDomain` and
-  applying the chosen `SubDomain`.
-- Security and permissions are out of scope for this model.
+- A domain is identified by its mode and its ID together. `main` can exist in
+  both `SqlDomains/` and `oQueryDomains/`; the folder is the mode.
+- Creating a project from a database builds two domains, SQL `main` and
+  oQuery `main`, with the same entities and relations. They are held in
+  memory and written only by Save (Ctrl+S or Files > Save). Save writes only
+  domains whose serialized content changed since the last write.
+- Legacy layouts (`domains/*.json`, `queries/`, and `{domainId}/playground/`
+  folders) are not migrated and are not read. Legacy data is deleted and
+  recreated by the user.
+- Playground files are planned to be stored per mode and domain:
+  `{mode}/{domainId}/playground/`. This is not implemented yet; playgrounds
+  still use `{domainId}/playground/`.
 
 ## Before changing code
 

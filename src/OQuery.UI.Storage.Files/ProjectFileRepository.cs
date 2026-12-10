@@ -7,17 +7,15 @@ using System.Text.Json;
 namespace OQuery.UI.Storage.Files;
 
 /// <summary>
-/// Stores each project in <c>projects/{projectId}</c>: <c>project.json</c> and one <c>domains/{domainId}.json</c>
-/// per domain. Each domain file holds its own entities and relations. Legacy files are upgraded on read:
-/// <c>domains/fulldomain.json</c> is merged into <c>main.json</c>, and a legacy <c>main.json</c> FullDomain is read as the Main domain.
+/// Stores each project in <c>projects/{projectId}</c>: <c>project.json</c>, <c>SqlDomains/{domainId}.json</c> for SQL-mode domains,
+/// and <c>oQueryDomains/{domainId}.json</c> for oQuery-mode domains. A domain is identified by its mode and ID together,
+/// so both folders may hold a domain named <c>main</c>. Files in any other layout are not read.
 /// </summary>
 public sealed class ProjectFileRepository(FilePathResolver filePathResolver) : IProjectRepository
 {
     private const string PROJECT_FILE = "project.json";
-    private const string DOMAINS_FOLDER = "domains";
-    private const string MAIN_DOMAIN_ID = "main";
-    private const string MAIN_DOMAIN_NAME = "Main";
-    private const string LEGACY_FULL_DOMAIN_NAME = "fulldomain";
+    private const string SQL_DOMAINS_FOLDER = "SqlDomains";
+    private const string OQUERY_DOMAINS_FOLDER = "oQueryDomains";
     private const string ID_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
@@ -79,36 +77,40 @@ public sealed class ProjectFileRepository(FilePathResolver filePathResolver) : I
     }
 
     public IReadOnlyList<DomainDto> GetDomains(string userSectionId, string projectId)
-    {
-        MigrateLegacyFullDomain(userSectionId, projectId);
-        var folder = DomainsFolder(userSectionId, projectId);
-        if (!Directory.Exists(folder))
-            return [];
-
-        return Directory.EnumerateFiles(folder, "*.json")
-            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-            .Select(ReadDomain)
-            .OfType<DomainDto>()
+        => ReadDomains(DomainFolder(userSectionId, projectId, DomainDto.SqlMode), DomainDto.SqlMode)
+            .Concat(ReadDomains(DomainFolder(userSectionId, projectId, DomainDto.OQueryMode), DomainDto.OQueryMode))
             .ToArray();
-    }
 
-    public DomainDto? GetDomain(string userSectionId, string projectId, string domainId)
+    public DomainDto? GetDomain(string userSectionId, string projectId, string mode, string domainId)
     {
-        var path = DomainPath(userSectionId, projectId, domainId);
-        return File.Exists(path) ? ReadDomain(path) : null;
+        var path = DomainPath(userSectionId, projectId, mode, domainId);
+        return File.Exists(path) ? ReadDomain(path, NormalizeMode(mode)) : null;
     }
 
     public void SaveDomain(string userSectionId, string projectId, DomainDto domain)
     {
         ArgumentNullException.ThrowIfNull(domain);
-        var path = DomainPath(userSectionId, projectId, domain.Id);
+        var path = DomainPath(userSectionId, projectId, domain.Mode, domain.Id);
+        var stored = new DomainDto
+        {
+            Id = domain.Id,
+            Name = domain.Name,
+            Description = domain.Description,
+            Mode = NormalizeMode(domain.Mode),
+            Entities = domain.Entities,
+            Relations = domain.Relations,
+        };
+        var json = JsonSerializer.Serialize(stored, WriteOptions);
+        // Skip the write when the file already holds identical content, so unchanged domains are not rewritten.
+        if (File.Exists(path) && File.ReadAllText(path) == json)
+            return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        WriteJson(path, domain);
+        File.WriteAllText(path, json);
     }
 
-    public bool DeleteDomain(string userSectionId, string projectId, string domainId)
+    public bool DeleteDomain(string userSectionId, string projectId, string mode, string domainId)
     {
-        var path = DomainPath(userSectionId, projectId, domainId);
+        var path = DomainPath(userSectionId, projectId, mode, domainId);
         if (!File.Exists(path))
             return false;
 
@@ -119,34 +121,25 @@ public sealed class ProjectFileRepository(FilePathResolver filePathResolver) : I
     private string ProjectFolder(string userSectionId, string projectId)
         => Path.Combine(filePathResolver.GetProjectsFolder(userSectionId), ValidFileName(projectId, "Project ID"));
 
-    private string DomainsFolder(string userSectionId, string projectId)
-        => Path.Combine(ProjectFolder(userSectionId, projectId), DOMAINS_FOLDER);
+    private string DomainFolder(string userSectionId, string projectId, string mode)
+        => Path.Combine(ProjectFolder(userSectionId, projectId),
+            NormalizeMode(mode) == DomainDto.SqlMode ? SQL_DOMAINS_FOLDER : OQUERY_DOMAINS_FOLDER);
 
-    private string DomainPath(string userSectionId, string projectId, string domainId)
+    private string DomainPath(string userSectionId, string projectId, string mode, string domainId)
+        => Path.Combine(DomainFolder(userSectionId, projectId, mode), $"{ValidFileName(domainId, "Domain ID")}.json");
+
+    private static string NormalizeMode(string? mode)
+        => string.Equals(mode, DomainDto.SqlMode, StringComparison.OrdinalIgnoreCase) ? DomainDto.SqlMode : DomainDto.OQueryMode;
+
+    private static IEnumerable<DomainDto> ReadDomains(string folder, string mode)
     {
-        var name = ValidFileName(domainId, "Domain ID");
-        if (name.Equals(LEGACY_FULL_DOMAIN_NAME, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Domain ID is reserved.", nameof(domainId));
-        return Path.Combine(DomainsFolder(userSectionId, projectId), $"{name}.json");
-    }
+        if (!Directory.Exists(folder))
+            return [];
 
-    /// <summary>
-    /// Moves a legacy <c>domains/fulldomain.json</c> into <c>main.json</c> and deletes it. A no-op once migrated.
-    /// The main file's own FullDomain wins if both exist.
-    /// </summary>
-    private void MigrateLegacyFullDomain(string userSectionId, string projectId)
-    {
-        var legacyPath = Path.Combine(DomainsFolder(userSectionId, projectId), $"{LEGACY_FULL_DOMAIN_NAME}.json");
-        if (!File.Exists(legacyPath))
-            return;
-
-        var legacy = ReadOptional<LegacyFullDomain>(legacyPath)
-            ?? throw new InvalidDataException($"Legacy full domain file '{legacyPath}' is missing.");
-        var mainPath = DomainPath(userSectionId, projectId, MAIN_DOMAIN_ID);
-        var main = ReadOptional<StoredDomainFile>(mainPath) ?? new StoredDomainFile { Id = MAIN_DOMAIN_ID, Name = MAIN_DOMAIN_NAME };
-        main.FullDomain ??= legacy;
-        WriteJson(mainPath, main);
-        File.Delete(legacyPath);
+        return Directory.EnumerateFiles(folder, "*.json")
+            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+            .Select(path => ReadDomain(path, mode))
+            .ToArray();
     }
 
     private static string ValidFileName(string value, string label)
@@ -177,26 +170,15 @@ public sealed class ProjectFileRepository(FilePathResolver filePathResolver) : I
         return new DateTimeOffset(newest, TimeSpan.Zero);
     }
 
-    private static DomainDto? ReadDomain(string path)
+    /// <summary>The folder decides the mode, so a domain's file name and location always agree with its mode.</summary>
+    private static DomainDto ReadDomain(string path, string mode)
     {
-        var file = ReadOptional<StoredDomainFile>(path)
+        var domain = ReadOptional<DomainDto>(path)
             ?? throw new InvalidDataException($"Domain file '{path}' is missing.");
-        if (string.IsNullOrWhiteSpace(file.Id))
-            file.Id = Path.GetFileNameWithoutExtension(path);
-
-        var legacy = file.FullDomain;
-        // Legacy sub-domain files only reference FullDomain entities by name. They stay on disk but are not loaded.
-        if (legacy is null && file.Entities.Any(entity => entity.Name is null))
-            return null;
-
-        return new DomainDto
-        {
-            Id = file.Id,
-            Name = file.Name,
-            Description = file.Description,
-            Entities = legacy?.Entities ?? file.Entities,
-            Relations = legacy?.Relations ?? file.Relations,
-        };
+        if (string.IsNullOrWhiteSpace(domain.Id))
+            domain.Id = Path.GetFileNameWithoutExtension(path);
+        domain.Mode = mode;
+        return domain;
     }
 
     private static T? ReadOptional<T>(string path) where T : class
@@ -210,20 +192,4 @@ public sealed class ProjectFileRepository(FilePathResolver filePathResolver) : I
     private static void WriteJson<T>(string path, T value)
         => File.WriteAllText(path, JsonSerializer.Serialize(value, WriteOptions));
 
-    /// <summary>A domain file. <see cref="FullDomain"/> is only present in files written before domains owned their metadata.</summary>
-    private sealed class StoredDomainFile
-    {
-        public string Id { get; set; } = "";
-        public string Name { get; set; } = "";
-        public string Description { get; set; } = "";
-        public List<EntityDto> Entities { get; set; } = [];
-        public List<RelationDto> Relations { get; set; } = [];
-        public LegacyFullDomain? FullDomain { get; set; }
-    }
-
-    private sealed class LegacyFullDomain
-    {
-        public List<EntityDto> Entities { get; set; } = [];
-        public List<RelationDto> Relations { get; set; } = [];
-    }
 }

@@ -71,7 +71,12 @@ public sealed class ProjectService(
         if (schema.Tables.Count == 0 && schema.Views.Count == 0)
             throw new InvalidOperationException("The connected database has no tables or views to build a domain from.");
 
-        var mainDomain = BuildMainDomain(schema);
+        var schemaDomain = BuildMainDomain(schema);
+        var mainDomains = new[]
+        {
+            WithMode(schemaDomain, DomainDto.SqlMode),
+            WithMode(schemaDomain, DomainDto.OQueryMode),
+        };
         var project = new ProjectFileDto(repository.CreateId(SectionId()), name, description, string.Empty)
         {
             Connection = new ProjectConnectionDto(provider, connectionStringProtector.Protect(connectionString)),
@@ -79,7 +84,8 @@ public sealed class ProjectService(
         try
         {
             repository.Save(SectionId(), project);
-            repository.SaveDomain(SectionId(), project.Id, mainDomain);
+            foreach (var domain in mainDomains)
+                repository.SaveDomain(SectionId(), project.Id, domain);
             databaseService.Connect(provider, connectionString);
         }
         catch
@@ -199,11 +205,13 @@ public sealed class ProjectService(
             .ToArray();
     }
 
-    public DomainDto GetDomain(string projectId, string domainId)
+    public DomainDto GetDomain(string projectId, string domainId) => GetDomain(projectId, DomainDto.OQueryMode, domainId);
+
+    public DomainDto GetDomain(string projectId, string mode, string domainId)
     {
         RequireProject(projectId);
-        return repository.GetDomain(SectionId(), projectId, RequireId(domainId, "Domain"))
-            ?? throw new KeyNotFoundException($"Domain '{domainId}' was not found.");
+        return repository.GetDomain(SectionId(), projectId, NormalizeMode(mode), RequireId(domainId, "Domain"))
+            ?? throw new KeyNotFoundException($"Domain '{domainId}' was not found in {mode} mode.");
     }
 
     public DomainDto CreateDomain(string projectId, DomainDto domain)
@@ -218,21 +226,27 @@ public sealed class ProjectService(
     }
 
     public DomainDto UpdateDomain(string projectId, string domainId, DomainDto domain)
+        => UpdateDomain(projectId, domain.Mode, domainId, domain);
+
+    /// <summary>The mode is part of the domain's identity, so an update keeps the mode from the route.</summary>
+    public DomainDto UpdateDomain(string projectId, string mode, string domainId, DomainDto domain)
     {
         ArgumentNullException.ThrowIfNull(domain);
-        var existing = GetDomain(projectId, domainId);
-        var normalized = Normalize(domain, existing.Id);
+        var existing = GetDomain(projectId, mode, domainId);
+        var normalized = Normalize(WithMode(domain, existing.Mode), existing.Id);
         EnsureDomainNameAvailable(projectId, normalized, currentId: existing.Id);
         ResolveEngineMetadata(normalized);
         repository.SaveDomain(SectionId(), projectId, normalized);
         return normalized;
     }
 
-    public void DeleteDomain(string projectId, string domainId)
+    public void DeleteDomain(string projectId, string domainId) => DeleteDomain(projectId, DomainDto.OQueryMode, domainId);
+
+    public void DeleteDomain(string projectId, string mode, string domainId)
     {
         RequireProject(projectId);
-        if (!repository.DeleteDomain(SectionId(), projectId, RequireId(domainId, "Domain")))
-            throw new KeyNotFoundException($"Domain '{domainId}' was not found.");
+        if (!repository.DeleteDomain(SectionId(), projectId, NormalizeMode(mode), RequireId(domainId, "Domain")))
+            throw new KeyNotFoundException($"Domain '{domainId}' was not found in {mode} mode.");
     }
 
     public IReadOnlyList<OQuery.Entity> ResolveMetadata(string projectId, string domainId)
@@ -414,6 +428,17 @@ public sealed class ProjectService(
             ? project
             : project with { Connection = project.Connection with { EncryptedConnectionString = string.Empty } };
 
+    private static DomainDto WithMode(DomainDto domain, string mode)
+        => new()
+        {
+            Id = domain.Id,
+            Name = domain.Name,
+            Description = domain.Description,
+            Mode = mode,
+            Entities = domain.Entities,
+            Relations = domain.Relations,
+        };
+
     private static DomainDto Normalize(DomainDto domain, string id)
     {
         var mode = NormalizeMode(domain.Mode);
@@ -446,10 +471,12 @@ public sealed class ProjectService(
             ProjectMetadataResolver.Resolve(domain);
     }
 
+    /// <summary>Names are unique within a mode, so SQL and oQuery domains may share a name.</summary>
     private void EnsureDomainNameAvailable(string projectId, DomainDto domain, string? currentId)
     {
         if (repository.GetDomains(SectionId(), projectId).Any(existing =>
-            !existing.Id.Equals(currentId, StringComparison.OrdinalIgnoreCase)
+            existing.Mode == domain.Mode
+            && !existing.Id.Equals(currentId, StringComparison.OrdinalIgnoreCase)
             && existing.Name.Equals(domain.Name, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException($"A domain named '{domain.Name}' already exists.");
     }

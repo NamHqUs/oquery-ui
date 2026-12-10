@@ -198,6 +198,7 @@ class FakeEditor {
 
   readonly viewZones: { afterLineNumber: number; domNode: HTMLElement; heightInPx?: number }[] = [];
   readonly laidOutZones: string[] = [];
+  readonly removedZones: string[] = [];
 
   changeViewZones<T>(callback: (accessor: { addZone: (zone: { afterLineNumber: number; domNode: HTMLElement; heightInPx?: number }) => string; removeZone: (id: string) => void; layoutZone: (id: string) => void }) => T): T {
     return callback({
@@ -205,16 +206,21 @@ class FakeEditor {
         this.viewZones.push(zone);
         return `zone-${++this.zoneCount}`;
       },
-      removeZone: () => undefined,
+      removeZone: (id) => this.removedZones.push(id),
       layoutZone: (id) => this.laidOutZones.push(id),
     });
   }
 
   readonly decorations: { range: Range; options: { firstLineDecorationClassName?: string } }[] = [];
   createDecorationsCollection() {
+    let own: { range: Range; options: { firstLineDecorationClassName?: string } }[] = [];
     return {
-      set: (decorations: typeof this.decorations) => { this.decorations.splice(0, this.decorations.length, ...decorations); },
-      clear: () => { this.decorations.length = 0; },
+      set: (decorations: typeof this.decorations) => {
+        own = [...decorations];
+        this.decorations.splice(0, this.decorations.length, ...decorations);
+      },
+      clear: () => { own = []; this.decorations.length = 0; },
+      getRanges: () => own.map((decoration) => decoration.range),
     };
   }
 
@@ -242,6 +248,16 @@ class FakeEditor {
   markerWidgetCloseCount = 0;
 
   private readonly mouseDownListeners = new Set<(event: unknown) => void>();
+
+  readonly commands = new Map<number, () => void>();
+
+  addCommand(keybinding: number, handler: () => void) {
+    this.commands.set(keybinding, handler);
+  }
+
+  emitCommand(keybinding: number) {
+    this.commands.get(keybinding)?.();
+  }
 
   onMouseDown(listener: (event: unknown) => void) {
     this.mouseDownListeners.add(listener);
@@ -281,9 +297,13 @@ export const editor = {
     model.markers = markers;
   },
   MouseTargetType: { GUTTER_GLYPH_MARGIN: 2, GUTTER_LINE_DECORATIONS: 4 },
+  TrackedRangeStickiness: { NeverGrowsWhenTypingAtEdges: 1 },
   ContentWidgetPositionPreference: { EXACT: 0 },
   EndOfLineSequence: { LF: 0, CRLF: 1 },
 };
+
+export const KeyMod = { CtrlCmd: 2048, Alt: 512 };
+export const KeyCode = { Enter: 3 };
 
 export const languages = {
   register: () => undefined,
