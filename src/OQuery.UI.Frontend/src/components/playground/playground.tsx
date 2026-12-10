@@ -517,6 +517,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const savedPlaygrounds = useSelector((state: RootState) => state.playground.saved);
   const saveStatus = useSelector((state: RootState) => state.playground.saveStatus);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
+  // The text of the editor that is shown: the SQL buffer in SQL mode, otherwise the oQuery buffer.
+  const activeText = sqlMode ? activeTab.sqlText ?? "" : activeTab.text;
   // Each SQL run shows under its own statement, so only the active tab's runs are passed to the editor.
   const activeSqlRuns = useMemo(() => sqlRuns.filter((run) => run.tabId === activeTab.id), [sqlRuns, activeTab.id]);
   const isDirty = snapshotOf(tabs, playgroundName) !== baseline;
@@ -760,7 +762,14 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     if (panel === "saved" && projectId && domainId) dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
   };
 
-  const updateTabText = (id: string, text: string) => setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, text } : tab)));
+  const updateTabText = (id: string, text: string, sql: boolean) => setTabs((current) => current.map((tab) => (
+    tab.id !== id ? tab : sql ? { ...tab, sqlText: text } : { ...tab, text }
+  )));
+  // Programmatic editor writes do not fire onTextChange, so they must also be recorded in the active tab's buffer for the current mode.
+  const writeEditorText = (text: string) => {
+    editorRef.current?.setText(text);
+    updateTabText(activeTab.id, text, sqlMode);
+  };
   const renameTab = (id: string, title: string) => setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, title } : tab)));
   // Results stay until the user clears them, so opening or switching tabs never wipes a grid.
   const selectTab = (id: string) => {
@@ -790,7 +799,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
-    const text = editorRef.current?.getText() ?? activeTab.text;
+    const text = editorRef.current?.getText() ?? activeText;
     const request = dispatch(runQueryText({ text, context: contextName, projectId, domainId }));
     inlineRequests.current.set(contextName, request);
     request.then((action) => settleRun(action, text, contextName));
@@ -827,7 +836,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const runSql = async (sqlText?: string, anchorLine?: number, replacesRunIds: number[] = []) => {
     const editor = editorRef.current;
     const caretLine = editor?.getCursorLine() ?? 1;
-    const statement = sqlText ?? sqlStatementAtLine(editor?.getText() ?? activeTab.text, caretLine);
+    const statement = sqlText ?? sqlStatementAtLine(editor?.getText() ?? activeText, caretLine);
     if (!statement) {
       notify("Write a SQL statement to run.", "error");
       return;
@@ -855,7 +864,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify("Choose a project and an active domain before running a query.", "error");
       return;
     }
-    const text = selectedText ?? editorRef.current?.getText() ?? activeTab.text;
+    const text = selectedText ?? editorRef.current?.getText() ?? activeText;
     const request = dispatch(runQueryText({ text, projectId, domainId, inlineContext, selected: asSelection }));
     inlineRequests.current.set(inlineContext ?? "__entry__", request);
     request.then((action) => {
@@ -870,7 +879,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const editor = editorRef.current;
     if (!editor) return;
     const entityBlock = `${entityName}:`;
-    editor.setText(insertLineAtCaretStatement(editor.getText(), editor.getCursorLine(), entityBlock));
+    writeEditorText(insertLineAtCaretStatement(editor.getText(), editor.getCursorLine(), entityBlock));
     // The block is a whole context, not a selection, so its grid keeps reference lookups and column colors.
     runEntry(entityBlock, undefined, false);
   };
@@ -884,7 +893,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     const statement = `SELECT * FROM ${table};`;
     const existing = editor.getText().trimEnd();
     const text = existing ? `${existing}\n\n${statement}` : statement;
-    editor.setText(text);
+    writeEditorText(text);
     // The statement is a single line at the end of the text, so its last line is the text's last line.
     void runSql(statement, text.split("\n").length);
   };
@@ -940,7 +949,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       runInlineContextFromText(contextName, view);
       return;
     }
-    const text = inlineResults[contextName]?.sqlSource?.text ?? activeTab.text;
+    const text = inlineResults[contextName]?.sqlSource?.text ?? activeText;
     const request = dispatch(requeryInlineResult({ contextName, text, projectId, domainId, statement, view, structure }));
     inlineRequests.current.set(contextName, request);
     request.then((action) => {
@@ -955,7 +964,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     if (hasInlineChanges(contextName) && !(await confirmDiscardGridChanges())) return;
     clearInlineChanges(contextName);
     const selectedText = inlineResults[contextName]?.selectedQueryText;
-    const text = selectedText ?? editorRef.current?.getText() ?? activeTab.text;
+    const text = selectedText ?? editorRef.current?.getText() ?? activeText;
     const request = dispatch(runQueryText({ text, context: contextName, projectId, domainId, page: view.page, pageSize: view.pageSize, selected: selectedText !== undefined }));
     inlineRequests.current.set(contextName, request);
     request.then((action) => {
@@ -1372,13 +1381,13 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       </div>
       <div className="playground-editor-host">
         <OQueryEditor
-          key={activeTab.id}
+          key={`${activeTab.id}-${sqlMode ? "sql" : "oquery"}`}
           ref={editorRef}
           oquery
           sql={sqlMode}
           autoHeight
-          initialText={activeTab.text}
-          onTextChange={(text) => updateTabText(activeTab.id, text)}
+          initialText={activeText}
+          onTextChange={(text) => updateTabText(activeTab.id, text, sqlMode)}
           domain={{ id: domainId, name: domainId, entities: metadata, relations: metadataRelations }}
           functionDefinitions={functionDefinitions}
           operators={filterOperators}
@@ -1437,7 +1446,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         mode={sqlMode ? "sql" : "oquery"}
         entities={metadata}
         getEditorText={() => editorRef.current?.getText() ?? ""}
-        onStatement={(statement) => editorRef.current?.setText(statement)}
+        onStatement={writeEditorText}
       />
     </div>
         </div>

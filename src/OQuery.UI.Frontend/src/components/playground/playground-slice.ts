@@ -47,7 +47,9 @@ export const deletePlayground = createAsyncThunk(
 
 export const INLINE_PAGE_SIZE = 10;
 
-export type PlaygroundEditorTab = { id: string; title: string; text: string };
+// `text` is the oQuery editor buffer and `sqlText` the SQL editor buffer. Each mode keeps its own in-memory text, so
+// switching modes shows what was being edited there. Only `text` is saved to the server.
+export type PlaygroundEditorTab = { id: string; title: string; text: string; sqlText?: string };
 
 // The editor state of the open playground. It lives in the store so leaving the playground page (for example for
 // Custom functions) and coming back restores the same tabs, saved selection, and unsaved edits.

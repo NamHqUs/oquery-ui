@@ -79,6 +79,9 @@ The two modes differ only in Metadata and Playground:
 - **Metadata, SQL**: the schema diagram and the Data Sources explorer. Entity Definition shows read-only DbTable
   details (columns, types, keys, and foreign keys) instead of the entity editor. Relations are shown without names.
 - **Playground, oQuery**: unchanged.
+- **Playground text per mode**: each playground tab keeps a separate oQuery text and SQL text in memory. Switching the
+  mode shows the text last edited in that mode. The SQL text is kept for the current session only and is not saved to the
+  server, while the oQuery text is saved as before.
 - **Playground, SQL**: the entity list is labeled **Tables**. The editor uses SQL syntax highlighting, and its
   suggestions come from the SQL domain's tables and columns (`sql-completions.ts`).
   - **Run / Alt+Enter** runs one statement: the selected text, or otherwise the statement under the caret
