@@ -34,8 +34,8 @@
 .metadata-diagram-mode-content > .database-diagram { position: relative; z-index: 2; grid-column: 1; grid-row: 1; min-height: 0; }
 .metadata-diagram-mode-content > .panel-splitter.horizontal { position: relative; top: auto; right: auto; bottom: auto; left: auto; z-index: 5; grid-column: 1; grid-row: 2; width: auto; height: 8px; }
 .metadata-diagram-mode-content > .panel-splitter.horizontal .panel-splitter-handle { top: 0; }
-.metadata-diagram-mode-content > .metadata-diagram-editor { display: flex; grid-column: 1; grid-row: 3; min-height: 0; flex-direction: column; overflow: visible; background: linear-gradient(160deg, #171923, #11141c); }
-.metadata-diagram-editor .metadata-editor-heading { flex: 0 0 auto; align-items: center; min-height: 52px; margin: 0; padding: 0px 16px; border: 0; border-top: 2px solid #354a49; border-radius: 0; background: linear-gradient(105deg, #163d43a6, #121f25a6); }
+.metadata-diagram-mode-content > .metadata-diagram-editor { display: flex; grid-column: 1; grid-row: 3; min-height: 0; flex-direction: column; overflow: visible; background: linear-gradient(160deg, #11151d, #0d1017); }
+.metadata-diagram-editor .metadata-editor-heading { flex: 0 0 auto; align-items: center; min-height: 42px; margin: 0; padding: 0 16px; border: 0; border-top: 1px solid #252b38; border-radius: 0; background: #1b202b; }
 .metadata-diagram-editor .metadata-editor-heading .table-details-title,
 .metadata-diagram-editor .metadata-editor-heading .metadata-editor-heading-title { display: flex; align-items: center; min-width: 0; gap: 8px; }
 .metadata-diagram-editor .metadata-editor-heading .table-details-title h3 { margin: 0; line-height: 1; color: #f0edfb; font-size: 16px; letter-spacing: -.2px; }

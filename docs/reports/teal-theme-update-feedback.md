@@ -11,6 +11,8 @@
 - Step 2 entity rows use a transparent surface with only a bottom border; field chips are
   transparent, with dark neutral backgrounds on editable field-name and relation inputs.
   Entity-name inputs remain transparent.
+- Metadata and Entity Definition header bars use shorter heights and dark neutral
+  backgrounds instead of teal; the Entity Definition content is darker than its header.
 - Updated the OQuery keyword highlight color and related theme documentation.
 - Updated the expected editor-highlight color in its focused test.
 
