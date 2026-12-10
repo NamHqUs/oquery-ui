@@ -11,10 +11,10 @@ export type SqlMonacoEditorProps = {
   tables: SqlSuggestionTable[];
   onTextChange: (text: string) => void;
   // Receives the text to run: the selection when one exists, otherwise the statement under the caret or the clicked glyph.
-  // `anchorLine` is the last line of that statement, where its result is shown.
-  onExecuteSql?: (sqlText: string, anchorLine: number) => void;
-  // The latest run. Its result is shown in a view zone under `anchorLine` while the editor is mounted.
-  sqlRun?: SqlRunState;
+  // `anchorLine` is the statement's last line, where its result is shown. `replacesRunIds` are the results already shown at that line.
+  onExecuteSql?: (sqlText: string, anchorLine: number, replacesRunIds: number[]) => void;
+  // The runs to show. Each run is a view zone under its own statement while the editor is mounted.
+  sqlRuns?: SqlRunState[];
   disabled?: boolean;
   autoHeight?: boolean;
   fontSize?: number;
@@ -24,6 +24,15 @@ export type SqlMonacoEditorProps = {
 // Monaco providers are global, so the SQL provider dispatches to the editor that owns the model URI.
 const tablesByUri = new Map<string, () => SqlSuggestionTable[]>();
 let providerRegistered = false;
+
+// One result zone: the run it shows, the decoration that anchors it to its statement's last line, and its React root.
+type ResultEntry = {
+  run: SqlRunState;
+  anchor: monaco.editor.IEditorDecorationsCollection;
+  node: HTMLDivElement;
+  root: Root;
+  zoneId: string | null;
+};
 
 // The first non-blank line of each statement carries its Run glyph. Comment-only spans get none.
 // `endLineNumber` is the line of the statement's last non-blank character, where its inline result is shown.
@@ -161,19 +170,30 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
       const anchorLine = span ? model.getPositionAt(span.start + span.text.trimEnd().length).lineNumber : lineNumber;
       return { span, anchorLine };
     };
+    // Results already shown under the same statement line are superseded by a new run there.
+    const executeAt = (sqlText: string, anchorLine: number) => {
+      const replacesRunIds = [...results]
+        .filter(([, entry]) => entry.anchor.getRanges()[0]?.endLineNumber === anchorLine)
+        .map(([runId]) => runId);
+      latestRef.current.onExecuteSql?.(sqlText, anchorLine, replacesRunIds);
+    };
     const runSelectionOrStatement = () => {
       const selection = editor.getSelection();
       if (selection && !selection.isEmpty()) {
-        latestRef.current.onExecuteSql?.(model.getValueInRange(selection), selection.endLineNumber);
+        executeAt(model.getValueInRange(selection), selection.endLineNumber);
         return;
       }
       const { span, anchorLine } = caretStatement();
-      latestRef.current.onExecuteSql?.(span?.text.trim() ?? "", anchorLine);
+      executeAt(span?.text.trim() ?? "", anchorLine);
     };
-    // Ctrl+Enter does not run. It moves the caret to the line directly under the shown result, like OQuery mode.
+    // Ctrl+Enter does not run. It moves the caret to the line directly under the nearest result, like OQuery mode.
     const moveBelowResult = () => {
-      const run = latestRef.current.sqlRun;
-      const anchor = run && run.status !== "idle" ? anchorDecoration.getRanges()[0]?.endLineNumber : undefined;
+      const caretLine = editor.getPosition()?.lineNumber ?? 1;
+      const anchors = [...results.values()]
+        .map((entry) => entry.anchor.getRanges()[0]?.endLineNumber)
+        .filter((line): line is number => line !== undefined);
+      const below = anchors.filter((line) => line >= caretLine).sort((a, b) => a - b)[0];
+      const anchor = below ?? anchors.sort((a, b) => b - a)[0];
       if (anchor === undefined) return;
       const lineCount = model.getLineCount();
       const targetLine = anchor + 1;

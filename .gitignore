@@ -11,6 +11,10 @@
 **/node_modules/
 **/dist/
 
+# Python bytecode (the AI assistant service)
+__pycache__/
+*.pyc
+
 # Local configuration and logs
 **/.*
 **/.*/**

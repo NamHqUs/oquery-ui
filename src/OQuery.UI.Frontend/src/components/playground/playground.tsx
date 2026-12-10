@@ -494,7 +494,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [notice, setNotice] = useState<Notice | null>(null);
   // An update that would change several rows waits here until the user confirms it.
   const [pendingUpdate, setPendingUpdate] = useState<{ text: string; reasons: string[]; contextName?: string } | null>(null);
-  const [sqlRun, setSqlRun] = useState<SqlRunState>({ status: "idle", statement: "" });
+  const [sqlRuns, setSqlRuns] = useState<SqlRunState[]>([]);
   const sqlRunSequence = useRef(0);
   const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -517,6 +517,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const savedPlaygrounds = useSelector((state: RootState) => state.playground.saved);
   const saveStatus = useSelector((state: RootState) => state.playground.saveStatus);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
+  // Each SQL run shows under its own statement, so only the active tab's runs are passed to the editor.
+  const activeSqlRuns = useMemo(() => sqlRuns.filter((run) => run.tabId === activeTab.id), [sqlRuns, activeTab.id]);
   const isDirty = snapshotOf(tabs, playgroundName) !== baseline;
   const suggestionData = useMemo(() => getOQuerySuggestionData(metadata, metadataRelations), [metadata, metadataRelations]);
 
@@ -820,9 +822,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       .then((action) => settleRun(action, pending.text, pending.contextName));
   };
   // SQL mode runs one statement: the given text, or the statement under the caret. The server uses the current database, so no project or domain is needed.
-  // Only the latest run may update the result, so a slow earlier run cannot overwrite a newer result.
+  // Every run keeps its own result under its statement. `replacesRunIds` are the earlier results at the same statement, which this run supersedes.
   // `anchorLine` is the statement's last line, where the result is shown inline; it defaults to the caret's statement.
-  const runSql = async (sqlText?: string, anchorLine?: number) => {
+  const runSql = async (sqlText?: string, anchorLine?: number, replacesRunIds: number[] = []) => {
     const editor = editorRef.current;
     const caretLine = editor?.getCursorLine() ?? 1;
     const statement = sqlText ?? sqlStatementAtLine(editor?.getText() ?? activeTab.text, caretLine);
@@ -830,15 +832,17 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       notify("Write a SQL statement to run.", "error");
       return;
     }
-    const sequence = ++sqlRunSequence.current;
+    const runId = ++sqlRunSequence.current;
     const tabId = activeTab.id;
     const line = anchorLine ?? caretLine;
-    setSqlRun({ status: "running", statement, tabId, runId: sequence, anchorLine: line });
+    const superseded = new Set(replacesRunIds);
+    const updateRun = (change: Partial<SqlRunState>) => setSqlRuns((prev) => prev.map((run) => (run.runId === runId ? { ...run, ...change } : run)));
+    setSqlRuns((prev) => [...prev.filter((run) => !superseded.has(run.runId)), { status: "running", statement, tabId, runId, anchorLine: line }]);
     try {
       const result = await runSqlText(statement);
-      if (sequence === sqlRunSequence.current) setSqlRun({ status: "succeeded", statement, result, tabId, runId: sequence, anchorLine: line });
+      updateRun({ status: "succeeded", result });
     } catch (error) {
-      if (sequence === sqlRunSequence.current) setSqlRun({ status: "failed", statement, error: error instanceof Error ? error.message : String(error), tabId, runId: sequence, anchorLine: line });
+      updateRun({ status: "failed", error: error instanceof Error ? error.message : String(error) });
     }
   };
   // `asSelection` marks the run as selected text, which disables reference lookups on its grid. It defaults to whether text was passed.
@@ -1380,8 +1384,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           gutterWidth={2}
           fontSize={13}
           onExecuteQuery={() => runEntry()}
-          onExecuteSql={(text, anchorLine) => void runSql(text, anchorLine)}
-          sqlRun={sqlMode && sqlRun.tabId === activeTab.id ? sqlRun : undefined}
+          onExecuteSql={(text, anchorLine, replacesRunIds) => void runSql(text, anchorLine, replacesRunIds)}
+          sqlRuns={sqlMode ? activeSqlRuns : undefined}
           onExecuteContext={runContext}
           onReloadInlineResult={reloadInlineResult}
           onExecuteSelectedText={(text, contextName) => runEntry(text, contextName)}

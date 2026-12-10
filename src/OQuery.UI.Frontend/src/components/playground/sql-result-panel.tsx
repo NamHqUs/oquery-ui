@@ -2,19 +2,18 @@ import type { SqlQueryResultJson } from "../../services/dynamic-query-service";
 import "./sql-result-panel.css";
 
 export type SqlRunState = {
-  status: "idle" | "running" | "succeeded" | "failed";
+  status: "running" | "succeeded" | "failed";
   statement: string;
   result?: SqlQueryResultJson;
   error?: string;
-  // The tab that ran the statement, the run's sequence number, and the statement's last line, where its result is shown.
-  tabId?: string;
-  runId?: number;
-  anchorLine?: number;
+  // The tab that ran the statement, the run's unique id, and the statement's last line, where its result is shown.
+  tabId: string;
+  runId: number;
+  anchorLine: number;
 };
 
 /** Plain result grid for SQL mode. It shows raw cell values only: no lookups, filters, sorts, or paging. */
 export default function SqlResultPanel({ run }: { run: SqlRunState }) {
-  if (run.status === "idle") return null;
   if (run.status === "running") return <section className="sql-result-panel" aria-label="SQL result"><p className="sql-result-message">Running...</p></section>;
   if (run.status === "failed") return <section className="sql-result-panel" aria-label="SQL result"><p className="sql-result-message sql-result-error" role="alert">{run.error}</p></section>;
 

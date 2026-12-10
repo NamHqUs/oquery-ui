@@ -1,8 +1,9 @@
 # Playground AI assistant
 
-Status: implementation in progress. The assistant replaces the mock reply
-adapter in the playground with a real LangGraph service that helps the user
-write an OQuery statement or a SQL statement.
+Status: implemented. The assistant replaces the mock reply adapter in the
+playground with a LangGraph service that helps the user write an OQuery
+statement or a SQL statement. Verified with unit tests and a live call to
+local Ollama.
 
 ## Goals
 
@@ -19,7 +20,7 @@ write an OQuery statement or a SQL statement.
 ```text
 Playground (React)                     OQuery.UI.AI (Python, FastAPI + LangGraph)
 copilot-thread.tsx                     POST /assistant/chat
-  -> langgraph-chat-adapter.ts  ---->  graph: prepare -> generate -> END
+  -> langgraph-chat-adapter.ts  ---->  build_system_prompt, then graph: generate -> END
      builds request context            generate streams LLM tokens
      (schema, sample rows, editor)  <-- text/plain token stream
   -> onStatement(code) on finish       LLM: Ollama (default) or any OpenAI-compatible endpoint
@@ -45,12 +46,12 @@ per table.
 
 ### Graph
 
-`StateGraph` with two nodes:
+`StateGraph` with one node. The endpoint builds the system prompt
+(`build_system_prompt` in `app/prompts.py`) from mode, schema, sample rows, and
+editor text before the graph runs. The OQuery syntax rules come from a short
+reference embedded in the prompt.
 
-1. `prepare` builds the system prompt from mode, schema, sample rows, and
-   editor text. The OQuery syntax rules come from a short reference embedded
-   in the prompt.
-2. `generate` calls the chat model. The service streams its tokens with
+1. `generate` calls the chat model. The service streams its tokens with
    `graph.astream(..., stream_mode="messages")` and emits only the `generate`
    node's tokens.
 
@@ -77,8 +78,8 @@ development machine. Set `AI_LLM_BASE_URL` to change it.
 
 Auto-replace: when the stream ends and the reply has a code block, the adapter
 calls `onStatement`, and the playground calls `editorRef.current.setText`.
-A reply without a code block changes nothing. The previous editor text is
-still available through the editor's undo stack.
+A reply without a code block changes nothing. The assistant does not keep the
+replaced text, so the user should copy anything they want to keep first.
 
 ## Trade-offs
 
