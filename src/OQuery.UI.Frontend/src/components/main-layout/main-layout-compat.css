@@ -723,7 +723,7 @@
   box-sizing: border-box;
   width: calc(100% - 10px);
   height: 32px;
-  padding: 0 14px 0 10px;
+  padding: 0 4px 0 10px;
   border: 1px solid #252b38;
   border-radius: 4px;
   color: #8993a5;
@@ -762,6 +762,12 @@
 .playground-search-clear:hover {
   color: #e9edf4;
   background: #252b38;
+}
+
+.playground-search-clear svg {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
 }
 
 .playground-entities .playground-tabs {

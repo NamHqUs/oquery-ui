@@ -351,9 +351,12 @@ internal sealed class DynamicQueryServiceTests
         public void Delete(string projectId) => throw new NotSupportedException();
         public IReadOnlyList<DomainNameDto> GetDomainNames(string projectId) => throw new NotSupportedException();
         public DomainDto GetDomain(string projectId, string domainId) => throw new NotSupportedException();
+        public DomainDto GetDomain(string projectId, string mode, string domainId) => throw new NotSupportedException();
         public DomainDto CreateDomain(string projectId, DomainDto domain) => throw new NotSupportedException();
         public DomainDto UpdateDomain(string projectId, string domainId, DomainDto domain) => throw new NotSupportedException();
+        public DomainDto UpdateDomain(string projectId, string mode, string domainId, DomainDto domain) => throw new NotSupportedException();
         public void DeleteDomain(string projectId, string domainId) => throw new NotSupportedException();
+        public void DeleteDomain(string projectId, string mode, string domainId) => throw new NotSupportedException();
     }
 
     private sealed class FakeFunctionDefinitionService : IFunctionDefinitionService

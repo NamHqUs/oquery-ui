@@ -408,6 +408,7 @@ internal sealed class ResultGridServiceTests
     private sealed class FakeProjectService(DomainDto domain) : IProjectService
     {
         public DomainDto GetDomain(string projectId, string domainId) => domain;
+        public DomainDto GetDomain(string projectId, string mode, string domainId) => throw new NotSupportedException();
         public IReadOnlyList<OQuery.Entity> ResolveMetadata(string projectId, string domainId) => ProjectMetadataResolver.Resolve(domain);
         public IReadOnlyList<ProjectFileDto> GetAll() => [];
         public ProjectDto GetById(string projectId) => throw new NotSupportedException();
@@ -420,7 +421,9 @@ internal sealed class ResultGridServiceTests
         public IReadOnlyList<DomainNameDto> GetDomainNames(string projectId) => [];
         public DomainDto CreateDomain(string projectId, DomainDto domain) => throw new NotSupportedException();
         public DomainDto UpdateDomain(string projectId, string domainId, DomainDto domain) => throw new NotSupportedException();
+        public DomainDto UpdateDomain(string projectId, string mode, string domainId, DomainDto domain) => throw new NotSupportedException();
         public void DeleteDomain(string projectId, string domainId) => throw new NotSupportedException();
+        public void DeleteDomain(string projectId, string mode, string domainId) => throw new NotSupportedException();
     }
 
     private sealed class FakeDatabaseService : IDatabaseService

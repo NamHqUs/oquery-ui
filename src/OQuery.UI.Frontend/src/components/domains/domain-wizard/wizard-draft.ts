@@ -1,7 +1,7 @@
 import { isSameSchema, type DomainRelation, type MetadataEntity } from "../domain-model";
 import type { DomainGraph } from "../domain-draft-slice";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
-import { findEntityNameProblem, findRelationProblem, toAbstractDataType } from "../entity-definition/types";
+import { findEntityNameProblem, findRelationProblem, isUserDefinedDatabaseType, pluralize, singularize, toAbstractDataType } from "../entity-definition/types";
 
 export type DatabaseRelationship = {
   name: string;
@@ -16,6 +16,56 @@ export type RelationNames = { lookup: string; collection: string };
 
 export const tableKey = (schema: string | null | undefined, table: string) => `${schema ?? ""}.${table}`;
 export const tableKeyOf = (table: DatabaseTableOption) => tableKey(table.schema, table.name);
+
+// A table keeps its name unless another table has the same name (case-insensitive). Those tables all get a schema
+// prefix, so dbo.Orders and sa.Orders become dbo_Orders and sa_Orders instead of clashing.
+export function defaultEntityNames(tables: DatabaseTableOption[]): Map<string, string> {
+  const counts = new Map<string, number>();
+  for (const table of tables) {
+    const name = table.name.toLowerCase();
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return new Map(tables.map(table => [
+    tableKeyOf(table),
+    (counts.get(table.name.toLowerCase()) ?? 0) > 1 && table.schema ? `${table.schema}_${table.name}` : table.name,
+  ]));
+}
+
+// A dot means relation navigation in queries, so a view column such as "Name.First" becomes the field "Name_First".
+export const defaultFieldName = (columnName: string) => columnName.replace(/\./g, "_");
+
+// Mirrors the server's naming: the lookup lives on the foreign-key table and the collection on the referenced table.
+// A name already used on its entity gets the foreign-key columns appended, so SalesOrderHeader.BillToAddressID and
+// ShipToAddressID do not both become "Address".
+export function defaultRelationNames(
+  relationships: DatabaseRelationship[],
+  keyOf: (relation: DatabaseRelationship) => string,
+): Map<string, RelationNames> {
+  const lookupOf = (relation: DatabaseRelationship) => singularize(relation.targetTable);
+  const collectionOf = (relation: DatabaseRelationship) => pluralize(relation.sourceTable);
+  const lookupOwner = (relation: DatabaseRelationship) => tableKey(relation.sourceSchema, relation.sourceTable);
+  const collectionOwner = (relation: DatabaseRelationship) => tableKey(relation.targetSchema, relation.targetTable);
+  const usage = (owner: string, name: string) => `${owner}|${name.toLowerCase()}`;
+
+  const uses = new Map<string, number>();
+  for (const relation of relationships) {
+    for (const key of [usage(lookupOwner(relation), lookupOf(relation)), usage(collectionOwner(relation), collectionOf(relation))]) {
+      uses.set(key, (uses.get(key) ?? 0) + 1);
+    }
+  }
+
+  const names = new Map<string, RelationNames>();
+  for (const relation of relationships) {
+    const suffix = relation.sourceColumns.join("_");
+    const lookup = lookupOf(relation);
+    const collection = collectionOf(relation);
+    names.set(keyOf(relation), {
+      lookup: (uses.get(usage(lookupOwner(relation), lookup)) ?? 0) > 1 ? `${lookup}_${suffix}` : lookup,
+      collection: (uses.get(usage(collectionOwner(relation), collection)) ?? 0) > 1 ? `${collection}_${suffix}` : collection,
+    });
+  }
+  return names;
+}
 // Identifies a domain entity whose database table is missing, so its decision survives re-renders.
 export const missingEntityKeyOf = (entity: MetadataEntity) => tableKey(entity.schema, entity.dbTable ?? entity.name);
 
@@ -248,6 +298,7 @@ export function applyWizardToGraph(input: WizardApplyInput): { graph: DomainGrap
           // PK and identity are display metadata from the database.
           isPrimaryKey: column.isPrimaryKey === true,
           isIdentity: column.isIdentity === true,
+          isUserDefinedType: isUserDefinedDatabaseType(column.dataType),
           isRequired: kept ? !!kept.isRequired : requiredOf(column),
         };
       });

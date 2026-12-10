@@ -386,6 +386,8 @@
 
 .diagram-table-card.selected {
   box-shadow: none;
+  outline: 2px solid #9ae7e3;
+  outline-offset: -2px;
 }
 
 .diagram-table-card.selected .diagram-table-header {

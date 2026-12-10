@@ -6,6 +6,8 @@ export type MetadataField = {
   // NOT NULL with no default and not an identity: the Add new... form requires a value.
   isRequired?: boolean;
   isIdentity?: boolean;
+  // Set for database CLR types (hierarchyid, geography, geometry); queries read them as text.
+  isUserDefinedType?: boolean;
   // Primary-key flag comes from the database column; it is display-only metadata.
   isPrimaryKey?: boolean;
   // Refines a Number field: "integer", "decimal", "float", or "none". The serializer may send the enum's number instead.

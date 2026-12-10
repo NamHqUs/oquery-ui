@@ -39,8 +39,10 @@ diagram edits are visible in the wizard and wizard changes are visible in the di
 The Metadata diagram has an entity search box beside its reset button. Typing filters nothing; pressing
 **Enter** commits the search. It matches entity names and their table names (case-insensitive) among the
 entities in the current domain tab, picks the match with the shortest entity name (ties broken alphabetically),
-and pans the diagram so that card is centered in the visible area. Cards are not selected by the search.
-If no entity matches, the diagram does not move.
+and pans the diagram so that card is centered in the visible area. The matched entity is then selected, as a card
+click selects it, so the entity definition editor shows it. If no entity matches, the diagram does not move and the
+selection stays. The entity editor opens on the first entity, and falls back to it whenever no entity is selected
+(on load, or after the selected entity is removed).
 Step 1 connects to the database when no connection is active (the existing connection form
 is shown inline) and then lists its tables. Deselecting a mapped table removes its entity
 and relations on apply; new tables become entities with their foreign keys as relations.
@@ -162,10 +164,14 @@ metadata API uses both IDs:
 ```text
 GET    /metadata/projects/{project-id}
 GET    /metadata/projects/{project-id}/domains/names
-GET    /metadata/projects/{project-id}/domains/{domain-id}
+GET    /metadata/projects/{project-id}/domains/{domain-id}?mode={oquery|sql}
 GET    /metadata/projects/{project-id}/domains/{domain-id}/resolved
 /metadata?section=diagram&project={project-id}&domain={domain-id}
 ```
+
+A project can hold an oQuery and a SQL domain with the same ID (for example the
+two `main` domains). The by-ID routes (`GET`, `PUT`, `DELETE` on `domains/{domain-id}`)
+take `mode`; without it they use oQuery. The frontend always sends the active mode.
 
 `resolved` returns the sub-domain metadata after overrides, which is what
 queries and the diagram use. The frontend may render names in bars, selectors and

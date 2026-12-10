@@ -794,15 +794,6 @@ export default function FieldsDefinition({
     return (
       <div className="collection-group-bar">
         <button
-          className="relation-add-button"
-          type="button"
-          aria-label="Add collection relation"
-          title="Add collection relation"
-          onClick={addCollectionRelation}
-        >
-          <Icon name="plus" size={12} /> Collection
-        </button>
-        <button
           className="collection-group-toggle"
           type="button"
           aria-expanded={!collectionsCollapsed}
@@ -811,6 +802,15 @@ export default function FieldsDefinition({
           <span>Collections</span>
           <span className="collection-group-count">{collectionCount}</span>
           <Icon name="chevron-down" size={12} />
+        </button>
+        <button
+          className="relation-add-button"
+          type="button"
+          aria-label="Add collection relation"
+          title="Add collection relation"
+          onClick={addCollectionRelation}
+        >
+          <Icon name="plus" size={12} /> Collection
         </button>
       </div>
     );

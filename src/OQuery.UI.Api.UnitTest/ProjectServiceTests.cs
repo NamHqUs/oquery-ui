@@ -91,6 +91,20 @@ internal sealed class ProjectServiceTests
     }
 
     [Test]
+    public void GetDomainReturnsTheDomainOfTheRequestedModeWhenIdsMatch()
+    {
+        _loader.Schema = CreateSchema("Clients", "Policies");
+        var project = _service.CreateFromDatabase(new ProjectFromDatabaseRequestDto("Sales", "", "Sqlite", "Data Source=sales.db"));
+
+        var sql = _service.GetDomain(project.Id, DomainDto.SqlMode, "main");
+        var oquery = _service.GetDomain(project.Id, DomainDto.OQueryMode, "main");
+
+        Assert.That(sql.Mode, Is.EqualTo(DomainDto.SqlMode));
+        Assert.That(oquery.Mode, Is.EqualTo(DomainDto.OQueryMode));
+        Assert.That(_service.GetDomain(project.Id, "main").Mode, Is.EqualTo(DomainDto.OQueryMode));
+    }
+
+    [Test]
     public void CreateFromDatabaseWritesNothingWhenTheConnectionFails()
     {
         _loader.Error = new InvalidOperationException("Login failed for user 'sa'.");
@@ -246,6 +260,8 @@ internal sealed class ProjectServiceTests
                 new DatabaseColumn("Status", "nvarchar", false, false, "('new')"),
                 new DatabaseColumn("CreatedAt", "datetime2", false, false, "(getdate())"),
                 new DatabaseColumn("Total", "decimal", false, true),
+                new DatabaseColumn("OrganizationNode", "hierarchyid", false, true),
+                new DatabaseColumn("Name.First", "nvarchar", false, true),
             ])],
             [],
             [new DatabaseTable("dbo", "OrderSummary", [new DatabaseColumn("OrderCount", "int", false, false)])]);
@@ -262,6 +278,9 @@ internal sealed class ProjectServiceTests
             Assert.That(orderFields["CreatedAt"].IsRequired, Is.False);
             Assert.That(orderFields["Total"].NumericKind, Is.EqualTo(NumericKind.Decimal));
             Assert.That(orderFields["Total"].IsRequired, Is.False);
+            Assert.That(orderFields["OrganizationNode"].IsUserDefinedType, Is.True);
+            Assert.That(orderFields["Total"].IsUserDefinedType, Is.False);
+            Assert.That(orderFields["Name_First"].DbColumn, Is.EqualTo("Name.First"));
             Assert.That(OQueryMain(project).Entities.Select(entity => entity.Name), Does.Contain("OrderSummary"));
         });
     }

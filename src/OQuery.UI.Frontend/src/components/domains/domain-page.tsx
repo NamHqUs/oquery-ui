@@ -131,12 +131,12 @@ type DomainDiagramContentProps = {
 function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }: DomainDiagramContentProps) {
   const dispatch = useDispatch<AppDispatch>();
   const draftState = useSelector((state: RootState) => state.domainDraft);
+  const workspaceMode = useWorkspaceMode();
   // The store keeps one draft; until its load finishes, the diagram must not show another domain's graph.
-  const isCurrentDraft = draftState.projectId === projectId && draftState.domainId === domainId;
+  const isCurrentDraft = draftState.projectId === projectId && draftState.domainId === domainId && draftState.mode === workspaceMode;
   const baseline: DomainGraph = isCurrentDraft ? draftState.baseline : EMPTY_GRAPH;
   const working: DomainGraph = isCurrentDraft ? draftState.working : EMPTY_GRAPH;
   const loading = !isCurrentDraft || draftState.status === "loading";
-  const workspaceMode = useWorkspaceMode();
   const [databaseTables, setDatabaseTables] = useState<DatabaseTableOption[]>([]);
   // Null until the schema loads (or when it fails), so relations are not flagged against an unknown schema.
   const [databaseRelationships, setDatabaseRelationships] = useState<DatabaseRelationship[] | null>(null);
@@ -186,14 +186,13 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
       dispatch(clearDomainDraft());
       return;
     }
-    void dispatch(loadDomainDraft({ projectId, domainId }));
-  }, [projectId, domainId, dispatch]);
+    void dispatch(loadDomainDraft({ projectId, domainId, mode: workspaceMode }));
+  }, [projectId, domainId, workspaceMode, dispatch]);
 
-  // Open the editor on a random entity once the domain graph has loaded.
+  // With no entity selected (on load, or after the selected one is removed), open the editor on the first entity.
   useEffect(() => {
     if (loading || selectedName || working.entities.length === 0) return;
-    const randomEntity = working.entities[Math.floor(Math.random() * working.entities.length)];
-    setSelectedName(randomEntity.name);
+    setSelectedName(working.entities[0].name);
   }, [loading, selectedName, working.entities]);
 
   const selected = working.entities.find((entity) => entity.name === selectedName) ?? null;
@@ -250,7 +249,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
     setSaving(true);
     setNotice(null);
     try {
-      const saved = await updateDomain(projectId, domainId, {
+      const saved = await updateDomain(projectId, domainId, workspaceMode, {
         name: draftState.name,
         description: draftState.description,
         entities: working.entities.map(toEntityPayload),
@@ -259,6 +258,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
       dispatch(domainDraftSaved({
         projectId,
         domainId,
+        mode: workspaceMode,
         name: saved.name,
         description: saved.description,
         entities: saved.entities.map(metadataEntityFromDto),
@@ -290,7 +290,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   // Reload replaces the in-memory draft with the saved domain, so it is the only action that discards unsaved edits.
   const reload = async () => {
     if (dirty && !(await confirmDiscard("Reload domain?", "Discard pending changes and reload the domain from the server?", "Reload"))) return;
-    void dispatch(loadDomainDraft({ projectId, domainId, force: true }));
+    void dispatch(loadDomainDraft({ projectId, domainId, mode: workspaceMode, force: true }));
   };
 
   // Create leaves the diagram, so unsaved edits must be saved or discarded first.
@@ -336,7 +336,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
     });
     if (choice !== "delete") return;
     try {
-      await deleteDomain(projectId, domainId);
+      await deleteDomain(projectId, domainId, workspaceMode);
     } catch (error) {
       setNotice({ message: `Delete failed. ${error instanceof Error ? error.message : "Something went wrong."}`, isError: true });
       return;
@@ -427,6 +427,9 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
           selectedTableName={selectedName}
           changedTableNames={changedNames}
           schemaChangedTableNames={schemaChangedNames}
+          loading={loading}
+          relationships={relationships}
+          onOpenTable={(table) => setSelectedName(table.name)}
           searchable
         />
       </div>

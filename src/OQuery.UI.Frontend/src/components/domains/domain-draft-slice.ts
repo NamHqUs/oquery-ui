@@ -1,9 +1,11 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { WorkspaceMode } from "../main-layout/workspace-mode";
 import type { DomainRelation, MetadataEntity } from "./domain-model";
 
 export type DomainGraph = { entities: MetadataEntity[]; relations: DomainRelation[] };
 
-type DomainKey = { projectId: string; domainId: string };
+// A domain is identified by project, domain ID and mode: an oQuery and a SQL domain may share an ID.
+type DomainKey = { projectId: string; domainId: string; mode: WorkspaceMode };
 
 // The in-memory copy of one domain. The diagram and the edit wizard both work on `working`;
 // only a successful save moves it to `baseline`, so `working !== baseline` means unsaved changes.
@@ -21,6 +23,7 @@ const EMPTY_GRAPH: DomainGraph = { entities: [], relations: [] };
 const initialState: DomainDraftState = {
   projectId: "",
   domainId: "",
+  mode: "oquery",
   name: "",
   description: "",
   baseline: EMPTY_GRAPH,
@@ -31,13 +34,15 @@ const initialState: DomainDraftState = {
 
 type DomainDraftLoaded = DomainKey & { name: string; description: string; entities: MetadataEntity[]; relations: DomainRelation[] };
 
-const isSameDomain = (state: DomainDraftState, key: DomainKey) => state.projectId === key.projectId && state.domainId === key.domainId;
+const isSameDomain = (state: DomainDraftState, key: DomainKey) =>
+  state.projectId === key.projectId && state.domainId === key.domainId && state.mode === key.mode;
 
 // Responses for a domain the user has already left are ignored.
 function switchTo(state: DomainDraftState, key: DomainKey) {
   if (isSameDomain(state, key)) return;
   state.projectId = key.projectId;
   state.domainId = key.domainId;
+  state.mode = key.mode;
   state.name = "";
   state.description = "";
   state.baseline = EMPTY_GRAPH;

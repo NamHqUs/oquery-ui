@@ -21,9 +21,12 @@ public interface IProjectService
 
     IReadOnlyList<DomainNameDto> GetDomainNames(string projectId);
     DomainDto GetDomain(string projectId, string domainId);
+    DomainDto GetDomain(string projectId, string mode, string domainId);
     DomainDto CreateDomain(string projectId, DomainDto domain);
     DomainDto UpdateDomain(string projectId, string domainId, DomainDto domain);
+    DomainDto UpdateDomain(string projectId, string mode, string domainId, DomainDto domain);
     void DeleteDomain(string projectId, string domainId);
+    void DeleteDomain(string projectId, string mode, string domainId);
 
     /// <summary>Resolves the metadata a query runs against: the entities and relations of its domain.</summary>
     IReadOnlyList<OQuery.Entity> ResolveMetadata(string projectId, string domainId);

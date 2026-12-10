@@ -37,8 +37,8 @@ export const apiUrls = {
     copyProject: (projectId: string) => `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}/copy`,
     domainNames: (projectId: string) => `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}/domains/names`,
     domains: (projectId: string) => `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}/domains`,
-    domainById: (projectId: string, domainId: string) =>
-      `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}/domains/${encodeURIComponent(domainId)}`,
+    domainById: (projectId: string, domainId: string, mode: string) =>
+      `${backendApiUrl}/metadata/projects/${encodeURIComponent(projectId)}/domains/${encodeURIComponent(domainId)}?mode=${encodeURIComponent(mode)}`,
     sqlFunctions: `${backendApiUrl}/metadata/sqlfunctions`,
     sqlFunctionByName: (functionName: string) =>
       `${backendApiUrl}/metadata/sqlfunctions/${encodeURIComponent(functionName)}`,

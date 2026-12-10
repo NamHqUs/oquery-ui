@@ -68,7 +68,7 @@
 .field-relation-table .collection-cell { padding-left: 28px; }
 .field-relation-table .unmatched-cell { padding-left: 8px; }
 .field-relation-table .collection-group-row td { padding: 5px 8px; background: #10131a; border-bottom: 1px solid #202633; }
-.collection-group-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.collection-group-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .field-relation-table .collection-group-toggle { display: inline-flex; align-items: center; gap: 7px !important; padding: 0 !important; color: #55b8ae; border: 0; background: transparent; font: 500 12px "Manrope", sans-serif; text-transform: uppercase; letter-spacing: .5px; cursor: pointer; }
 .field-relation-table .collection-group-toggle svg { color: #858fa1; transition: transform .15s ease; }
 .field-relation-table .collection-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }

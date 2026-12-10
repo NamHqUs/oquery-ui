@@ -956,8 +956,8 @@ export default function DiagramView({
     latest.current.onOpenTable?.(table);
   }, [dispatch]);
 
-  // Pans the diagram so the best-matching card sits at the center of the visible board. Card positions
-  // are stored without the pan offset, so the pan is solved directly from the card's center.
+  // Pans the diagram so the best-matching card sits at the center of the visible board, and selects it the same
+  // way a card click does. Card positions are stored without the pan offset, so the pan is solved from the card's center.
   function commitSearch(query: string) {
     const match = findDiagramSearchMatch(renderedGroup?.tables || [], query);
     if (!match) return;
@@ -968,6 +968,7 @@ export default function DiagramView({
       x: boardSize.width / 2 - (base.x + width / 2),
       y: boardSize.height / 2 - (base.y + height / 2),
     });
+    selectTable(match);
   }
 
   if (!suppliedTables && (schemaStatus === "loading" || schemaStatus === "idle")) {

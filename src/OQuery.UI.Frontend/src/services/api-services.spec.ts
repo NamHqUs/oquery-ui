@@ -66,13 +66,13 @@ const endpoints: Endpoint[] = [
   { name: "listDomainNames", method: "GET", url: "/metadata/projects/p1/domains/names",
     reply: [{ id: "d1", name: "Demo" }],
     call: (s) => s.project.listDomainNames("p1") },
-  { name: "getDomainConfig", method: "GET", url: "/metadata/projects/p1/domains/d1", reply: domainResponse,
-    call: (s) => s.project.getDomainConfig("p1", "d1") },
+  { name: "getDomainConfig", method: "GET", url: "/metadata/projects/p1/domains/d1?mode=oquery", reply: domainResponse,
+    call: (s) => s.project.getDomainConfig("p1", "d1", "oquery") },
   { name: "createDomain", method: "POST", url: "/metadata/projects/p1/domains", reply: { id: "d1" },
     call: (s) => s.project.createDomain("p1", { name: "Demo" }) },
-  { name: "updateDomain", method: "PUT", url: "/metadata/projects/p1/domains/d1", reply: domainResponse,
-    call: (s) => s.project.updateDomain("p1", "d1", { name: "Demo" }) },
-  { name: "deleteDomain", method: "DELETE", url: "/metadata/projects/p1/domains/d1", call: (s) => s.project.deleteDomain("p1", "d1") },
+  { name: "updateDomain", method: "PUT", url: "/metadata/projects/p1/domains/d1?mode=sql", reply: domainResponse,
+    call: (s) => s.project.updateDomain("p1", "d1", "sql", { name: "Demo" }) },
+  { name: "deleteDomain", method: "DELETE", url: "/metadata/projects/p1/domains/d1?mode=oquery", call: (s) => s.project.deleteDomain("p1", "d1", "oquery") },
   { name: "executeDefinition", method: "POST", url: "/dynamic-query/query?projectId=p1&domainId=d1", reply: { rows: [] },
     call: (s) => s.dynamic.executeDefinition({}, "p1", "d1") },
   { name: "runOQueryText", method: "POST", url: "/dynamic-query/query/run?projectId=p1&domainId=d1", reply: { kind: "update", update: {} },
@@ -226,15 +226,29 @@ describe("caching and invalidation", () => {
     const services = await loadServices();
     const calls = mockFetch(() => respond(domainResponse));
 
-    await services.project.getDomain("p1", "d1");
-    await services.project.getDomain("p1", "d1");
-    await services.project.updateDomain("p1", "d1", { name: "Renamed" });
-    await services.project.getDomain("p1", "d1");
+    await services.project.getDomain("p1", "d1", "oquery");
+    await services.project.getDomain("p1", "d1", "oquery");
+    await services.project.updateDomain("p1", "d1", "oquery", { name: "Renamed" });
+    await services.project.getDomain("p1", "d1", "oquery");
 
     expect(calls.map((call) => call.url)).toEqual([
-      "/metadata/projects/p1/domains/d1",
-      "/metadata/projects/p1/domains/d1",
-      "/metadata/projects/p1/domains/d1",
+      "/metadata/projects/p1/domains/d1?mode=oquery",
+      "/metadata/projects/p1/domains/d1?mode=oquery",
+      "/metadata/projects/p1/domains/d1?mode=oquery",
+    ]);
+  });
+
+  it("keeps the SQL and oQuery domains that share an ID apart", async () => {
+    const services = await loadServices();
+    const calls = mockFetch(() => respond(domainResponse));
+
+    await services.project.getDomain("p1", "main", "oquery");
+    await services.project.getDomain("p1", "main", "sql");
+    await services.project.getDomain("p1", "main", "sql");
+
+    expect(calls.map((call) => call.url)).toEqual([
+      "/metadata/projects/p1/domains/main?mode=oquery",
+      "/metadata/projects/p1/domains/main?mode=sql",
     ]);
   });
 
@@ -242,12 +256,12 @@ describe("caching and invalidation", () => {
     const services = await loadServices();
     const calls = mockFetch(() => respond(domainResponse));
 
-    await services.project.getDomain("p1", "d1");
-    await services.project.getDomain("p2", "d1");
+    await services.project.getDomain("p1", "d1", "oquery");
+    await services.project.getDomain("p2", "d1", "oquery");
 
     expect(calls.map((call) => call.url)).toEqual([
-      "/metadata/projects/p1/domains/d1",
-      "/metadata/projects/p2/domains/d1",
+      "/metadata/projects/p1/domains/d1?mode=oquery",
+      "/metadata/projects/p2/domains/d1?mode=oquery",
     ]);
   });
 

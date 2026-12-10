@@ -107,8 +107,8 @@ public sealed class MetadataController(
         => Ok(projectService.GetDomainNames(projectId));
 
     [HttpGet("{projectId}/domains/{domainId}")]
-    public ActionResult<DomainDto> GetDomain(string projectId, string domainId)
-        => Ok(projectService.GetDomain(projectId, domainId));
+    public ActionResult<DomainDto> GetDomain(string projectId, string domainId, [FromQuery] string? mode)
+        => Ok(projectService.GetDomain(projectId, mode ?? DomainDto.OQueryMode, domainId));
 
     [HttpPost("{projectId}/domains")]
     public ActionResult<DomainDto> CreateDomain(string projectId, [FromBody] DomainDto domain)
@@ -117,14 +117,15 @@ public sealed class MetadataController(
         return Created($"/metadata/projects/{Uri.EscapeDataString(projectId)}/domains/{Uri.EscapeDataString(created.Id)}", created);
     }
 
+    // The mode query selects which of the two domains sharing this ID is meant; a missing mode means oQuery.
     [HttpPut("{projectId}/domains/{domainId}")]
-    public ActionResult<DomainDto> UpdateDomain(string projectId, string domainId, [FromBody] DomainDto domain)
-        => Ok(projectService.UpdateDomain(projectId, domainId, domain));
+    public ActionResult<DomainDto> UpdateDomain(string projectId, string domainId, [FromQuery] string? mode, [FromBody] DomainDto domain)
+        => Ok(projectService.UpdateDomain(projectId, mode ?? domain.Mode, domainId, domain));
 
     [HttpDelete("{projectId}/domains/{domainId}")]
-    public IActionResult DeleteDomain(string projectId, string domainId)
+    public IActionResult DeleteDomain(string projectId, string domainId, [FromQuery] string? mode)
     {
-        projectService.DeleteDomain(projectId, domainId);
+        projectService.DeleteDomain(projectId, mode ?? DomainDto.OQueryMode, domainId);
         return NoContent();
     }
 }

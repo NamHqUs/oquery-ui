@@ -37,6 +37,10 @@ export function emptyEntity(): EditableEntity {
   return { name: "", schema: "dbo", rawSql: "", fields: [] };
 }
 
+// CLR types that drivers cannot materialize without their assembly; the server projects them as text.
+const USER_DEFINED_DATABASE_TYPES = new Set(["hierarchyid", "geography", "geometry"]);
+export const isUserDefinedDatabaseType = (databaseType?: string) => USER_DEFINED_DATABASE_TYPES.has((databaseType ?? "").toLowerCase());
+
 export function toEntityPayload(entity: MetadataEntity) {
   return {
     name: entity.name,
@@ -53,6 +57,7 @@ export function toEntityPayload(entity: MetadataEntity) {
       isRequired: field.isRequired,
       isPrimaryKey: field.isPrimaryKey,
       isIdentity: field.isIdentity,
+      isUserDefinedType: field.isUserDefinedType,
       numericKind: field.numericKind,
     })),
   };

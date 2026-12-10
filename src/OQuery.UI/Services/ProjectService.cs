@@ -556,14 +556,23 @@ public sealed class ProjectService(
     {
         var dataType = ToDataType(column.DataType, column.Name);
         var hasDefault = column.DefaultExpression is not null || column.IsIdentity;
-        return new Field(column.Name, column.Name, dataType)
+        // The query language reads a dot as relation navigation, so a column such as "Name.First" gets a dot-free name.
+        return new Field(column.Name.Replace('.', '_'), column.Name, dataType)
         {
             IsRequired = !column.IsNullable && !hasDefault,
             IsPrimaryKey = column.IsPrimaryKey,
             IsIdentity = column.IsIdentity,
             NumericKind = dataType == DataType.Number ? ToNumericKind(column.DataType) : NumericKind.None,
+            IsUserDefinedType = ClrUserDefinedTypes.Contains(column.DataType),
         };
     }
+
+    private static readonly HashSet<string> ClrUserDefinedTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "hierarchyid",
+        "geography",
+        "geometry",
+    };
 
     private static NumericKind ToNumericKind(string databaseType)
         => databaseType.ToLowerInvariant() switch

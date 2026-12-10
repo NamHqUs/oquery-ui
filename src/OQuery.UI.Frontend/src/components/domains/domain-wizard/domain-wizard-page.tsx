@@ -16,6 +16,9 @@ import {
   applyWizardToGraph,
   computeWizardDiff,
   databaseIdentityOf,
+  defaultEntityNames,
+  defaultFieldName,
+  defaultRelationNames,
   domainRelationKey,
   fieldDecisionKey,
   missingEntityKeyOf,
@@ -178,8 +181,8 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
   const seededRef = useRef(false);
 
   // Edit mode works on the in-memory domain, which the diagram may already hold. Create mode never reads it.
-  const draftReady = mode === "edit" && draft.projectId === projectId && draft.domainId === domainId && draft.status === "succeeded";
-  const draftFailed = mode === "edit" && draft.projectId === projectId && draft.domainId === domainId && draft.status === "failed";
+  const draftReady = mode === "edit" && draft.projectId === projectId && draft.domainId === domainId && draft.mode === workspaceMode && draft.status === "succeeded";
+  const draftFailed = mode === "edit" && draft.projectId === projectId && draft.domainId === domainId && draft.mode === workspaceMode && draft.status === "failed";
   const existingDomainName = draftReady ? draft.name : "";
   const existingEntities = useMemo(
     () => new Map([...tableEntityMap(draftReady ? draft.working.entities : [], tables)].map(([key, entity]) => [key, entity.name])),
@@ -203,8 +206,8 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
 
   useEffect(() => {
     if (mode !== "edit") return;
-    void dispatch(loadDomainDraft({ projectId, domainId }));
-  }, [mode, projectId, domainId, dispatch]);
+    void dispatch(loadDomainDraft({ projectId, domainId, mode: workspaceMode }));
+  }, [mode, projectId, domainId, workspaceMode, dispatch]);
 
   // Seeds the selection once per visit, after both the domain and the database tables are available.
   useEffect(() => {
@@ -230,9 +233,12 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
     () => new Set(draftReady ? draft.working.relations.map(relation => JSON.stringify([relation.sourceEntity, relation.sourceFields, relation.targetEntity, relation.targetFields])) : []),
     [draftReady, draft.working.relations],
   );
-  const entityName = (table: DatabaseTableOption) => entityNames[tableKeyOf(table)] ?? existingEntities.get(tableKeyOf(table)) ?? table.name;
-  const fieldName = (table: DatabaseTableOption, columnName: string) => fieldNames[tableKeyOf(table)]?.[columnName] ?? columnName;
+  const defaultNames = useMemo(() => defaultEntityNames(tables), [tables]);
+  const defaultRelations = useMemo(() => defaultRelationNames(relationships, relationKey), [relationships]);
+  const entityName = (table: DatabaseTableOption) => entityNames[tableKeyOf(table)] ?? existingEntities.get(tableKeyOf(table)) ?? defaultNames.get(tableKeyOf(table)) ?? table.name;
+  const fieldName = (table: DatabaseTableOption, columnName: string) => fieldNames[tableKeyOf(table)]?.[columnName] ?? defaultFieldName(columnName);
   const relationNamesFor = (relation: DatabaseRelationship): RelationNames => relationNames[relationKey(relation)]
+    ?? defaultRelations.get(relationKey(relation))
     ?? { lookup: singularize(relation.targetTable), collection: pluralize(relation.sourceTable) };
   // A relation is new unless the in-memory domain already has it between the same entities and fields.
   const isNewRelation = (relation: DatabaseRelationship) => {

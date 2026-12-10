@@ -318,6 +318,7 @@ function EntityExplorer({ entities, relations, error, onInsertEntity, sqlMode = 
   const [viewportHeight, setViewportHeight] = useState(480);
   const listRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const term = search.trim().toLowerCase();
   // Each entity's rows come from the same model as the grid's Fields visibility popup. It depends only on the metadata, not the search.
   const children = useMemo(() => new Map(entities.map((entity) => [entity.name, relationPickerChildren({ rootEntity: entity.name, expression: null, relations, entities })])), [entities, relations]);
   const rows = useMemo(() => buildExplorerRows(entities, children, term, expanded), [entities, children, term, expanded]);
@@ -601,9 +602,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   useEffect(() => {
     if (!projectId || !domainId) return;
     setLoadError("");
-    oQueryEditorService.load(projectId, domainId)
+    oQueryEditorService.load(projectId, domainId, sqlMode ? "sql" : "oquery")
       .catch((reason: unknown) => setLoadError(reason instanceof Error ? reason.message : "Unable to load domain metadata."));
-  }, [projectId, domainId]);
+  }, [projectId, domainId, sqlMode]);
 
   // Switching domains leaves the saved selection. Typed text stays as a New playground, which is not dirty.
   // A restored session already belongs to this domain, so its mount does not count as a switch.

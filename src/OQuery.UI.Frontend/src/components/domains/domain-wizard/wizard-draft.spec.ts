@@ -1,7 +1,48 @@
 import { describe, expect, it } from "vitest";
 import type { DomainRelation, MetadataEntity } from "../domain-model";
 import type { DatabaseTableOption } from "../entity-definition/entity-definition";
-import { applyWizardToGraph, computeWizardDiff, missingEntityKeyOf, seedWizardSelection, wizardChangeCounts, type DatabaseRelationship, type WizardApplyInput } from "./wizard-draft";
+import { applyWizardToGraph, computeWizardDiff, defaultEntityNames, defaultFieldName, defaultRelationNames, missingEntityKeyOf, seedWizardSelection, wizardChangeCounts, type DatabaseRelationship, type WizardApplyInput } from "./wizard-draft";
+
+describe("defaultEntityNames", () => {
+  it("prefixes the schema on tables that share a name so the entities stay unique", () => {
+    const tables = [
+      { schema: "dbo", name: "Orders", columns: [] },
+      { schema: "sa", name: "Orders", columns: [] },
+      { schema: "dbo", name: "Products", columns: [] },
+    ] as DatabaseTableOption[];
+
+    const names = defaultEntityNames(tables);
+
+    expect([...names.values()]).toEqual(["dbo_Orders", "sa_Orders", "Products"]);
+  });
+});
+
+describe("defaultFieldName", () => {
+  it("replaces dots so view columns such as Name.First do not read as relation paths", () => {
+    expect(defaultFieldName("Name.First")).toBe("Name_First");
+    expect(defaultFieldName("ModifiedDate")).toBe("ModifiedDate");
+  });
+});
+
+describe("defaultRelationNames", () => {
+  it("appends the foreign-key columns only to names that would repeat on the same entity", () => {
+    const fk = (sourceColumn: string): DatabaseRelationship => ({
+      name: `FK_${sourceColumn}`,
+      sourceSchema: "Sales",
+      sourceTable: "SalesOrderHeader",
+      sourceColumns: [sourceColumn],
+      targetSchema: "Person",
+      targetTable: "Address",
+      targetColumns: ["AddressID"],
+    });
+    const relationships = [fk("BillToAddressID"), fk("ShipToAddressID")];
+
+    const names = defaultRelationNames(relationships, relation => relation.name);
+
+    expect(names.get("FK_BillToAddressID")).toEqual({ lookup: "Address_BillToAddressID", collection: "SalesOrderHeaders_BillToAddressID" });
+    expect(names.get("FK_ShipToAddressID")).toEqual({ lookup: "Address_ShipToAddressID", collection: "SalesOrderHeaders_ShipToAddressID" });
+  });
+});
 
 describe("wizardChangeCounts", () => {
   it("counts added, removed and kept entities against the selection", () => {
@@ -276,6 +317,33 @@ describe("applyWizardToGraph DataType sync", () => {
 });
 
 describe("domain wizard create mode", () => {
+  it("marks CLR user-defined columns so queries read them as text", () => {
+    const withUdt: DatabaseTableOption = {
+      schema: "HumanResources",
+      name: "Employee",
+      columns: [
+        { name: "BusinessEntityID", dataType: "int", isPrimaryKey: true, isNullable: false },
+        { name: "OrganizationNode", dataType: "hierarchyid", isPrimaryKey: false, isNullable: true },
+      ],
+    };
+
+    const result = applyWizardToGraph({
+      graph: { entities: [], relations: [] },
+      tables: [withUdt],
+      chosen: [withUdt],
+      relationships: [],
+      excludedColumns: {},
+      entityName: () => "Employee",
+      fieldName: (_table, column) => column,
+      relationNames: () => ({ lookup: "", collection: "" }),
+    });
+
+    expect("graph" in result && result.graph.entities[0].fields).toEqual([
+      expect.objectContaining({ name: "BusinessEntityID", isUserDefinedType: false }),
+      expect.objectContaining({ name: "OrganizationNode", isUserDefinedType: true }),
+    ]);
+  });
+
   it("carries primary key, identity and required flags from the database columns into new fields", () => {
     const withFlags: DatabaseTableOption = {
       schema: "dbo",

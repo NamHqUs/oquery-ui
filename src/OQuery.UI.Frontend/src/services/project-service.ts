@@ -6,6 +6,7 @@ import {
   type MetadataEntity,
 } from "../components/domains/domain-model";
 import { setQueryMetadata } from "../components/domains/domain-slice";
+import type { WorkspaceMode } from "../components/main-layout/workspace-mode";
 import { store } from "../store/store";
 import { requestJson } from "./api-client";
 
@@ -52,8 +53,8 @@ export type DomainDetails = DomainName & {
 const domainDetailsCache = new Map<string, DomainDetails>();
 const domainDetailsRequests = new Map<string, Promise<DomainDetails>>();
 
-function cacheKey(projectId: string, domainId: string) {
-  return `${projectId.trim()}\u0000${domainId.trim()}`;
+function cacheKey(projectId: string, domainId: string, mode: WorkspaceMode) {
+  return `${projectId.trim()}\u0000${domainId.trim()}\u0000${mode}`;
 }
 
 function publishDomainMetadata(details: DomainDetails) {
@@ -170,8 +171,8 @@ export async function listDomainNames(projectId: string): Promise<DomainName[]> 
   return domains.map((domain) => ({ id: domain.id, name: domain.name, description: "" }));
 }
 
-export function getDomainConfig(projectId: string, domainId: string): Promise<DomainConfig> {
-  return requestJson<DomainConfig>(apiUrls.metadata.domainById(projectId.trim(), domainId.trim()));
+export function getDomainConfig(projectId: string, domainId: string, mode: WorkspaceMode): Promise<DomainConfig> {
+  return requestJson<DomainConfig>(apiUrls.metadata.domainById(projectId.trim(), domainId.trim(), mode));
 }
 
 export async function createDomain(projectId: string, body: object): Promise<DomainConfig> {
@@ -180,28 +181,29 @@ export async function createDomain(projectId: string, body: object): Promise<Dom
   return created;
 }
 
-export async function updateDomain(projectId: string, domainId: string, body: object): Promise<DomainConfig> {
+// A domain ID can be used by both an oQuery and a SQL domain, so every by-ID call names the mode too.
+export async function updateDomain(projectId: string, domainId: string, mode: WorkspaceMode, body: object): Promise<DomainConfig> {
   const saved = await requestJson<DomainConfig>(
-    apiUrls.metadata.domainById(projectId.trim(), domainId.trim()),
+    apiUrls.metadata.domainById(projectId.trim(), domainId.trim(), mode),
     jsonRequest("PUT", body),
   );
-  invalidateDomain(projectId, domainId);
+  invalidateDomain(projectId, domainId, mode);
   // Publish the saved relations too, so Redux metadata (Playground, Home) does not keep the previous ones.
   publishDomainMetadata(toDomainDetails(projectId.trim(), domainId.trim(), saved));
   return saved;
 }
 
-export async function deleteDomain(projectId: string, domainId: string): Promise<void> {
-  await requestJson(apiUrls.metadata.domainById(projectId.trim(), domainId.trim()), { method: "DELETE" });
-  invalidateDomain(projectId, domainId);
+export async function deleteDomain(projectId: string, domainId: string, mode: WorkspaceMode): Promise<void> {
+  await requestJson(apiUrls.metadata.domainById(projectId.trim(), domainId.trim(), mode), { method: "DELETE" });
+  invalidateDomain(projectId, domainId, mode);
 }
 
-// Domain metadata is cached per project and domain. Concurrent calls share one request.
-export async function getDomain(projectId: string, domainId: string): Promise<DomainDetails> {
+// Domain metadata is cached per project, domain and mode. Concurrent calls share one request.
+export async function getDomain(projectId: string, domainId: string, mode: WorkspaceMode): Promise<DomainDetails> {
   const normalizedProjectId = projectId.trim();
   const normalizedDomainId = domainId.trim();
   if (!normalizedProjectId || !normalizedDomainId) throw new Error("A project ID and a domain ID are required.");
-  const key = cacheKey(normalizedProjectId, normalizedDomainId);
+  const key = cacheKey(normalizedProjectId, normalizedDomainId, mode);
   const cached = domainDetailsCache.get(key);
   if (cached) {
     publishDomainMetadata(cached);
@@ -210,7 +212,7 @@ export async function getDomain(projectId: string, domainId: string): Promise<Do
   const pending = domainDetailsRequests.get(key);
   if (pending) return pending;
 
-  const request = getDomainConfig(normalizedProjectId, normalizedDomainId)
+  const request = getDomainConfig(normalizedProjectId, normalizedDomainId, mode)
     .then((config) => {
       const details = toDomainDetails(normalizedProjectId, normalizedDomainId, config);
       domainDetailsCache.set(key, details);
@@ -224,7 +226,12 @@ export async function getDomain(projectId: string, domainId: string): Promise<Do
   return request;
 }
 
-export function invalidateDomain(projectId: string, domainId?: string) {
-  if (domainId) domainDetailsCache.delete(cacheKey(projectId, domainId));
-  else for (const key of [...domainDetailsCache.keys()]) if (key.startsWith(`${projectId.trim()}\u0000`)) domainDetailsCache.delete(key);
+// Without a domain ID, drops the whole project. Without a mode, drops the domain in both modes.
+export function invalidateDomain(projectId: string, domainId?: string, mode?: WorkspaceMode) {
+  const prefix = domainId === undefined
+    ? `${projectId.trim()}\u0000`
+    : mode === undefined
+      ? `${projectId.trim()}\u0000${domainId.trim()}\u0000`
+      : cacheKey(projectId, domainId, mode);
+  for (const key of [...domainDetailsCache.keys()]) if (key.startsWith(prefix)) domainDetailsCache.delete(key);
 }
