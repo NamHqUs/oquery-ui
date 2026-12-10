@@ -124,6 +124,8 @@ type FieldsDefinitionProps = {
   domainRelations: DomainRelation[];
   onChange: (updater: (fields: EditableEntity["fields"]) => EditableEntity["fields"]) => void;
   onRelationsChange: (updater: (relations: DomainRelation[]) => DomainRelation[]) => void;
+  // SQL mode hides the Relation and To.Relation name columns; relations are identified by their key columns there.
+  hideRelationNameColumns?: boolean;
 };
 
 export default function FieldsDefinition({
@@ -136,6 +138,7 @@ export default function FieldsDefinition({
   domainRelations,
   onChange,
   onRelationsChange,
+  hideRelationNameColumns = false,
 }: FieldsDefinitionProps) {
   const fields = entity.fields;
   const selectedTableColumns = selectedTable?.columns ?? [];
@@ -693,7 +696,7 @@ export default function FieldsDefinition({
     const relationMissingTitle = "No foreign key in the database matches this relation";
     return (
       <>
-        <td className={relationMissing ? "relation-block-start schema-mismatch" : "relation-block-start"} title={relationMissing ? relationMissingTitle : undefined}>
+        {!hideRelationNameColumns && <td className={relationMissing ? "relation-block-start schema-mismatch" : "relation-block-start"} title={relationMissing ? relationMissingTitle : undefined}>
           {showRelation && <input
             className="relation-field"
             spellCheck={false}
@@ -702,7 +705,7 @@ export default function FieldsDefinition({
             placeholder="e.g. Customer"
             aria-label={`Relation name in ${thisLabel}`}
           />}
-        </td>
+        </td>}
         <td className={refEntityMissing || relationMissing ? "schema-mismatch" : undefined} title={refEntityMissing ? `Table "${pair.refEntity}" does not exist in the database` : relationMissing ? relationMissingTitle : undefined}>
           {showRelation && <button
             ref={(element) => { pickerTriggerRefs.current[`entity:${pair.relationKey}`] = element; }}
@@ -716,7 +719,7 @@ export default function FieldsDefinition({
             <span>{pair.refEntity || "Select entity"}</span>
           </button>}
         </td>
-        <td className={relationMissing ? "schema-mismatch" : undefined} title={relationMissing ? relationMissingTitle : undefined}>
+        {!hideRelationNameColumns && <td className={relationMissing ? "schema-mismatch" : undefined} title={relationMissing ? relationMissingTitle : undefined}>
           {showRelation && <input
             className="relation-field"
             spellCheck={false}
@@ -725,7 +728,7 @@ export default function FieldsDefinition({
             placeholder="e.g. Orders"
             aria-label="Relation name in related entity"
           />}
-        </td>
+        </td>}
         {pair.side === "target"
           ? pair.pairIndex === 0 && <td
               rowSpan={pair.pairCount}
@@ -816,7 +819,7 @@ export default function FieldsDefinition({
   function renderCollectionGroupHeader() {
     return (
       <tr key="collection-group" className="collection-group-row">
-        <td colSpan={12}>{renderCollectionGroupBar()}</td>
+        <td colSpan={hideRelationNameColumns ? 10 : 12}>{renderCollectionGroupBar()}</td>
       </tr>
     );
   }
@@ -1083,9 +1086,9 @@ export default function FieldsDefinition({
               <th>DataType</th>
               <th className="field-nullable-col">Required</th>
               <th aria-label="Remove field" />
-              <th className="relation-block-start">Relation</th>
+              {!hideRelationNameColumns && <th className="relation-block-start">Relation</th>}
               <th>To.Entity</th>
-              <th>To.Relation</th>
+              {!hideRelationNameColumns && <th>To.Relation</th>}
               <th>To.Column</th>
               <th aria-label="Key actions" />
               <th aria-label="Remove relation" />

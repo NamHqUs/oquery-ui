@@ -874,15 +874,19 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     // The block is a whole context, not a selection, so its grid keeps reference lookups and column colors.
     runEntry(entityBlock, undefined, false);
   };
-  // SQL mode: a table click writes `SELECT * FROM` for that table after the caret statement and runs only that statement.
+  // SQL mode: Alt+Click on a table appends `SELECT * FROM` for that table as a new statement at the bottom of the editor and runs it.
+  // Each click adds a new statement, so repeated clicks give each one its own result.
   const insertSqlTableAndRun = (tableName: string) => {
     const editor = editorRef.current;
     if (!editor) return;
     const entity = metadata.find((item) => item.name === tableName);
     const table = entity ? (entity.schema ? `${entity.schema}.${entity.dbTable || entity.name}` : entity.dbTable || entity.name) : tableName;
     const statement = `SELECT * FROM ${table};`;
-    editor.setText(insertLineAtCaretStatement(editor.getText(), editor.getCursorLine(), statement));
-    void runSql(statement);
+    const existing = editor.getText().trimEnd();
+    const text = existing ? `${existing}\n\n${statement}` : statement;
+    editor.setText(text);
+    // The statement is a single line at the end of the text, so its last line is the text's last line.
+    void runSql(statement, text.split("\n").length);
   };
   const requestInlineSql = (contextName: string) => {
     const entry = inlineResults[contextName];

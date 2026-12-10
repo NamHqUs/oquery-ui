@@ -23,6 +23,7 @@ type EntityDefinitionProps = {
   onSelectTable?: (table: DatabaseTableOption) => void;
   onSelectRawSql?: () => void;
   compact?: boolean;
+  hideRelationNameColumns?: boolean;
 };
 
 export type DatabaseTableOption = {
@@ -48,6 +49,7 @@ export default function EntityDefinition({
   onSelectTable,
   onSelectRawSql,
   compact = false,
+  hideRelationNameColumns = false,
 }: EntityDefinitionProps) {
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tableSearch, setTableSearch] = useState("");
@@ -231,6 +233,7 @@ export default function EntityDefinition({
             }))
           }
           onRelationsChange={onRelationsChange}
+          hideRelationNameColumns={hideRelationNameColumns}
         />
             </fieldset>
           </div>

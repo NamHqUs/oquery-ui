@@ -19,7 +19,6 @@ import { useMessageBox } from "../shared/message-box/message-box";
 import { useResizablePanel } from "../../utils/use-resizable-panel";
 import "./entity-diagram/entity-diagram.css";
 import EntityDefinition, { type DatabaseTableOption } from "./entity-definition/entity-definition";
-import DbTableDetails from "./entity-definition/db-table-details";
 import { useWorkspaceMode } from "../main-layout/workspace-mode";
 import { removeEntityFromRelations, renameEntityInRelations, toEditable, toEntityPayload, toRelationPayload, type EditableEntity } from "./entity-definition/types";
 import { domainCreatePath, domainDiagramPath, domainEditPath, type DomainDiagramRoute } from "./domain-routes";
@@ -398,22 +397,21 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
               <PageHeaderActions label="Entity actions" actions={entityActions} />
             </div>}
           </div>
-          {isSqlWorkspace
-            ? <DbTableDetails table={selectedTable} relationships={databaseRelationships} />
-            : <EntityDefinition
-              draft={draft}
-              canEdit
-              message=""
-              allEntities={working.entities}
-              domainRelations={working.relations}
-              onDraftChange={changeDraft}
-              onRelationsChange={changeRelations}
-              databaseTables={databaseTables}
-              databaseRelationships={databaseRelationships}
-              selectedTable={selectedTable}
-              onSelectTable={selectTable}
-              compact
-            />}
+          <EntityDefinition
+            draft={draft}
+            canEdit
+            message=""
+            allEntities={working.entities}
+            domainRelations={working.relations}
+            onDraftChange={changeDraft}
+            onRelationsChange={changeRelations}
+            databaseTables={databaseTables}
+            databaseRelationships={databaseRelationships}
+            selectedTable={selectedTable}
+            onSelectTable={selectTable}
+            compact
+            hideRelationNameColumns={isSqlWorkspace}
+          />
         </section>
         <PanelSplitter
           panel={panel}

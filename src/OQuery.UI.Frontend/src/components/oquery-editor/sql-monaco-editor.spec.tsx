@@ -12,7 +12,7 @@ const SQL = "SELECT 1;\nSELECT 2\nFROM t;";
 let container: HTMLDivElement;
 let root: Root;
 
-function render(sqlText: string, onExecuteSql: (text: string, anchorLine: number) => void, sqlRun?: SqlRunState) {
+function render(sqlText: string, onExecuteSql: (text: string, anchorLine: number, replacesRunIds: number[]) => void, sqlRuns?: SqlRunState[]) {
   act(() => {
     root.render(<OQueryEditor
       sql
@@ -22,7 +22,7 @@ function render(sqlText: string, onExecuteSql: (text: string, anchorLine: number
       initialText={sqlText}
       onTextChange={() => undefined}
       onExecuteSql={onExecuteSql}
-      sqlRun={sqlRun}
+      sqlRuns={sqlRuns}
     />);
   });
   return monacoMock.lastEditor()!;
@@ -49,7 +49,7 @@ describe("playground SQL editor run", () => {
 
     editor.emitCommand(monacoMock.KeyMod.Alt | monacoMock.KeyCode.Enter);
 
-    expect(onExecuteSql).toHaveBeenCalledWith("SELECT 1", 1);
+    expect(onExecuteSql).toHaveBeenCalledWith("SELECT 1", 1, []);
   });
 
   it("runs the statement under the caret on Alt+Enter without a selection", () => {
@@ -60,7 +60,7 @@ describe("playground SQL editor run", () => {
     editor.emitCommand(monacoMock.KeyMod.Alt | monacoMock.KeyCode.Enter);
 
     expect(onExecuteSql).toHaveBeenCalledOnce();
-    expect(onExecuteSql).toHaveBeenCalledWith("SELECT 2\nFROM t;", 3);
+    expect(onExecuteSql).toHaveBeenCalledWith("SELECT 2\nFROM t;", 3, []);
   });
 
   it("moves the caret below the result on Ctrl+Enter without running", () => {
@@ -73,7 +73,7 @@ describe("playground SQL editor run", () => {
       runId: 1,
       anchorLine: 3,
     } satisfies SqlRunState;
-    const editor = render(SQL, onExecuteSql, sqlRun);
+    const editor = render(SQL, onExecuteSql, [sqlRun]);
     editor.setSelectionOffsets(14);
 
     editor.emitCommand(monacoMock.KeyMod.CtrlCmd | monacoMock.KeyCode.Enter);
@@ -101,10 +101,10 @@ describe("playground SQL editor run", () => {
 
     editor.emitMouseDown({ target: { type: monacoMock.editor.MouseTargetType.GUTTER_GLYPH_MARGIN, position: { lineNumber: 2 } } });
 
-    expect(onExecuteSql).toHaveBeenCalledWith("SELECT 2\nFROM t;", 3);
+    expect(onExecuteSql).toHaveBeenCalledWith("SELECT 2\nFROM t;", 3, []);
   });
 
-  it("shows the latest run in a zone under the statement's last line", () => {
+  it("shows a run in a zone under the statement's last line", () => {
     const sqlRun = {
       status: "succeeded",
       statement: "SELECT 2\nFROM t;",
@@ -114,10 +114,67 @@ describe("playground SQL editor run", () => {
       anchorLine: 3,
     } satisfies SqlRunState;
 
-    const editor = render(SQL, vi.fn(), sqlRun);
+    const editor = render(SQL, vi.fn(), [sqlRun]);
 
     const zone = editor.viewZones.at(-1)!;
     expect(zone.afterLineNumber).toBe(3);
     expect(zone.domNode.querySelector(".sql-result-grid")).not.toBeNull();
+  });
+
+  it("shows each run in its own zone under its own statement", () => {
+    const first = {
+      status: "succeeded",
+      statement: "SELECT 1;",
+      result: { columns: ["id"], rows: [[1]] } as unknown as SqlRunState["result"],
+      tabId: "tab-1",
+      runId: 1,
+      anchorLine: 1,
+    } satisfies SqlRunState;
+    const second = { ...first, statement: "SELECT 2\nFROM t;", runId: 2, anchorLine: 3 } satisfies SqlRunState;
+
+    const editor = render(SQL, vi.fn(), [first, second]);
+
+    // Each layout pass re-adds one zone per run, so the last two zones are the current pair.
+    const [firstZone, secondZone] = editor.viewZones.slice(-2);
+    expect(firstZone.afterLineNumber).toBe(1);
+    expect(secondZone.afterLineNumber).toBe(3);
+    expect(firstZone.domNode.querySelector(".sql-result-grid")).not.toBeNull();
+    expect(secondZone.domNode.querySelector(".sql-result-grid")).not.toBeNull();
+  });
+
+  it("keeps an earlier run's zone when another statement is appended with setText", () => {
+    let handle: { setText: (text: string) => void } | null = null;
+    const renderWith = (sqlRuns: SqlRunState[]) => act(() => {
+      root.render(<OQueryEditor
+        ref={(value) => { handle = value; }}
+        sql
+        domain={{ id: "sales", name: "Sales", entities: [], relations: [] }}
+        functionDefinitions={[]}
+        operators={[]}
+        initialText="SELECT 1;"
+        onTextChange={() => undefined}
+        onExecuteSql={vi.fn()}
+        sqlRuns={sqlRuns}
+      />);
+    });
+    const first = {
+      status: "succeeded",
+      statement: "SELECT 1;",
+      result: { columns: ["id"], rows: [[1]] } as unknown as SqlRunState["result"],
+      tabId: "tab-1",
+      runId: 1,
+      anchorLine: 1,
+    } satisfies SqlRunState;
+    renderWith([first]);
+    const editor = monacoMock.lastEditor()!;
+
+    act(() => handle!.setText("SELECT 1;\n\nSELECT 2\nFROM t;"));
+    renderWith([first, { ...first, statement: "SELECT 2\nFROM t;", runId: 2, anchorLine: 4 }]);
+
+    const [firstZone, secondZone] = editor.viewZones.slice(-2);
+    expect(firstZone.afterLineNumber).toBe(1);
+    expect(secondZone.afterLineNumber).toBe(4);
+    expect(firstZone.domNode.querySelector(".sql-result-grid")).not.toBeNull();
+    expect(secondZone.domNode.querySelector(".sql-result-grid")).not.toBeNull();
   });
 });

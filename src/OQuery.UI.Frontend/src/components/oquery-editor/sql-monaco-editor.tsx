@@ -114,10 +114,20 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
     getText: () => modelRef.current?.getValue() ?? "",
     setText: (text) => {
       const model = modelRef.current;
-      if (!model || model.getValue() === text) return;
+      const editor = editorRef.current;
+      if (!model || !editor || model.getValue() === text) return;
+      const next = text.replace(/\r\n?/g, "\n");
+      const current = model.getValue();
       externalWriteRef.current = true;
       try {
-        model.setValue(text.replace(/\r\n?/g, "\n"));
+        if (next.startsWith(current)) {
+          // Appending in place keeps the result anchors of earlier runs; setValue would drop their decorations.
+          const lastLine = model.getLineCount();
+          const end = model.getLineMaxColumn(lastLine);
+          editor.executeEdits("set-text", [{ range: new monaco.Range(lastLine, end, lastLine, end), text: next.slice(current.length) }]);
+        } else {
+          model.setValue(next);
+        }
       } finally {
         externalWriteRef.current = false;
       }
@@ -218,51 +228,73 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
     })));
     refreshRunGlyphs();
 
-    // The result zone sits under the run's anchor line. The anchor is a decoration, so it follows edits above or inside it.
-    const anchorDecoration = editor.createDecorationsCollection();
-    const resultNode = document.createElement("div");
-    resultNode.className = "sql-inline-result";
-    const resultRoot: Root = createRoot(resultNode);
-    let zoneId: string | null = null;
-    let anchoredRunId: number | undefined;
+    // One zone per run, each under its own anchor decoration. A decoration follows edits above or inside its statement,
+    // so every zone is laid out again after each content change.
+    const results = new Map<number, ResultEntry>();
 
-    const placeZone = () => {
-      const run = latestRef.current.sqlRun;
-      const anchor = anchorDecoration.getRanges()[0];
+    const layoutZones = () => {
       editor.changeViewZones((accessor) => {
-        if (zoneId !== null) accessor.removeZone(zoneId);
-        zoneId = null;
-        if (!run || run.status === "idle" || !anchor) return;
-        const heightInPx = resultZoneHeight(run);
-        resultNode.style.height = `${heightInPx}px`;
-        zoneId = accessor.addZone({ afterLineNumber: anchor.endLineNumber, heightInPx, domNode: resultNode, suppressMouseDown: true });
+        for (const entry of results.values()) {
+          if (entry.zoneId !== null) accessor.removeZone(entry.zoneId);
+          entry.zoneId = null;
+          const anchor = entry.anchor.getRanges()[0];
+          if (!anchor) continue;
+          const heightInPx = resultZoneHeight(entry.run);
+          entry.node.style.height = `${heightInPx}px`;
+          entry.zoneId = accessor.addZone({ afterLineNumber: anchor.endLineNumber, heightInPx, domNode: entry.node, suppressMouseDown: true });
+        }
       });
     };
+    const dropEntry = (entry: ResultEntry) => {
+      const zoneId = entry.zoneId;
+      if (zoneId !== null) editor.changeViewZones((accessor) => accessor.removeZone(zoneId));
+      entry.zoneId = null;
+      entry.anchor.clear();
+      // Deferred: React rejects a synchronous unmount while the outer tree is still committing.
+      queueMicrotask(() => entry.root.unmount());
+    };
     syncResultRef.current = () => {
-      const run = latestRef.current.sqlRun;
-      if (run && run.status !== "idle") resultRoot.render(<SqlResultPanel run={run} />);
-      if (run && run.runId !== undefined && run.runId !== anchoredRunId && run.anchorLine !== undefined) {
-        anchoredRunId = run.runId;
-        const line = Math.min(Math.max(run.anchorLine, 1), model.getLineCount());
-        anchorDecoration.set([{
-          range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
-          options: { description: "SQL result anchor", stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
-        }]);
+      const runs = latestRef.current.sqlRuns ?? [];
+      const wanted = new Set(runs.map((run) => run.runId));
+      for (const [runId, entry] of results) {
+        if (wanted.has(runId)) continue;
+        results.delete(runId);
+        dropEntry(entry);
       }
-      placeZone();
+      for (const run of runs) {
+        const existing = results.get(run.runId);
+        if (existing) {
+          existing.run = run;
+          existing.root.render(<SqlResultPanel run={run} />);
+          continue;
+        }
+        const node = document.createElement("div");
+        node.className = "sql-inline-result";
+        const root = createRoot(node);
+        const anchor = editor.createDecorationsCollection();
+        const line = Math.min(Math.max(run.anchorLine, 1), model.getLineCount());
+        anchor.set([{
+          range: new monaco.Range(line, 1, line, model.getLineMaxColumn(line)),
+          options: { stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
+        }]);
+        const entry: ResultEntry = { run, anchor, node, root, zoneId: null };
+        results.set(run.runId, entry);
+        root.render(<SqlResultPanel run={run} />);
+      }
+      layoutZones();
     };
 
     const subscriptions = [
       model.onDidChangeContent(() => {
         refreshRunGlyphs();
-        placeZone();
+        layoutZones();
         if (!externalWriteRef.current) latestRef.current.onTextChange(model.getValue());
       }),
       editor.onMouseDown((event) => {
         if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
         const lineNumber = event.target.position?.lineNumber;
         const start = statementStarts(model).find((item) => item.lineNumber === lineNumber);
-        if (start) latestRef.current.onExecuteSql?.(start.text, start.endLineNumber);
+        if (start) executeAt(start.text, start.endLineNumber);
       }),
       editor.onDidContentSizeChange(() => {
         if (!latestRef.current.autoHeight) return;
@@ -274,11 +306,8 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
     return () => {
       for (const subscription of subscriptions) subscription.dispose();
       syncResultRef.current = () => {};
-      editor.changeViewZones((accessor) => {
-        if (zoneId !== null) accessor.removeZone(zoneId);
-      });
-      // Deferred: React rejects a synchronous unmount while the outer tree is still committing.
-      queueMicrotask(() => resultRoot.unmount());
+      for (const entry of results.values()) dropEntry(entry);
+      results.clear();
       tablesByUri.delete(uri.toString());
       editor.dispose();
       model.dispose();
@@ -290,7 +319,7 @@ const SqlMonacoEditor = forwardRef<OQueryEditorHandle, SqlMonacoEditorProps>((pr
 
   useEffect(() => {
     syncResultRef.current();
-  }, [props.sqlRun]);
+  }, [props.sqlRuns]);
 
   useEffect(() => {
     editorRef.current?.updateOptions({ readOnly: disabled });

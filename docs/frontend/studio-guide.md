@@ -86,10 +86,11 @@ The two modes differ only in Metadata and Playground:
     statement. **Ctrl+Enter** does not run; when a result is shown, it places the caret on a new line below that result,
     matching OQuery mode. No context blocks are used, and the statement runs against the
     current database, so no project or domain is needed.
-  - **Clicking a table** writes `SELECT * FROM schema.table;` after the caret statement and runs only that statement.
-  - The result appears inline, directly under the statement that ran, as a Monaco view zone (like OQuery mode). It
-    follows the statement when lines are edited above it. Its height is capped, so long results scroll inside the zone.
-    Running another statement replaces the result. A result is not shown in a tab other than the one that ran it.
+  - **Alt+Clicking a table** appends `SELECT * FROM schema.table;` as a new statement at the bottom of the editor and runs it. Each Alt+Click adds another statement with its own result.
+  - The result appears inline, directly under the statement that ran, as a Monaco view zone (like OQuery mode). Each
+    statement has its own result, and several can be shown at once. Each zone follows its statement when lines are
+    edited above it. Running the same statement again replaces its result. Its height is capped, so long results scroll
+    inside the zone. Results are shown only in the tab that ran them.
   - The result is a plain grid (`sql-result-panel.tsx`) with no lookups, offline filter, offline sort, or paging.
     It shows at most the first 100 rows (`SqlRowLimit`) and notes when more rows exist. Statements without result
     columns show the rows affected. Database errors show in an alert.
