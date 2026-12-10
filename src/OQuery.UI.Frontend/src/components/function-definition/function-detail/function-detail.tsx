@@ -26,7 +26,10 @@ type FunctionDetailProps = {
   message: string;
   onDraftChange: (update: (current: EditableFunctionDefinition) => EditableFunctionDefinition) => void;
   onNewFunction: () => void;
+  onCancelNew: () => void;
+  onApply: () => void;
   newFunctionDisabled: boolean;
+  applyDisabled: boolean;
 };
 
 const NAME_PLACEHOLDER = "Function Name";
@@ -155,7 +158,10 @@ export default function FunctionDetail({
   message,
   onDraftChange,
   onNewFunction,
+  onCancelNew,
+  onApply,
   newFunctionDisabled,
+  applyDisabled,
 }: FunctionDetailProps) {
   const providers = useSelector((state: RootState) => state.database.providers);
   const updateDraft = (
@@ -202,15 +208,26 @@ export default function FunctionDetail({
             )}
           </div>
         </div>
-        <button
-            className="button primary compact function-detail-new-button"
-            type="button"
-            onClick={onNewFunction}
-            disabled={newFunctionDisabled}
-          >
-            <Icon name="plus" size={13} />
-            New function
-          </button>
+        {draft && !selectedName
+          ? <div className="function-detail-actions">
+              <button className="button secondary compact" type="button" onClick={onCancelNew}>
+                <Icon name="close" size={13} />
+                Cancel
+              </button>
+              <button className="button primary compact" type="button" onClick={onApply} disabled={applyDisabled}>
+                <Icon name="check" size={13} />
+                Apply
+              </button>
+            </div>
+          : <button
+              className="button primary compact function-detail-new-button"
+              type="button"
+              onClick={onNewFunction}
+              disabled={newFunctionDisabled}
+            >
+              <Icon name="plus" size={13} />
+              New
+            </button>}
       </header>
       {!draft
         ? <div className="metadata-empty">

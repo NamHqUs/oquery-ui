@@ -83,28 +83,30 @@ export default function FunctionList({
       <div className="function-list-head">
         <div className="function-list-tabs" role="tablist" aria-label="Function types">
           {groups.map((group) => (
-            <button
-              key={group.id}
-              id={`function-tab-${group.id}`}
-              className={`function-list-tab${group.id === activeGroup.id ? " active" : ""}`}
-              type="button"
-              role="tab"
-              aria-selected={group.id === activeGroup.id}
-              aria-controls="function-list-panel"
-              onClick={() => setActiveTab(group.id)}
-            >
-              {group.title} <small>{group.count}</small>
-            </button>
+            <div className={`function-list-tab${group.id === activeGroup.id ? " active" : ""}`} key={group.id}>
+              <button
+                id={`function-tab-${group.id}`}
+                type="button"
+                role="tab"
+                aria-selected={group.id === activeGroup.id}
+                aria-controls="function-list-panel"
+                onClick={() => setActiveTab(group.id)}
+              >
+                {group.title} <small>{group.count}</small>
+              </button>
+            </div>
           ))}
         </div>
-        <input
-          className="function-list-search"
-          type="search"
-          placeholder="Find a function"
-          aria-label="Find a function"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-        />
+        <label className="function-list-search">
+          <Icon name="search" size={14} />
+          <input
+            type="search"
+            placeholder="Find a function"
+            aria-label="Find a function"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+        </label>
       </div>
       <div className="function-list-scroll" id="function-list-panel" ref={listRef} role="tabpanel" aria-labelledby={`function-tab-${activeGroup.id}`}>
         {status === "loading" && <p className="metadata-message">Loading function definitions…</p>}

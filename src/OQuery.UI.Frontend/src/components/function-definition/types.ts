@@ -80,7 +80,7 @@ export const emptyFunctionTemplate = (databaseType: FunctionDatabaseType): Edita
 
 export const emptyFunction = (providers: string[]): EditableFunctionDefinition => ({
   name: "",
-  arguments: [emptyFunctionArgument()],
+  arguments: [],
   resultType: "String",
   applyFor: 2 | 4 | 8 | 16,
   description: "",

@@ -151,8 +151,8 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
       setMessage("Built-in function definitions are read-only.");
       return false;
     }
-    if (!draft?.name.trim() || !draft.description.trim()) {
-      setMessage("Function name and description are required.");
+    if (!draft?.name.trim()) {
+      setMessage("Function name is required.");
       return false;
     }
     let payload: FunctionDefinitionPayload;
@@ -211,6 +211,13 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
     if (!(await resolveDirtyChanges())) return;
     setSelectedName("");
     setDraft(emptyFunction(providers));
+    setDirty(false);
+    setMessage("");
+  };
+
+  const cancelNewDefinition = () => {
+    setSelectedName("");
+    setDraft(null);
     setDirty(false);
     setMessage("");
   };
@@ -292,7 +299,10 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
           message={message}
           onDraftChange={updateDraft}
           onNewFunction={() => void createDefinition()}
+          onCancelNew={cancelNewDefinition}
+          onApply={() => void save()}
           newFunctionDisabled={saving}
+          applyDisabled={saving}
         />
       </section>
     </>
