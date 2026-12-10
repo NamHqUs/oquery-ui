@@ -24,6 +24,8 @@ public interface IDynamicQueryService
         int? page = null,
         int? pageSize = null,
         CancellationToken cancellationToken = default);
+    /// <summary>Runs one raw SQL statement and returns at most the first 100 rows, read with a DataReader.</summary>
+    Task<SqlQueryResultDto> ExecuteSqlAsync(string sql, CancellationToken cancellationToken = default);
     string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null);
     /// <summary>Runs an Update statement and returns the number of affected rows.</summary>
     int ExecuteUpdate(UpdateStatement update, string projectId, string domainId, bool confirmMultipleRows = false);

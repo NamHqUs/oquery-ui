@@ -1,4 +1,5 @@
 using OQuery.Operations.Modify;
+using System.Data.Common;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
 using OQuery.UI.Services;
@@ -105,6 +106,26 @@ public sealed class DynamicQueryController(
         if (!TryParseGridView(columnFilters, sorts, out var view, out var error))
             return BadRequest(error);
         return Content(dynamicQueryService.GetContextSqlQueryString(text, contextName, projectId, domainId, view.Filters, view.Sorts), "text/plain");
+    }
+
+    // Runs one raw SQL statement from the request body. The result is raw rows (top 100), not an OQuery result.
+    // A statement the database rejects is returned as 400 with the database message.
+    [HttpPost("sql/run")]
+    public async Task<IActionResult> RunSql(CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(Request.Body, Encoding.UTF8);
+        var sql = await reader.ReadToEndAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(sql))
+            return BadRequest("SQL text is required.");
+
+        try
+        {
+            return Ok(await dynamicQueryService.ExecuteSqlAsync(sql, cancellationToken));
+        }
+        catch (DbException exception)
+        {
+            return BadRequest(exception.Message);
+        }
     }
 
     // Parses the OQuery text (whole text, or one context when context is set). A query returns its statement and data

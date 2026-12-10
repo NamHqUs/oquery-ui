@@ -205,6 +205,54 @@ internal sealed class DynamicQueryServiceTests
         Assert.That(restored.NegatesCollection, Is.True);
     }
 
+    [Test]
+    public async Task SqlRunReadsRawRowsWithNullCellsFromTheDataReader()
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+
+        var result = await service.ExecuteSqlAsync("SELECT Id, NULL AS Note, Name FROM Users ORDER BY Id");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Columns, Is.EqualTo(new[] { "Id", "Note", "Name" }));
+            Assert.That(result.Rows[0], Is.EqualTo(new string?[] { "1", null, "Alice" }));
+            Assert.That(result.Rows.Length, Is.EqualTo(3));
+            Assert.That(result.Truncated, Is.False);
+            Assert.That(result.RowLimit, Is.EqualTo(100));
+        });
+    }
+
+    [TestCase(100, false)]
+    [TestCase(101, true)]
+    public async Task SqlRunReturnsAtMostTheFirstHundredRowsAndFlagsMoreRows(int rowCount, bool expectTruncated)
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+        var sql = $"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {rowCount}) SELECT i FROM n";
+
+        var result = await service.ExecuteSqlAsync(sql);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Rows.Length, Is.EqualTo(Math.Min(rowCount, 100)));
+            Assert.That(result.Truncated, Is.EqualTo(expectTruncated));
+        });
+    }
+
+    [Test]
+    public async Task SqlRunOfANonQueryStatementReturnsNoColumnsAndTheAffectedCount()
+    {
+        var service = CreateService(new SqliteDbConnectionService(_connectionString));
+
+        var result = await service.ExecuteSqlAsync("UPDATE Users SET Name = 'Same'");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Columns, Is.Empty);
+            Assert.That(result.Rows, Is.Empty);
+            Assert.That(result.RecordsAffected, Is.EqualTo(3));
+        });
+    }
+
     private string[] ReadNames()
     {
         using var connection = new SqliteConnection(_connectionString);

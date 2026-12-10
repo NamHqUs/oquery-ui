@@ -6,6 +6,7 @@ using OQuery.Operations.Modify;
 using OQuery.QueryDefinitions.Parsers;
 using OQuery.UI.Parsing;
 using System.Data;
+using System.Globalization;
 
 namespace OQuery.UI.Services;
 
@@ -16,6 +17,8 @@ public sealed class DynamicQueryService(
     IDatabaseService databaseService,
     ILogger<DynamicQueryService> logger) : IDynamicQueryService
 {
+    public const int SqlRowLimit = 100;
+
     public string GetQueryRequestString(QueryStatement query)
         => QueryDefinitionOQueryParser.Write(query);
 
@@ -101,6 +104,39 @@ public sealed class DynamicQueryService(
 
         logger.LogInformation(data.ToString());
         return data;
+    }
+
+    // A raw SQL run is independent of OQuery metadata: it reads the DataReader directly and keeps the first SqlRowLimit rows.
+    public Task<SqlQueryResultDto> ExecuteSqlAsync(string sql, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+
+        using var connection = dbConnectionService.CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader();
+
+        var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray();
+        var rows = new List<string?[]>();
+        var truncated = false;
+        while (columns.Length > 0 && reader.Read())
+        {
+            if (rows.Count == SqlRowLimit)
+            {
+                truncated = true;
+                break;
+            }
+
+            var row = new string?[columns.Length];
+            for (var index = 0; index < row.Length; index++)
+                row[index] = reader.IsDBNull(index) ? null : Convert.ToString(reader.GetValue(index), CultureInfo.InvariantCulture);
+            rows.Add(row);
+        }
+
+        reader.Close();
+        logger.LogInformation("Raw SQL returned {RowCount} rows (truncated: {Truncated}).", rows.Count, truncated);
+        return Task.FromResult(new SqlQueryResultDto(columns, rows.ToArray(), truncated, SqlRowLimit, reader.RecordsAffected));
     }
 
     public async Task<OQueryRunResultDto> RunTextAsync(

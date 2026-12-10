@@ -87,6 +87,20 @@ export function runOQueryText(text: string, projectId: string, domainId: string,
   return requestJson<OQueryRunResponse>(`${apiUrls.dynamicQuery.run}?${query.toString()}`, { ...textBody(text), signal: options.signal });
 }
 
+/** Raw SQL result for SQL mode. It is deliberately separate from TableDataJson: no lookups, filters, sorts, or paging. */
+export type SqlQueryResultJson = {
+  columns: string[];
+  rows: (string | null)[][];
+  truncated: boolean;
+  rowLimit: number;
+  recordsAffected: number;
+};
+
+/** Runs one raw SQL statement against the current database. The server reads at most `rowLimit` rows. */
+export function runSqlText(sql: string, signal?: AbortSignal): Promise<SqlQueryResultJson> {
+  return requestJson<SqlQueryResultJson>(apiUrls.dynamicQuery.sqlRun, { ...textBody(sql), signal });
+}
+
 /** Posts the grid's statement and returns the requested page of rows. */
 export function requeryStatement(statement: QueryStatementJson, projectId: string, domainId: string, page: number, pageSize: number, signal?: AbortSignal): Promise<TableDataJson> {
   const query = new URLSearchParams({ projectId, domainId, page: String(page), pageSize: String(pageSize) });

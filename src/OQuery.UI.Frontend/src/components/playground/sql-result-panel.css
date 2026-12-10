@@ -1,0 +1,56 @@
+/* SQL playground result grid: neutral charcoal surfaces, no teal. */
+.sql-result-panel {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  max-height: 40vh;
+  padding: 8px 12px;
+  border-top: 1px solid #3a3d42;
+  background: #1e1f22;
+  color: #d4d4d4;
+  font-size: 12px;
+}
+
+.sql-result-message {
+  margin: 0;
+  color: #a0a4aa;
+}
+
+.sql-result-error {
+  color: #f48771;
+  white-space: pre-wrap;
+}
+
+.sql-result-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+
+.sql-result-grid {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+}
+
+.sql-result-grid th,
+.sql-result-grid td {
+  padding: 4px 10px;
+  border: 1px solid #3a3d42;
+  text-align: left;
+  white-space: nowrap;
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+
+.sql-result-grid th {
+  position: sticky;
+  top: 0;
+  background: #2a2d31;
+  font-weight: 600;
+}
+
+.sql-result-null {
+  color: #7d8590;
+  font-style: italic;
+}

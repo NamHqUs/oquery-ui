@@ -41,6 +41,7 @@ export const apiUrls = {
     execute: `${backendApiUrl}/dynamic-query/query`,
     csv: `${backendApiUrl}/dynamic-query/query/csv`,
     run: `${backendApiUrl}/dynamic-query/query/run`,
+    sqlRun: `${backendApiUrl}/dynamic-query/query/sql/run`,
     update: `${backendApiUrl}/dynamic-query/query/update`,
     toString: `${backendApiUrl}/dynamic-query/query/to-string`,
     toOQuery: `${backendApiUrl}/dynamic-query/query/to-oquery`,

@@ -370,6 +370,7 @@ internal sealed class ResultGridServiceTests
         public Task<OQueryRunResultDto> RunTextAsync(string text, string? contextName, string projectId, string domainId, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public string GetContextSqlQueryString(string text, string contextName, string projectId, string domainId, IReadOnlyDictionary<string, string>? columnFilters = null, IReadOnlyList<ColumnSortRequest>? sorts = null) => throw new NotSupportedException();
         public int ExecuteUpdate(UpdateStatement update, string projectId, string domainId, bool confirmMultipleRows = false) => throw new NotSupportedException();
+        public Task<SqlQueryResultDto> ExecuteSqlAsync(string sql, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private static ResultGridService CreateService(DomainDto domain, IDynamicQueryService? dynamicQuery = null, string connectionString = "Data Source=:memory:")

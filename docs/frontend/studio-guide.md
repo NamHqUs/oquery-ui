@@ -80,8 +80,16 @@ The two modes differ only in Metadata and Playground:
   details (columns, types, keys, and foreign keys) instead of the entity editor. Relations are shown without names.
 - **Playground, oQuery**: unchanged.
 - **Playground, SQL**: the entity list is labeled **Tables**. The editor uses SQL syntax highlighting, and its
-  suggestions come from the SQL domain's tables and columns (`sql-completions.ts`). Running SQL is not available yet,
-  so Run is disabled and Ctrl+Enter shows a notice.
+  suggestions come from the SQL domain's tables and columns (`sql-completions.ts`).
+  - **Run / Ctrl+Enter** runs one statement: the selected text, or otherwise the statement under the caret
+    (`sqlStatementAtLine` in `sql-statements.ts`). No context blocks are used, and the statement runs against the
+    current database, so no project or domain is needed.
+  - **Clicking a table** writes `SELECT * FROM schema.table;` after the caret statement and runs only that statement.
+  - The result is a plain grid (`sql-result-panel.tsx`) with no lookups, offline filter, offline sort, or paging.
+    It shows at most the first 100 rows (`SqlRowLimit`) and notes when more rows exist. Statements without result
+    columns show the rows affected. Database errors show in an alert.
+  - The endpoint is `POST /dynamic-query/query/sql/run` (text body). It returns `SqlQueryResultDto`, which is not an
+    `OQueryResult`. The statement runs unguarded, so UPDATE and DELETE statements also execute.
 
 Relation names are not used in SQL domains. The domain wizard sends empty relation names when the mode is SQL.
 

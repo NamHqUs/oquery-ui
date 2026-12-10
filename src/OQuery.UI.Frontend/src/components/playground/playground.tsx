@@ -12,9 +12,11 @@ import { relationPickerChildren } from "../oquery-editor/relation-picker-model";
 import type { InlineRelationNode } from "../oquery-editor/result-grid/grid-types";
 import { getOQuerySuggestionData } from "../oquery-editor/oquery-suggestion-data";
 import { getOqueryContextBlocks, insertLineAtCaretStatement } from "../oquery-editor/oquery-monaco-adapters";
+import { sqlStatementAtLine } from "../oquery-editor/sql-statements";
+import SqlResultPanel, { type SqlRunState } from "./sql-result-panel";
 import * as oQueryEditorService from "../../services/oquery-editor-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
-import { queryToCsv, runOQueryText, type GridSort, type OQueryDeleteSelectionJson, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
+import { queryToCsv, runOQueryText, runSqlText, type GridSort, type OQueryDeleteSelectionJson, type QueryResult, type QueryStatementJson } from "../../services/dynamic-query-service";
 import { aliasStatementProjection, attachStatementProjections, columnTypesOf, predictedColumnsOf, projectionColumn, projectionsOf, removeStatementProjection, renameViewColumns, reorderStatementProjections, requestGridPage, statementForSql, viewOnColumns, withExplicitProjections, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { gridState, syncGroupedState } from "../oquery-editor/result-grid/grid-state";
 import { aliasesOfBuilder, applyColumnChanges, compileGroupedBuilder, dropGroupedAliases, groupedNamesOf, renameGroupedColumn, type GroupedBuilder } from "../oquery-editor/result-grid/grouped-builder";
@@ -142,14 +144,11 @@ function rowAt(offsets: number[], y: number) {
   return low;
 }
 
-// Run and Save are listed first, then the other actions; the ⋯ menu takes whatever does not fit.
-// Format is a placeholder that stays in the menu until it is wired up.
-function PlaygroundHeading({ dirty, onRun, onDelete, onNew, saving, deleting, running, runDisabled = false }: { dirty: boolean; onRun: () => void; onDelete?: () => void; onNew: () => void; saving: boolean; deleting: boolean; running: boolean; runDisabled?: boolean }) {
+// Run is listed first, then the other actions; the ⋯ menu takes whatever does not fit.
+function PlaygroundHeading({ dirty, onRun, onDelete, saving, deleting, running }: { dirty: boolean; onRun: () => void; onDelete?: () => void; saving: boolean; deleting: boolean; running: boolean }) {
   const busy = saving || deleting;
   const actions: HeaderAction[] = [
-    { key: "run", label: running ? "Running..." : "Run", icon: "play", onSelect: onRun, disabled: busy || running || runDisabled, className: "button primary" },
-    { key: "format", label: "Format", icon: "code", onSelect: () => undefined, disabled: true, title: "Not available yet", overflowOnly: true },
-    { key: "new", label: "New", icon: "file-plus", onSelect: onNew, disabled: busy, className: "button secondary" },
+    { key: "run", label: running ? "Running..." : "Run", icon: "play", onSelect: onRun, disabled: busy || running, className: "button primary" },
   ];
   if (onDelete) actions.push({ key: "delete", label: deleting ? "Deleting..." : "Delete", icon: "trash", onSelect: onDelete, disabled: busy, danger: true, className: "button danger" });
   return <PageHeader>
@@ -452,7 +451,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const dispatch = useDispatch();
   const reduxStore = useStore<RootState>();
   const showMessageBox = useMessageBox();
-  // SQL mode lists the domain's tables and uses the SQL editor. Execution is not available yet, so runs are blocked.
+  // SQL mode lists the domain's tables and uses the SQL editor. Runs go through runSql instead of the oQuery run.
   const sqlMode = useWorkspaceMode() === "sql";
   const editorRef = useRef<OQueryEditorHandle>(null);
   const inlineRequests = useRef(new Map<string, { abort: () => void }>());
@@ -487,6 +486,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const [notice, setNotice] = useState<Notice | null>(null);
   // An update that would change several rows waits here until the user confirms it.
   const [pendingUpdate, setPendingUpdate] = useState<{ text: string; reasons: string[]; contextName?: string } | null>(null);
+  const [sqlRun, setSqlRun] = useState<SqlRunState>({ status: "idle", statement: "" });
+  const sqlRunSequence = useRef(0);
   const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletePreview, setDeletePreview] = useState<(InlineDeletePreviewState & {
@@ -810,10 +811,28 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     dispatch(runQueryText({ text: pending.text, context: pending.contextName, projectId, domainId, confirmMultipleRows: true }))
       .then((action) => settleRun(action, pending.text, pending.contextName));
   };
+  // SQL mode runs one statement: the given text, or the statement under the caret. The server uses the current database, so no project or domain is needed.
+  // Only the latest run may update the panel, so a slow earlier run cannot overwrite a newer result.
+  const runSql = async (sqlText?: string) => {
+    const editor = editorRef.current;
+    const statement = sqlText ?? sqlStatementAtLine(editor?.getText() ?? activeTab.text, editor?.getCursorLine() ?? 1);
+    if (!statement) {
+      notify("Write a SQL statement to run.", "error");
+      return;
+    }
+    const sequence = ++sqlRunSequence.current;
+    setSqlRun({ status: "running", statement });
+    try {
+      const result = await runSqlText(statement);
+      if (sequence === sqlRunSequence.current) setSqlRun({ status: "succeeded", statement, result });
+    } catch (error) {
+      if (sequence === sqlRunSequence.current) setSqlRun({ status: "failed", statement, error: error instanceof Error ? error.message : String(error) });
+    }
+  };
   // `asSelection` marks the run as selected text, which disables reference lookups on its grid. It defaults to whether text was passed.
   const runEntry = (selectedText?: string, inlineContext?: string, asSelection = selectedText !== undefined) => {
     if (sqlMode) {
-      notify("SQL execution is not available yet.", "error");
+      void runSql(selectedText);
       return;
     }
     if (!projectId || !domainId) {
@@ -838,6 +857,16 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     editor.setText(insertLineAtCaretStatement(editor.getText(), editor.getCursorLine(), entityBlock));
     // The block is a whole context, not a selection, so its grid keeps reference lookups and column colors.
     runEntry(entityBlock, undefined, false);
+  };
+  // SQL mode: a table click writes `SELECT * FROM` for that table after the caret statement and runs only that statement.
+  const insertSqlTableAndRun = (tableName: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const entity = metadata.find((item) => item.name === tableName);
+    const table = entity ? (entity.schema ? `${entity.schema}.${entity.dbTable || entity.name}` : entity.dbTable || entity.name) : tableName;
+    const statement = `SELECT * FROM ${table};`;
+    editor.setText(insertLineAtCaretStatement(editor.getText(), editor.getCursorLine(), statement));
+    void runSql(statement);
   };
   const requestInlineSql = (contextName: string) => {
     const entry = inlineResults[contextName];
@@ -1267,7 +1296,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
 
   return <div className="playground-shell">
-      <PlaygroundHeading dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} runDisabled={sqlMode} />
+      <PlaygroundHeading dirty={isDirty} onRun={() => runEntry()} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
 
       {nameDraft !== null && <PlaygroundNameDialog initial={nameDraft} onConfirm={confirmSave} onCancel={() => { setNameDraft(null); setPendingAction(null); }} />}
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
@@ -1292,7 +1321,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           </div>
         </div>
         {sidePanel === "entities"
-          ? <EntityExplorer entities={metadata} relations={metadataRelations} error={loadError} onInsertEntity={insertEntityAndRun} sqlMode={sqlMode} />
+          ? <EntityExplorer entities={metadata} relations={metadataRelations} error={loadError} onInsertEntity={sqlMode ? insertSqlTableAndRun : insertEntityAndRun} sqlMode={sqlMode} />
           : <SavedPlaygroundList items={savedPlaygrounds.items} status={savedPlaygrounds.status} error={savedPlaygrounds.error} activeId={savedPlaygroundId} activeName={playgroundName} dirty={isDirty} onOpen={(item) => requestAction({ kind: "open", item })} onRename={setPlaygroundName} />}
       </aside>
     </div>
@@ -1371,6 +1400,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           onCancelDeletePreview={cancelDeletePreview}
         />
       </div>
+      {sqlMode && <SqlResultPanel run={sqlRun} />}
     </section>
     <Splitter
       label="Resize AI assistant"
