@@ -63,11 +63,17 @@ one client's disconnect cannot interrupt other clients.
 
 ## Workspace mode: oQuery and SQL
 
-The **Mode** dropdown in the sub-nav switches the workspace between **oQuery** and **SQL**. The choice is stored in
-`localStorage` (`oquery.workspaceMode`). The SQL item is no longer in the main menu.
+The sub-nav reads **Project, Mode, Domain**. The **Mode** dropdown switches the workspace between **oQuery** and **SQL**.
+The choice is stored in `localStorage` (`oquery.workspaceMode`). The SQL item is no longer in the main menu.
 
-Each domain has one `mode` (`oquery` or `sql`), and only domains of the selected mode are listed in the Project
-dropdown. A domain saved without a mode is an oQuery domain. The two modes differ only in Metadata and Playground:
+A project can contain domains of both modes. Each domain has one `mode` (`oquery` or `sql`), and only domains of the
+selected mode are listed in the Domain dropdown. A domain saved without a mode is an oQuery domain.
+
+- Changing the **Project** only refreshes the Domain list. The mode is not changed.
+- Changing the **Mode** only refreshes the Domain list. If the selected domain is not in the new mode, the first domain
+  of that mode is shown.
+
+The two modes differ only in Metadata and Playground:
 
 - **Metadata, oQuery**: unchanged. Domains and the entity editor.
 - **Metadata, SQL**: the schema diagram and the Data Sources explorer. Entity Definition shows read-only DbTable

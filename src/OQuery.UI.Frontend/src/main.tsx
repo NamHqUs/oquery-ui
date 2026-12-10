@@ -25,6 +25,7 @@ import { rememberPlaygroundSelection, rememberedPlaygroundPath } from "./compone
 import { domainDiagramPath, domainDiagramRouteOf } from "./components/domains/domain-routes";
 import DomainPage from "./components/domains/domain-page";
 import { databaseExplorerPath, databaseExplorerProjectIdOf, isDatabaseExplorerPath, MainLayoutHeader, type WorkspaceView } from "./components/main-layout/main-layout";
+import { domainMatchesMode, setWorkspaceMode, useWorkspaceMode, WORKSPACE_MODES, type WorkspaceMode } from "./components/main-layout/workspace-mode";
 
 const PAGE_PATHS = {
   home: "/",
@@ -387,7 +388,10 @@ function WorkspaceContextBar({
     };
   }, [projectId, location.search]);
 
+  const mode = useWorkspaceMode();
   if (!page || page === "home" || page === "documentation") return null;
+
+  const modeDomains = project?.domains.filter((domain) => domainMatchesMode(domain, mode)) ?? [];
 
   const selectProject = (nextProjectId: string) => {
     if (!nextProjectId) return;
@@ -415,11 +419,19 @@ function WorkspaceContextBar({
         <Icon name="chevron-down" size={12} />
       </label>
       <label className="workspace-context-pill">
+        <Icon name="database" size={14} />
+        <span className="workspace-context-pill-prefix">Mode:</span>
+        <select aria-label="Workspace mode" value={mode} onChange={(event) => setWorkspaceMode(event.target.value as WorkspaceMode)}>
+          {WORKSPACE_MODES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <Icon name="chevron-down" size={12} />
+      </label>
+      <label className="workspace-context-pill">
         <Icon name="table" size={14} />
         <span className="workspace-context-pill-prefix">Domain:</span>
-        <select aria-label="Active sub-domain" value={domainId} onChange={(event) => selectDomain(event.target.value)} disabled={!project?.domains.length}>
-          {!project?.domains.length && <option value="">{projectId ? "Create a sub-domain to query" : "Choose a project first"}</option>}
-          {project?.domains.map((domain) => <option key={domain.id} value={domain.id}>{domain.name}</option>)}
+        <select aria-label="Active sub-domain" value={domainId} onChange={(event) => selectDomain(event.target.value)} disabled={!modeDomains.length}>
+          {!modeDomains.length && <option value="">{projectId ? "Create a sub-domain to query" : "Choose a project first"}</option>}
+          {modeDomains.map((domain) => <option key={domain.id} value={domain.id}>{domain.name}</option>)}
         </select>
         <Icon name="chevron-down" size={12} />
       </label>
