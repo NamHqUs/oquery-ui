@@ -1,19 +1,21 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import Icon, { type IconName } from "../shared/icon/icon";
+import Icon from "../shared/icon/icon";
 import PageHeaderActions, { type HeaderAction } from "../shared/page-header/page-header-actions";
 import { getProject, type ProjectSummary } from "../../services/project-service";
 import MainLayoutSelect from "./main-layout-select";
-import MainLayoutSidebar, { useSidebarCollapse } from "./main-layout-sidebar";
+import MainLayoutTopNav from "./main-layout-top-nav";
 import "./main-layout.css";
 import "./main-layout-compat.css";
 
-export type WorkspaceView = "overview" | "playground" | "queries" | "diagram" | "explorer" | "functions" | "workspace";
+// "docs" is not rendered here: selecting it navigates to the documentation page.
+export type WorkspaceView = "playground" | "diagram" | "explorer" | "functions" | "workspace" | "docs";
 export type WorkspaceDomain = { id: string; name: string; entityCount?: number };
 // Chip colors cycle through the diagram tones in the order the legacy domain chips used.
 const DOMAIN_CHIP_TONES = ["customer", "product", "finance", "custom", "revenue"] as const;
 // Custom functions is project-scoped data, but its URL carries no project or domain; the project is passed as ?project=.
 export const CUSTOM_FUNCTIONS_PATH = "/sqlfunctions";
+export const DOCUMENTATION_PATH = "/documentation";
 export const DATABASE_EXPLORER_PATH = "/database-explorer";
 // The explorer is bound to a project through its path: /database-explorer/<projectId>.
 export const databaseExplorerPath = (projectId: string) => (projectId ? `${DATABASE_EXPLORER_PATH}/${encodeURIComponent(projectId)}` : DATABASE_EXPLORER_PATH);
@@ -41,14 +43,35 @@ function orderWorkspaceDomains(projectId: string, domains: WorkspaceDomain[]): W
   return [...domains.filter((domain) => domain.id === promotedId), ...domains.filter((domain) => domain.id !== promotedId)];
 }
 
-type HeaderProps = {
+function DatabaseConnectionButton({ connectionStatus, provider, onOpenConnection }: Pick<MainLayoutHeaderProps, "connectionStatus" | "provider" | "onOpenConnection">) {
+  const connectionState = connectionStatus === "loading" ? "connecting"
+    : connectionStatus === "failed" ? "failed"
+      : connectionStatus === "succeeded" ? "connected" : "";
+  const connectionLabel = connectionStatus === "loading" ? "Connecting…"
+    : connectionStatus === "failed" ? "Connection failed · Retry"
+      : connectionStatus === "succeeded" ? (provider || "Connecting") : "Not connected";
+  return <button type="button" className={`database-status button${connectionState ? ` ${connectionState}` : ""}`} onClick={onOpenConnection} aria-live="polite">
+    <span className="database-status-dot" />
+    <Icon name={connectionState === "connected" ? "check" : "database"} size={15} />
+    <span>{connectionLabel}</span>
+  </button>;
+}
+
+export type MainLayoutHeaderProps = {
+  view: WorkspaceView | null;
+  onSelectView: (view: WorkspaceView) => void;
   onNavigateHome: () => void;
+  connectionStatus: string;
+  provider: string;
+  onOpenConnection: () => void;
 };
 
-function Header({ onNavigateHome, setSlot }: HeaderProps & { setSlot: (element: HTMLDivElement | null) => void }) {
+// The one top menu. The app frame renders it above every route, so it is never remounted when the page changes.
+export function MainLayoutHeader({ view, onSelectView, onNavigateHome, connectionStatus, provider, onOpenConnection }: MainLayoutHeaderProps) {
   return <header className="root-header">
-    <button type="button" className="main-layout-logo" onClick={onNavigateHome} aria-label="Go to home"><img src="/brand-concepts/23-oquery-orbit-core.svg" alt="" /><small>DATA QUERY ENGINE</small></button>
-    <div className="root-header-page"><div className="root-header-slot" ref={setSlot} /></div>
+    <button type="button" className="main-layout-logo" onClick={onNavigateHome} aria-label="Go to home"><img src="/brand-concepts/23-oquery-orbit-core.svg" alt="" /></button>
+    <MainLayoutTopNav view={view} onSelect={onSelectView} />
+    <DatabaseConnectionButton connectionStatus={connectionStatus} provider={provider} onOpenConnection={onOpenConnection} />
   </header>;
 }
 
@@ -61,8 +84,9 @@ export function PageHeader({ children }: { children: ReactNode }) {
   return slot ? createPortal(children, slot) : null;
 }
 
-export function Heading({ icon, title, text, action, onAction, actions, actionItems, status }: { icon: IconName; title: string; text: string; action?: string; onAction?: () => void; actions?: React.ReactNode; actionItems?: HeaderAction[]; status?: React.ReactNode }) {
-  return <div className="page-header"><div className="main-layout-heading"><div><span className="main-layout-heading-icon"><Icon name={icon} size={23} /></span><span><h1>{title}</h1><p>{text}</p></span></div>{actions && <div className="main-layout-heading-actions">{actions}</div>}{actionItems && <div className="main-layout-heading-actions is-fluid"><PageHeaderActions actions={actionItems} status={status} /></div>}{action && <button className="main-layout-primary" type="button" onClick={onAction}><Icon name="plus" size={14} /> {action}</button>}</div></div>;
+// Page actions live in the sub-nav row under the top menu; the page itself has no title block.
+export function PageActions({ actions, actionItems, status }: { actions?: React.ReactNode; actionItems?: HeaderAction[]; status?: React.ReactNode }) {
+  return <div className="main-layout-heading"><div className="main-layout-heading-actions">{actions}</div>{actionItems && <div className="main-layout-heading-actions is-fluid"><PageHeaderActions actions={actionItems} status={status} /></div>}</div>;
 }
 
 type MainLayoutProps = {
@@ -70,13 +94,8 @@ type MainLayoutProps = {
   projects: ProjectSummary[];
   projectId: string;
   domainId: string;
-  connectionStatus: string;
-  provider: string;
-  onSelectView: (view: WorkspaceView, domainId: string) => void;
   onSelectProject: (projectId: string) => void;
   onSelectDomain: (domainId: string) => void;
-  onOpenConnection: () => void;
-  onNavigateHome: () => void;
   // Project-only pages (such as the database explorer) hide the Domain selector.
   hideDomainSelect?: boolean;
   // Scope selectors belong to the main content area for pages that work inside a project/domain.
@@ -180,13 +199,8 @@ function DomainSwitch({ domains, domainId, projectId, onSelectDomain }: { domain
 }
 
 
-function WorkspaceContext({ projects, projectId, domains, domainId, connectionStatus, provider, onSelectProject, onSelectDomain, onOpenConnection, hideDomainSelect }: Pick<MainLayoutProps, "projects" | "projectId" | "connectionStatus" | "provider" | "onSelectProject" | "onSelectDomain" | "onOpenConnection"> & { domains: WorkspaceDomain[]; domainId: string; hideDomainSelect?: boolean }) {
-  const connectionState = connectionStatus === "loading" ? "connecting"
-    : connectionStatus === "failed" ? "failed"
-      : connectionStatus === "succeeded" ? "connected" : "";
-  const connectionLabel = connectionStatus === "loading" ? "Connecting…"
-    : connectionStatus === "failed" ? "Connection failed · Retry"
-      : connectionStatus === "succeeded" ? (provider || "Connecting") : "Not connected";
+// The sub-nav (project and domain switches) also hosts the page actions, so pages render their actions here.
+function WorkspaceContext({ projects, projectId, domains, domainId, onSelectProject, onSelectDomain, hideDomainSelect, setSlot }: Pick<MainLayoutProps, "projects" | "projectId" | "onSelectProject" | "onSelectDomain"> & { domains: WorkspaceDomain[]; domainId: string; hideDomainSelect?: boolean; setSlot: (element: HTMLDivElement | null) => void }) {
   return <div className="main-layout-context root-main-context">
     <div className="root-main-context-selectors">
       <MainLayoutSelect
@@ -200,20 +214,14 @@ function WorkspaceContext({ projects, projectId, domains, domainId, connectionSt
       />
       {!hideDomainSelect && <DomainSwitch domains={domains} domainId={domainId} projectId={projectId} onSelectDomain={onSelectDomain} />}
     </div>
-    <button type="button" className={`database-status button${connectionState ? ` ${connectionState}` : ""}`} onClick={onOpenConnection} aria-live="polite">
-      <span className="database-status-dot" />
-      <Icon name={connectionState === "connected" ? "check" : "database"} size={15} />
-      <span>{connectionLabel}</span>
-    </button>
+    <div className="root-header-slot" ref={setSlot} />
   </div>;
 }
 
-export default function MainLayout({ view, projects, projectId, domainId, connectionStatus, provider, onSelectView, onSelectProject, onSelectDomain, onOpenConnection, onNavigateHome, hideDomainSelect, showWorkspaceContext = true, children }: MainLayoutProps) {
+export default function MainLayout({ view, projects, projectId, domainId, onSelectProject, onSelectDomain, hideDomainSelect, showWorkspaceContext = true, children }: MainLayoutProps) {
   // Remounts (e.g. moving from another page) would otherwise render an empty Active Domain list until the fetch returns.
   const [domains, setDomains] = useState<WorkspaceDomain[]>(() => projectDomainsCache.get(projectId) ?? []);
   const [domainsVersion, setDomainsVersion] = useState(0);
-  const sidebar = useSidebarCollapse();
-  const bodyRef = useRef<HTMLDivElement>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const listener = (changedProjectId: string) => {
@@ -251,31 +259,7 @@ export default function MainLayout({ view, projects, projectId, domainId, connec
   const selectedDomainId = domains.length === 0
     ? domainId
     : (domains.some((domain) => domain.id === domainId) ? domainId : (domains[0]?.id ?? ""));
-  // The main menu stays on screen while the page scrolls. Its height runs from its current top to the viewport
-  // bottom, capped at the body's bottom, so it never extends past the body or grows the page as it scrolls.
-  useLayoutEffect(() => {
-    const body = bodyRef.current;
-    const sidebar = body?.querySelector<HTMLElement>(".root-sidebar");
-    if (!body || !sidebar) return;
-    const update = () => {
-      if (window.innerWidth <= 760) {
-        sidebar.style.height = "";
-        return;
-      }
-      const top = Math.max(0, sidebar.getBoundingClientRect().top);
-      const bottom = Math.min(window.innerHeight, body.getBoundingClientRect().bottom);
-      sidebar.style.height = `${Math.max(0, bottom - top)}px`;
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(body);
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
-  return <div className="root-workspace"><Header onNavigateHome={onNavigateHome} setSlot={setHeaderSlot} /><div ref={bodyRef} className={`root-body${view === "playground" ? " playground-body" : ""}`}><MainLayoutSidebar view={view} collapsed={sidebar.collapsed} onToggle={sidebar.toggle} onSelect={(next) => onSelectView(next, selectedDomainId)} /><main className={view === "playground" || view === "functions" || view === "explorer" ? "root-main-playground" : undefined}>{showWorkspaceContext && <WorkspaceContext projects={projects} projectId={projectId} domains={domains} domainId={selectedDomainId} connectionStatus={connectionStatus} provider={provider} onSelectProject={onSelectProject} onSelectDomain={onSelectDomain} onOpenConnection={onOpenConnection} hideDomainSelect={hideDomainSelect} />}<PageHeaderSlotContext.Provider value={headerSlot}>{children({ domains, domainId: selectedDomainId })}</PageHeaderSlotContext.Provider></main></div><footer className="root-footer"><Icon name="schema" size={13} /> oQuery engine</footer></div>;
+  return <div className="root-workspace"><div className={`root-body${view === "playground" ? " playground-body" : ""}`}><main className={view === "playground" || view === "functions" || view === "explorer" ? "root-main-playground" : undefined}>{showWorkspaceContext
+    ? <WorkspaceContext projects={projects} projectId={projectId} domains={domains} domainId={selectedDomainId} onSelectProject={onSelectProject} onSelectDomain={onSelectDomain} hideDomainSelect={hideDomainSelect} setSlot={setHeaderSlot} />
+    : <div className="root-header-slot root-header-slot-standalone" ref={setHeaderSlot} />}<PageHeaderSlotContext.Provider value={headerSlot}>{children({ domains, domainId: selectedDomainId })}</PageHeaderSlotContext.Provider></main></div><footer className="root-footer"><Icon name="schema" size={13} /> oQuery engine</footer></div>;
 }

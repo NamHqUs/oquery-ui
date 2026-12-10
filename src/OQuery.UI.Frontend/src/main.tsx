@@ -13,19 +13,19 @@ import Home from "./components/home/home";
 import Documentation from "./components/documentation/documentation";
 import AdminAnalytics from "./components/admin/admin-analytics";
 import { documentationSubmenu } from "./components/documentation/doc-agenda";
-import { GITHUB_URL, PRODUCT_NAME } from "./components/home/home-content";
 import { MessageBoxProvider } from "./components/shared/message-box/message-box";
 import { readAnalyticsConsent } from "./services/api-client";
 import ProjectListPage from "./components/project-setup/project-list-page";
-import ProjectSetupLayout, { WORKSPACE_PATH } from "./components/project-setup/project-setup-layout";
+import ProjectSetupLayout from "./components/project-setup/project-setup-layout";
+import { pathForTopNavView, WORKSPACE_PATH } from "./components/main-layout/main-layout-top-nav";
 import { getProject, listProjects, PROJECTS_CHANGED_EVENT, type ProjectSummary } from "./services/project-service";
 import { store, type RootState } from "./store/store";
 import "./styles.css";
 import PlaygroundWorkspace from "./components/playground/playground-workspace";
 import { rememberPlaygroundSelection, rememberedPlaygroundPath } from "./components/playground/playground-memory";
-import { domainDiagramPath, domainDiagramRouteOf, isDomainDiagramPath } from "./components/domains/domain-routes";
+import { domainDiagramPath, domainDiagramRouteOf } from "./components/domains/domain-routes";
 import DomainPage from "./components/domains/domain-page";
-import { databaseExplorerPath, databaseExplorerProjectIdOf, isDatabaseExplorerPath } from "./components/main-layout/main-layout";
+import { databaseExplorerPath, databaseExplorerProjectIdOf, isDatabaseExplorerPath, MainLayoutHeader, type WorkspaceView } from "./components/main-layout/main-layout";
 
 const PAGE_PATHS = {
   home: "/",
@@ -56,11 +56,6 @@ const METADATA_LAST_ROUTE_STORAGE_KEY = "oquery.metadata.last-route";
 type Page = keyof typeof PAGE_PATHS;
 type NavigationGuard = (continueNavigation: () => void, cancelNavigation?: () => void) => void;
 type MetadataSection = "diagram" | "domains" | "explorer";
-
-const HOME_SUBMENU = [
-  { label: "Workflow", target: "hp-workflow" },
-  { label: "Capabilities", target: "hp-capabilities-title" },
-] as const;
 
 const PAGE_SUBMENUS: Record<Exclude<Page, "home">, readonly string[]> = {
   builder: [],
@@ -294,23 +289,13 @@ function PageSubnav({
   const currentProjectId = builderProjectIdOf(location.pathname) || new URLSearchParams(location.search).get("project") || queryProjects[0]?.id || "";
   if (!page) return null;
 
-  if (page === "home") {
-    return (
-      <nav className="hp-subnav app-subnav" aria-label="Home sections">
-        <span className="hp-subnav-brand">{PRODUCT_NAME}</span>
-        <div className="hp-subnav-links">
-          {HOME_SUBMENU.map((item) => <button key={item.target} type="button" onClick={() => scrollToSection(item.target)}>{item.label}</button>)}
-          <button type="button" onClick={() => onNavigateToPage("documentation")}>Documentation</button>
-          <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
-        </div>
-        <button className="button primary hp-subnav-cta" type="button" onClick={() => onNavigateToPage("builder", true)}><Icon name="play" size={11} /> Try Playground</button>
-      </nav>
-    );
-  }
+  if (page === "home") return null;
 
   return (
     <>
+      <div className="app-subnav-stack">
       <nav className="hp-subnav app-subnav" aria-label={`${page} sections`}>
+
         <span className="hp-subnav-brand">{page === "builder" ? "QUERY BUILDER" : page.replace("-", " ").toUpperCase()}</span>
         <div className={`hp-subnav-links${page === "builder" ? " query-builder-subnav-links" : ""}`}>
           {page === "builder" ? <>
@@ -339,6 +324,7 @@ function PageSubnav({
         <div className={`app-subnav-actions${page === "metadata" || page === "builder" ? "" : " app-subnav-actions-hidden"}`} id="metadata-toolbar-actions">
         </div>
       </nav>
+      </div>
       {page === "builder" && <div className="query-builder-domain-bar diagram-toolbar">
         <div>
           <span className="section-kicker">QUERY DOMAINS</span>
@@ -520,64 +506,16 @@ function WorkspaceGate({
   );
 }
 
-function WorkspaceNavigation({
-  page,
-  onNavigate,
-}: {
-  page: Page | null;
-  onNavigate: (path: string) => void;
-}) {
-  const location = useLocation();
-  if (!page || page === "home" || page === "documentation") return null;
-
-  const projectId = builderProjectIdOf(location.pathname) || new URLSearchParams(location.search).get("project");
-  const domainId = builderDomainIdOf(location.pathname) || new URLSearchParams(location.search).get("domain");
-  const builderLink = projectId ? builderPath(projectId, domainId ?? "") : (rememberedPlaygroundPath() ?? WORKSPACE_PATH);
-  const items = [
-    {
-      group: "BUILD",
-      links: [
-        { label: "Playground", hint: "Run OQuery", icon: "play", path: builderLink, active: page === "builder" && !isDomainDiagramPath(location.pathname) },
-        { label: "Queries", hint: "Saved requests", icon: "file-text", path: builderLink, active: page === "builder" && !isDomainDiagramPath(location.pathname) },
-      ],
-    },
-    {
-      group: "DOMAIN STUDIO",
-      links: [
-        { label: "Database explorer", hint: "Source tables", icon: "database", path: databaseExplorerPath(projectId), active: page === "metadata" && isDatabaseExplorerPath(location.pathname) },
-      ],
-    },
-    {
-      group: "EXTEND",
-      links: [
-        { label: "Custom functions", hint: "Business vocabulary", icon: "function", path: PAGE_PATHS.functions, active: page === "functions" },
-      ],
-    },
-  ] as const;
-
-  return (
-    <nav className="workspace-navigation" aria-label="Project workspace">
-      {items.map((section) => (
-        <div className="workspace-navigation-group" key={section.group}>
-          <span className="workspace-navigation-label">{section.group}</span>
-          <div className="workspace-navigation-links">
-            {section.links.map((item) => (
-              <button
-                type="button"
-                key={item.label}
-                className={`workspace-navigation-link${item.active ? " active" : ""}`}
-                aria-current={item.active ? "page" : undefined}
-                onClick={() => onNavigate(item.path)}
-              >
-                <Icon name={item.icon} size={15} />
-                <span><strong>{item.label}</strong><small>{item.hint}</small></span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
+// Highlights the top-menu item for the current route. Null means no item is active (for example the home page).
+function topNavViewOf(pathname: string, page: Page | null): WorkspaceView | null {
+  if (page === "documentation") return "docs";
+  if (pathname === WORKSPACE_PATH) return "workspace";
+  if (isDatabaseExplorerPath(pathname)) return "explorer";
+  if (page === "functions") return "functions";
+  if (domainDiagramRouteOf(pathname)) return "diagram";
+  if (playgroundRouteOf(pathname)?.projectId || page === "builder") return "playground";
+  if (page === "metadata") return "diagram";
+  return null;
 }
 
 function App() {
@@ -721,6 +659,8 @@ function App() {
 
   const navigateWorkspace = useCallback((path: string) => routerNavigate(path), [routerNavigate]);
 
+  // One main menu frame wraps every route, so the header is mounted once for the app lifetime and never remounts on navigation.
+  const renderBody = () => {
   if (legacyProjectIdOf(location.pathname)) {
     return <Navigate to={builderPath(legacyProjectIdOf(location.pathname), new URLSearchParams(location.search).get("domain")?.trim() ?? "")} replace />;
   }
@@ -728,10 +668,7 @@ function App() {
   const domainRoute = domainDiagramRouteOf(location.pathname);
   const domainPageProps = {
     projects: workspaceProjects.projects ?? [],
-    connectionStatus: database.connectionStatus,
-    provider: database.connectedProvider,
     onNavigate: navigateWorkspace,
-    onOpenConnection: requestDatabaseConnection,
   };
   if (domainRoute?.kind === "create" || domainRoute?.kind === "edit") {
     return <DomainPage route={domainRoute} {...domainPageProps} />;
@@ -739,17 +676,12 @@ function App() {
 
   if (isDatabaseExplorerPath(location.pathname)) {
     return (
-      <>
-        <DatabaseExplorerPage
-          projects={workspaceProjects.projects ?? []}
-          projectId={databaseExplorerProjectIdOf(location.pathname)}
-          connectionStatus={database.connectionStatus}
-          provider={database.connectedProvider}
-          onNavigate={navigateWorkspace}
-          onOpenConnection={requestDatabaseConnection}
-        />
-        {connectionDialogOpen && <ConnectionDialog onClose={() => setConnectionDialogOpen(false)} />}
-      </>
+      <DatabaseExplorerPage
+        projects={workspaceProjects.projects ?? []}
+        projectId={databaseExplorerProjectIdOf(location.pathname)}
+        onNavigate={navigateWorkspace}
+        onOpenConnection={requestDatabaseConnection}
+      />
     );
   }
 
@@ -759,33 +691,20 @@ function App() {
 
   if (location.pathname === WORKSPACE_PATH) {
     return (
-      <>
-        <ProjectSetupLayout
-          projects={workspaceProjects.projects ?? []}
-          connectionStatus={database.connectionStatus}
-          provider={database.connectedProvider}
-          onNavigate={navigateWorkspace}
-          onOpenConnection={requestDatabaseConnection}
-        >
-          <ProjectListPage />
-        </ProjectSetupLayout>
-        {connectionDialogOpen && <ConnectionDialog onClose={() => setConnectionDialogOpen(false)} />}
-      </>
+      <ProjectSetupLayout
+        projects={workspaceProjects.projects ?? []}
+        onNavigate={navigateWorkspace}
+      >
+        <ProjectListPage />
+      </ProjectSetupLayout>
     );
   }
 
   if (page === "functions") {
     return (
-      <>
-        <CustomFunctionsPage
-          connectionStatus={database.connectionStatus}
-          provider={database.connectedProvider}
-          onNavigate={navigateWorkspace}
-          onOpenConnection={requestDatabaseConnection}
-          onNavigationGuardChange={updateFunctionNavigationGuard}
-        />
-        {connectionDialogOpen && <ConnectionDialog onClose={() => setConnectionDialogOpen(false)} />}
-      </>
+      <CustomFunctionsPage
+        onNavigationGuardChange={updateFunctionNavigationGuard}
+      />
     );
   }
 
@@ -796,45 +715,36 @@ function App() {
       return <Navigate to={WORKSPACE_PATH} replace />;
     }
     return (
-      <>
-        {domainRoute
-          ? <DomainPage route={domainRoute} {...domainPageProps} />
-          : <PlaygroundWorkspace
-            projectId={playgroundRoute.projectId}
-            domainId={playgroundRoute.domainId}
-            queryId={playgroundRoute.queryId}
-            projects={workspaceProjects.projects ?? []}
-            connectionStatus={database.connectionStatus}
-            provider={database.connectedProvider}
-            onNavigate={navigateWorkspace}
-            onOpenConnection={requestDatabaseConnection}
-          />}
-        {connectionDialogOpen && <ConnectionDialog onClose={() => setConnectionDialogOpen(false)} />}
-      </>
+      domainRoute
+        ? <DomainPage route={domainRoute} {...domainPageProps} />
+        : <PlaygroundWorkspace
+          projectId={playgroundRoute.projectId}
+          domainId={playgroundRoute.domainId}
+          queryId={playgroundRoute.queryId}
+          projects={workspaceProjects.projects ?? []}
+          onNavigate={navigateWorkspace}
+        />
     );
   }
 
   return (
     <main className={`app-shell${page === "home" ? " home-shell" : " workspace-shell"}`}>
-      <header className="topbar">
-        <div className="header-brand-group">
-          <button className="brand" type="button" aria-label="Open Query home" onClick={() => navigateToPage("home")}><img className="brand-logo" src="/brand-concepts/23-oquery-orbit-core.svg" alt="" /></button>
-          <span className="header-product-tag">DATA QUERY ENGINE</span>
+      {page !== "home" && (
+        <div className="topbar">
+          <div className="topbar-workspace-context">
+            <WorkspaceContextBar page={page} projects={workspaceProjects.projects} onNavigate={navigateWorkspace} />
+          </div>
+          <PageSubnav
+            page={page}
+            onNavigateToPage={navigateToPage}
+            onBuilderDomainSelect={navigateToBuilderDomain}
+            onMetadataSectionSelect={(section) => {
+              routerNavigate(section === "explorer" ? databaseExplorerPath(workspaceProjectId) : section === "domains" ? DOMAINS_PATH : DIAGRAMS_PATH);
+            }}
+          />
         </div>
-        <div className="topbar-workspace-context">
-          <WorkspaceContextBar page={page} projects={workspaceProjects.projects} onNavigate={navigateWorkspace} />
-        </div>
-        <PageSubnav
-          page={page}
-          onNavigateToPage={navigateToPage}
-          onBuilderDomainSelect={navigateToBuilderDomain}
-          onMetadataSectionSelect={(section) => {
-            routerNavigate(section === "explorer" ? databaseExplorerPath(workspaceProjectId) : section === "domains" ? DOMAINS_PATH : DIAGRAMS_PATH);
-          }}
-        />
-      </header>
+      )}
 
-      <WorkspaceNavigation page={page} onNavigate={navigateWorkspace} />
       <div className="page-content">
         {showWorkspaceGate && (
           <WorkspaceGate
@@ -870,7 +780,6 @@ function App() {
           onOpenPrivacy={() => routerNavigate(PRIVACY_PATH)}
         />
       )}
-      {connectionDialogOpen && <ConnectionDialog onClose={() => setConnectionDialogOpen(false)} />}
       </div>
       <footer>
         <span><span className="footer-mark">✦</span> oQuery engine</span>
@@ -886,6 +795,24 @@ function App() {
         <span>© 2026 Your App</span>
       </footer>
     </main>
+  );
+  };
+
+  return (
+    <div className="app-frame">
+      <div className="root-workspace">
+        <MainLayoutHeader
+          view={topNavViewOf(location.pathname, page)}
+          onSelectView={(view) => navigateWorkspace(pathForTopNavView(view))}
+          onNavigateHome={() => navigateToPage("home")}
+          connectionStatus={database.connectionStatus}
+          provider={database.connectedProvider}
+          onOpenConnection={requestDatabaseConnection}
+        />
+      </div>
+      {renderBody()}
+      {connectionDialogOpen && <ConnectionDialog onClose={() => setConnectionDialogOpen(false)} />}
+    </div>
   );
 }
 

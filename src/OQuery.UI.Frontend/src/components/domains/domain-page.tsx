@@ -7,7 +7,7 @@ import type { AppDispatch, RootState } from "../../store/store";
 import { isSameSchema, metadataEntityFromDto, type DomainRelation, type MetadataEntity } from "./domain-model";
 import { clearDomainDraft, domainDraftSaved, setDomainDraftWorking, type DomainGraph } from "./domain-draft-slice";
 import { loadDomainDraft } from "./domain-draft-actions";
-import MainLayout, { Heading, CUSTOM_FUNCTIONS_PATH, PageHeader, notifyWorkspaceDomainsChanged, type WorkspaceView } from "../main-layout/main-layout";
+import MainLayout, { PageActions, PageHeader, notifyWorkspaceDomainsChanged } from "../main-layout/main-layout";
 import DiagramView, { diagramGroupTone } from "./entity-diagram/diagram-view";
 import { changedEntityNames, dbSchemaChangedEntityNames, toDiagramRelationships, toDiagramTables } from "./entity-diagram/diagram-model";
 import PanelSplitter from "../shared/panel-splitter/panel-splitter";
@@ -26,10 +26,7 @@ import type { DatabaseRelationship } from "./domain-wizard/wizard-draft";
 type DomainPageProps = {
   route: DomainDiagramRoute;
   projects: ProjectSummary[];
-  connectionStatus: string;
-  provider: string;
   onNavigate: (path: string) => void;
-  onOpenConnection: () => void;
 };
 
 const MAIN_DOMAIN_ID = "main";
@@ -72,26 +69,14 @@ function toDatabaseTableOptions(schema: unknown): DatabaseTableOption[] {
 
 const encode = (segment: string) => encodeURIComponent(segment);
 
-export default function DomainPage({ route, projects, connectionStatus, provider, onNavigate, onOpenConnection }: DomainPageProps) {
+export default function DomainPage({ route, projects, onNavigate }: DomainPageProps) {
   const { projectId } = route;
-  const onSelectView = (view: WorkspaceView, domainId: string) => {
-    if (view === "diagram") return;
-    if (view === "workspace") {
-      onNavigate("/projects");
-      return;
-    }
-    if (view === "functions") {
-      onNavigate(CUSTOM_FUNCTIONS_PATH);
-      return;
-    }
-    onNavigate(`/playground/${encode(projectId)}${domainId ? `/${encode(domainId)}` : ""}${view === "playground" ? "" : `?view=${encodeURIComponent(view)}`}`);
-  };
   if (route.kind !== "view") {
     // Cancel closes the wizard and returns to the diagram of the domain it was opened from (Main for create).
     // Edit shares the diagram's in-memory draft, so applying the wizard only changes that draft until Save.
     const returnDomainId = route.kind === "edit" ? route.domainId : MAIN_DOMAIN_ID;
     const returnToDiagram = () => onNavigate(domainDiagramPath(projectId, returnDomainId));
-    // The wizard is a full-page form, so it hides the project/domain selectors and renders its title in the root header.
+    // The wizard is a full-page form, so it hides the project/domain selectors.
     return (
       <MainLayout
         view="diagram"
@@ -99,13 +84,8 @@ export default function DomainPage({ route, projects, connectionStatus, provider
         projectId={projectId}
         domainId={returnDomainId}
         showWorkspaceContext={false}
-        connectionStatus={connectionStatus}
-        provider={provider}
-        onSelectView={onSelectView}
         onSelectProject={() => undefined}
         onSelectDomain={() => undefined}
-        onOpenConnection={onOpenConnection}
-        onNavigateHome={() => onNavigate("/")}
       >
         {() => (
           <DomainWizardPage
@@ -129,13 +109,8 @@ export default function DomainPage({ route, projects, connectionStatus, provider
       projects={projects}
       projectId={projectId}
       domainId={route.domainId}
-      connectionStatus={connectionStatus}
-      provider={provider}
-      onSelectView={onSelectView}
       onSelectProject={(id) => { if (id) onNavigate(`/playground/${encode(id)}`); }}
       onSelectDomain={(id) => { if (id) onNavigate(domainDiagramPath(projectId, id)); }}
-      onOpenConnection={onOpenConnection}
-      onNavigateHome={() => onNavigate("/")}
     >
       {({ domains, domainId }) => (
         <DomainDiagramContent projectId={projectId} domainId={domainId} domainOptions={domains} onNavigate={onNavigate} />
@@ -395,7 +370,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   return (
     <>
       <PageHeader>
-        <Heading icon="schema" title="Domains" text="Explore your data model, understand relationships, and get AI-powered insights" actionItems={headerActions} status={dirty ? <span className="page-header-status">Unsaved</span> : null} />
+        <PageActions actionItems={headerActions} status={dirty ? <span className="page-header-status">Unsaved</span> : null} />
       </PageHeader>
       <div className="metadata-diagram-mode-content split-workspace" style={panel.style}>
         <section className="metadata-diagram-editor split-panel" aria-label="Entity definition editor">

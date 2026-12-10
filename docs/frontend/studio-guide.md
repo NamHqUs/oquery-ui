@@ -6,7 +6,6 @@ This is the React/Vite front end for the oQuery demo. It demonstrates a metadata
 - Selectable projection fields and aggregates, organized into drag-and-drop rows
 - Dynamic filter controls and quick search
 - A responsive dark data grid
-- A Saved Queries library that distinguishes built-in and custom requests, loads a selected request into Query Builder, and saves/deletes custom requests per user section
 - URL-backed pages with browser back/forward support; Query Builder inputs remain in place while visiting other pages and its design is restored after a refresh
 - A Data Sources explorer with Data View and a draggable schema Diagram, including table columns, primary keys, foreign-key cardinalities, and a top-10 row preview
 

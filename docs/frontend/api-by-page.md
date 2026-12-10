@@ -126,9 +126,8 @@ service and store its result; they must not contain `fetch` calls.
 
 ### Projects (`/projects`)
 
-Try Playground on the Home page opens this page, and the main menu's **Global >
-Workspace** item opens it too. The page renders inside `MainLayout` (view
-`workspace`), so the menu stays visible. It offers **New project** and **Open project folder** cards, plus an **Available DB connections** card. Clicking a
+Try Playground on the Home page opens this page, and the top menu's **Files** item opens it too. The page renders inside `MainLayout` (view
+`workspace`), so the top menu stays visible. It offers **New project** and **Open project folder** cards, plus an **Available DB connections** card. Clicking a
 connection opens the New project popup for it. The list is followed by the projects, ordered with recently opened folders first. Recent project IDs are kept in browser
 local storage; the server remains the source of project data.
 
@@ -246,7 +245,7 @@ sub-domain detail and the FullDomain are loaded only for the selected project.
 ### Metadata: Database Explorer (`/database-explorer`)
 
 The page is wrapped in `MainLayout` (`database-explorer-page.tsx`), the same way as Custom functions, and renders the
-`DataSources` component. It is not project-scoped; the header shows the connected data source. Sidebar items
+`DataSources` component. It is not project-scoped; the header shows the connected data source. Top menu items
 navigate to the other views and return to the last playground selection.
 
 | Service call | Trigger | Purpose |

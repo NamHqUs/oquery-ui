@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Icon from "../../shared/icon/icon";
-import { Heading, PageHeader } from "../../main-layout/main-layout";
+import { PageActions, PageHeader } from "../../main-layout/main-layout";
 import "./domain-wizard.css";
 
 export type WizardStep = 1 | 2 | 3;
@@ -62,15 +62,10 @@ export default function DomainWizard({
   return (
     <div className="domain-wizard">
       <PageHeader>
-        <Heading
-          icon="schema"
-          title={mode === "edit" ? "Edit domain" : "New domain"}
-          text={mode === "edit" ? "Add tables, review entity changes, and apply them to the domain." : "Choose a source, prepare its entities, and generate query-ready metadata."}
-          actions={<>
-            <span className="domain-progress">STEP {step} OF {finalStep}</span>
-            <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>
-          </>}
-        />
+        <PageActions actions={<>
+          <span className="domain-progress">STEP {step} OF {finalStep}</span>
+          <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>
+        </>} />
       </PageHeader>
       {error && <p className="domain-error" role="alert">{error}</p>}
       <div className="domain-wizard-body">

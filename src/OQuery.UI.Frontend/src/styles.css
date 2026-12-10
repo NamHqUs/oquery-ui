@@ -17,6 +17,10 @@ button { cursor: pointer; }
 .home-shell .topbar { border-bottom-color: #29243f; }
 .topbar { position: relative; height: 82px; margin: 0 -22px; padding: 0 22px; border-bottom: 1px solid #29243f; display: flex; align-items: center; gap: 34px; background: linear-gradient(180deg, #0d0e17f2, #0a0c12e8); }
 .topbar > .app-subnav { display: flex; min-width: 0; flex: 0 1 auto; align-items: center; }
+.topbar > .app-subnav-stack { display: flex; min-width: 0; flex: 0 1 auto; flex-direction: column; align-items: flex-end; gap: 4px; }
+/* The frame header wrapper holds only the top menu; it must not reserve a full viewport height. */
+.app-frame > .root-workspace { min-height: 0; }
+.workspace-shell > .topbar { height: auto; min-height: 82px; padding-top: 10px; padding-bottom: 10px; }
 .topbar::after { position: absolute; right: 12%; bottom: -1px; left: 12%; height: 1px; background: linear-gradient(90deg, transparent, #7459c6, #54c8aa, transparent); content: ""; opacity: .7; }
 .header-brand-group { display: flex; min-width: 207px; flex-direction: column; align-items: flex-start; gap: 1px; }
 .header-product-tag { padding-left: 13px; color: #77718d; font: 600 8px "Space Grotesk", "Manrope", sans-serif; letter-spacing: 1.8px; }

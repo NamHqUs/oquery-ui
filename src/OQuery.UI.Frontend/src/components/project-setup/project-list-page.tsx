@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Icon from "../shared/icon/icon";
-import { Heading, PageHeader } from "../main-layout/main-layout";
+
 import { useMessageBox } from "../shared/message-box/message-box";
 import { deleteProject, importProjectFromDisk, listProjects, updateProject, type ProjectSummary } from "../../services/project-service";
 import { getConnectionProfiles, type ConnectionProfile } from "../../services/database-connection-service";
@@ -163,13 +163,6 @@ export default function ProjectListPage() {
 
   return (
     <>
-      <PageHeader>
-        <Heading
-          icon="folder"
-          title="Projects"
-          text="Your workspace"
-        />
-      </PageHeader>
     <section className="projects-page projects-list-page">
       <div className="projects-start-grid" aria-label="Start a project">
         <article

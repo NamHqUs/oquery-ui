@@ -1,6 +1,7 @@
 # Sidebar collapse behavior (design)
 
-Status: proposal. Defines when side panels collapse.
+Status: superseded. The vertical main menu was removed; see [top-menu-navigation.md](./top-menu-navigation.md).
+The Playground entities panel rules below still describe the current side panels. Defines when side panels collapse.
 
 ## Implemented (main menu)
 

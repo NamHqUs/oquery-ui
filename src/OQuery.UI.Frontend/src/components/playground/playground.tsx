@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Icon, { type IconName } from "../shared/icon/icon";
-import { Heading, PageHeader } from "../main-layout/main-layout";
+import { PageActions, PageHeader } from "../main-layout/main-layout";
 import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-editor";
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
 import { useMessageBox } from "../shared/message-box/message-box";
@@ -66,12 +66,6 @@ type ExplorerRow =
   | { kind: "section"; key: string; title: string }
   | { kind: "field"; key: string; node: InlineRelationNode }
   | { kind: "relation"; key: string; node: InlineRelationNode };
-
-// Long saved names are cut to a fixed length so the heading always stays on one line and keeps its height.
-const HEADER_TITLE_MAX = 32;
-function headerTitleOf(name: string) {
-  return name.length > HEADER_TITLE_MAX ? `${name.slice(0, HEADER_TITLE_MAX - 1)}…` : name;
-}
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -145,7 +139,7 @@ function rowAt(offsets: number[], y: number) {
 
 // Run and Save are listed first, then the other actions; the ⋯ menu takes whatever does not fit.
 // Format is a placeholder that stays in the menu until it is wired up.
-function PlaygroundHeading({ title, dirty, onRun, onDelete, onNew, onReload, onSave, saving, deleting, running }: { title: string; dirty: boolean; onRun: () => void; onDelete?: () => void; onNew: () => void; onReload: () => void; onSave: () => void; saving: boolean; deleting: boolean; running: boolean }) {
+function PlaygroundHeading({ dirty, onRun, onDelete, onNew, onReload, onSave, saving, deleting, running }: { dirty: boolean; onRun: () => void; onDelete?: () => void; onNew: () => void; onReload: () => void; onSave: () => void; saving: boolean; deleting: boolean; running: boolean }) {
   const busy = saving || deleting;
   const actions: HeaderAction[] = [
     { key: "run", label: running ? "Running..." : "Run", icon: "play", onSelect: onRun, disabled: busy || running, className: "button primary" },
@@ -156,7 +150,7 @@ function PlaygroundHeading({ title, dirty, onRun, onDelete, onNew, onReload, onS
   ];
   if (onDelete) actions.push({ key: "delete", label: deleting ? "Deleting..." : "Delete", icon: "trash", onSelect: onDelete, disabled: busy, danger: true, className: "button danger" });
   return <PageHeader>
-    <Heading icon="query" title={title} text="Ask questions across your business data" actionItems={actions} status={dirty ? <span className="page-header-status">Unsaved</span> : null} />
+    <PageActions actionItems={actions} status={dirty ? <span className="page-header-status">Unsaved</span> : null} />
   </PageHeader>;
 }
 
@@ -1224,7 +1218,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
 
   return <div className="playground-shell">
-      <PlaygroundHeading title={savedPlaygroundId ? headerTitleOf(playgroundName) || "Saved playground" : "Query playground"} dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onReload={reloadCurrent} onSave={savePlaygroundClick} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
+      <PlaygroundHeading dirty={isDirty} onRun={() => runEntry()} onNew={() => requestAction({ kind: "new" })} onReload={reloadCurrent} onSave={savePlaygroundClick} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
       {nameDraft !== null && <PlaygroundNameDialog initial={nameDraft} onConfirm={confirmSave} onCancel={() => { setNameDraft(null); setPendingAction(null); }} />}
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}

@@ -84,7 +84,6 @@ textarea:focus-visible {
 
 .workspace-context,
 .workspace-navigation,
-.root-sidebar,
 .root-footer {
   border-color: var(--theme-line);
   background: #07111c;
@@ -108,15 +107,13 @@ textarea:focus-visible {
 .workspace-context-pill:hover,
 .workspace-gate-card:hover,
 .nav-item:hover,
-.workspace-navigation-link:hover,
-.root-sidebar nav button:hover {
+.workspace-navigation-link:hover {
   border-color: var(--theme-line-strong);
   color: var(--theme-text);
   background: var(--theme-surface-hover);
 }
 
 .workspace-navigation-link.active,
-.root-sidebar nav button.active,
 .query-list article.selected,
 .function-list article.selected,
 .policy-list article.selected {
