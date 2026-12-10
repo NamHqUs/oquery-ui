@@ -47,7 +47,7 @@ function App() {
     <Provider store={store}>
       <MemoryRouter>
         <MessageBoxProvider>
-          <MainLayoutTopNav view={null} onSelect={() => undefined} />
+          <MainLayoutTopNav view={null} onSelect={() => undefined} connected />
           <FunctionDefinitionWorkspace />
         </MessageBoxProvider>
       </MemoryRouter>

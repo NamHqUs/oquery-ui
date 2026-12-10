@@ -27,11 +27,11 @@ function RegisteredPage({ page }: { page: DirtyPage }) {
   return null;
 }
 
-function App({ pages }: { pages: DirtyPage[] }) {
+function App({ pages, connected = true }: { pages: DirtyPage[]; connected?: boolean }) {
   return (
     <MemoryRouter>
       <MessageBoxProvider>
-        <MainLayoutTopNav view={null} onSelect={() => undefined} />
+        <MainLayoutTopNav view={null} onSelect={() => undefined} connected={connected} />
         {pages.map((page) => <RegisteredPage key={page.id} page={page} />)}
       </MessageBoxProvider>
     </MemoryRouter>
@@ -78,6 +78,18 @@ test("a failed save shows an error toast", async () => {
   await pressCtrlS();
 
   expect(document.body.querySelector(".toast-notice.error")?.textContent).toContain("Save failed");
+});
+
+test("Playground and Metadata are disabled until a database connection succeeds", () => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => root?.render(<App pages={[]} connected={false} />));
+
+  const disabledLabels = [...document.body.querySelectorAll<HTMLButtonElement>(".main-layout-top-nav > button")]
+    .filter((button) => button.disabled)
+    .map((button) => button.textContent);
+  expect(disabledLabels).toEqual(["Playground", "Metadata"]);
 });
 
 test("the Files badge counts dirty areas, not dirty pages", () => {

@@ -28,13 +28,16 @@ database. Specifically, it must not:
 
 - execute queries, generate SQL, or render live result tables;
 - load domain, entity, relationship, or function metadata for display;
-- call the database-provider endpoint (`fetchDbProvider`) on mount, or open
-  the connection prompt while the visitor is on `/`; or
+- open the connection prompt while the visitor is on `/`; or
 - show database-provider or connection status panels.
+
+The database-provider check (`fetchDbProvider`) runs once on load, including
+on `/`, so the top menu knows whether a default connection exists. Playground
+and Metadata are disabled in the top menu when no connection has succeeded.
 
 Examples and the hero query are read-only code samples. Actions that need the
 engine (Open Playground, Explore metadata, Read the documentation) navigate
-away from the homepage, and the connection flow starts only after that
+away from the homepage, and the connection prompt is shown only after that
 navigation.
 
 The page is composed of four sections:

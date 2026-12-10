@@ -69,7 +69,7 @@ export type MainLayoutHeaderProps = {
 export function MainLayoutHeader({ view, onSelectView, onNavigateHome, connectionStatus, provider, onOpenConnection }: MainLayoutHeaderProps) {
   return <header className="root-header">
     <button type="button" className="main-layout-logo" onClick={onNavigateHome} aria-label="Go to home"><img src="/brand-concepts/23-oquery-orbit-core.svg" alt="" /></button>
-    <MainLayoutTopNav view={view} onSelect={onSelectView} />
+    <MainLayoutTopNav view={view} onSelect={onSelectView} connected={connectionStatus === "succeeded"} />
     <DatabaseConnectionButton connectionStatus={connectionStatus} provider={provider} onOpenConnection={onOpenConnection} />
   </header>;
 }

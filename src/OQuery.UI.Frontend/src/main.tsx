@@ -550,16 +550,17 @@ function App() {
     return null;
   };
 
-  // The homepage is static and must not touch the database, so the provider fetch waits for the first non-home page.
+  // The provider check runs once on load, including the homepage, so the top menu knows whether a default connection exists.
   const dbProviderRequested = useRef(false);
   useEffect(() => {
-    if (page === "home" || dbProviderRequested.current) return;
+    if (dbProviderRequested.current) return;
     dbProviderRequested.current = true;
     void store.dispatch(fetchDbProvider());
-  }, [page]);
+  }, []);
 
   useEffect(() => {
     if (connectionPromptShown.current
+      || page === "home"
       || database.providerCheckStatus === "loading"
       || database.providerCheckStatus === "idle"
       || database.connectionStatus === "loading"
@@ -568,6 +569,7 @@ function App() {
     connectionPromptShown.current = true;
     setConnectionDialogOpen(true);
   }, [
+    page,
     database.connectionStatus,
     database.connectedProvider,
     database.providerCheckStatus,

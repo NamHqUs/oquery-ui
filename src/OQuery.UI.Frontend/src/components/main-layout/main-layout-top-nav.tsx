@@ -32,7 +32,8 @@ export function pathForTopNavView(view: WorkspaceView): string {
 type FileCommand = "new" | "open" | "save" | "saveAs" | "reload";
 type TopNavMenuEntry = "separator" | { label: string; icon: IconName; shortcut?: string; command: FileCommand };
 // `showsUnsavedBadge` marks the item whose menu holds Save, so it flags open pages with unsaved edits.
-type TopNavItem = { label: string; icon: IconName; view: WorkspaceView | null; menu?: TopNavMenuEntry[]; showsUnsavedBadge?: boolean };
+// `requiresConnection` items are disabled until a database connection succeeds.
+type TopNavItem = { label: string; icon: IconName; view: WorkspaceView | null; menu?: TopNavMenuEntry[]; showsUnsavedBadge?: boolean; requiresConnection?: boolean };
 type SaveNotice = { id: number; message: string; isError: boolean };
 
 // Menu entries are always enabled. New and Open reuse the Project page flows; Save As asks for a name first.
@@ -50,8 +51,8 @@ const FILES_MENU: TopNavMenuEntry[] = [
 // Reload reloads every open page from the API.
 export const TOP_NAV_ITEMS: TopNavItem[] = [
   { label: "Files", icon: "folder", view: "workspace", menu: FILES_MENU, showsUnsavedBadge: true },
-  { label: "Playground", icon: "code", view: "playground" },
-  { label: "Metadata", icon: "schema", view: "diagram" },
+  { label: "Playground", icon: "code", view: "playground", requiresConnection: true },
+  { label: "Metadata", icon: "schema", view: "diagram", requiresConnection: true },
   { label: "Function definitions", icon: "function", view: "functions" },
   { label: "Docs", icon: "file-text", view: "docs" },
 ];
@@ -60,6 +61,8 @@ type MainLayoutTopNavProps = {
   // Null on pages that are not one of the menu views (for example the home page), so no item is highlighted.
   view: WorkspaceView | null;
   onSelect: (view: WorkspaceView) => void;
+  // False while no database connection has succeeded; items with `requiresConnection` are disabled.
+  connected: boolean;
 };
 
 type TopNavDropdownProps = {
@@ -125,7 +128,7 @@ function TopNavDropdown({ item, menu, active, unsavedAreas, onSelect, onCommand 
   </div>;
 }
 
-export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavProps) {
+export default function MainLayoutTopNav({ view, onSelect, connected }: MainLayoutTopNavProps) {
   const navigate = useNavigate();
   const showMessageBox = useMessageBox();
   // Which popup is open. Save As needs the project to copy, which comes from the Playground selection.
@@ -225,7 +228,7 @@ export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavPro
           type="button"
           className={active ? "active" : ""}
           aria-current={active ? "page" : undefined}
-          disabled={item.view === null}
+          disabled={item.view === null || (item.requiresConnection === true && !connected)}
           onClick={() => item.view && onSelect(item.view)}
         >
           <Icon name={item.icon} size={16} />
