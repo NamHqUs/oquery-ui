@@ -34,7 +34,7 @@ import {
 } from "./grid-widths";
 
 // One color per relation, in order of first appearance. Red is avoided because it marks errors.
-export const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#c4b5fd"];
+export const RELATION_COLORS = ["#fbbf24", "#34d399", "#f472b6", "#67e8f9", "#b5fdf9"];
 
 export type TableContext = {
   options: InlineGridOptions;

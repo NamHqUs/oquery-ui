@@ -391,9 +391,9 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
                     const sourceClass = mode === "edit" ? (existing ? "existing-source" : "append-source") : "";
                     return (
                       <label key={key} className={sourceClass || undefined}>
-                        <input type="checkbox" checked={selectedKeys.has(key)} onChange={() => toggleTable(key)} />
                         <Icon name={table.isView ? "eye" : "table"} size={14} />
-                        <span><strong>{table.name}</strong>{existing && <small className="domain-table-entity">Entity: {existingEntities.get(key)}</small>}</span>
+                        <span><strong>{table.name}</strong></span>
+                        <input type="checkbox" checked={selectedKeys.has(key)} onChange={() => toggleTable(key)} />
                       </label>
                     );
                   })}
@@ -417,9 +417,10 @@ export default function DomainWizardPage({ mode, projectId, domainId, onCancel, 
               {chosen.map(table => {
                 const key = tableKeyOf(table);
                 const existing = isExisting(table);
+                const entityName = existingEntities.get(key);
                 return (
                   <button key={key} className={existing ? "existing-source" : "append-source"} type="button" onClick={() => toggleTable(key)} title={`Remove ${table.name}`}>
-                    <span><strong>{table.name}</strong><small>{table.schema}</small>{existing && <small className="domain-table-entity">Entity: {existingEntities.get(key)}</small>}</span>
+                    <span><strong>{table.name}</strong><small>{table.schema}</small>{entityName && entityName !== table.name && <small className="domain-table-entity">Entity: {entityName}</small>}</span>
                     <b aria-hidden="true">×</b>
                   </button>
                 );

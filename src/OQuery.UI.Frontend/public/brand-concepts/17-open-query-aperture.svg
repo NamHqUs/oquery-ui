@@ -5,7 +5,7 @@
     <linearGradient id="aperture" x1="15" y1="18" x2="98" y2="98" gradientUnits="userSpaceOnUse">
       <stop stop-color="#FFB45C"/>
       <stop offset=".52" stop-color="#F06D8F"/>
-      <stop offset="1" stop-color="#735FFF"/>
+      <stop offset="1" stop-color="#5ffff7"/>
     </linearGradient>
   </defs>
   <path d="M82 34a35 35 0 1 0 0 44" fill="none" stroke="url(#aperture)" stroke-width="12" stroke-linecap="round"/>

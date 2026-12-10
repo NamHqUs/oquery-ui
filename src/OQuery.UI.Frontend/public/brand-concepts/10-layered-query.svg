@@ -5,7 +5,7 @@
     <linearGradient id="layerGradient" x1="25" y1="20" x2="103" y2="108" gradientUnits="userSpaceOnUse">
       <stop stop-color="#FFCF70"/>
       <stop offset=".5" stop-color="#FF8291"/>
-      <stop offset="1" stop-color="#806CFF"/>
+      <stop offset="1" stop-color="#6cfff8"/>
     </linearGradient>
   </defs>
   <path d="M64 17c27 0 48 10 48 23v48c0 13-21 23-48 23S16 101 16 88V40c0-13 21-23 48-23Z" fill="none" stroke="url(#layerGradient)" stroke-width="10"/>

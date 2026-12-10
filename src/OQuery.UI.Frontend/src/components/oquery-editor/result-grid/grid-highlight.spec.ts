@@ -24,7 +24,7 @@ describe("OQuery text view highlighting", () => {
     highlightInto(pre, text, "oquery");
     expect(pre.textContent).toBe(text);
     const keyword = [...pre.querySelectorAll("span")].find((span) => span.textContent === "where");
-    expect(keyword?.style.color).toBe("rgb(196, 181, 253)");
+    expect(keyword?.style.color).toBe("rgb(181, 253, 202)");
   });
 
   it("marks an entity header name as a table key, as the editor does", () => {

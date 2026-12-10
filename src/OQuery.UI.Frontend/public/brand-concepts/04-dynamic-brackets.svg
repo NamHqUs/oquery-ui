@@ -4,7 +4,7 @@
   <defs>
     <linearGradient id="bg" x1="6" y1="4" x2="316" y2="92" gradientUnits="userSpaceOnUse">
       <stop stop-color="#312018"/>
-      <stop offset="1" stop-color="#171322"/>
+      <stop offset="1" stop-color="#132221"/>
     </linearGradient>
     <linearGradient id="bracket" x1="20" y1="25" x2="78" y2="70" gradientUnits="userSpaceOnUse">
       <stop stop-color="#fb923c"/>

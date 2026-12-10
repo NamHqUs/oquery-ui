@@ -102,4 +102,4 @@ rule previews, access controls, and audit activity.
   tabs, tables, inspector panels, and status indicators.
 - Use static fixtures for layout previews only. Replace them with service state during phase two.
 - Preserve accessible labels, keyboard focus states, and responsive behavior while matching the
-  dark navy, violet, cyan, and mint visual language.
+  dark navy, teal, cyan, and mint visual language.

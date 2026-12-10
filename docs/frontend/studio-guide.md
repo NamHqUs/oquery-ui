@@ -299,8 +299,7 @@ the query. Removing `JoinType` preserves a null join through save and reload;
 it is not replaced with `Left`.
 
 All OQuery context keys share the gold color previously used for
-functions. Functions use a darker muted blue, while schema keywords remain
-purple.
+functions. Functions use a darker muted blue, while schema keywords use teal.
 Context names in `RefContext` values use the same gold as context definition
 keys only when the referenced name exists in the `Contexts` dictionary,
 including references inside context relations. Unknown references remain

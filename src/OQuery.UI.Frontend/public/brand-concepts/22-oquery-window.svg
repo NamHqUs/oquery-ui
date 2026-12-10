@@ -3,7 +3,7 @@
   <desc id="desc">A squared Q window frames an O, followed by the oQuery wordmark.</desc>
   <defs>
     <linearGradient id="window" x1="13" y1="14" x2="101" y2="96" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#7B61FF"/>
+      <stop stop-color="#61fff7"/>
       <stop offset="1" stop-color="#34C9B0"/>
     </linearGradient>
   </defs>

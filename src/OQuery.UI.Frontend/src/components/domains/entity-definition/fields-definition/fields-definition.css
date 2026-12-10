@@ -22,7 +22,7 @@
 .field-relation-table .field-remove-cell, .field-relation-table .relation-remove-cell { width: 28px; text-align: center; }
 .field-relation-table .field-fit { width: 1%; white-space: nowrap; }
 .field-relation-table tr.primary-key td:first-child { border-left: 2px solid #2fa99b; }
-.field-relation-table .field-pk-icon { display: inline-flex; align-items: center; justify-content: center; padding: 4px 2px; color: #c9b8ff; }
+.field-relation-table .field-pk-icon { display: inline-flex; align-items: center; justify-content: center; padding: 4px 2px; color: #b8fffb; }
 .field-relation-table .field-column-label { display: inline-block; padding: 0 8px; color: #aeb6c5; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 .field-relation-table .field-nullable-value { display: inline-block; padding: 0 8px; color: #858fa1; font-size: 13px; }
 .field-relation-table .field-nullable-value.yes { color: #8fc79b; }
@@ -34,14 +34,14 @@
 .field-relation-table input { min-width: 0; box-sizing: border-box; width: 100%; height: 28px; padding: 0 8px; color: #dce1eb; background: #1a1f2b; border: 0; border-radius: 2px; font-size: 13px; outline: 0; }
 .field-relation-table input:focus { background: #222939; }
 .field-relation-table input:disabled { opacity: .45; }
-.field-relation-table .field-name-input.primary-key { color: #c9b8ff; font-weight: 600; }
+.field-relation-table .field-name-input.primary-key { color: #b8fffb; font-weight: 600; }
 .field-relation-table .field-raw-input { width: 180px; }
 
 .field-relation-table button { border: 0 !important; box-shadow: none !important; outline: 0 !important; background: transparent !important; }
 .field-relation-table button:focus-visible { outline: 1px solid #2fa99b !important; }
 .field-relation-table .relation-field:disabled { opacity: .45; }
 .field-relation-table .relation-add-cell { text-align: right; }
-.field-relation-table .relation-add-button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; color: #c9b8ff; background: transparent !important; border-radius: 2px; font-size: 13px; cursor: pointer; }
+.field-relation-table .relation-add-button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; color: #b8fffb; background: transparent !important; border-radius: 2px; font-size: 13px; cursor: pointer; }
 .field-relation-table .relation-add-button:hover { color: #fff; background: transparent !important; }
 .field-relation-table .relation-field, .field-relation-table .relation-column-picker, .field-relation-table .relation-entity-picker-trigger, .field-relation-table .field-data-type-trigger, .field-relation-table .field-name-input { background: #1a1f2b !important; }
 .field-relation-table .relation-field:focus, .field-relation-table .relation-column-picker:hover, .field-relation-table .relation-entity-picker-trigger:hover, .field-relation-table .field-data-type-trigger:hover { background: #222939 !important; }
@@ -72,7 +72,7 @@
 .field-relation-table .collection-group-toggle { display: inline-flex; align-items: center; gap: 7px !important; padding: 0 !important; color: #55b8ae; border: 0; background: transparent; font: 500 12px "Manrope", sans-serif; text-transform: uppercase; letter-spacing: .5px; cursor: pointer; }
 .field-relation-table .collection-group-toggle svg { color: #858fa1; transition: transform .15s ease; }
 .field-relation-table .collection-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.field-relation-table .collection-group-toggle:hover { color: #b9a7ef; }
+.field-relation-table .collection-group-toggle:hover { color: #a7efeb; }
 .collection-group-count { color: #858fa1; font-weight: 400; letter-spacing: 0; }
 .field-relation-table .collection-column-cell { vertical-align: top; }
 .field-relation-table .relation-column-picker { box-shadow: inset 0 -1px 0 #3b4352 !important; }
@@ -85,8 +85,8 @@
 .relation-entity-picker-empty { display: block; }
 .column-picker-check { display: inline-flex; width: 14px; flex: 0 0 auto; color: #39b7a5; }
 
-.button.compact.add-field-button { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; margin-top: 0; padding: 0; border: 1px solid #3b3d52; border-radius: 3px; color: #c9b8ff; background: #122e35; }
-.button.compact.add-field-button:hover { border-color: #2fa99b; color: #fff; background: #30264d; }
+.button.compact.add-field-button { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; margin-top: 0; padding: 0; border: 1px solid #3b3d52; border-radius: 3px; color: #b8fffb; background: #122e35; }
+.button.compact.add-field-button:hover { border-color: #2fa99b; color: #fff; background: #264d4b; }
 .field-actions { display: flex; align-items: center; gap: 10px; }
 .schema-column-picker { position: relative; }
 .schema-column-menu { position: fixed; z-index: 1000; display: grid; width: min(320px, calc(100vw - 32px)); max-height: 340px; }

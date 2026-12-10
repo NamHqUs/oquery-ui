@@ -737,7 +737,7 @@
 }
 
 .query-oquery-inline-body input.query-oquery-inline-attach:focus-visible {
-  outline: 2px solid #b9a2ff;
+  outline: 2px solid #a2fffa;
   outline-offset: 2px;
 }
 
@@ -3413,7 +3413,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 .query-oquery-inline-filter-menu > svg,
 .query-oquery-inline-menu-icons > svg {
   flex: none;
-  color: #a997f5;
+  color: #97f5f0;
 }
 
 .query-oquery-inline-menu-label {
@@ -3485,7 +3485,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 
 .query-oquery-inline-filter-operator-symbol {
   flex: none;
-  color: #a997f5;
+  color: #97f5f0;
   font-weight: 600;
 }
 
@@ -3559,7 +3559,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 }
 
 .button.ghost[aria-pressed="true"] {
-  color: #a997f5;
+  color: #97f5f0;
 }
 
 .query-oquery-inline-filter-value {

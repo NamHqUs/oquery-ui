@@ -5,7 +5,7 @@
     <linearGradient id="nodes" x1="10" y1="12" x2="83" y2="84" gradientUnits="userSpaceOnUse">
       <stop stop-color="#FFB45C"/>
       <stop offset=".5" stop-color="#F06D8F"/>
-      <stop offset="1" stop-color="#6A6CFF"/>
+      <stop offset="1" stop-color="#6afff8"/>
     </linearGradient>
   </defs>
   <path d="M24 28 12 48l12 20M72 28l12 20-12 20M24 28l24-12 24 12M24 68l24 12 24-12" fill="none" stroke="url(#nodes)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>

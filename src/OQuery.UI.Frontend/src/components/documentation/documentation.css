@@ -44,10 +44,10 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border: 1px solid #554582;
+  border: 1px solid #45827f;
   border-radius: 4px;
-  color: #c5b4ff;
-  background: #28203f;
+  color: #b4fffb;
+  background: #203f3d;
 }
 .doc-nav-group {
   display: flex;
@@ -72,13 +72,13 @@
 .doc-nav a:hover,
 .doc-nav a:focus-visible {
   color: #eeeaff;
-  background: #171622;
+  background: #162221;
   outline: 0;
 }
 .doc-nav a.active {
   border-left-color: var(--accent);
   color: #dff6f1;
-  background: #1a1729;
+  background: #172928;
 }
 
 /* Reading column */
@@ -116,7 +116,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #bcaeff;
+  color: #aefffb;
   font-size: 13px;
   text-decoration: none;
 }
@@ -132,7 +132,7 @@
   margin-bottom: 22px;
 }
 .doc-kicker {
-  color: #8d7bd6;
+  color: #7bd6d1;
   font: 600 12px ui-monospace, SFMono-Regular, Consolas, monospace;
   letter-spacing: 1px;
   text-transform: uppercase;
@@ -191,7 +191,7 @@
 }
 .doc-code-copy:hover {
   color: #fff;
-  border-color: #554582;
+  border-color: #45827f;
 }
 .doc-code pre {
   margin: 0;
@@ -245,7 +245,7 @@
   background: linear-gradient(145deg, #151923, #11141b);
 }
 .doc-card-plain {
-  border-color: #3b354b;
+  border-color: #354b4a;
 }
 .doc-card-icon {
   display: grid;
@@ -253,13 +253,13 @@
   height: 32px;
   place-items: center;
   margin-bottom: 16px;
-  border: 1px solid #4d4075;
+  border: 1px solid #407572;
   border-radius: 4px;
-  color: #c2b0ff;
-  background: #28203e;
+  color: #b0fffb;
+  background: #203e3c;
 }
 .doc-card-letter {
-  color: #c2b0ff;
+  color: #b0fffb;
   font: 700 12px ui-monospace, monospace;
 }
 .doc-card strong {
@@ -274,7 +274,7 @@
   line-height: 1.6;
 }
 .doc-card-text code {
-  color: #c9bfff;
+  color: #bffffc;
   font-size: 12.5px;
 }
 .doc-card .doc-code {
@@ -306,14 +306,14 @@
   font-size: 13px;
 }
 .doc-flow-number {
-  color: #9a84e5;
+  color: #84e5e0;
   font: 12px ui-monospace, monospace;
 }
 .doc-flow-arrow {
   width: 22px;
   height: 1px;
   margin: 0 3px;
-  background: #514376;
+  background: #437673;
 }
 
 /* Providers */
@@ -352,13 +352,13 @@
   padding: 15px;
   border: 1px solid #2d3340;
   border-radius: 4px;
-  color: #b9aaf0;
+  color: #aaf0ec;
   background: #131720;
   text-decoration: none;
 }
 .doc-next-links a:hover {
-  border-color: #6754a0;
-  background: #1a1b29;
+  border-color: #54a09c;
+  background: #1a2928;
 }
 .doc-next-links a > span {
   display: flex;

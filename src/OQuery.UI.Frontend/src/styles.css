@@ -2,13 +2,13 @@
 
 :root { font-size: 18px; font-family: "Manrope", sans-serif; color: #e9edf4; background: #080a0f; font-synthesis: none; --panel: #10131a; --panel-2: #151923; --line: #252b38; --muted: #8993a5; --accent: #9aa3b2; --green: #53d5a1; }
 html { scrollbar-gutter: stable; }
-* { box-sizing: border-box; scrollbar-color: #1c4e55 #11151d; scrollbar-width: thin; }
+* { box-sizing: border-box; scrollbar-color: #394353 #11151d; scrollbar-width: thin; }
 *, *::before, *::after { animation: none !important; transition: none !important; }
 *::-webkit-scrollbar { width: 7px; height: 7px; }
 *::-webkit-scrollbar-track { border-radius: 3px; background: #11151d; }
-*::-webkit-scrollbar-thumb { border: 1px solid #11151d; border-radius: 3px; background: linear-gradient(180deg, #347b82, #1c4e55); }
-*::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #52a9a2, #2d626a); }
-body { margin: 0; min-width: 0; background: radial-gradient(circle at 76% -10%, #1b1630 0, transparent 32%), #080a0f; background-attachment: fixed; background-repeat: no-repeat; }
+*::-webkit-scrollbar-thumb { border: 1px solid #11151d; border-radius: 3px; background: linear-gradient(180deg, #394353, #252b38); }
+*::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #596273, #394353); }
+body { margin: 0; min-width: 0; background: radial-gradient(circle at 76% -10%, #16302f 0, transparent 32%), #080a0f; background-attachment: fixed; background-repeat: no-repeat; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 .action-link-text { font-family: "Manrope", sans-serif; text-decoration: underline; }
@@ -72,7 +72,7 @@ button { cursor: pointer; }
 .workspace-gate-head p { margin: 0; color: #8993a5; font-size: 13px; }
 .workspace-gate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .workspace-gate-card { display: grid; justify-items: start; gap: 6px; padding: 16px; border: 1px solid #2c3341; border-radius: 5px; color: #b4e6de; background: #171b24; text-align: left; }
-.workspace-gate-card:hover { border-color: #2fa99b; background: #1d1a2c; }
+.workspace-gate-card:hover { border-color: #2fa99b; background: #1a2c2b; }
 .workspace-gate-card strong { color: #f0edfb; font-size: 14px; }
 .workspace-gate-card small { color: #8993a5; font-size: 12px; }
 .project-onboarding { max-width: 820px; }
@@ -90,7 +90,7 @@ button { cursor: pointer; }
 .security-card-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 4px; color: #9adbd3; background: #163d43; }
 .security-card-blue .security-card-icon { color: #9dc5ff; background: #1d3858; }
 .security-card-green .security-card-icon { color: #9ce0c4; background: #1e4438; }
-.security-card-status { display: inline-block; margin-top: 21px; color: #9e91d1; font: 700 10px "Manrope", sans-serif; letter-spacing: .8px; text-transform: uppercase; }
+.security-card-status { display: inline-block; margin-top: 21px; color: #91d1ce; font: 700 10px "Manrope", sans-serif; letter-spacing: .8px; text-transform: uppercase; }
 .security-card-blue .security-card-status { color: #87afd9; }.security-card-green .security-card-status { color: #83c7a9; }
 .security-card h2 { margin: 7px 0 7px; color: #e9edf4; font-size: 17px; }
 .security-card p { min-height: 52px; margin: 0; color: #8993a5; font-size: 13px; line-height: 1.55; }

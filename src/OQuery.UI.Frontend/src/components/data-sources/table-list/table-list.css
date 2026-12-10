@@ -27,8 +27,8 @@
   min-width: 22px;
   height: 22px;
   place-items: center;
-  color: #bbb0e4;
-  background: #28223d;
+  color: #b0e4e1;
+  background: #223d3c;
   border-radius: 6px;
   font: 13px "Manrope", sans-serif;
 }
@@ -121,7 +121,7 @@
 .database-table-item.active {
   color: #c9eee8;
   background: #163d43;
-  border-color: #403660;
+  border-color: #36605e;
 }
 
 .database-table-item.active > .icon:last-child {

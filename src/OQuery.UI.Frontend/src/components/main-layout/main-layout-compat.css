@@ -434,7 +434,7 @@
 .main-layout-select-menu button:hover,
 .main-layout-select-menu button.selected {
   color: #dff6f1;
-  background: #2b2445;
+  background: #244543;
 }
 
 .main-layout-actions .database-status {
@@ -1454,7 +1454,7 @@ button.playground-saved-item {
 }
 
 .playground-chat-composer:focus-within {
-  border-color: #5b4bd6;
+  border-color: #4bd6cf;
 }
 
 .playground-copilot .playground-chat-composer textarea {
@@ -1487,7 +1487,7 @@ button.playground-saved-item {
   padding: 0;
   border: 0;
   border-radius: 5px;
-  background: linear-gradient(135deg, #8b6cff 0%, #6a4bf0 100%);
+  background: linear-gradient(135deg, #6cfff8 0%, #4bf0e8 100%);
   color: #ffffff;
   box-shadow: 0 2px 8px rgba(106, 75, 240, 0.35);
   cursor: pointer;

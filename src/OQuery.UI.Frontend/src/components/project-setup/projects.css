@@ -54,10 +54,10 @@
   width: 36px;
   height: 36px;
   place-items: center;
-  border: 1px solid #4a3f8a;
+  border: 1px solid #3f8a86;
   border-radius: 10px;
   color: var(--accent);
-  background: #1c1a33;
+  background: #1a3332;
 }
 
 .projects-start-card-static {
@@ -231,8 +231,8 @@
   place-items: center;
   border: 1px solid #5366db;
   border-radius: 9px;
-  color: #b7baff;
-  background: #302677;
+  color: #b7fffb;
+  background: #267773;
 }
 
 .projects-summary-icon-green {
@@ -296,10 +296,10 @@
   width: 58px;
   height: 58px;
   place-items: center;
-  border: 1px solid #7664e9;
+  border: 1px solid #64e9e2;
   border-radius: 16px;
-  color: #c9c1ff;
-  background: #342680;
+  color: #c1fffc;
+  background: #26807b;
 }
 
 .projects-empty h3 {

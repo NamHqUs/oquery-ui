@@ -61,7 +61,7 @@ catalog:
    Playground and documentation calls to action.
 
 The visual system intentionally uses a dark workspace surface, restrained
-purple/green status accents, compact monospace query samples, and responsive
+teal/green status accents, compact monospace query samples, and responsive
 stacking. The hero, proof strip, method cards, examples, fit guidance, and
 final conversion should remain visually distinct; avoid reintroducing a dense
 feature catalog or live dashboard to the homepage.

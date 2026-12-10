@@ -4,7 +4,7 @@
   <defs>
     <linearGradient id="spark" x1="13" y1="15" x2="98" y2="98" gradientUnits="userSpaceOnUse">
       <stop stop-color="#42D3B2"/>
-      <stop offset="1" stop-color="#7B61FF"/>
+      <stop offset="1" stop-color="#61fff7"/>
     </linearGradient>
   </defs>
   <path d="M80 27a35 35 0 1 0 2 58" fill="none" stroke="url(#spark)" stroke-width="12" stroke-linecap="round"/>

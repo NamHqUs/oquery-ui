@@ -53,7 +53,7 @@ Rules:
 - **Work area = explorer | canvas | inspector.** The left explorer and right inspector can
   be collapsed. The bottom dock (results, SQL, plan, history) can be resized.
 - **Visual language.** Light neutral canvas `#F7F8FA`, white surfaces, 1px `#E6E8EC`
-  borders, indigo accent `#4F46E5`, Inter for UI and JetBrains Mono for code and data, and
+  borders, teal accent `#0D9488`, Inter for UI and JetBrains Mono for code and data, and
   an 8px radius.
 
 ## 4. Screens

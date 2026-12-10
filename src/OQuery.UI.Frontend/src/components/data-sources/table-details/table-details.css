@@ -19,11 +19,11 @@
   gap: 18px;
   padding: 20px 22px;
   border-radius: 0;
-  background: radial-gradient(ellipse at 92% 10%, #1c555728, transparent 38%), linear-gradient(145deg, #171a28, #11151d);
+  background: linear-gradient(145deg, #171b24, #11151d);
 }
 
 .table-details-heading .section-kicker {
-  color: #b8a9ee;
+  color: #a9eeeb;
   font: 700 12px "Manrope", sans-serif;
   letter-spacing: 1.3px;
 }
@@ -62,7 +62,7 @@
 .table-details-title h3 span {
   flex: 0 1 auto;
   overflow: hidden;
-  color: #a998d9;
+  color: #98d9d6;
   font-size: 13px;
   font-weight: 500;
   text-overflow: ellipsis;
@@ -149,9 +149,9 @@
   align-items: center;
   gap: 7px;
   padding: 7px 9px;
-  border: 1px solid #403660;
+  border: 1px solid #36605e;
   border-radius: 3px;
-  color: #d2c5fa;
+  color: #c5faf7;
   background: #163d43;
   font-size: 13px;
 }
@@ -162,7 +162,7 @@
 }
 
 .table-details-relation button .icon:last-child {
-  color: #aa99dc;
+  color: #99dcd9;
 }
 
 .table-details-columns-section {
@@ -195,7 +195,7 @@
 }
 
 .table-details-tabs button.active {
-  color: #d7cbff;
+  color: #cbfffc;
   background: #122e35;
   box-shadow: inset 0 -2px #39b7a5;
 }
@@ -280,7 +280,7 @@
   padding: 3px 6px;
   border: 1px solid #2e8e884d;
   border-radius: 2px;
-  color: #c2b2fa;
+  color: #b2faf6;
   background: #2e8e882e;
   font-size: 12px;
   letter-spacing: .3px;

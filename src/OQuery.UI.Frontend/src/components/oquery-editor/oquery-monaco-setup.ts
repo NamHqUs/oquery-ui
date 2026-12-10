@@ -101,8 +101,8 @@ function defineTheme() {
       "editor.lineHighlightBackground": "#141c2a",
       "editorLineNumber.foreground": "#4b5563",
       "editorLineNumber.activeForeground": "#9ca3af",
-      "editor.selectionHighlightBackground": "#d7bdff33",
-      "editor.wordHighlightBackground": "#d7bdff22",
+      "editor.selectionHighlightBackground": "#bdfffc33",
+      "editor.wordHighlightBackground": "#bdfffc22",
     },
   });
 }

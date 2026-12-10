@@ -249,7 +249,7 @@
 }
 
 .connection-provider svg {
-  color: #b6a4ef;
+  color: #a4efeb;
 }
 
 .connection-provider-status {
@@ -393,7 +393,7 @@
 
 .database-connection-dialog-close:hover {
   color: #fff;
-  background: #29233a;
+  background: #233a39;
 }
 
 @media (max-width: 560px) {
