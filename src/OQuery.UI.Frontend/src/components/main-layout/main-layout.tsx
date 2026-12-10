@@ -261,5 +261,5 @@ export default function MainLayout({ view, projects, projectId, domainId, onSele
     : (domains.some((domain) => domain.id === domainId) ? domainId : (domains[0]?.id ?? ""));
   return <div className="root-workspace"><div className={`root-body${view === "playground" ? " playground-body" : ""}`}><main className={view === "playground" || view === "functions" || view === "explorer" ? "root-main-playground" : undefined}>{showWorkspaceContext
     ? <WorkspaceContext projects={projects} projectId={projectId} domains={domains} domainId={selectedDomainId} onSelectProject={onSelectProject} onSelectDomain={onSelectDomain} hideDomainSelect={hideDomainSelect} setSlot={setHeaderSlot} />
-    : <div className="root-header-slot root-header-slot-standalone" ref={setHeaderSlot} />}<PageHeaderSlotContext.Provider value={headerSlot}>{children({ domains, domainId: selectedDomainId })}</PageHeaderSlotContext.Provider></main></div><footer className="root-footer"><Icon name="schema" size={13} /> oQuery engine</footer></div>;
+    : null}<PageHeaderSlotContext.Provider value={headerSlot}>{children({ domains, domainId: selectedDomainId })}</PageHeaderSlotContext.Provider></main></div><footer className="root-footer"><Icon name="schema" size={13} /> oQuery engine</footer></div>;
 }

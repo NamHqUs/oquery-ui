@@ -183,7 +183,7 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
 
   const resolveDirtyChanges = async () => {
     if (!dirty) return true;
-    if (!window.confirm("Discard unsaved function changes?")) return false;
+    if (!window.confirm("Discard pending function changes?")) return false;
     discardChanges();
     return true;
   };
@@ -252,7 +252,7 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
   const saving = status === "saving";
   // Files > Reload: drops the cached definitions so the status effect refetches them from the server.
   const reloadFromServer = async () => {
-    if (dirty && !window.confirm("Discard unsaved function changes and reload from the server?")) return;
+    if (dirty && !window.confirm("Discard pending function changes and reload from the server?")) return;
     dispatch(invalidateFunctionDefinitions());
   };
   usePageSaveHandler({
@@ -265,8 +265,6 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
     ...(selectedName && canEditSelectedDefinition
       ? [{ key: "delete", label: "Delete", icon: "trash" as const, onSelect: () => void removeDefinition(), disabled: saving, title: "Delete this custom function", className: "domain-action-button danger", danger: true }]
       : []),
-    { key: "reload", label: "Reload", icon: "reset", onSelect: discardChanges, disabled: !dirty || saving, title: "Discard unsaved changes", className: "domain-action-button" },
-    { key: "new", label: "New function", icon: "plus", onSelect: () => void createDefinition(), disabled: saving, title: "Create a custom function", className: "domain-action-button create" },
   ];
 
   return (
@@ -274,7 +272,6 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
       <PageHeader>
         <PageActions
           actionItems={headerActions}
-          status={dirty ? <span className="page-header-status">Unsaved</span> : null}
         />
       </PageHeader>
       <section
@@ -294,6 +291,8 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
           canEdit={canEditSelectedDefinition}
           message={message}
           onDraftChange={updateDraft}
+          onNewFunction={() => void createDefinition()}
+          newFunctionDisabled={saving}
         />
       </section>
     </>

@@ -152,7 +152,7 @@ function PlaygroundHeading({ dirty, onRun, onDelete, onNew, saving, deleting, ru
   ];
   if (onDelete) actions.push({ key: "delete", label: deleting ? "Deleting..." : "Delete", icon: "trash", onSelect: onDelete, disabled: busy, danger: true, className: "button danger" });
   return <PageHeader>
-    <PageActions actionItems={actions} status={dirty ? <span className="page-header-status">Unsaved</span> : null} />
+    <PageActions actionItems={actions} />
   </PageHeader>;
 }
 
@@ -160,7 +160,7 @@ function PlaygroundHeading({ dirty, onRun, onDelete, onNew, saving, deleting, ru
 function UnsavedChangesDialog({ saving, onSave, onDiscard, onCancel }: { saving: boolean; onSave: () => void; onDiscard: () => void; onCancel: () => void }) {
   return <div className="playground-name-backdrop" onClick={onCancel}>
     <div className="playground-name-dialog" role="dialog" aria-modal="true" aria-labelledby="playground-unsaved-title" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }}>
-      <h2 id="playground-unsaved-title">Unsaved changes</h2>
+      <h2 id="playground-unsaved-title">Pending changes</h2>
       <p>Save changes to the current playground before continuing?</p>
       <div className="playground-name-actions">
         <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>
@@ -843,9 +843,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   };
   // Unsaved grid edits are discarded only after the user confirms in the app's message box.
   const confirmDiscardGridChanges = () => showMessageBox({
-    eyebrow: "Unsaved changes",
+    eyebrow: "Pending changes",
     title: "Discard grid changes?",
-    message: "Unsaved grid changes will be lost.",
+    message: "Pending grid changes will be lost.",
     actions: [
       { value: "cancel", label: "Cancel" },
       { value: "discard", label: "Discard", variant: "danger" },
@@ -1263,7 +1263,7 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       {nameDraft !== null && <PlaygroundNameDialog initial={nameDraft} onConfirm={confirmSave} onCancel={() => { setNameDraft(null); setPendingAction(null); }} />}
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
-      {reloadConfirmOpen && <ConfirmDialog title="Discard unsaved changes?" message="Reloading replaces the editor with the saved playground. Unsaved changes will be lost." confirmLabel="Discard and reload" onConfirm={() => { setReloadConfirmOpen(false); performReload(); }} onCancel={() => setReloadConfirmOpen(false)} />}
+      {reloadConfirmOpen && <ConfirmDialog title="Discard pending changes?" message="Reloading replaces the editor with the saved playground. Pending changes will be lost." confirmLabel="Discard and reload" onConfirm={() => { setReloadConfirmOpen(false); performReload(); }} onCancel={() => setReloadConfirmOpen(false)} />}
       {pendingUpdate && <ConfirmDialog title="Confirm update" message={`${pendingUpdate.reasons.join("\n")}\n\nContinue?`} confirmLabel="Update rows" onConfirm={() => { const pending = pendingUpdate; setPendingUpdate(null); confirmPendingUpdate(pending); }} onCancel={() => setPendingUpdate(null)} />}
       {notice && <div className={`playground-toast ${notice.kind}`} role="status" aria-live="polite">
         <Icon name={notice.kind === "error" ? "close" : "check"} size={14} />

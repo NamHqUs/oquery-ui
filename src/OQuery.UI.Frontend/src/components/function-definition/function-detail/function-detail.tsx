@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useSelector } from "react-redux";
-import Icon from "../../shared/icon/icon";
+import Icon, { type IconName } from "../../shared/icon/icon";
 import builtinFunctionCatalog from "../builtin-function-catalog.json";
 import {
   BuiltinFunctionEntry,
@@ -11,9 +11,10 @@ import {
   emptyFunctionTemplate,
   functionArgumentDataTypes,
   functionResultDataTypes,
+  type FunctionResultDataType,
   functionApplyForValues,
+  FunctionArgumentDataType,
   FunctionDatabaseType,
-  FunctionResultDataType,
 } from "../types";
 import type { RootState } from "../../../store/store";
 import "./function-detail.css";
@@ -24,53 +25,126 @@ type FunctionDetailProps = {
   canEdit: boolean;
   message: string;
   onDraftChange: (update: (current: EditableFunctionDefinition) => EditableFunctionDefinition) => void;
+  onNewFunction: () => void;
+  newFunctionDisabled: boolean;
 };
 
-type FunctionExampleCardProps = {
-  usage: BuiltinFunctionEntry;
+const NAME_PLACEHOLDER = "Function Name";
+
+const dataTypeIcons: Record<FunctionResultDataType, IconName> = {
+  String: "type",
+  Number: "type-number",
+  Datetime: "type-datetime",
+  Boolean: "type-boolean",
 };
 
-function FunctionExampleCard({ usage }: FunctionExampleCardProps) {
-  const [copied, setCopied] = useState(false);
+type FunctionArgumentPopoverProps = {
+  onAdd: (argument: EditableFunctionArgument) => void;
+};
 
-  const copyExample = async () => {
-    try {
-      await navigator.clipboard.writeText(usage.example.oquery);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
+// Hover or keyboard focus reveals the menu; the CSS handles visibility.
+function FunctionArgumentPopover({ onAdd }: FunctionArgumentPopoverProps) {
+  const [name, setName] = useState("");
+  const [dataType, setDataType] = useState<FunctionArgumentDataType>("String");
+  const trimmedName = name.trim();
+
+  const addArgument = () => {
+    if (!trimmedName) return;
+    onAdd({ ...emptyFunctionArgument(), name: trimmedName, dataType });
+    setName("");
   };
 
   return (
-    <section className="function-example-card" aria-label="Function example">
-      <header className="function-example-card-top">
-        <div className="function-example-badges">
-          <span className="function-example-badge category">{usage.category}</span>
-          <span className="function-example-badge">Returns {usage.returns}</span>
-        </div>
-        <code className="function-example-signature">{usage.signature}</code>
-      </header>
-      <p className="function-example-description">{usage.description}</p>
-      <div className="function-example-code">
-        <div className="function-example-code-bar">
-          <span>OQuery example</span>
-          <button className="button secondary compact" type="button" onClick={copyExample}>
-            {copied ? "Copied" : "Copy"}
+    <div className="function-args-popover">
+      <button
+        className="button secondary compact function-signature-add"
+        type="button"
+        title="Arguments"
+        aria-label="Add argument"
+      >
+        +
+      </button>
+      <div className="function-args-menu">
+        <span className="eyebrow">Argument</span>
+        <div className="function-args-form">
+          <label>
+            Name
+            <input
+              aria-label="New argument name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addArgument();
+                }
+              }}
+              placeholder="value"
+            />
+          </label>
+          <label>
+            Data type
+            <select
+              aria-label="New argument data type"
+              value={dataType}
+              onChange={(event) => setDataType(event.target.value as FunctionArgumentDataType)}
+            >
+              {functionArgumentDataTypes.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+            </select>
+          </label>
+          <button className="button primary compact" type="button" onClick={addArgument} disabled={!trimmedName}>
+            Add
           </button>
         </div>
-        <pre><code>{usage.example.oquery}</code></pre>
       </div>
-      <p className="function-example-explanation">
-        <strong>What it does</strong>
-        {usage.example.explanation}
-      </p>
-      <details className="function-example-sql">
-        <summary>SQL Server template</summary>
-        <code>{usage.sqlServerTemplate}</code>
-      </details>
-    </section>
+    </div>
+  );
+}
+
+type FunctionArgumentChipProps = {
+  argument: EditableFunctionArgument;
+  index: number;
+  onChange: (argument: EditableFunctionArgument) => void;
+  onRemove: () => void;
+};
+
+// Hovering an argument reveals its editor; the CSS handles visibility.
+function FunctionArgumentChip({ argument, index, onChange, onRemove }: FunctionArgumentChipProps) {
+  return (
+    <div className="function-args-popover">
+      <span className="function-signature-arg">{argument.name || `argument ${index + 1}`}</span>
+      <div className="function-args-menu">
+        <span className="eyebrow">Argument</span>
+        <div className="function-args-form">
+          <label>
+            Name
+            <input
+              aria-label={`Name of argument ${index + 1}`}
+              value={argument.name}
+              onChange={(event) => onChange({ ...argument, name: event.target.value })}
+              placeholder="value"
+            />
+          </label>
+          <label>
+            Data type
+            <select
+              aria-label={`Data type of argument ${index + 1}`}
+              value={argument.dataType}
+              onChange={(event) => onChange({ ...argument, dataType: event.target.value as FunctionArgumentDataType })}
+            >
+              {functionArgumentDataTypes.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+            </select>
+          </label>
+          <button className="button secondary compact" type="button" onClick={onRemove}>
+            Remove
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -80,23 +154,13 @@ export default function FunctionDetail({
   canEdit,
   message,
   onDraftChange,
+  onNewFunction,
+  newFunctionDisabled,
 }: FunctionDetailProps) {
   const providers = useSelector((state: RootState) => state.database.providers);
   const updateDraft = (
     update: (current: EditableFunctionDefinition) => EditableFunctionDefinition,
   ) => onDraftChange(update);
-
-  const updateArgument = (
-    index: number,
-    update: (argument: EditableFunctionArgument) => EditableFunctionArgument,
-  ) => {
-    updateDraft((current) => ({
-      ...current,
-      arguments: current.arguments.map((argument, argumentIndex) =>
-        argumentIndex === index ? update(argument) : argument,
-      ),
-    }));
-  };
 
   const updateTemplate = (
     index: number,
@@ -138,6 +202,15 @@ export default function FunctionDetail({
             )}
           </div>
         </div>
+        <button
+            className="button primary compact function-detail-new-button"
+            type="button"
+            onClick={onNewFunction}
+            disabled={newFunctionDisabled}
+          >
+            <Icon name="plus" size={13} />
+            New function
+          </button>
       </header>
       {!draft
         ? <div className="metadata-empty">
@@ -146,133 +219,74 @@ export default function FunctionDetail({
           </div>
         : <div className="function-detail-body">
           {message && <p className="metadata-alert" role="alert">{message}</p>}
-          {usage && <FunctionExampleCard usage={usage} />}
           <fieldset className="function-form" disabled={!canEdit}>
-        <section className="function-section" aria-labelledby="function-general-title">
-          <h4 id="function-general-title" className="function-section-title">General</h4>
-          <div className="function-general-grid">
-            <label>
-              Function name
-              <input
-                value={draft.name}
-                onChange={(event) => updateDraft((current) => ({ ...current, name: event.target.value }))}
-                placeholder="e.g. DATE_TRUNC"
-              />
-            </label>
-            <label>
-              Result type
-              <select
-                value={draft.resultType}
-                onChange={(event) => updateDraft((current) => ({
-                  ...current,
-                  resultType: event.target.value as FunctionResultDataType,
-                }))}
-              >
-                {functionResultDataTypes.map((type) => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </section>
-
-        <section className="function-section" aria-labelledby="function-arguments-title">
+        <section className="function-section function-signature" aria-label="General">
           <div className="function-section-head">
-            <div>
-              <h4 id="function-arguments-title" className="function-section-title">Arguments</h4>
-              <p className="function-section-hint">{argumentCount} defined. Placeholders in SQL templates refer to these names or positions.</p>
-            </div>
-            <button
-              className="button primary compact"
-              type="button"
-              onClick={() => updateDraft((current) => ({
-                ...current,
-                arguments: [...current.arguments, emptyFunctionArgument()],
-              }))}
-            >
-              <Icon name="plus" size={13} /> Add argument
-            </button>
+            <h4 className="eyebrow function-eyebrow">Definition</h4>
           </div>
-          <div className="function-argument-table-wrap">
-                <table className="function-argument-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Argument name</th>
-                      <th scope="col">Data type</th>
-                      <th scope="col">Default value (optional)</th>
-                      <th scope="col"><span className="sr-only">Actions</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {draft.arguments.map((argument, index) => (
-                      <tr key={argument.id}>
-                        <td>
-                          <input
-                            aria-label={`Argument ${index + 1} name`}
-                            value={argument.name}
-                            onChange={(event) => updateArgument(index, (item) => ({ ...item, name: event.target.value }))}
-                            placeholder="value"
-                          />
-                        </td>
-                        <td>
-                          <select
-                            aria-label={`Argument ${index + 1} data type`}
-                            value={argument.dataType}
-                            onChange={(event) => updateArgument(index, (item) => ({
-                              ...item,
-                              dataType: event.target.value as EditableFunctionArgument["dataType"],
-                            }))}
-                          >
-                            {functionArgumentDataTypes.map((type) => (
-                              <option key={type} value={type}>{type}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td>
-                          <input
-                            aria-label={`Argument ${index + 1} default value (optional)`}
-                            value={argument.defaultValueText}
-                            onChange={(event) => updateArgument(index, (item) => ({
-                              ...item,
-                              defaultValueText: event.target.value,
-                            }))}
-                            placeholder={argument.dataType === "Number" ? "e.g. 0 or *" : "e.g. *"}
-                          />
-                        </td>
-                        <td>
-                          <button
-                            className="icon-button subtle"
-                            type="button"
-                            title={`Remove ${argument.name || `argument ${index + 1}`}`}
-                            aria-label={`Remove ${argument.name || `argument ${index + 1}`}`}
-                            onClick={() => updateDraft((current) => ({
-                              ...current,
-                              arguments: current.arguments.filter((_, itemIndex) => itemIndex !== index),
-                            }))}
-                          >
-                            <Icon name="trash" size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <div className="function-signature-row">
+            <input
+              aria-label="Function name"
+              className="function-signature-name"
+              style={{ minWidth: "6ch" }}
+              value={draft.name}
+              onChange={(event) => updateDraft((current) => ({ ...current, name: event.target.value }))}
+              placeholder={NAME_PLACEHOLDER}
+            />
+            <span className="function-signature-punct">(</span>
+            {draft.arguments.map((argument, index) => (
+              <Fragment key={argument.id}>
+                {index > 0 && <span className="function-signature-punct">,</span>}
+                <FunctionArgumentChip
+                  argument={argument}
+                  index={index}
+                  onChange={(next) => updateDraft((current) => ({
+                    ...current,
+                    arguments: current.arguments.map((item, itemIndex) => (itemIndex === index ? next : item)),
+                  }))}
+                  onRemove={() => updateDraft((current) => ({
+                    ...current,
+                    arguments: current.arguments.filter((_, itemIndex) => itemIndex !== index),
+                  }))}
+                />
+              </Fragment>
+            ))}
+            {draft.arguments.length > 0 && <span className="function-signature-punct">,</span>}
+            <FunctionArgumentPopover
+              onAdd={(argument) => updateDraft((current) => ({
+                ...current,
+                arguments: [...current.arguments, argument],
+              }))}
+            />
+            <span className="function-signature-punct">)</span>
+            <span className="function-signature-arrow" aria-hidden="true">-&gt;</span>
+            <div className="function-args-popover">
+              <span className="function-signature-arg">{draft.resultType}</span>
+              <div className="function-args-menu">
+                <span className="eyebrow">Return type</span>
+                <div className="function-type-list" role="group" aria-label="Result type">
+                  {functionResultDataTypes.map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      className={`function-type-option${type === draft.resultType ? " selected" : ""}`}
+                      aria-pressed={type === draft.resultType}
+                      onClick={() => updateDraft((current) => ({ ...current, resultType: type }))}
+                    >
+                      <Icon name={dataTypeIcons[type]} size={12} />
+                      {type}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
-        <section className="function-section" aria-labelledby="function-behavior-title">
-          <h4 id="function-behavior-title" className="function-section-title">Behavior</h4>
+        <section className="function-section function-behavior" aria-label="Behavior">
         <div className="metadata-form-grid function-metadata-fields">
-          <label className="function-description">
-            Description
-            <input
-              value={draft.description}
-              onChange={(event) => updateDraft((current) => ({ ...current, description: event.target.value }))}
-              placeholder="What this function returns"
-            />
-          </label>
           <fieldset className="function-checkbox">
-            <legend>Applies to</legend>
+            <legend className="eyebrow">Applies to</legend>
             {functionApplyForValues.map(({ value, label }) => (
               <label key={label}>
                 <input
@@ -290,14 +304,25 @@ export default function FunctionDetail({
               </label>
             ))}
           </fieldset>
+          <label className="function-description">
+            Description
+            <textarea
+              rows={6}
+              value={usage
+                ? `${usage.description}\n\nExample:\n${usage.example.oquery}\n\nExplanation:\n${usage.example.explanation}`
+                : draft.description}
+              onChange={(event) => updateDraft((current) => ({ ...current, description: event.target.value }))}
+              placeholder="What this function returns"
+            />
+          </label>
         </div>
         </section>
 
-        <section className="function-section editor-section" aria-labelledby="function-sql-title">
-          <div className="editor-section-head">
+        <section className="function-section function-sql-template" aria-labelledby="function-sql-title">
+          <div className="function-section-head">
             <div>
-              <h3 id="function-sql-title">Raw SQL Template</h3>
-              <p>Use argument names or positions such as {"{value}"} or {"{1}"} as placeholders.</p>
+              <h4 id="function-sql-title" className="eyebrow function-eyebrow">Raw SQL Template</h4>
+              <p className="function-section-hint">Use argument names or positions such as {"{value}"} or {"{1}"} as placeholders.</p>
             </div>
             <button
               className="button secondary compact"

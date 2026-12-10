@@ -274,7 +274,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
 
   const confirmDiscard = async (title: string, message: string, confirmLabel: string) => {
     const choice = await showMessageBox({
-      eyebrow: "Unsaved changes",
+      eyebrow: "Pending changes",
       title,
       message,
       actions: [
@@ -287,7 +287,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
 
   // Reload replaces the in-memory draft with the saved domain, so it is the only action that discards unsaved edits.
   const reload = async () => {
-    if (dirty && !(await confirmDiscard("Reload domain?", "Discard unsaved changes and reload the domain from the server?", "Reload"))) return;
+    if (dirty && !(await confirmDiscard("Reload domain?", "Discard pending changes and reload the domain from the server?", "Reload"))) return;
     void dispatch(loadDomainDraft({ projectId, domainId, force: true }));
   };
 
@@ -295,9 +295,9 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   const openCreate = async () => {
     if (dirty) {
       const choice = await showMessageBox({
-        eyebrow: "Unsaved changes",
+        eyebrow: "Pending changes",
         title: "Save changes before creating a domain?",
-        message: `"${draftState.name}" has unsaved changes.`,
+        message: `"${draftState.name}" has pending changes.`,
         actions: [
           { value: "cancel", label: "Cancel" },
           { value: "discard", label: "Discard", variant: "danger" },
@@ -325,7 +325,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
       eyebrow: "Delete domain",
       title: `Delete "${draftState.name || domainId}"?`,
       message: dirty
-        ? "This permanently deletes the domain from the project. Unsaved changes will be lost."
+        ? "This permanently deletes the domain from the project. Pending changes will be lost."
         : "This permanently deletes the domain from the project.",
       actions: [
         { value: "cancel", label: "Cancel" },
@@ -377,7 +377,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   return (
     <>
       <PageHeader>
-        <PageActions actionItems={headerActions} status={dirty ? <span className="page-header-status">Unsaved</span> : null} />
+        <PageActions actionItems={headerActions} />
       </PageHeader>
       <div className="metadata-diagram-mode-content split-workspace" style={panel.style}>
         <section className="metadata-diagram-editor split-panel" aria-label="Entity definition editor">

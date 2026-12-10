@@ -1,5 +1,6 @@
 .function-detail { display: flex; flex-direction: column; min-height: 100%; }
 .function-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-bottom: 1px solid #262d3b; background: #12151d; }
+.function-detail-new-button { flex: 0 0 auto; margin-left: auto; }
 .function-detail-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .function-detail-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; height: 28px; color: #b9a6ff; background: #1e1838; border: 1px solid #3d2d7a; border-radius: 5px; }
 .function-detail-title-text { min-width: 0; display: grid; gap: 2px; }
@@ -18,51 +19,44 @@
 .function-section-hint { margin: 2px 0 0; color: #6f7a8c; font-size: 12px; }
 .function-form { min-width: 0; margin: 0; border: 0; padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 16px; }
 .function-form label { display: grid; gap: 4px; color: #aeb6c5; font-size: 12px; font-weight: 600; }
-.function-form input, .function-form select { width: 100%; min-width: 0; color: #dce1eb; background: #191e28; border: 1px solid #323947; border-radius: 3px; outline: 0; padding: 5px 9px; font: 13px "Manrope", sans-serif; }
-.function-form input:focus, .function-form select:focus { border-color: #7054d4; }
-.function-general-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-.function-example-card { display: grid; gap: 8px; margin: 0 18px 4px; padding: 10px 12px; background: linear-gradient(180deg, #13101f, #10131a); border: 1px solid #2f2750; border-left: 3px solid #8058ff; border-radius: 4px; }
-.function-example-card-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
-.function-example-badges { display: flex; flex-wrap: wrap; gap: 4px; }
-.function-example-badge { padding: 2px 7px; color: #c9ced9; background: #191e28; border: 1px solid #2a3140; border-radius: 999px; font: 500 11px "Manrope", sans-serif; letter-spacing: .4px; }
-.function-example-badge.category { color: #d6ccff; background: #1e1838; border-color: #3d2d7a; text-transform: uppercase; letter-spacing: .8px; }
-.function-example-signature { padding: 5px 10px; color: #e7e2ff; background: #0b0d12; border: 1px solid #262d3b; border-radius: 3px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
-.function-example-description { margin: 0; color: #c9ced9; font-size: 13px; line-height: 1.5; }
-.function-example-code { display: grid; gap: 0; overflow: hidden; border: 1px solid #262d3b; border-radius: 4px; }
-.function-example-code-bar { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px; color: #858fa1; background: #151923; border-bottom: 1px solid #262d3b; font: 500 11px "Manrope", sans-serif; letter-spacing: .8px; text-transform: uppercase; }
-.function-example-code pre { margin: 0; padding: 8px 12px; overflow-x: auto; color: #dce1eb; background: #0b0d12; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre; }
-.function-example-explanation { display: grid; gap: 2px; margin: 0; padding: 6px 10px; color: #c9ced9; background: #151923; border-radius: 3px; font-size: 12px; line-height: 1.5; }
-.function-example-explanation strong { color: #b9a6ff; font: 500 11px "Manrope", sans-serif; letter-spacing: .8px; text-transform: uppercase; }
-.function-example-sql { color: #858fa1; font-size: 12px; }
-.function-example-sql summary { cursor: pointer; color: #858fa1; }
-.function-example-sql code { display: block; margin-top: 6px; padding: 8px 10px; color: #aeb6c5; background: #0b0d12; border-radius: 3px; font: 12px/1.5 ui-monospace, Consolas, monospace; overflow-x: auto; white-space: pre; }
-.function-argument-table-wrap { overflow-x: auto; border: 1px solid #2a3140; border-radius: 4px; background: #10131a; }
-.function-argument-table { width: 100%; min-width: 600px; border-collapse: collapse; text-align: left; }
-.function-argument-table th { color: #858fa1; background: #10131a; border-bottom: 1px solid #2a3140; font: 500 11px "Manrope", sans-serif; letter-spacing: .5px; text-transform: uppercase; padding: 6px 8px; white-space: nowrap; }
-.function-argument-table td { padding: 3px 8px; border-bottom: 1px solid #202633; vertical-align: middle; }
-.function-argument-table tr:last-child td { border-bottom: 0; }
-.function-argument-table td:nth-child(1) { width: 32%; }
-.function-argument-table td:nth-child(2) { width: 150px; }
-.function-argument-table td:nth-child(3) { width: 40%; }
-.function-argument-table td:last-child, .function-argument-table th:last-child { width: 56px; text-align: center; }
-.function-argument-table td:last-child .icon-button { display: inline-flex; align-items: center; justify-content: center; height: 32px; width: 32px; padding: 0; }
-.function-argument-table input, .function-argument-table select, .function-template-table input, .function-template-table select { width: 100%; border: 0; background: transparent; }
-.function-argument-table select, .function-template-table select { color-scheme: dark; }
-.function-argument-table select option, .function-template-table select option { color: #dce1eb; background-color: #191e28; }
-.function-argument-table .icon-button.subtle { border-color: #2b3340; background: #151923; }
-.function-argument-help { color: var(--muted); font-size: 12px; margin: 9px 0 0; }
-.function-metadata-fields { margin-top: 0; }
-.function-description { grid-column: 1 / -1; }
-.function-checkbox { grid-column: 1 / -1; display: flex !important; flex-wrap: nowrap; align-items: center; gap: 4px !important; margin: 0; min-width: 0; padding: 4px 8px; border: 1px solid #2a3140; border-radius: 3px; overflow-x: auto; }
-.function-checkbox legend { padding: 0 4px; }
-.function-checkbox label { display: flex; flex: 1 0 auto; min-width: 0; align-items: center; gap: 8px; padding: 4px 8px; white-space: nowrap; }
-.function-checkbox input { width: 14px; accent-color: #8064e8; }
-.function-template-table-wrap { overflow-x: auto; margin-top: 0; border: 1px solid #2a3140; border-radius: 3px; }
+.function-form input, .function-form select, .function-form textarea { width: 100%; min-width: 0; color: #dce1eb; background: #191e28; border: 1px solid #323947; border-radius: 3px; outline: 0; padding: 5px 9px; font: 13px "Manrope", sans-serif; }
+.function-form input:focus, .function-form select:focus, .function-form textarea:focus { border-color: #7054d4; }
+.function-signature-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.function-signature-row { margin-left: 12px; }
+.function-form .function-signature-name { flex: 0 1 auto; width: auto; min-width: 0; field-sizing: content; }
+.function-type-list { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.function-type-option { display: flex; align-items: center; gap: 6px; padding: 2px 4px; color: #dce1eb; background: none; border: 0; font: 13px ui-monospace, Consolas, monospace; white-space: nowrap; cursor: pointer; }
+.function-type-option:hover { color: #b28cff; }
+.function-type-option.selected { color: #b28cff; font-weight: 600; }
+.function-signature-punct { color: #858fa1; font: 600 15px ui-monospace, Consolas, monospace; }
+.function-signature-arrow { color: #8f7fca; font: 600 13px ui-monospace, Consolas, monospace; }
+.function-signature-arg { flex: 0 0 auto; padding: 2px 6px; color: #e7e2ff; background: #1e1838; border: 1px solid #3d2d7a; border-radius: 3px; font: 13px ui-monospace, Consolas, monospace; white-space: nowrap; }
+.function-signature-add { flex: 0 0 auto; min-width: 0 !important; padding: 2px 8px !important; white-space: nowrap; }
+.function-args-popover { position: relative; flex: 0 0 auto; }
+.function-args-menu { display: none; position: absolute; top: 100%; left: 0; z-index: 20; width: max-content; gap: 8px; padding: 8px 10px; background: linear-gradient(180deg, #13101f, #10131a); border: 1px solid #2f2750; border-left: 3px solid #8058ff; border-radius: 4px; box-shadow: 0 8px 24px #00000080; }
+.function-args-popover:hover .function-args-menu, .function-args-popover:focus-within .function-args-menu { display: grid; }
+.function-args-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.function-args-form label { display: grid; gap: 2px; color: #8f7fca; font-size: 11px; }
+.function-args-form input, .function-args-form select { width: auto; }
+.function-args-form input { width: 120px; }
+.function-args-form .button { white-space: nowrap; }
+.function-eyebrow { margin: 0; }
+.function-template-table-wrap { overflow-x: auto; margin-top: 0; margin-left: 12px; border: 1px solid #2a3140; border-radius: 3px; }
 .function-template-table { width: 100%; border-collapse: collapse; text-align: left; }
 .function-template-table th { color: #858fa1; background: #10131a; border-bottom: 1px solid #2a3140; font: 500 11px "Manrope", sans-serif; letter-spacing: .5px; text-transform: uppercase; padding: 6px 8px; }
 .function-template-table td { padding: 3px 8px; border-bottom: 1px solid #202633; }
 .function-template-table tr:last-child td { border-bottom: 0; }
 .function-template-table td:first-child { width: 245px; }
+.function-template-table input, .function-template-table select { width: 100%; border: 0; background: transparent; }
+.function-template-table select { color-scheme: dark; }
+.function-template-table select option { color: #dce1eb; background-color: #191e28; }
+.function-metadata-fields { margin-top: 0; }
+.function-description { grid-column: 1 / -1; }
+.function-description textarea { margin-left: 12px; width: calc(100% - 12px); min-height: 3.5em; color: #c9ced9; font: 13px/1.5 "Manrope", sans-serif; field-sizing: content; resize: none; }
+.function-checkbox { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 16px !important; margin: 0; min-width: 0; padding: 0; border: 0; }
+.function-checkbox legend { flex-basis: 100%; padding: 0; margin-right: 4px; color: #8f7fca; }
+.function-checkbox label { display: flex; align-items: center; gap: 6px; margin-left: 12px; padding: 0; white-space: nowrap; color: #dce1eb; font: 500 12px "Manrope", sans-serif; letter-spacing: 1.3px; }
+.function-checkbox input { width: 13px; margin: 0; accent-color: #8064e8; }
 .template-dialect-control { display: flex; align-items: center; gap: 8px; }
 .template-dialect-control select { min-width: 0; }
 .template-dialect-control .icon-button { flex: 0 0 32px; width: 32px; height: 32px; }
@@ -71,7 +65,7 @@
 @media (max-width: 760px) {
   .function-detail-header { padding: 10px 12px; }
   .function-form { padding: 12px 12px 16px; }
-  .function-example-card { margin: 0 12px 4px; }
   .function-detail-body > .metadata-alert { margin: 10px 12px 0; }
   .function-template-table td:first-child { width: 190px; }
+  .function-signature-row { flex-wrap: wrap; }
 }

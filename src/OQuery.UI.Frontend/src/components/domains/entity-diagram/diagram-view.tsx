@@ -594,7 +594,7 @@ const DiagramRelations = memo(function DiagramRelations({ width, height, edges }
 type DiagramCardStatus = "editing" | "schema-changed" | "normal";
 
 const cardStatusLabels: Record<DiagramCardStatus, string> = {
-  editing: "unsaved changes",
+  editing: "pending changes",
   "schema-changed": "differs from database schema",
   normal: "",
 };
@@ -652,7 +652,7 @@ const DiagramCard = memo(function DiagramCard({
         onPointerUp={onHeaderPointerUp}
         onPointerCancel={onHeaderPointerUp}
       >
-        {status === "editing" && <span className="diagram-table-changed" role="img" aria-label="Unsaved changes" />}
+        {status === "editing" && <span className="diagram-table-changed" role="img" aria-label="Pending changes" />}
         {status === "schema-changed" && <span className="diagram-table-schema-changed" role="img" aria-label="Differs from database schema" />}
         <Icon name={table.isRawSql ? "code" : table.isView ? "eye" : "table"} size={compact ? 12 : 15} />
         <span>{table.name}</span>
