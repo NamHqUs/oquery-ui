@@ -6,18 +6,18 @@
   gap: 64px;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 36px 0 72px;
+  padding: 16px 0 72px;
 }
 
 /* Sidebar */
 .doc-nav {
   position: sticky;
-  top: 150px;
+  top: 16px;
   align-self: start;
   display: flex;
   flex-direction: column;
   gap: 24px;
-  max-height: calc(100vh - 170px);
+  max-height: calc(100vh - 32px);
   overflow-y: auto;
   padding-right: 6px;
 }
@@ -126,7 +126,7 @@
 
 .doc-section {
   padding-top: 56px;
-  scroll-margin-top: 150px;
+  scroll-margin-top: 16px;
 }
 .doc-section-head {
   margin-bottom: 22px;
@@ -385,7 +385,6 @@
   .doc-page {
     grid-template-columns: 1fr;
     gap: 20px;
-    padding-top: 22px;
   }
   .doc-nav {
     position: static;
@@ -417,9 +416,6 @@
   }
   .doc-nav a.active {
     border-bottom-color: var(--accent);
-  }
-  .doc-section {
-    scroll-margin-top: 170px;
   }
 }
 

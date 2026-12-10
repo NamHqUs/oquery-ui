@@ -13,6 +13,7 @@ type DirtyPage = {
   id: string;
   category: PageSaveCategory;
   dirty: boolean;
+  saved: boolean;
 };
 
 function RegisteredPage({ page }: { page: DirtyPage }) {
@@ -20,7 +21,7 @@ function RegisteredPage({ page }: { page: DirtyPage }) {
     category: page.category,
     isDirty: () => page.dirty,
     fingerprint: () => page.id,
-    save: async () => true,
+    save: async () => page.saved,
     reload: async () => undefined,
   });
   return null;
@@ -37,18 +38,6 @@ function App({ pages }: { pages: DirtyPage[] }) {
   );
 }
 
-const pagesFor = (
-  metadata: boolean,
-  functionDefinitions: boolean,
-  playground: boolean,
-  secondMetadata = metadata,
-): DirtyPage[] => [
-  { id: "metadata", category: "metadata", dirty: metadata },
-  { id: "functions", category: "functionDefinitions", dirty: functionDefinitions },
-  { id: "playground", category: "playground", dirty: playground },
-  { id: "metadata-second-page", category: "metadata", dirty: secondMetadata },
-];
-
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
@@ -59,34 +48,34 @@ afterEach(() => {
   container = null;
 });
 
-test("shows distinct unsaved areas on Files and Save", () => {
+const mount = (page: DirtyPage) => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
+  act(() => root?.render(<App pages={[page]} />));
+};
 
-  act(() => root?.render(<App pages={pagesFor(false, false, false)} />));
-  expect(container.querySelector(".main-layout-top-nav-change-count")).toBeNull();
+// Ctrl+S runs the async save, so wait for it to settle before reading the toast.
+const pressCtrlS = async () => {
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+};
 
-  const filesButton = container.querySelector<HTMLButtonElement>(".main-layout-top-nav-dropdown > button");
-  expect(filesButton).not.toBeNull();
-  act(() => filesButton?.click());
+test("Ctrl+S shows a success toast once the save completes", async () => {
+  mount({ id: "metadata-saving", category: "metadata", dirty: true, saved: true });
 
-  const saveItem = () => [...container!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-    .find((item) => item.textContent?.startsWith("Save"));
-  expect(saveItem()?.textContent).not.toContain("(0)");
+  await pressCtrlS();
 
-  act(() => root?.render(<App pages={pagesFor(true, true, true)} />));
-  expect(container.querySelector(".main-layout-top-nav-change-count")?.textContent).toBe("3");
-  expect(saveItem()?.textContent).toContain("Save (3)");
+  expect(document.body.querySelector(".toast-notice")?.textContent).toContain("Saved successfully");
+  expect(document.body.querySelector(".toast-notice.error")).toBeNull();
+});
 
-  act(() => root?.render(<App pages={pagesFor(false, true, true, true)} />));
-  expect(container.querySelector(".main-layout-top-nav-change-count")?.textContent).toBe("3");
+test("a failed save shows an error toast", async () => {
+  mount({ id: "metadata-failing", category: "metadata", dirty: true, saved: false });
 
-  act(() => root?.render(<App pages={pagesFor(false, false, true, false)} />));
-  expect(container.querySelector(".main-layout-top-nav-change-count")?.textContent).toBe("1");
-  expect(saveItem()?.textContent).toContain("Save (1)");
+  await pressCtrlS();
 
-  act(() => root?.render(<App pages={pagesFor(false, false, false)} />));
-  expect(container.querySelector(".main-layout-top-nav-change-count")).toBeNull();
-  expect(saveItem()?.textContent).not.toContain("(");
+  expect(document.body.querySelector(".toast-notice.error")?.textContent).toContain("Save failed");
 });

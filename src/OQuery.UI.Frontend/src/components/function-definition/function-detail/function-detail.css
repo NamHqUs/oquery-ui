@@ -31,10 +31,10 @@
 .function-type-option.selected { color: #8cfff9; font-weight: 600; }
 .function-signature-punct { color: #858fa1; font: 600 15px ui-monospace, Consolas, monospace; }
 .function-signature-arrow { color: #55b8ae; font: 600 13px ui-monospace, Consolas, monospace; }
-.function-signature-arg { flex: 0 0 auto; padding: 2px 6px; color: #d8f3ef; background: #12343a; border: 1px solid #1d625f; border-radius: 3px; font: 13px ui-monospace, Consolas, monospace; white-space: nowrap; }
+.function-signature-arg { flex: 0 0 auto; padding: 2px 6px; color: #dce1eb; background: #191e28; border: 1px solid #323947; border-radius: 3px; font: 13px ui-monospace, Consolas, monospace; white-space: nowrap; }
 .function-signature-add { flex: 0 0 auto; min-width: 0 !important; padding: 2px 8px !important; white-space: nowrap; }
 .function-args-popover { position: relative; flex: 0 0 auto; }
-.function-args-menu { display: none; position: absolute; top: 100%; left: 0; z-index: 20; width: max-content; gap: 8px; padding: 8px 10px; background: linear-gradient(180deg, #101f1e, #10131a); border: 1px solid #27504e; border-left: 3px solid #31b9ab; border-radius: 4px; box-shadow: 0 8px 24px #00000080; }
+.function-args-menu { display: none; position: absolute; top: 100%; left: 0; z-index: 20; width: max-content; gap: 8px; padding: 8px 10px; background: #10131a; border: 1px solid #2a3140; border-left: 3px solid #3a4256; border-radius: 4px; box-shadow: 0 8px 24px #00000080; }
 .function-args-popover:hover .function-args-menu, .function-args-popover:focus-within .function-args-menu { display: grid; }
 .function-args-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 .function-args-form label { display: grid; gap: 2px; color: #55b8ae; font-size: 11px; }
@@ -54,10 +54,10 @@
 .function-metadata-fields { margin-top: 0; }
 .function-description { grid-column: 1 / -1; }
 .function-description textarea { margin-left: 12px; width: calc(100% - 12px); min-height: 3.5em; color: #c9ced9; font: 13px/1.5 "Manrope", sans-serif; field-sizing: content; resize: none; }
-.function-checkbox { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 16px !important; margin: 0; min-width: 0; padding: 0; border: 0; }
+.function-checkbox { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 16px !important; margin: 0; min-width: 0; padding: 10px 0 0; border: 0; }
 .function-checkbox legend { flex-basis: 100%; padding: 0; margin-right: 4px; color: #55b8ae; }
 .function-checkbox label { display: flex; align-items: center; gap: 6px; margin-left: 12px; padding: 0; white-space: nowrap; color: #dce1eb; font: 500 12px "Manrope", sans-serif; letter-spacing: 1.3px; }
-.function-checkbox input { width: 13px; margin: 0; accent-color: #2fa99b; }
+.function-checkbox input { width: 13px; height: 13px; margin: 0; padding: 0; border: 0; background: transparent; accent-color: #8993a5; }
 .template-dialect-control { display: flex; align-items: center; gap: 8px; }
 .template-dialect-control select { min-width: 0; }
 .template-dialect-control .icon-button { flex: 0 0 32px; width: 32px; height: 32px; }

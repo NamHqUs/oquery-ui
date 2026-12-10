@@ -6,8 +6,7 @@ import "./documentation.css";
 
 const SECTION_IDS = docSections.map((section) => section.id);
 
-// The app header is about 130px tall; a section becomes active once its top passes this line.
-const ACTIVE_LINE_PX = 190;
+const ACTIVE_LINE_PX = 56;
 
 function useActiveSection(ids: string[]) {
   const [activeId, setActiveId] = useState(ids[0]);

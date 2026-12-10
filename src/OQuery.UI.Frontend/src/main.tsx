@@ -567,8 +567,8 @@ function App() {
       approvedNavigation.current = null;
       return false;
     }
+    // Routes outside PAGE_PATHS (for example the Files menu's /projects) map to null but still leave the current page.
     return currentPage !== null
-      && nextPage !== null
       && currentPage !== nextPage
       && guardForPage(currentPage) !== null;
   });

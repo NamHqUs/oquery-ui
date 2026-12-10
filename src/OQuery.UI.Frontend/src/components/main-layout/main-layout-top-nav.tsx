@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Icon, { type IconName } from "../shared/icon/icon";
 import { useMessageBox } from "../shared/message-box/message-box";
+import ToastNotice from "../shared/toast-notice/toast-notice";
 import { CUSTOM_FUNCTIONS_PATH, DOCUMENTATION_PATH, databaseExplorerPath, type WorkspaceView } from "./main-layout";
 import { domainDiagramPath } from "../domains/domain-routes";
 import { rememberedPlaygroundPath, rememberedPlaygroundSelection } from "../playground/playground-memory";
-import { getUnsavedChangeCount, reloadPages, saveDirtyPages, subscribeToUnsavedChangeCount } from "./page-save-registry";
+import { reloadPages, saveDirtyPages } from "./page-save-registry";
 import { getConnectionProfiles, type ConnectionProfile } from "../../services/database-connection-service";
 import CreateProjectDialog from "../project-setup/create-project-dialog";
 import CopyProjectDialog from "../project-setup/copy-project-dialog";
@@ -31,6 +32,7 @@ export function pathForTopNavView(view: WorkspaceView): string {
 type FileCommand = "new" | "open" | "save" | "saveAs" | "reload";
 type TopNavMenuEntry = "separator" | { label: string; icon: IconName; shortcut?: string; command: FileCommand };
 type TopNavItem = { label: string; icon: IconName; view: WorkspaceView | null; menu?: TopNavMenuEntry[] };
+type SaveNotice = { id: number; message: string; isError: boolean };
 
 // Menu entries are always enabled. New and Open reuse the Project page flows; Save As asks for a name first.
 const FILES_MENU: TopNavMenuEntry[] = [
@@ -44,12 +46,7 @@ const FILES_MENU: TopNavMenuEntry[] = [
   { label: "Reload", icon: "refresh", command: "reload" },
 ];
 
-// Save posts every dirty page to the API; Reload reloads every open page from the API.
-function runSaveOrReload(command: "save" | "reload") {
-  if (command === "save") void saveDirtyPages();
-  else void reloadPages();
-}
-
+// Reload reloads every open page from the API.
 export const TOP_NAV_ITEMS: TopNavItem[] = [
   { label: "Files", icon: "folder", view: "workspace", menu: FILES_MENU },
   { label: "Playground", icon: "code", view: "playground" },
@@ -69,13 +66,12 @@ type TopNavDropdownProps = {
   item: TopNavItem;
   menu: TopNavMenuEntry[];
   active: boolean;
-  changeCount: number;
   onSelect: MainLayoutTopNavProps["onSelect"];
   onCommand: (command: FileCommand) => void;
 };
 
 // A top-menu item with a dropdown. Hovering opens the menu, leaving closes it; clicking navigates to its view and opens the menu.
-function TopNavDropdown({ item, menu, active, changeCount, onSelect, onCommand }: TopNavDropdownProps) {
+function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -100,7 +96,6 @@ function TopNavDropdown({ item, menu, active, changeCount, onSelect, onCommand }
       type="button"
       className={active ? "active" : ""}
       aria-current={active ? "page" : undefined}
-      aria-label={item.label === "Files" && changeCount > 0 ? `Files, ${changeCount} areas with unsaved changes` : undefined}
       aria-haspopup="menu"
       aria-expanded={open}
       onClick={() => {
@@ -110,7 +105,6 @@ function TopNavDropdown({ item, menu, active, changeCount, onSelect, onCommand }
     >
       <Icon name={item.icon} size={16} />
       <span>{item.label}</span>
-      {item.label === "Files" && changeCount > 0 && <span className="main-layout-top-nav-change-count" aria-hidden="true">{changeCount}</span>}
     </button>
     {open && <div className="main-layout-top-nav-menu" role="menu">
       {menu.map((entry, index) => entry === "separator"
@@ -120,7 +114,7 @@ function TopNavDropdown({ item, menu, active, changeCount, onSelect, onCommand }
           onCommand(entry.command);
         }}>
           <Icon name={entry.icon} size={15} />
-          <span>{entry.command === "save" && changeCount > 0 ? `${entry.label} (${changeCount})` : entry.label}</span>
+          <span>{entry.label}</span>
           {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
         </button>)}
     </div>}
@@ -130,9 +124,10 @@ function TopNavDropdown({ item, menu, active, changeCount, onSelect, onCommand }
 export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavProps) {
   const navigate = useNavigate();
   const showMessageBox = useMessageBox();
-  const changeCount = useSyncExternalStore(subscribeToUnsavedChangeCount, getUnsavedChangeCount, getUnsavedChangeCount);
   // Which popup is open. Save As needs the project to copy, which comes from the Playground selection.
   const [popup, setPopup] = useState<{ kind: "new"; profiles: ConnectionProfile[] | null } | { kind: "saveAs"; sourceProjectId: string } | null>(null);
+  const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
+  const saveNoticeCount = useRef(0);
 
   const showError = (title: string, error: unknown) => showMessageBox({
     eyebrow: "Files",
@@ -173,6 +168,22 @@ export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavPro
     setPopup({ kind: "saveAs", sourceProjectId });
   };
 
+  // Files > Save and Ctrl+S report the outcome in a toast. A new id remounts the toast so a repeated message shows again.
+  const saveAndNotify = useCallback(async () => {
+    let saved = false;
+    try {
+      saved = await saveDirtyPages();
+    } catch {
+      saved = false;
+    }
+    saveNoticeCount.current += 1;
+    setSaveNotice({
+      id: saveNoticeCount.current,
+      message: saved ? "Saved successfully" : "Save failed",
+      isError: !saved,
+    });
+  }, []);
+
   const newProject = () => {
     setPopup({ kind: "new", profiles: null });
     getConnectionProfiles()
@@ -184,7 +195,8 @@ export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavPro
     if (command === "new") newProject();
     else if (command === "open") void openProject();
     else if (command === "saveAs") void saveAs();
-    else runSaveOrReload(command);
+    else if (command === "save") void saveAndNotify();
+    else void reloadPages();
   };
 
   // Ctrl+S saves from anywhere in the app, not only while the Files menu is open.
@@ -192,17 +204,17 @@ export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavPro
     const saveOnShortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
-      runSaveOrReload("save");
+      void saveAndNotify();
     };
     document.addEventListener("keydown", saveOnShortcut);
     return () => document.removeEventListener("keydown", saveOnShortcut);
-  }, []);
+  }, [saveAndNotify]);
 
   return <>
     <nav className="main-layout-top-nav" aria-label="Main menu">
       {TOP_NAV_ITEMS.map((item) => {
         const active = item.view !== null && item.view === view;
-        if (item.menu) return <TopNavDropdown key={item.label} item={item} menu={item.menu} active={active} changeCount={changeCount} onSelect={onSelect} onCommand={runCommand} />;
+        if (item.menu) return <TopNavDropdown key={item.label} item={item} menu={item.menu} active={active} onSelect={onSelect} onCommand={runCommand} />;
         return <button
           key={item.label}
           type="button"
@@ -218,5 +230,6 @@ export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavPro
     </nav>
     {popup?.kind === "new" && <CreateProjectDialog profiles={popup.profiles} initialProfile={null} onClose={() => setPopup(null)} />}
     {popup?.kind === "saveAs" && <CopyProjectDialog sourceProjectId={popup.sourceProjectId} onClose={() => setPopup(null)} />}
+    {saveNotice && <ToastNotice key={saveNotice.id} message={saveNotice.message} isError={saveNotice.isError} onDismiss={() => setSaveNotice(null)} />}
   </>;
 }

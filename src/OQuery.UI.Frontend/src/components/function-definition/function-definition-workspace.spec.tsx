@@ -125,7 +125,6 @@ test("stages custom create and delete in memory until File Save", async () => {
   await click(confirmDelete ?? null);
 
   expect(functionService.deleteDefinition).not.toHaveBeenCalled();
-  expect(container.querySelector(".main-layout-top-nav-change-count")?.textContent).toBe("1");
   expect([...container.querySelectorAll(".metadata-entity")].some((button) => button.textContent?.includes("ExistingFunction"))).toBe(false);
 
   const newButton = container.querySelector<HTMLButtonElement>(".function-detail-new-button");
@@ -139,13 +138,12 @@ test("stages custom create and delete in memory until File Save", async () => {
 
   expect(functionService.saveDefinition).not.toHaveBeenCalled();
   expect(functionService.deleteDefinition).not.toHaveBeenCalled();
-  expect(container.querySelector(".main-layout-top-nav-change-count")?.textContent).toBe("1");
   expect([...container.querySelectorAll(".metadata-entity")].some((button) => button.textContent?.includes("NewFunction"))).toBe(true);
 
   await click(container.querySelector<HTMLButtonElement>(".main-layout-top-nav-dropdown > button"));
   const saveButton = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
     .find((button) => button.textContent?.startsWith("Save"));
-  expect(saveButton?.textContent).toContain("Save (1)");
+  expect(saveButton).toBeDefined();
   await act(async () => {
     saveButton?.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -156,7 +154,6 @@ test("stages custom create and delete in memory until File Save", async () => {
     undefined,
     expect.objectContaining({ name: "NewFunction" }),
   );
-  expect(container.querySelector(".main-layout-top-nav-change-count")).toBeNull();
 });
 
 test("stages custom edits until File Save", async () => {
@@ -186,12 +183,11 @@ test("stages custom edits until File Save", async () => {
   enterValue('[aria-label="Function name"]', "RenamedFunction");
 
   expect(functionService.saveDefinition).not.toHaveBeenCalled();
-  expect(container.querySelector(".main-layout-top-nav-change-count")?.textContent).toBe("1");
 
   await click(container.querySelector<HTMLButtonElement>(".main-layout-top-nav-dropdown > button"));
   const saveButton = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
     .find((button) => button.textContent?.startsWith("Save"));
-  expect(saveButton?.textContent).toContain("Save (1)");
+  expect(saveButton).toBeDefined();
   await act(async () => {
     saveButton?.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -201,5 +197,4 @@ test("stages custom edits until File Save", async () => {
     "ExistingFunction",
     expect.objectContaining({ name: "RenamedFunction" }),
   );
-  expect(container.querySelector(".main-layout-top-nav-change-count")).toBeNull();
 });

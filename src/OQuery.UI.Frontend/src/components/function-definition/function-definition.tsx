@@ -260,9 +260,19 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
     }
   };
 
+  const confirmDiscardChanges = async (title: string) => (await showMessageBox({
+    eyebrow: "Function definitions",
+    title,
+    message: "Unsaved function changes will be lost.",
+    actions: [
+      { value: "cancel", label: "Cancel" },
+      { value: "discard", label: "Discard", variant: "danger" },
+    ],
+  })) === "discard";
+
   const resolveDraftChanges = async () => {
     if (!dirty) return true;
-    if (!window.confirm("Discard pending function changes?")) return false;
+    if (!await confirmDiscardChanges("Discard pending function changes?")) return false;
     discardChanges();
     return true;
   };
@@ -288,7 +298,7 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
 
   const resolveWorkspaceChanges = async () => {
     if (!hasUnsavedChanges) return true;
-    if (!window.confirm("Discard pending function changes?")) return false;
+    if (!await confirmDiscardChanges("Discard pending function changes?")) return false;
     discardWorkspaceChanges();
     return true;
   };
@@ -363,7 +373,7 @@ export default function FunctionDefinitionWorkspace({ onNavigationGuardChange }:
   const saving = status === "saving";
   const reloadFromServer = async () => {
     if (status === "saving") return;
-    if (hasUnsavedChanges && !window.confirm("Discard pending function changes and reload from the server?")) return;
+    if (hasUnsavedChanges && !await confirmDiscardChanges("Discard pending function changes and reload from the server?")) return;
     discardWorkspaceChanges();
     dispatch(invalidateFunctionDefinitions());
   };

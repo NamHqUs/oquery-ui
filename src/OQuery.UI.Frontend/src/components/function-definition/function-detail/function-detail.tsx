@@ -35,7 +35,7 @@ type FunctionDetailProps = {
   isSaving: boolean;
 };
 
-const NAME_PLACEHOLDER = "Function Name";
+const NAME_PLACEHOLDER = "Enter function name";
 
 const dataTypeIcons: Record<FunctionResultDataType, IconName> = {
   String: "type",
@@ -337,7 +337,7 @@ export default function FunctionDetail({
                 ? `${usage.description}\n\nExample:\n${usage.example.oquery}\n\nExplanation:\n${usage.example.explanation}`
                 : draft.description}
               onChange={(event) => updateDraft((current) => ({ ...current, description: event.target.value }))}
-              placeholder="What this function returns"
+              placeholder="Enter Description"
             />
           </label>
         </div>

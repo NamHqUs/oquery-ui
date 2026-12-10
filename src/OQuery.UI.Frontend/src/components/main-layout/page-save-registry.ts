@@ -20,23 +20,7 @@ type RegisteredPage = {
 };
 
 const pages = new Set<RegisteredPage>();
-const pageChangeListeners = new Set<() => void>();
 let inFlight: Promise<boolean> | null = null;
-
-function notifyPageChangeListeners() {
-  [...pageChangeListeners].forEach((listener) => listener());
-}
-
-export function getUnsavedChangeCount(): number {
-  return new Set([...pages]
-    .filter((page) => page.handler.isDirty())
-    .map((page) => page.handler.category)).size;
-}
-
-export function subscribeToUnsavedChangeCount(listener: () => void): () => void {
-  pageChangeListeners.add(listener);
-  return () => pageChangeListeners.delete(listener);
-}
 
 // Uses SHA-256 when the browser exposes crypto.subtle (secure origins only); otherwise compares the serialized text itself.
 async function hashOf(text: string): Promise<string> {
@@ -77,7 +61,6 @@ export async function reloadPages(): Promise<void> {
 export function usePageSaveHandler(handler: PageSaveHandler): void {
   const latest = useRef(handler);
   latest.current = handler;
-  const isDirty = handler.isDirty();
   useEffect(() => {
     const page: RegisteredPage = {
       lastSavedHash: null,
@@ -90,13 +73,8 @@ export function usePageSaveHandler(handler: PageSaveHandler): void {
       },
     };
     pages.add(page);
-    notifyPageChangeListeners();
     return () => {
       pages.delete(page);
-      notifyPageChangeListeners();
     };
   }, []);
-  useEffect(() => {
-    notifyPageChangeListeners();
-  }, [handler.category, isDirty]);
 }
