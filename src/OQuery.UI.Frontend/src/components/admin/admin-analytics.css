@@ -3,7 +3,7 @@
   --analytics-surface-raised: var(--panel-2, #151923);
   --analytics-line: var(--line, #252b38);
   --analytics-muted: var(--muted, #8993a5);
-  --analytics-accent: var(--purple, #a78bfa);
+  --analytics-accent: var(--accent, #39b7a5);
   --analytics-positive: var(--green, #53d5a1);
   width: min(1180px, calc(100% - 48px));
   min-height: calc(100vh - 120px);
@@ -104,7 +104,7 @@
 
 .admin-analytics-controls [aria-pressed="true"] {
   background: #28223e;
-  color: #d7ceff;
+  color: #b4e6de;
   font-weight: 600;
 }
 
@@ -374,7 +374,7 @@
 }
 
 .admin-analytics-table code {
-  color: #cfc3fb;
+  color: #9adbd3;
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: 12px;
 }
@@ -445,7 +445,7 @@
 .admin-analytics-login-card button {
   min-height: 40px;
   border-color: transparent;
-  background: #8e7bd7;
+  background: #3faaa0;
   color: #fff;
   font-weight: 600;
 }

@@ -1,4 +1,4 @@
-export const chartColors = ["#a78bfa", "#58d5b1", "#63a7f8", "#f5b85c", "#ee7e9d", "#6fd0dc", "#c68bfa", "#8dd16f"];
+export const chartColors = ["#39b7a5", "#58d5b1", "#63a7f8", "#f5b85c", "#ee7e9d", "#6fd0dc", "#c68bfa", "#8dd16f"];
 
 export function niceChartStep(value: number, tickCount = 5): number {
   const safeValue = Math.max(value, 1);

@@ -60,8 +60,8 @@
 }
 
 .database-table-search:focus-within {
-  border-color: #8064e8;
-  box-shadow: 0 0 0 2px #8064e833;
+  border-color: #2fa99b;
+  box-shadow: 0 0 0 2px #2fa99b33;
 }
 
 .database-table-search input::placeholder {
@@ -105,7 +105,7 @@
 }
 
 .database-table-item.active > .database-table-schema {
-  color: #b5a5df;
+  color: #91c9c2;
   background: #342c4d;
 }
 
@@ -119,14 +119,14 @@
 }
 
 .database-table-item.active {
-  color: #e7dcff;
+  color: #c9eee8;
   background: #242039;
   border-color: #403660;
 }
 
 .database-table-item.active > .icon:last-child {
   opacity: 1;
-  color: var(--purple);
+  color: var(--accent);
 }
 
 @media (max-width: 760px) {

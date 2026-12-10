@@ -1,21 +1,21 @@
 .function-list { display: flex; min-height: 0; flex-direction: column; gap: 10px; overflow: hidden; contain: size; background: #0e1117; border-right: 1px solid var(--line); padding: 16px 12px; }
 .function-list > .function-list-head { flex: 0 0 auto; display: grid; gap: 8px; }
 .function-list-search { display: flex; align-items: center; gap: 8px; width: calc(100% - 10px); height: 32px; box-sizing: border-box; padding: 0 14px 0 10px; border: 1px solid #252b38; border-radius: 4px; color: #8993a5; background: #0e1117; }
-.function-list-search:focus-within { border-color: #7054d4; }
+.function-list-search:focus-within { border-color: #248c84; }
 .function-list-search input { flex: 1; min-width: 0; margin-right: 10px; padding: 0; border: 0; outline: 0; color: #e9edf4; background: transparent; font: inherit; font-size: 11px !important; }
 .function-list .function-list-scroll { display: grid; flex: 1 1 auto; min-height: 0; align-content: start; gap: 2px; overflow-y: auto; padding-right: 2px; }
 .function-list-tabs { display: flex; align-items: stretch; gap: 4px; min-height: 28px; overflow-x: auto; border-bottom: 1px solid #252b38; }
 .function-list-tab { display: flex; flex: 1; align-items: center; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: #8993a5; background: transparent; }
 .function-list-tab > button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; padding: 4px 6px; border: 0; color: inherit; background: transparent; font: 600 13px "Manrope", sans-serif; white-space: nowrap; cursor: pointer; }
 .function-list-tab:hover { color: #e9edf4; }
-.function-list-tab.active { color: #e9edf4; border-bottom-color: #8064e8; }
+.function-list-tab.active { color: #e9edf4; border-bottom-color: #2fa99b; }
 .function-list-tab small { color: #6d7689; font-size: 11px; }
-.function-list-tab.active small { color: #b9a6ff; }
+.function-list-tab.active small { color: #7ad7cb; }
 .function-list .metadata-message { margin: 4px; color: var(--muted); font-size: 12px; }
 .function-list .metadata-entity { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; margin: 0 0 2px; padding: 8px 10px !important; border: 1px solid transparent; border-radius: 4px; color: #c9ced9; background: transparent; text-align: left; }
 .function-list .metadata-entity:hover { background: #161b25; }
-.function-list .metadata-entity.active { color: #fff; background: #1e1838; border-color: #3d2d7a; box-shadow: inset 2px 0 #8058ff; }
-.function-list .entity-icon { display: grid; flex: 0 0 26px; width: 26px; height: 26px; place-items: center; border-radius: 4px; color: #b9a6ff; background: #1d1a33; }
+.function-list .metadata-entity.active { color: #fff; background: #12343a; border-color: #1d625f; box-shadow: inset 2px 0 #31b9ab; }
+.function-list .entity-icon { display: grid; flex: 0 0 26px; width: 26px; height: 26px; place-items: center; border-radius: 4px; color: #7ad7cb; background: #14343a; }
 .function-list .metadata-entity > span:nth-child(2) { display: grid; flex: 1 1 auto; min-width: 0; gap: 2px; }
 .function-list .metadata-entity b { overflow: hidden; color: #dce1eb; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .function-list .metadata-entity small { overflow: hidden; color: #858fa1; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }

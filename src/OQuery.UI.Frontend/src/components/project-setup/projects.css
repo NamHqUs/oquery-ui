@@ -31,7 +31,7 @@
 
 .projects-start-card:hover,
 .projects-start-card:focus-visible {
-  border-color: var(--purple);
+  border-color: var(--accent);
   box-shadow: 0 12px 30px #00000088;
   outline: none;
 }
@@ -56,7 +56,7 @@
   place-items: center;
   border: 1px solid #4a3f8a;
   border-radius: 10px;
-  color: var(--purple);
+  color: var(--accent);
   background: #1c1a33;
 }
 
@@ -374,7 +374,7 @@
 }
 
 .projects-card:hover {
-  border-color: var(--purple);
+  border-color: var(--accent);
 }
 
 .projects-card-body {
@@ -393,7 +393,7 @@
   width: 32px;
   height: 32px;
   place-items: center;
-  color: var(--purple);
+  color: var(--accent);
 }
 
 .projects-card-text {
@@ -484,8 +484,8 @@
 }
 
 .projects-page .projects-edit input:focus {
-  border-color: #8d78ce;
-  box-shadow: 0 0 0 3px #8d78ce22;
+  border-color: #39b7a5;
+  box-shadow: 0 0 0 3px #39b7a522;
 }
 
 @media (max-width: 760px) {

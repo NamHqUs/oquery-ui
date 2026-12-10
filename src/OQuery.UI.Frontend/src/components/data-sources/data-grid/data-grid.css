@@ -99,7 +99,7 @@
 }
 
 .database-sort-button:hover {
-  color: #ddd4ff;
+  color: #bce9e2;
 }
 
 .database-sort-indicator {
@@ -136,7 +136,7 @@
 .database-grid th.is-sorted,
 .database-grid th.is-filtered {
   background: #1f1a35;
-  box-shadow: inset 0 -2px 0 var(--purple);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .database-grid th.is-sorted .database-sort-button,
@@ -145,9 +145,9 @@
 }
 
 .database-grid th.is-filtered .database-column-filter {
-  color: #f0eaff;
+  color: #dff6f1;
   background: #261f42;
-  border-color: #8064e8;
+  border-color: #2fa99b;
   padding-right: 24px;
 }
 
@@ -166,8 +166,8 @@
 }
 
 .database-column-filter:focus {
-  border-color: #8064e8;
-  box-shadow: 0 0 0 2px #8064e833;
+  border-color: #2fa99b;
+  box-shadow: 0 0 0 2px #2fa99b33;
 }
 
 .database-column-filter::placeholder {

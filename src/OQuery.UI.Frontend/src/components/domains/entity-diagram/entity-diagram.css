@@ -1,7 +1,7 @@
 .entity-diagram { min-height: 640px; overflow: hidden; background: #10141c; border-radius: 5px; color: #b7bfce; }
 .domain-action-button { display: inline-flex; align-items: center; border: 1px solid #303847; border-radius: 3px; color: #c9ced9; background: #151923; }
-.domain-action-button:hover:not(:disabled) { border-color: #a78bfa; color: #eeeaff; }
-.domain-action-button.primary { border-color: #8064e8; color: #fff; background: linear-gradient(135deg,#6049a0,#443078); }
+.domain-action-button:hover:not(:disabled) { border-color: #39b7a5; color: #eeeaff; }
+.domain-action-button.primary { border-color: #2fa99b; color: #fff; background: linear-gradient(135deg,#6049a0,#443078); }
 .domain-action-button.create { border-color: #3f8b70; }
 .domain-action-button:disabled { opacity: .45; cursor: not-allowed; }
 .entity-diagram-toolbar, .entity-diagram-domain-bar { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 15px 20px; border-bottom: 1px solid #252b38; background: #11151d; }
@@ -10,7 +10,7 @@
 .entity-domain-create input, .entity-diagram-add-table select { min-width: 150px; color: #dce1eb; background: #191e28; border: 1px solid #323947; border-radius: 3px; padding: 8px 10px; font-size: 13px; }
 .entity-domain-list { display: flex; flex-wrap: wrap; gap: 7px; }
 .entity-domain-list button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; color: #aeb7c5; border: 1px solid transparent; border-radius: 3px; background: transparent; font-size: 12px; }
-.entity-domain-list button:hover, .entity-domain-list button.active { color: #f2f0fa; border-color: #8068b555; background: #211b32; }
+.entity-domain-list button:hover, .entity-domain-list button.active { color: #f2f0fa; border-color: #8068b555; background: #122e35; }
 .entity-domain-list button span { min-width: 17px; padding: 2px 5px; border-radius: 999px; background: #252b35; text-align: center; font-size: 12px; }
 .entity-diagram-empty { color: #818b9d; font-size: 13px; }
 .entity-diagram-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; align-content: start; min-height: 420px; padding: 24px; background: radial-gradient(circle at 50% 20%, #1a2030, #10141c 65%); }
@@ -52,11 +52,11 @@
 .metadata-diagram-editor .metadata-editor-compact .metadata-table-picker > label,
 .metadata-diagram-editor .metadata-editor-compact .metadata-form-grid > label,
 .metadata-diagram-editor .metadata-editor-compact .editor-section-head h3 {
-  color: #8f7fca;
+  color: #55b8ae;
   font-size: 13px;
   font-weight: 600;
 }
-.metadata-diagram-editor .metadata-form label { color: #8f7fca; }
+.metadata-diagram-editor .metadata-form label { color: #55b8ae; }
 .metadata-diagram-editor .metadata-form input,
 .metadata-diagram-editor .metadata-form select,
 .metadata-diagram-editor .metadata-table-picker-trigger { color: #f0edfb; }

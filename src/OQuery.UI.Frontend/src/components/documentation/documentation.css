@@ -30,7 +30,7 @@
 }
 .doc-nav-brand small {
   display: block;
-  color: var(--purple);
+  color: var(--accent);
   font-size: 11px;
   letter-spacing: 1.4px;
 }
@@ -76,7 +76,7 @@
   outline: 0;
 }
 .doc-nav a.active {
-  border-left-color: var(--purple);
+  border-left-color: var(--accent);
   color: #f1edff;
   background: #1a1729;
 }
@@ -416,7 +416,7 @@
     border-radius: 0;
   }
   .doc-nav a.active {
-    border-bottom-color: var(--purple);
+    border-bottom-color: var(--accent);
   }
   .doc-section {
     scroll-margin-top: 170px;

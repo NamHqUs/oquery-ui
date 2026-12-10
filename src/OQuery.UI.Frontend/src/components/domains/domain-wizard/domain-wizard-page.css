@@ -40,7 +40,7 @@
 }
 
 .domain-wizard-page .domain-design-tabs button.active {
-  border-bottom-color: #8064e8;
+  border-bottom-color: #2fa99b;
   color: #eeeaff;
 }
 
@@ -379,7 +379,7 @@
 
 .domain-wizard-page .domain-name input:focus,
 .domain-wizard-page .domain-description textarea:focus {
-  border-color: #8064e8;
+  border-color: #2fa99b;
 }
 
 .domain-wizard-page .domain-description {

@@ -37,7 +37,7 @@
   color: #d7c8ff;
   border: 1px solid #51446e;
   border-radius: 3px;
-  background: #211b32;
+  background: #122e35;
   font: 600 12px "Manrope", sans-serif;
 }
 
@@ -112,7 +112,7 @@
 .diagram-layout-button.active {
   color: #f0ecff;
   border-color: #8068d1;
-  background: #211b32;
+  background: #122e35;
   outline: 0;
 }
 
@@ -572,7 +572,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #a78bfa;
+  background: #39b7a5;
   animation: diagram-loading-bounce .8s ease-in-out infinite;
 }
 

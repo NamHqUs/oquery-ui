@@ -5,7 +5,7 @@
   --p-line: #252b38;
   --p-text: #e9edf4;
   --p-muted: #8993a5;
-  --p-purple: #a78bfa;
+  --p-accent: #39b7a5;
   --p-cyan: #9dc5ff;
   --p-mint: #53d5a1;
   font-size: 18px;
@@ -48,11 +48,11 @@
 .root-header .main-layout-top-nav button.active,
 .root-header .main-layout-top-nav button.active:hover:not(:disabled) {
   border: 0;
-  border-bottom: 3px solid #8064e8;
+  border-bottom: 3px solid #2fa99b;
   border-radius: 0;
   background: transparent !important;
   box-shadow: none !important;
-  color: #f0edff;
+  color: #dff6f1;
 }
 
 .main-layout-top-nav-dropdown {
@@ -175,8 +175,8 @@
 .main-layout-top-nav button:hover:not(:disabled),
 .main-layout-top-nav button.active {
   border-color: #51446e;
-  color: #f0edff;
-  background: linear-gradient(135deg, #30264f88, #211d32aa);
+  color: #dff6f1;
+  background: linear-gradient(135deg, #163d4388, #211d32aa);
   box-shadow: inset 0 1px #ffffff0d;
 }
 
@@ -189,9 +189,9 @@
 }
 
 .main-layout-heading-icon {
-  border-color: #8064e8;
-  color: #c9bcff;
-  background: #30264f;
+  border-color: #2fa99b;
+  color: #9adbd3;
+  background: #163d43;
 }
 
 .main-layout-panel,
@@ -205,9 +205,9 @@
 }
 
 .main-layout-primary {
-  border-color: #8064e8;
-  background: #7054d4;
-  box-shadow: 0 4px 18px #5f48c433;
+  border-color: #2fa99b;
+  background: #248c84;
+  box-shadow: 0 4px 18px #1b777333;
   font-size: 14px;
 }
 
@@ -219,8 +219,8 @@
 
 .main-layout-stats article:nth-child(2) > svg {
   border-color: #51446e;
-  color: #c9bcff;
-  background: #30264f;
+  color: #9adbd3;
+  background: #163d43;
 }
 
 .main-layout-stats article:nth-child(3) > svg {
@@ -266,7 +266,7 @@
 .main-layout-editor pre,
 .query-inspector pre,
 .main-layout-policy pre {
-  color: #c9bcff;
+  color: #9adbd3;
   background: #0c0f15;
   font-size: 13px;
 }
@@ -360,7 +360,7 @@
 
 .main-layout-select-trigger > svg:first-child {
   flex: 0 0 auto;
-  color: #a78bfa;
+  color: #39b7a5;
 }
 
 .main-layout-select-trigger > svg:last-child {
@@ -382,13 +382,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #f0edff;
+  color: #dff6f1;
   font-weight: 650;
 }
 
 .main-layout-select-trigger:hover:not(:disabled),
 .main-layout-select-trigger[aria-expanded="true"] {
-  border-color: #4a3d78;
+  border-color: #286767;
   background: #1c1a2c;
 }
 
@@ -432,7 +432,7 @@
 
 .main-layout-select-menu button:hover,
 .main-layout-select-menu button.selected {
-  color: #f0edff;
+  color: #dff6f1;
   background: #2b2445;
 }
 
@@ -537,7 +537,7 @@
 }
 
 .main-layout-line-chart path {
-  stroke: #a78bfa;
+  stroke: #39b7a5;
   filter: none;
 }
 
@@ -665,7 +665,7 @@
 
 .playground-eyebrow {
   margin: 0;
-  color: #a78bfa;
+  color: #39b7a5;
   font: 600 11px "Space Grotesk", sans-serif;
   letter-spacing: 1.4px;
   text-transform: uppercase;
@@ -741,7 +741,7 @@
 .playground-entities .playground-tab.active {
   color: #e9edf4;
   background: transparent;
-  border-bottom-color: #8064e8;
+  border-bottom-color: #2fa99b;
 }
 
 .playground-saved-list {
@@ -955,12 +955,12 @@
 }
 
 .playground-row-entity svg {
-  color: #a78bfa;
+  color: #39b7a5;
 }
 
 .playground-row-entity.is-active .playground-row-button {
   background: #1f2a44;
-  box-shadow: inset 2px 0 0 #a78bfa;
+  box-shadow: inset 2px 0 0 #39b7a5;
 }
 
 .playground-row-field {
@@ -993,7 +993,7 @@
 .playground-row-relation {
   align-items: center;
   gap: 6px;
-  color: #c9bcff;
+  color: #9adbd3;
   font-size: 11px;
 }
 
@@ -1013,7 +1013,7 @@
   min-width: 0;
   max-width: 40%;
   overflow: hidden;
-  color: #c9bcff;
+  color: #9adbd3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1068,10 +1068,10 @@
   gap: 6px;
   min-height: 35px;
   padding: 0 14px;
-  border: 1px solid #8064e8;
+  border: 1px solid #2fa99b;
   border-radius: 4px;
   color: #fff;
-  background: linear-gradient(100deg, #6330ea, #314cda);
+  background: linear-gradient(100deg, #1f8f87, #286b86);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1138,11 +1138,11 @@
 }
 
 .playground-splitter.is-minimized:hover::before {
-  border-color: #8064e8;
+  border-color: #2fa99b;
 }
 
 .playground-splitter:hover::after {
-  background: #8064e8;
+  background: #2fa99b;
 }
 
 .playground-editor-area {
@@ -1511,7 +1511,7 @@ button.playground-saved-item {
 }
 
 .playground-copilot-title svg {
-  color: #a78bfa;
+  color: #39b7a5;
 }
 
 .playground-copilot-intro {
@@ -1559,6 +1559,6 @@ button.playground-saved-item {
 }
 
 .playground-copilot-rail {
-  color: #a78bfa;
+  color: #39b7a5;
 }
 

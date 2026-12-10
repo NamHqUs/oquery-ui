@@ -728,8 +728,8 @@
 }
 
 .query-oquery-inline-body input.query-oquery-inline-attach:checked {
-  border-color: #8064e8;
-  background: #8064e8;
+  border-color: #2fa99b;
+  background: #2fa99b;
 }
 
 .query-oquery-inline-body input.query-oquery-inline-attach:checked::after {
@@ -1716,7 +1716,7 @@ tr.is-pickable {
 }
 
 .query-oquery-inline-delete-sort-indicator {
-  color: var(--purple);
+  color: var(--accent);
   font-size: 10px;
 }
 
@@ -1733,7 +1733,7 @@ tr.is-pickable {
 }
 
 .query-oquery-inline-delete-filter:focus {
-  outline: 1px solid var(--purple);
+  outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
 
@@ -3444,7 +3444,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
   border-radius: 3px;
   appearance: none;
   background: transparent;
-  color: #cfc3fb;
+  color: #9adbd3;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -3717,7 +3717,7 @@ button.query-oquery-inline-relation-custom-edit > svg {
 }
 
 .query-oquery-inline-filter-field.is-filtered .query-oquery-inline-filter-field-name {
-  color: #cfc3fb;
+  color: #9adbd3;
 }
 
 .query-oquery-inline-filter-field.is-invalid .query-oquery-inline-filter-value {
