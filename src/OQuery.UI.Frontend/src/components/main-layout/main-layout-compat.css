@@ -58,6 +58,22 @@
 
 .main-layout-top-nav-dropdown {
   position: relative;
+}
+
+/* Count of areas with unsaved edits, on the Files item and the Save entry. */
+.main-layout-unsaved-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: #04201b;
+  background: #54c8aa;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
   display: flex;
   align-items: stretch;
 }

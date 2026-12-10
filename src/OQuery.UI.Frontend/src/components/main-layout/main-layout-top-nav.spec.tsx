@@ -48,11 +48,11 @@ afterEach(() => {
   container = null;
 });
 
-const mount = (page: DirtyPage) => {
+const mount = (...pages: DirtyPage[]) => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  act(() => root?.render(<App pages={[page]} />));
+  act(() => root?.render(<App pages={pages} />));
 };
 
 // Ctrl+S runs the async save, so wait for it to settle before reading the toast.
@@ -78,4 +78,18 @@ test("a failed save shows an error toast", async () => {
   await pressCtrlS();
 
   expect(document.body.querySelector(".toast-notice.error")?.textContent).toContain("Save failed");
+});
+
+test("the Files badge counts dirty areas, not dirty pages", () => {
+  const metadataA: DirtyPage = { id: "metadata-a", category: "metadata", dirty: true, saved: true };
+  const metadataB: DirtyPage = { id: "metadata-b", category: "metadata", dirty: true, saved: true };
+  const playground: DirtyPage = { id: "playground", category: "playground", dirty: false, saved: true };
+  mount(metadataA, metadataB, playground);
+  expect(document.body.querySelector(".main-layout-unsaved-badge")?.textContent).toBe("1");
+
+  act(() => root?.render(<App pages={[metadataA, metadataB, { ...playground, dirty: true }]} />));
+  expect(document.body.querySelector(".main-layout-unsaved-badge")?.textContent).toBe("2");
+
+  act(() => root?.render(<App pages={[{ ...metadataA, dirty: false }, { ...metadataB, dirty: false }, { ...playground, dirty: false }]} />));
+  expect(document.body.querySelector(".main-layout-unsaved-badge")).toBeNull();
 });

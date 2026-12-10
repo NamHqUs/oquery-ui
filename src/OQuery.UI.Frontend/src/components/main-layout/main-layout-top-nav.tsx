@@ -6,7 +6,7 @@ import ToastNotice from "../shared/toast-notice/toast-notice";
 import { CUSTOM_FUNCTIONS_PATH, DOCUMENTATION_PATH, databaseExplorerPath, type WorkspaceView } from "./main-layout";
 import { domainDiagramPath } from "../domains/domain-routes";
 import { rememberedPlaygroundPath, rememberedPlaygroundSelection } from "../playground/playground-memory";
-import { reloadPages, saveDirtyPages } from "./page-save-registry";
+import { reloadPages, saveDirtyPages, useUnsavedAreaCount } from "./page-save-registry";
 import { getConnectionProfiles, type ConnectionProfile } from "../../services/database-connection-service";
 import CreateProjectDialog from "../project-setup/create-project-dialog";
 import CopyProjectDialog from "../project-setup/copy-project-dialog";
@@ -31,7 +31,8 @@ export function pathForTopNavView(view: WorkspaceView): string {
 // A null view means the item has no destination yet; it is rendered but disabled.
 type FileCommand = "new" | "open" | "save" | "saveAs" | "reload";
 type TopNavMenuEntry = "separator" | { label: string; icon: IconName; shortcut?: string; command: FileCommand };
-type TopNavItem = { label: string; icon: IconName; view: WorkspaceView | null; menu?: TopNavMenuEntry[] };
+// `showsUnsavedBadge` marks the item whose menu holds Save, so it flags open pages with unsaved edits.
+type TopNavItem = { label: string; icon: IconName; view: WorkspaceView | null; menu?: TopNavMenuEntry[]; showsUnsavedBadge?: boolean };
 type SaveNotice = { id: number; message: string; isError: boolean };
 
 // Menu entries are always enabled. New and Open reuse the Project page flows; Save As asks for a name first.
@@ -48,7 +49,7 @@ const FILES_MENU: TopNavMenuEntry[] = [
 
 // Reload reloads every open page from the API.
 export const TOP_NAV_ITEMS: TopNavItem[] = [
-  { label: "Files", icon: "folder", view: "workspace", menu: FILES_MENU },
+  { label: "Files", icon: "folder", view: "workspace", menu: FILES_MENU, showsUnsavedBadge: true },
   { label: "Playground", icon: "code", view: "playground" },
   { label: "Metadata", icon: "schema", view: "diagram" },
   { label: "Function definitions", icon: "function", view: "functions" },
@@ -65,12 +66,14 @@ type TopNavDropdownProps = {
   item: TopNavItem;
   menu: TopNavMenuEntry[];
   active: boolean;
+  // Number of areas with unsaved edits; the badge and the Save entry show it when above zero.
+  unsavedAreas: number;
   onSelect: MainLayoutTopNavProps["onSelect"];
   onCommand: (command: FileCommand) => void;
 };
 
 // A top-menu item with a dropdown. Hovering opens the menu, leaving closes it; clicking navigates to its view and opens the menu.
-function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropdownProps) {
+function TopNavDropdown({ item, menu, active, unsavedAreas, onSelect, onCommand }: TopNavDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -104,6 +107,7 @@ function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropd
     >
       <Icon name={item.icon} size={16} />
       <span>{item.label}</span>
+      {unsavedAreas > 0 && <span className="main-layout-unsaved-badge" role="status" aria-label={`${unsavedAreas} unsaved ${unsavedAreas === 1 ? "area" : "areas"}`} title="Unsaved changes: choose Files > Save">{unsavedAreas}</span>}
     </button>
     {open && <div className="main-layout-top-nav-menu" role="menu">
       {menu.map((entry, index) => entry === "separator"
@@ -114,6 +118,7 @@ function TopNavDropdown({ item, menu, active, onSelect, onCommand }: TopNavDropd
         }}>
           <Icon name={entry.icon} size={15} />
           <span>{entry.label}</span>
+          {entry.command === "save" && unsavedAreas > 0 && <span className="main-layout-unsaved-badge" aria-label={`${unsavedAreas} unsaved areas`}>{unsavedAreas}</span>}
           {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
         </button>)}
     </div>}
@@ -127,6 +132,7 @@ export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavPro
   const [popup, setPopup] = useState<{ kind: "new"; profiles: ConnectionProfile[] | null } | { kind: "saveAs"; sourceProjectId: string } | null>(null);
   const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
   const saveNoticeCount = useRef(0);
+  const unsavedAreas = useUnsavedAreaCount();
 
   const showError = (title: string, error: unknown) => showMessageBox({
     eyebrow: "Files",
@@ -213,7 +219,7 @@ export default function MainLayoutTopNav({ view, onSelect }: MainLayoutTopNavPro
     <nav className="main-layout-top-nav" aria-label="Main menu">
       {TOP_NAV_ITEMS.map((item) => {
         const active = item.view !== null && item.view === view;
-        if (item.menu) return <TopNavDropdown key={item.label} item={item} menu={item.menu} active={active} onSelect={onSelect} onCommand={runCommand} />;
+        if (item.menu) return <TopNavDropdown key={item.label} item={item} menu={item.menu} active={active} unsavedAreas={item.showsUnsavedBadge ? unsavedAreas : 0} onSelect={onSelect} onCommand={runCommand} />;
         return <button
           key={item.label}
           type="button"
