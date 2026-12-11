@@ -383,27 +383,83 @@ test("card actions menu supports keyboard dismissal and reload restores a hidden
   }
 });
 
-test("focusing a junction retains its direct relations", async () => {
+test.each(["key columns only", "additional columns"])("diagram shows direct relations for a junction with %s", async (kind) => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
+  const key = (name: string) => ({ name, dataType: "int", isPrimaryKey: true });
   const tables = [
-    { schema: "dbo", name: "Junction", columns: [{ name: "AId", dataType: "int", isPrimaryKey: true }, { name: "BId", dataType: "int", isPrimaryKey: true }] },
-    ...["A", "B"].map((name) => ({ schema: "dbo", name, columns: [] })),
+    { schema: "dbo", name: "Junction", columns: [key("AId"), key("BId"), ...(kind === "additional columns" ? [{ name: "Amount", dataType: "int", isPrimaryKey: false }] : [])] },
+    ...["A", "B"].map((name) => ({ schema: "dbo", name, columns: [key("Id")] })),
+    { schema: "dbo", name: "Detail", columns: [key("AId")] },
   ];
-  const relationships = ["A", "B"].map((targetTable) => ({
+  const relationships = [...["A", "B"].map((targetTable) => ({
     name: targetTable, sourceSchema: "dbo", sourceTable: "Junction", sourceColumns: [`${targetTable}Id`],
     targetSchema: "dbo", targetTable, targetColumns: ["Id"], isUnique: false,
-  }));
+  })), {
+    name: "Detail-A", sourceSchema: "dbo", sourceTable: "Detail", sourceColumns: ["AId"],
+    targetSchema: "dbo", targetTable: "A", targetColumns: ["Id"], isUnique: true,
+  }];
   try {
     await act(async () => root.render(<Provider store={store}><DiagramView tables={tables} relationships={relationships} focusable /></Provider>));
+    await vi.waitFor(() => {
+      expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden");
+      expect(container.querySelectorAll(".diagram-table-card")).toHaveLength(4);
+      expect(container.querySelectorAll(".diagram-edge")).toHaveLength(3);
+    });
+    expect(container.querySelectorAll(".diagram-edge.many-to-many")).toHaveLength(0);
+    const touches = (path: SVGPathElement, name: string) => {
+      const card = container.querySelector<HTMLElement>(`[data-card-key="dbo.${name}"]`)!;
+      const coordinates = [...path.getAttribute("d")!.matchAll(/-?\d+(?:\.\d+)?/g)].map((match) => Number(match[0]));
+      const left = parseFloat(card.style.left);
+      const top = parseFloat(card.style.top);
+      const points = [[coordinates[0], coordinates[1]], coordinates.slice(-2)];
+      return points.some(([x, y]) => x >= left - 2 && x <= left + parseFloat(card.style.width) + 2
+        && y >= top - 2 && y <= top + parseFloat(card.style.height) + 2);
+    };
+    const paths = [...container.querySelectorAll<SVGPathElement>(".diagram-edge path")];
+    const junctionPaths = paths.filter((path) => touches(path, "Junction"));
+    expect(junctionPaths).toHaveLength(2);
+    expect(junctionPaths.every((path) => !path.closest(".diagram-edge")!.classList.contains("one-to-one"))).toBe(true);
+    const oneToOnePaths = paths.filter((path) => touches(path, "Detail") && touches(path, "A"));
+    expect(oneToOnePaths).toHaveLength(1);
+    expect(oneToOnePaths[0].closest(".diagram-edge")!.classList.contains("one-to-one")).toBe(true);
     clickCardAction(container, "Junction", "Focus on Junction and related entities");
     await vi.waitFor(() => {
       expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden");
       expect(container.querySelectorAll(".diagram-table-card")).toHaveLength(3);
       expect(container.querySelectorAll(".diagram-edge")).toHaveLength(2);
     });
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test("dotted one-to-one relations require complete primary keys on both sides", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const columns = (names: string[]) => names.map((name) => ({ name, dataType: "int", isPrimaryKey: true }));
+  const tables = [
+    { schema: "dbo", name: "Parent", columns: columns(["P1", "P2"]) },
+    { schema: "dbo", name: "Child", columns: columns(["C1", "C2"]) },
+  ];
+  const relation = {
+    name: "Parent", sourceSchema: "dbo", sourceTable: "Child", sourceColumns: ["C1", "C2"],
+    targetSchema: "dbo", targetTable: "Parent", targetColumns: ["P1", "P2"], isUnique: false,
+  };
+  const render = (sourceColumns: string[], targetColumns: string[]) => root.render(
+    <Provider store={store}><DiagramView tables={tables} relationships={[{ ...relation, sourceColumns, targetColumns }]} /></Provider>,
+  );
+  try {
+    await act(async () => render(["C1", "C2"], ["P1", "P2"]));
+    await vi.waitFor(() => expect(container.querySelector(".diagram-edge.one-to-one")).not.toBeNull());
+    await act(async () => render(["C1"], ["P1"]));
+    expect(container.querySelectorAll(".diagram-edge")).toHaveLength(1);
+    expect(container.querySelector(".diagram-edge.one-to-one")).toBeNull();
   } finally {
     act(() => root.unmount());
     container.remove();

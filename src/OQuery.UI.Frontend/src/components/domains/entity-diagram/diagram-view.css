@@ -333,20 +333,15 @@
   opacity: .8;
 }
 
-.diagram-edge.many-to-many path {
-  stroke: #81e7e2;
-  stroke-dasharray: 5 4;
+.diagram-edge.one-to-one path {
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
 }
 
 .diagram-edge rect {
   fill: #1c2230;
   stroke: #364052;
   stroke-width: 1;
-}
-
-.diagram-edge.many-to-many rect {
-  fill: #213a39;
-  stroke: #50807e;
 }
 
 .diagram-table-card {

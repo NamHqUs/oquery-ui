@@ -77,6 +77,8 @@ lay out the visible graph again. The focused card also highlights its visible di
 collapse hides the visible direct relations. **Hide** hides just that card.
 Clear the search and use either **Arrange diagram** or the Metadata page's **Reload** action to restore all cards and
 rebuild the full graph layout.
+The diagram shows direct relations through every entity, including junction entities. A dotted line indicates that
+the relation joins the complete primary key on both sides; other relations use solid lines.
 Step 1 connects to the database when no connection is active (the existing connection form
 is shown inline) and then lists its tables. Deselecting a mapped table removes its entity
 and relations on apply; new tables become entities with their foreign keys as relations.

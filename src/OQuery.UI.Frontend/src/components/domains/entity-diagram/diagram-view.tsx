@@ -563,7 +563,7 @@ function createLayout(tables, relationships, boardWidth, boardHeight, compact = 
   };
 }
 
-function getDiagramRelationships(activeGroup, schemaRelationships, showJunctionRelations = false) {
+function getDiagramRelationships(activeGroup, schemaRelationships) {
   const tables = activeGroup?.tables || [];
   const tableByName = new Map(tables.map((table) => [tableKey(table.schema, table.name), table]));
   const keyOf = (schema, name) => {
@@ -571,64 +571,37 @@ function getDiagramRelationships(activeGroup, schemaRelationships, showJunctionR
     return table ? cardKey(table) : null;
   };
   const tableByKey = new Map(tables.map((table) => [cardKey(table), table]));
-  const sourceRelations = schemaRelationships
+  const matchesPrimaryKey = (table, columns: string[]) => {
+    const primaryKeys = table.columns.filter((column) => column.isPrimaryKey);
+    return primaryKeys.length > 0 && primaryKeys.length === columns.length
+      && primaryKeys.every((column) => columns.includes(column.name));
+  };
+  return schemaRelationships
     .map((relation) => ({
       relation,
       from: keyOf(relation.sourceSchema, relation.sourceTable),
       to: keyOf(relation.targetSchema, relation.targetTable),
     }))
     .filter((item) => item.from && item.to)
-    .map((item) => ({ ...item.relation, from: item.from, to: item.to }));
-  if (showJunctionRelations) return sourceRelations.map((relation) => ({ ...relation, isManyToMany: false }));
-  const junctionKeys = new Set(sourceRelations
-    .reduce((byTable, relation) => {
-      byTable.set(relation.from, [...(byTable.get(relation.from) || []), relation]);
-      return byTable;
-    }, new Map())
-    .entries()
-    .filter(([key, relations]) => {
-      const table = tableByKey.get(key);
-      const primaryKeys = table.columns.filter((column) => column.isPrimaryKey).map((column) => column.name);
-      const foreignKeyColumns = new Set(relations.flatMap((relation) => relation.sourceColumns));
-      return relations.length >= 2 && primaryKeys.length > 0 && primaryKeys.every((column) => foreignKeyColumns.has(column));
-    })
-    .map(([key]) => key));
-
-  const edges = sourceRelations
-    .filter((relation) => !junctionKeys.has(relation.from))
-    .map((relation) => ({
-      ...relation,
-      isManyToMany: false,
+    .map((item) => ({
+      ...item.relation,
+      from: item.from,
+      to: item.to,
+      oneToOne: matchesPrimaryKey(tableByKey.get(item.from), item.relation.sourceColumns)
+        && matchesPrimaryKey(tableByKey.get(item.to), item.relation.targetColumns),
     }));
-
-  for (const junctionKey of junctionKeys) {
-    const joinedRelations = sourceRelations.filter((relation) => relation.from === junctionKey);
-    for (let index = 1; index < joinedRelations.length; index += 1) {
-      const first = joinedRelations[0];
-      const second = joinedRelations[index];
-      edges.push({
-        ...first,
-        name: tableByKey.get(junctionKey).name,
-        from: first.to,
-        to: second.to,
-        isUnique: false,
-        isManyToMany: true,
-      });
-    }
-  }
-  return edges;
 }
 
 // Memoized so a drag re-commits only the moved card and the edges whose path string changed.
-const DiagramEdge = memo(function DiagramEdge({ path, manyToMany }: { path: string; manyToMany: boolean }) {
+const DiagramEdge = memo(function DiagramEdge({ path, oneToOne }: { path: string; oneToOne: boolean }) {
   return (
-    <g className={`diagram-edge${manyToMany ? " many-to-many" : ""}`}>
+    <g className={`diagram-edge${oneToOne ? " one-to-one" : ""}`}>
       <path d={path} markerEnd="url(#diagram-relation-arrow)" />
     </g>
   );
 });
 
-const DiagramRelations = memo(function DiagramRelations({ width, height, edges }: { width: number; height: number; edges: { key: string; path: string; manyToMany: boolean }[] }) {
+const DiagramRelations = memo(function DiagramRelations({ width, height, edges }: { width: number; height: number; edges: { key: string; path: string; oneToOne: boolean }[] }) {
   return (
     <svg className="diagram-relations" width={width} height={height} aria-label="Table relationships">
       <defs>
@@ -636,7 +609,7 @@ const DiagramRelations = memo(function DiagramRelations({ width, height, edges }
           <path d="M0,0 L5,2.5 L0,5 Z" />
         </marker>
       </defs>
-      {edges.map((edge) => <DiagramEdge key={edge.key} path={edge.path} manyToMany={edge.manyToMany} />)}
+      {edges.map((edge) => <DiagramEdge key={edge.key} path={edge.path} oneToOne={edge.oneToOne} />)}
     </svg>
   );
 });
@@ -994,13 +967,12 @@ export default function DiagramView({
   }, [fullGroup, layoutKeys]);
 
   const relationships = useMemo(
-    () => getDiagramRelationships(renderedGroup, sourceRelationships, Boolean(focusKey || (focusable && visibility.hidden.size))),
-    [renderedGroup, sourceRelationships, focusKey, focusable, visibility.hidden],
+    () => getDiagramRelationships(renderedGroup, sourceRelationships),
+    [renderedGroup, sourceRelationships],
   );
   const layoutRelationships = useMemo(
-    () => getDiagramRelationships(layoutGroup, sourceRelationships,
-      Boolean(focusKey || (layoutKeys && layoutGroup?.tables.length !== fullGroup?.tables.length))),
-    [layoutGroup, sourceRelationships, focusKey, layoutKeys, fullGroup],
+    () => getDiagramRelationships(layoutGroup, sourceRelationships),
+    [layoutGroup, sourceRelationships],
   );
 
   const layoutSource = layoutSize;
@@ -1112,7 +1084,7 @@ export default function DiagramView({
     };
     const movedKeys = new Set(Object.keys(positions));
     const relationKey = (relation) => JSON.stringify([
-      relation.from, relation.to, relation.name, relation.isManyToMany, relation.sourceColumns, relation.targetColumns,
+      relation.from, relation.to, relation.name, relation.sourceColumns, relation.targetColumns,
     ]);
     const layoutIndexes = new Map<string, number[]>();
     layoutRelationships.forEach((relation, index) => {
@@ -1151,7 +1123,7 @@ export default function DiagramView({
       const layoutIndex = routes[index].layoutIndex;
       const routedPath = layoutIndex === undefined ? undefined : compactLayout?.edgePaths[`edge-${layoutIndex}`];
       const path = reroutedPaths.get(index) ?? (routedPath ? translateEdgePath(routedPath, offset) : undefined);
-      return path ? [{ key: routes[index].key, path, manyToMany: Boolean(relation.isManyToMany) }] : [];
+      return path ? [{ key: routes[index].key, path, oneToOne: relation.oneToOne }] : [];
     });
   }, [layout, positions, graphPan, relationships, layoutRelationships, renderedGroup, compactLayout, compactOffsetX, compactOffsetY, compactCards, badges]);
 
