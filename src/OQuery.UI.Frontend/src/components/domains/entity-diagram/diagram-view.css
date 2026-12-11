@@ -409,6 +409,10 @@
   text-align: left;
 }
 
+.diagram-table-card.expansion-highlight .diagram-table-header {
+  background: #364658;
+}
+
 .diagram-table-header:active {
   cursor: grabbing;
 }
@@ -438,6 +442,14 @@
 .diagram-card-menu-trigger[aria-expanded="true"] {
   color: #f0ecff;
   background: #39414d;
+}
+
+.diagram-card-menu-trigger.has-active-expansion,
+.diagram-card-menu-trigger.has-active-expansion:hover,
+.diagram-card-menu-trigger.has-active-expansion:focus-visible,
+.diagram-card-menu-trigger.has-active-expansion[aria-expanded="true"] {
+  color: #fff;
+  background: #315a83;
 }
 
 .diagram-card-menu {

@@ -161,6 +161,47 @@ function rectanglesOverlap(left, right) {
     && left.top < right.bottom && left.bottom > right.top;
 }
 
+function placeExpandedCards(
+  anchor: { x: number; y: number },
+  keys: string[],
+  occupiedPositions: { x: number; y: number }[],
+  cardSize: { width: number; height: number },
+  viewport: { width: number; height: number },
+  pan: { x: number; y: number },
+  zoom: number,
+): Record<string, { x: number; y: number }> {
+  const positions: Record<string, { x: number; y: number }> = {};
+  const occupied = occupiedPositions.map((position) => rectangleFor(position, cardSize.width, cardSize.height, 8));
+  const stepX = cardSize.width + 24;
+  const stepY = cardSize.height + 24;
+  const maxVisibleRing = Math.ceil(Math.max(viewport.width / zoom / stepX, viewport.height / zoom / stepY)) + 1;
+  for (const key of keys) {
+    let outside: { x: number; y: number } | undefined;
+    let chosen: { x: number; y: number } | undefined;
+    for (let ring = 1; !chosen; ring++) {
+      for (let dy = -ring; dy <= ring && !chosen; dy++) {
+        for (let dx = -ring; dx <= ring; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+          const candidate = { x: anchor.x + dx * stepX, y: anchor.y + dy * stepY };
+          if (candidate.x + pan.x < 0 || candidate.y + pan.y < 0) continue;
+          if (occupied.some((rectangle) => rectanglesOverlap(rectangle, rectangleFor(candidate, cardSize.width, cardSize.height, 8)))) continue;
+          const inView = candidate.x + pan.x + cardSize.width <= viewport.width / zoom
+            && candidate.y + pan.y + cardSize.height <= viewport.height / zoom;
+          if (inView) {
+            chosen = candidate;
+            break;
+          }
+          outside ??= candidate;
+        }
+      }
+      if (!chosen && outside && ring >= maxVisibleRing) chosen = outside;
+    }
+    positions[key] = chosen;
+    occupied.push(rectangleFor(chosen, cardSize.width, cardSize.height, 8));
+  }
+  return positions;
+}
+
 function pointInRectangle(point, rectangle) {
   return point.x >= rectangle.left && point.x <= rectangle.right
     && point.y >= rectangle.top && point.y <= rectangle.bottom;
@@ -627,7 +668,10 @@ type DiagramCardProps = {
   badge?: number;
   focusable: boolean;
   relationsExpanded: boolean;
+  hasActiveExpansion: boolean;
+  highlightedByExpansion: boolean;
   hasRelations: boolean;
+  onHoverCard: (key: string | null) => void;
   onSelect: (table: DiagramTable) => void;
   onPreview: (table: DiagramTable) => void;
   onFocus: (table: DiagramTable) => void;
@@ -651,7 +695,10 @@ const DiagramCard = memo(function DiagramCard({
   badge,
   focusable,
   relationsExpanded,
+  hasActiveExpansion,
+  highlightedByExpansion,
   hasRelations,
+  onHoverCard,
   onSelect,
   onPreview,
   onFocus,
@@ -704,10 +751,12 @@ const DiagramCard = memo(function DiagramCard({
   };
   return (
     <article
-      className={`diagram-table-card${compact ? " compact" : ""}${selected ? " selected" : ""}${status === "editing" ? " changed" : ""}`}
+      className={`diagram-table-card${compact ? " compact" : ""}${selected ? " selected" : ""}${status === "editing" ? " changed" : ""}${highlightedByExpansion ? " expansion-highlight" : ""}`}
       data-card-key={cardKey}
       style={{ left: x, top: y, width, height }}
       aria-label={`${table.name} (${table.isView ? "view" : table.isRawSql ? "raw SQL" : "table"})${selected ? " (selected)" : ""}${statusLabel ? ` (${statusLabel})` : ""}`}
+      onMouseEnter={focusable ? () => onHoverCard(cardKey) : undefined}
+      onMouseLeave={focusable ? () => onHoverCard(null) : undefined}
     >
       <button
         type="button"
@@ -733,7 +782,7 @@ const DiagramCard = memo(function DiagramCard({
           <button
             ref={triggerRef}
             type="button"
-            className="diagram-card-menu-trigger"
+            className={`diagram-card-menu-trigger${hasActiveExpansion ? " has-active-expansion" : ""}`}
             aria-label={`Actions for ${table.name}`}
             aria-haspopup="menu"
             aria-expanded={Boolean(menuPosition)}
@@ -823,23 +872,38 @@ export default function DiagramView({
   const [search, setSearch] = useState("");
   const [focus, setFocus] = useState<{ key: string; group: string | undefined } | null>(null);
   const [visibility, setVisibility] = useState<DiagramVisibility>(emptyDiagramVisibility);
+  const [hoveredCard, setHoveredCard] = useState<string | null>(null);
+  const [layoutKeys, setLayoutKeys] = useState<Set<string> | null>(null);
+  const [layoutRevision, setLayoutRevision] = useState(0);
   const previousGroup = useRef(initialGroup);
   const previousResetVersion = useRef(visibilityResetVersion);
+
+  const resetFullDiagram = useCallback(() => {
+    setFocus(null);
+    setVisibility(emptyDiagramVisibility());
+    setHoveredCard(null);
+    setLayoutKeys(null);
+    setLayoutRevision((revision) => revision + 1);
+    setPositions({});
+    setGraphPan({ x: 0, y: 0 });
+    zoomRef.current = 1;
+    setZoom(1);
+  }, []);
 
   useEffect(() => {
     if (previousGroup.current === initialGroup) return;
     previousGroup.current = initialGroup;
     setFocus(null);
     setVisibility(emptyDiagramVisibility());
+    setLayoutKeys(null);
   }, [initialGroup]);
 
   useEffect(() => {
     if (previousResetVersion.current === visibilityResetVersion) return;
     previousResetVersion.current = visibilityResetVersion;
     if (search.trim()) return;
-    setFocus(null);
-    setVisibility(emptyDiagramVisibility());
-  }, [visibilityResetVersion, search]);
+    resetFullDiagram();
+  }, [visibilityResetVersion, search, resetFullDiagram]);
 
   useEffect(() => {
     if (!scrollElement) return undefined;
@@ -924,10 +988,19 @@ export default function DiagramView({
     if (!focusable || !visibility.hidden.size || !fullGroup) return fullGroup;
     return { ...fullGroup, tables: fullGroup.tables.filter((table) => !visibility.hidden.has(cardKey(table))) };
   }, [focusable, visibility.hidden, fullGroup]);
+  const layoutGroup = useMemo(() => {
+    if (!layoutKeys || !fullGroup) return fullGroup;
+    return { ...fullGroup, tables: fullGroup.tables.filter((table) => layoutKeys.has(cardKey(table))) };
+  }, [fullGroup, layoutKeys]);
 
   const relationships = useMemo(
     () => getDiagramRelationships(renderedGroup, sourceRelationships, Boolean(focusKey || (focusable && visibility.hidden.size))),
     [renderedGroup, sourceRelationships, focusKey, focusable, visibility.hidden],
+  );
+  const layoutRelationships = useMemo(
+    () => getDiagramRelationships(layoutGroup, sourceRelationships,
+      Boolean(focusKey || (layoutKeys && layoutGroup?.tables.length !== fullGroup?.tables.length))),
+    [layoutGroup, sourceRelationships, focusKey, layoutKeys, fullGroup],
   );
 
   const layoutSource = layoutSize;
@@ -936,14 +1009,15 @@ export default function DiagramView({
   const cardWidthFor = (table) => compactCardWidth(table.name, badges?.[table.name]);
 
   const layoutKey = JSON.stringify({
-    tables: (renderedGroup?.tables || []).map((table) => cardKey(table)),
-    relationships: relationships.map((relation) => [relation.from, relation.to]),
+    tables: (layoutGroup?.tables || []).map((table) => cardKey(table)),
+    relationships: layoutRelationships.map((relation) => [relation.from, relation.to]),
     direction: layoutDirection,
     compactCards,
+    revision: layoutRevision,
   });
 
   useEffect(() => {
-    if (!renderedGroup?.tables?.length) {
+    if (!layoutGroup?.tables?.length) {
       setCompactLayout(null);
       setCompactLayoutKey(layoutKey);
       return undefined;
@@ -952,7 +1026,7 @@ export default function DiagramView({
     const nodeSize = compactCards
       ? (table) => ({ width: cardWidthFor(table), height: COMPACT_CARD_HEIGHT })
       : () => ({ width: CARD_WIDTH, height: COLLAPSED_CARD_HEIGHT });
-    createCompactLayout(renderedGroup.tables, relationships, layoutDirection, nodeSize)
+    createCompactLayout(layoutGroup.tables, layoutRelationships, layoutDirection, nodeSize)
       .then((nextLayout) => {
         if (!cancelled) {
           setCompactLayout(nextLayout);
@@ -971,12 +1045,12 @@ export default function DiagramView({
     };
   }, [layoutKey]);
   // Cards are hidden (layout kept, so measurement still works) until the layout for the current tables is ready.
-  const layoutPending = Boolean(renderedGroup?.tables?.length) && compactLayoutKey !== layoutKey;
+  const layoutPending = Boolean(layoutGroup?.tables?.length) && compactLayoutKey !== layoutKey;
 
   const compactOffsetX = Math.max(0, (layoutSize.width - (compactLayout?.width || 0)) / 2);
   const compactOffsetY = COMPACT_TOP_INSET - BOARD_MARGIN;
   const layout = useMemo(() => {
-    const next = createLayout(renderedGroup?.tables || [], relationships, layoutSize.width, layoutSize.height, compactCards);
+    const next = createLayout(layoutGroup?.tables || [], layoutRelationships, layoutSize.width, layoutSize.height, compactCards);
     const centeredCompactPositions = Object.fromEntries(Object.entries(compactLayout?.positions || {}).map(([key, position]) => [
       key,
       { x: position.x + compactOffsetX, y: position.y + compactOffsetY },
@@ -989,19 +1063,47 @@ export default function DiagramView({
         ...centeredCompactPositions,
       },
     };
-  }, [compactCards, compactLayout, compactOffsetX, compactOffsetY, layoutSize, relationships, renderedGroup]);
+  }, [compactCards, compactLayout, compactOffsetX, compactOffsetY, layoutSize, layoutRelationships, layoutGroup]);
   const basePositions = { ...layout.positions, ...positions };
+
+  useEffect(() => {
+    const visibleTables = renderedGroup?.tables || [];
+    const currentPositions = { ...layout.positions, ...positions };
+    const missing = visibleTables.map(cardKey).filter((key) => !currentPositions[key]);
+    if (!missing.length) return;
+    const occupied = visibleTables.map((table) => currentPositions[cardKey(table)]).filter(Boolean);
+    const anchor = occupied[0] || { x: BOARD_MARGIN, y: COMPACT_TOP_INSET };
+    const initial: Record<string, { x: number; y: number }> = {};
+    if (!occupied.length) initial[missing.shift()!] = anchor;
+    const added = placeExpandedCards(anchor, missing, [...occupied, ...Object.values(initial)], {
+      width: layout.cardWidth,
+      height: COLLAPSED_CARD_HEIGHT,
+    }, boardSize, graphPan, zoom);
+    setPositions((current) => ({ ...current, ...initial, ...added }));
+  }, [renderedGroup, layout, positions, boardSize, graphPan, zoom]);
+
   const tablePositions = Object.fromEntries(Object.entries(basePositions).map(([key, position]) => [
     key,
     { x: position.x + graphPan.x, y: position.y + graphPan.y },
   ]));
-  const renderedBoardSize = {
-    width: Math.max(boardSize.width, compactLayout?.width || 0),
-    height: Math.max(boardSize.height, compactLayout?.height || 0),
-  };
+  const focusedRelations = focusKey && !visibility.collapsed.has(focusKey)
+    ? neighbors.get(focusKey) : undefined;
+  const hasVisibleFocusedRelations = Boolean(focusedRelations
+    && [...focusedRelations].some((key) => !visibility.hidden.has(key)));
+  const hoveredExpansion = hoveredCard && !visibility.hidden.has(hoveredCard)
+    ? hoveredCard === focusKey && hasVisibleFocusedRelations
+      ? focusedRelations
+      : visibility.expansions.get(hoveredCard)
+    : undefined;
+  const renderedBoardSize = (renderedGroup?.tables || []).reduce((size, table) => {
+    const position = tablePositions[cardKey(table)];
+    if (!position) return size;
+    return {
+      width: Math.max(size.width, position.x + layout.cardWidth),
+      height: Math.max(size.height, position.y + COLLAPSED_CARD_HEIGHT),
+    };
+  }, { width: Math.max(boardSize.width, compactLayout?.width || 0), height: Math.max(boardSize.height, compactLayout?.height || 0) });
 
-  // Edges are derived from layout inputs only (not selection), so clicking a card does not recompute or re-render relations.
-  // Only edges attached to a moved card are re-routed; every other edge keeps its ELK route, translated to the current pan.
   const relationEdges = useMemo(() => {
     const allPositions = { ...layout.positions, ...positions };
     const panned = (key: string) => {
@@ -1009,13 +1111,31 @@ export default function DiagramView({
       return position && { x: position.x + graphPan.x, y: position.y + graphPan.y };
     };
     const movedKeys = new Set(Object.keys(positions));
+    const relationKey = (relation) => JSON.stringify([
+      relation.from, relation.to, relation.name, relation.isManyToMany, relation.sourceColumns, relation.targetColumns,
+    ]);
+    const layoutIndexes = new Map<string, number[]>();
+    layoutRelationships.forEach((relation, index) => {
+      const key = relationKey(relation);
+      const indexes = layoutIndexes.get(key) || [];
+      indexes.push(index);
+      layoutIndexes.set(key, indexes);
+    });
+    const occurrences = new Map<string, number>();
+    const routes = relationships.map((relation) => {
+      const key = relationKey(relation);
+      const occurrence = occurrences.get(key) || 0;
+      occurrences.set(key, occurrence + 1);
+      return { key: `${key}-${occurrence}`, layoutIndex: layoutIndexes.get(key)?.[occurrence] };
+    });
     const requests: RouteRequest[] = [];
     relationships.forEach((relation, index) => {
       const from = panned(relation.from);
       const to = panned(relation.to);
       if (!from || !to) return;
       const touchesMoved = movedKeys.has(relation.from) || movedKeys.has(relation.to);
-      if (!touchesMoved && compactLayout?.edgePaths[`edge-${index}`]) return;
+      const layoutIndex = routes[index].layoutIndex;
+      if (!touchesMoved && layoutIndex !== undefined && compactLayout?.edgePaths[`edge-${layoutIndex}`]) return;
       const fromSize = cardSizeFor(renderedGroup?.tables.find((table) => cardKey(table) === relation.from));
       const toSize = cardSizeFor(renderedGroup?.tables.find((table) => cardKey(table) === relation.to));
       requests.push({
@@ -1028,15 +1148,16 @@ export default function DiagramView({
     const offset = { x: compactOffsetX + graphPan.x, y: compactOffsetY + graphPan.y };
     return relationships.flatMap((relation, index) => {
       if (!panned(relation.from) || !panned(relation.to)) return [];
-      const routedPath = compactLayout?.edgePaths[`edge-${index}`];
+      const layoutIndex = routes[index].layoutIndex;
+      const routedPath = layoutIndex === undefined ? undefined : compactLayout?.edgePaths[`edge-${layoutIndex}`];
       const path = reroutedPaths.get(index) ?? (routedPath ? translateEdgePath(routedPath, offset) : undefined);
-      return path ? [{ key: `${relation.name}-${index}`, path, manyToMany: Boolean(relation.isManyToMany) }] : [];
+      return path ? [{ key: routes[index].key, path, manyToMany: Boolean(relation.isManyToMany) }] : [];
     });
-  }, [layout, positions, graphPan, relationships, renderedGroup, compactLayout, compactOffsetX, compactOffsetY, compactCards, badges]);
+  }, [layout, positions, graphPan, relationships, layoutRelationships, renderedGroup, compactLayout, compactOffsetX, compactOffsetY, compactCards, badges]);
 
   // Handlers are stable across renders so memoized cards don't re-render on drag; they read the latest layout from this ref.
   const latest = useRef(null);
-  latest.current = { basePositions, boardSize, layout, onOpenTable, zoom, focusKey, neighbors, fullGroup };
+  latest.current = { basePositions, boardSize, layout, onOpenTable, zoom, focusKey, neighbors, fullGroup, renderedGroup, visibility, graphPan };
 
   const startDrag = useCallback((event, key) => {
     event.preventDefault();
@@ -1117,6 +1238,7 @@ export default function DiagramView({
     setFocus({ key, group: initialGroup });
     setSearch(table.name);
     const visible = new Set([key, ...(neighbors.get(key) || [])]);
+    setLayoutKeys(visible);
     setVisibility({
       hidden: new Set((fullGroup?.tables || []).map(cardKey).filter((otherKey) => !visible.has(otherKey))),
       collapsed: new Set(),
@@ -1131,29 +1253,36 @@ export default function DiagramView({
 
   const toggleRelations = useCallback((table: DiagramTable) => {
     const key = cardKey(table);
-    const neighbors: Map<string, Set<string>> = latest.current.neighbors;
-    setVisibility((current) => {
-      const related = neighbors.get(key) || new Set<string>();
-      const hidden = new Set(current.hidden);
-      const collapsed = new Set(current.collapsed);
-      const expansions = new Map(current.expansions);
-      if (!expansions.has(key) && (collapsed.has(key) || [...related].some((other) => hidden.has(other)))) {
-        expansions.set(key, new Set([...related].filter((other) => hidden.has(other))));
-        related.forEach((other) => hidden.delete(other));
-        collapsed.delete(key);
-      } else {
-        collapsed.add(key);
-        const toHide = expansions.get(key) ?? related;
-        toHide.forEach((other) => hidden.add(other));
-        expansions.delete(key);
-        for (const [owner, revealed] of expansions) {
-          if ([...toHide].some((other) => revealed.has(other))) {
-            expansions.delete(owner);
-          }
+    const { neighbors, visibility: current, basePositions, renderedGroup, boardSize, layout, graphPan, zoom } = latest.current;
+    const related: Set<string> = neighbors.get(key) || new Set<string>();
+    const hidden = new Set<string>(current.hidden);
+    const collapsed = new Set<string>(current.collapsed);
+    const expansions = new Map<string, Set<string>>(current.expansions);
+    if (!expansions.has(key) && (collapsed.has(key) || [...related].some((other) => hidden.has(other)))) {
+      const revealed = [...related].filter((other) => hidden.has(other));
+      const anchor = basePositions[key];
+      if (!anchor) throw new Error(`Cannot expand relations: diagram card "${table.name}" has no position.`);
+      const occupied = (renderedGroup?.tables || []).map((item) => basePositions[cardKey(item)]).filter(Boolean);
+      const addedPositions = placeExpandedCards(anchor, revealed, occupied, {
+        width: layout.cardWidth,
+        height: COLLAPSED_CARD_HEIGHT,
+      }, boardSize, graphPan, zoom);
+      setPositions((positions) => ({ ...positions, ...addedPositions }));
+      expansions.set(key, new Set(revealed));
+      related.forEach((other) => hidden.delete(other));
+      collapsed.delete(key);
+    } else {
+      collapsed.add(key);
+      const toHide = expansions.get(key) ?? related;
+      toHide.forEach((other) => hidden.add(other));
+      expansions.delete(key);
+      for (const [owner, revealed] of expansions) {
+        if ([...toHide].some((other) => revealed.has(other))) {
+          expansions.delete(owner);
         }
       }
-      return { hidden, collapsed, expansions };
-    });
+    }
+    setVisibility({ hidden, collapsed, expansions });
   }, []);
 
   const hideTable = useCallback((table: DiagramTable) => {
@@ -1240,9 +1369,14 @@ export default function DiagramView({
             type="button"
             className="diagram-layout-button"
             aria-label="Arrange diagram"
-            title="Arrange diagram"
+            title={focusable && searchable && !search.trim() ? "Restore all entities and arrange diagram" : "Arrange diagram"}
             onClick={() => {
               setLayoutSize(boardSize);
+              if (focusable && searchable && !search.trim()) {
+                resetFullDiagram();
+                return;
+              }
+              setLayoutKeys(new Set((renderedGroup?.tables || []).map(cardKey)));
               setPositions({});
               setGraphPan({ x: 0, y: 0 });
               zoomRef.current = 1;
@@ -1287,6 +1421,9 @@ export default function DiagramView({
                 focusable={focusable}
                 hasRelations={Boolean(neighbors.get(key)?.size)}
                 relationsExpanded={visibility.expansions.has(key) || (!visibility.collapsed.has(key) && ![...(neighbors.get(key) || [])].some((other) => visibility.hidden.has(other)))}
+                hasActiveExpansion={visibility.expansions.has(key) || (key === focusKey && hasVisibleFocusedRelations)}
+                highlightedByExpansion={Boolean(hoveredExpansion?.has(key))}
+                onHoverCard={setHoveredCard}
                 onSelect={readOnly ? noopSelect : selectTable}
                 onPreview={readOnly ? noopSelect : previewTable}
                 onFocus={focusTable}

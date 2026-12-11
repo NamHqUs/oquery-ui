@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import { afterEach, expect, test, vi } from "vitest";
+import ELK from "elkjs/lib/elk.bundled.js";
 import { store } from "../../../store/store";
 import DiagramView from "./diagram-view";
 
@@ -61,6 +62,20 @@ test("card focus remains available and always shows only the focused entity and 
         expect(names()).toEqual(["dbo.A", "dbo.B", "dbo.C"]);
         expect(container.querySelectorAll(".diagram-edge")).toHaveLength(2);
       });
+      const focusedA = container.querySelector<HTMLElement>('[data-card-key="dbo.A"]')!;
+      const highlighted = () => [...container.querySelectorAll<HTMLElement>(".diagram-table-card.expansion-highlight")]
+        .map((card) => card.dataset.cardKey).sort();
+      expect(container.querySelector('[aria-label="Actions for A"]')!.classList.contains("has-active-expansion")).toBe(true);
+      act(() => focusedA.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body })));
+      expect(highlighted()).toEqual(["dbo.B", "dbo.C"]);
+      act(() => focusedA.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })));
+      expect(highlighted()).toEqual([]);
+      clickCardAction(container, "C", "Hide C");
+      act(() => focusedA.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body })));
+      expect(highlighted()).toEqual(["dbo.B"]);
+      act(() => focusedA.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })));
+      clickFocus("A");
+      await vi.waitFor(() => expect(names()).toEqual(["dbo.A", "dbo.B", "dbo.C"]));
       act(() => container.querySelector<HTMLButtonElement>('[aria-label="Actions for A"]')!.click());
       expect(document.querySelector('[role="menuitem"][aria-label="Focus on A and related entities"]')?.textContent).toBe("Focus");
       act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
@@ -71,6 +86,16 @@ test("card focus remains available and always shows only the focused entity and 
         expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden");
         expect(names()).toEqual(["dbo.A", "dbo.B", "dbo.D"]);
       });
+      const focusedB = container.querySelector<HTMLElement>('[data-card-key="dbo.B"]')!;
+      act(() => focusedB.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body })));
+      expect(highlighted()).toEqual(["dbo.A", "dbo.D"]);
+      act(() => focusedB.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })));
+
+      clickCardAction(container, "B", "Collapse relations for B");
+      expect(container.querySelector('[aria-label="Actions for B"]')!.classList.contains("has-active-expansion")).toBe(false);
+      act(() => focusedB.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body })));
+      expect(highlighted()).toEqual([]);
+      act(() => focusedB.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })));
 
       setSearch(container, "other");
       clickFocus("B");
@@ -130,8 +155,10 @@ test("relation controls collapse direct cards and reload restores all cards afte
     await expectNames(["A", "B", "D"]);
     click("Expand relations for B");
     await expectNames(["A", "B", "C", "D", "E"]);
+    expect(container.querySelector('[aria-label="Actions for B"]')!.classList.contains("has-active-expansion")).toBe(true);
     click("Focus on A and related entities");
     await expectNames(["A", "B", "D"]);
+    expect(container.querySelector('[aria-label="Actions for B"]')!.classList.contains("has-active-expansion")).toBe(false);
     click("Focus on A and related entities");
     await expectNames(["A", "B", "D"]);
     click("Expand relations for B");
@@ -144,6 +171,23 @@ test("relation controls collapse direct cards and reload restores all cards afte
     await expectNames(["B", "C", "D", "E"]);
     act(() => render(2));
     await expectNames(["A", "B", "C", "D", "E", "Isolated"]);
+    expect(container.querySelector('[aria-label="Actions for B"]')!.classList.contains("has-active-expansion")).toBe(false);
+    const layout = vi.spyOn(ELK.prototype, "layout");
+    try {
+      act(() => render(3));
+      await vi.waitFor(() => expect(layout).toHaveBeenCalledTimes(1));
+      await expectNames(["A", "B", "C", "D", "E", "Isolated"]);
+      layout.mockClear();
+      setSearch(container, "A");
+      act(() => render(4));
+      expect(layout).not.toHaveBeenCalled();
+      setSearch(container, "");
+      act(() => container.querySelector<HTMLButtonElement>('[aria-label="Arrange diagram"]')!.click());
+      await vi.waitFor(() => expect(layout).toHaveBeenCalledTimes(1));
+      await expectNames(["A", "B", "C", "D", "E", "Isolated"]);
+    } finally {
+      layout.mockRestore();
+    }
   } finally {
     act(() => root.unmount());
     container.remove();
@@ -155,7 +199,7 @@ test("collapse hides only cards revealed by that expansion, even when they refer
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  const tables = ["Employee", "Person", "A", "B", "Unrelated"].map((name) => ({ schema: "dbo", name, columns: [] }));
+  const tables = ["Employee", "Person", "Manager", "A", "B", "Unrelated"].map((name) => ({ schema: "dbo", name, columns: [] }));
   const relation = (sourceTable: string, targetTable: string) => ({
     name: `${sourceTable}-${targetTable}`, sourceSchema: "dbo", sourceTable, sourceColumns: [],
     targetSchema: "dbo", targetTable, targetColumns: [], isUnique: false,
@@ -165,25 +209,127 @@ test("collapse hides only cards revealed by that expansion, even when they refer
   try {
     await act(async () => root.render(
       <Provider store={store}>
-        <DiagramView tables={tables} relationships={[relation("Employee", "Person"), relation("Person", "A"), relation("Person", "B"), relation("A", "B"), relation("B", "A")]} focusable />
+        <DiagramView tables={tables} relationships={[relation("Employee", "Person"), relation("Employee", "Manager"), relation("Person", "A"), relation("Person", "B"), relation("A", "B"), relation("B", "A")]} focusable />
       </Provider>,
     ));
     click("Employee", "Focus on Employee and related entities");
-    expect(names()).toEqual(["dbo.Employee", "dbo.Person"]);
+    await vi.waitFor(() => {
+      expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden");
+      expect(names()).toEqual(["dbo.Employee", "dbo.Manager", "dbo.Person"]);
+    });
+    const employee = container.querySelector<HTMLElement>('[data-card-key="dbo.Employee"]')!;
+    const person = container.querySelector<HTMLElement>('[data-card-key="dbo.Person"]')!;
+    const personMenu = container.querySelector<HTMLButtonElement>('[aria-label="Actions for Person"]')!;
+    const employeeMenu = container.querySelector<HTMLButtonElement>('[aria-label="Actions for Employee"]')!;
+    expect(personMenu.classList.contains("has-active-expansion")).toBe(false);
+    const header = person.querySelector<HTMLButtonElement>(".diagram-table-header")!;
+    header.setPointerCapture = vi.fn();
+    const previousLeft = parseFloat(person.style.left);
+    const offset = previousLeft + 30 < 550 ? 30 : -30;
+    act(() => {
+      header.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
+      header.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 100 + offset, clientY: 100 }));
+      header.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    });
+    expect(parseFloat(person.style.left)).toBeCloseTo(previousLeft + offset);
+    const originalPositions = [employee, person].map((card) => [card.style.left, card.style.top]);
+    const untouchedEdge = container.querySelectorAll<SVGPathElement>(".diagram-edge path")[1];
+    const untouchedPath = untouchedEdge.getAttribute("d");
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Actions for Person"]')!.click());
     expect(document.querySelector('[aria-label="Expand relations for Person"] .icon--relation-expand')).not.toBeNull();
     act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     click("Person", "Expand relations for Person");
-    expect(names()).toEqual(["dbo.A", "dbo.B", "dbo.Employee", "dbo.Person"]);
+    expect(names()).toEqual(["dbo.A", "dbo.B", "dbo.Employee", "dbo.Manager", "dbo.Person"]);
+    expect(personMenu.classList.contains("has-active-expansion")).toBe(true);
+    expect(employeeMenu.classList.contains("has-active-expansion")).toBe(true);
+    expect(container.querySelector('[aria-label="Actions for A"]')!.classList.contains("has-active-expansion")).toBe(false);
+    const highlighted = () => [...container.querySelectorAll<HTMLElement>(".diagram-table-card.expansion-highlight")]
+      .map((card) => card.dataset.cardKey).sort();
+    expect(highlighted()).toEqual([]);
+    act(() => person.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body })));
+    expect(highlighted()).toEqual(["dbo.A", "dbo.B"]);
+    act(() => person.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })));
+    expect(highlighted()).toEqual([]);
+    act(() => employee.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body })));
+    expect(highlighted()).toEqual(["dbo.Manager", "dbo.Person"]);
+    act(() => employee.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })));
+    expect(container.querySelectorAll(".diagram-edge")).toHaveLength(6);
+    expect(container.querySelectorAll(".diagram-edge path")[1]).toBe(untouchedEdge);
+    expect(untouchedEdge.getAttribute("d")).toBe(untouchedPath);
+    expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden");
+    expect(container.querySelector('[data-card-key="dbo.Employee"]')).toBe(employee);
+    expect(container.querySelector('[data-card-key="dbo.Person"]')).toBe(person);
+    expect([employee, person].map((card) => [card.style.left, card.style.top])).toEqual(originalPositions);
+    const cards = [...container.querySelectorAll<HTMLElement>(".diagram-table-card")];
+    for (const name of ["A", "B"]) {
+      const card = container.querySelector<HTMLElement>(`[data-card-key="dbo.${name}"]`)!;
+      expect(parseFloat(card.style.left)).toBeGreaterThanOrEqual(0);
+      expect(parseFloat(card.style.top)).toBeGreaterThanOrEqual(0);
+    }
+    for (let index = 0; index < cards.length; index++) {
+      for (let other = index + 1; other < cards.length; other++) {
+        const left = cards[index];
+        const right = cards[other];
+        const overlapX = parseFloat(left.style.left) < parseFloat(right.style.left) + parseFloat(right.style.width)
+          && parseFloat(right.style.left) < parseFloat(left.style.left) + parseFloat(left.style.width);
+        const overlapY = parseFloat(left.style.top) < parseFloat(right.style.top) + parseFloat(right.style.height)
+          && parseFloat(right.style.top) < parseFloat(left.style.top) + parseFloat(left.style.height);
+        expect(overlapX && overlapY).toBe(false);
+      }
+    }
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Actions for Person"]')!.click());
     expect(document.querySelector('[aria-label="Collapse relations for Person"] .icon--relation-collapse')).not.toBeNull();
     act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     click("Person", "Collapse relations for Person");
-    expect(names()).toEqual(["dbo.Employee", "dbo.Person"]);
+    expect(names()).toEqual(["dbo.Employee", "dbo.Manager", "dbo.Person"]);
+    expect(personMenu.classList.contains("has-active-expansion")).toBe(false);
+    act(() => person.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body })));
+    expect(highlighted()).toEqual([]);
+    act(() => person.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })));
+    expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden");
+    expect([employee, person].map((card) => [card.style.left, card.style.top])).toEqual(originalPositions);
     click("Person", "Expand relations for Person");
-    expect(names()).toEqual(["dbo.A", "dbo.B", "dbo.Employee", "dbo.Person"]);
+    expect(names()).toEqual(["dbo.A", "dbo.B", "dbo.Employee", "dbo.Manager", "dbo.Person"]);
+    expect(personMenu.classList.contains("has-active-expansion")).toBe(true);
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Arrange diagram"]')!.click());
+    await vi.waitFor(() => {
+      expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden");
+      expect(names()).toEqual(["dbo.A", "dbo.B", "dbo.Employee", "dbo.Manager", "dbo.Person"]);
+    });
     click("Person", "Collapse relations for Person");
-    expect(names()).toEqual(["dbo.Employee", "dbo.Person"]);
+    expect(names()).toEqual(["dbo.Employee", "dbo.Manager", "dbo.Person"]);
+    expect(personMenu.classList.contains("has-active-expansion")).toBe(false);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test("expansion keeps cards accessible when relations exceed the viewport", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const children = Array.from({ length: 20 }, (_, index) => `Child${index}`);
+  const tables = ["Anchor", "Hub", ...children].map((name) => ({ schema: "dbo", name, columns: [] }));
+  const relation = (sourceTable: string, targetTable: string) => ({
+    name: `${sourceTable}-${targetTable}`, sourceSchema: "dbo", sourceTable, sourceColumns: [],
+    targetSchema: "dbo", targetTable, targetColumns: [], isUnique: false,
+  });
+  try {
+    await act(async () => root.render(
+      <Provider store={store}>
+        <DiagramView tables={tables} relationships={[relation("Anchor", "Hub"), ...children.map((name) => relation("Hub", name))]} focusable />
+      </Provider>,
+    ));
+    clickCardAction(container, "Anchor", "Focus on Anchor and related entities");
+    await vi.waitFor(() => expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden"));
+    clickCardAction(container, "Hub", "Expand relations for Hub");
+    for (const name of children) {
+      const card = container.querySelector<HTMLElement>(`[data-card-key="dbo.${name}"]`)!;
+      expect(parseFloat(card.style.left)).toBeGreaterThanOrEqual(0);
+      expect(parseFloat(card.style.top)).toBeGreaterThanOrEqual(0);
+    }
   } finally {
     act(() => root.unmount());
     container.remove();

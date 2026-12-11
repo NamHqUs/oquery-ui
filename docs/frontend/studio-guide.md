@@ -70,8 +70,13 @@ Hold **Ctrl** while scrolling over the diagram to zoom around the pointer; the r
 Use a card's actions menu to focus on that entity and its directly related entities; the entity name fills the search
 box. Focus any visible card, including the currently focused card, to show only it and its direct relations. **Expand/Collapse
 relations** shows hidden direct relations and then hides the cards that expansion revealed, regardless of their other
-connections. If no expansion was performed, collapse hides the visible direct relations. **Hide** hides just that card.
-Clear the search and use the Metadata page's **Reload** action to restore all cards.
+connections. Expanding places new cards around the selected card without rearranging existing cards; collapsing keeps
+the remaining cards in place. The expanding card's **...** button has a colored background until its expansion is
+collapsed. Hover over that card to highlight the cards it revealed. With a search value, use **Arrange diagram** to
+lay out the visible graph again. The focused card also highlights its visible direct relations on hover. If no expansion was performed,
+collapse hides the visible direct relations. **Hide** hides just that card.
+Clear the search and use either **Arrange diagram** or the Metadata page's **Reload** action to restore all cards and
+rebuild the full graph layout.
 Step 1 connects to the database when no connection is active (the existing connection form
 is shown inline) and then lists its tables. Deselecting a mapped table removes its entity
 and relations on apply; new tables become entities with their foreign keys as relations.

@@ -76,6 +76,22 @@ test("page reload restores all cards after clearing search, unless reload is can
       expect(container.querySelectorAll(".diagram-table-card")).toHaveLength(2);
       expect(container.querySelector('[aria-label^="B ("]')).not.toBeNull();
     });
+
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Actions for A"]')!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="Focus on A and related entities"]')!.click());
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Arrange diagram"]')!.click());
+    expect(container.querySelector('[aria-label^="B ("]')).toBeNull();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label^="B ("]')).toBeNull();
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Arrange diagram"]')!.click());
+    await vi.waitFor(() => {
+      expect(container.querySelector('[aria-label^="B ("]')).not.toBeNull();
+      expect(container.querySelector<HTMLElement>(".diagram-scroll")!.style.visibility).not.toBe("hidden");
+    });
+    expect(mocks.getDomain).toHaveBeenCalledTimes(1);
   } finally {
     act(() => root.unmount());
     container.remove();
