@@ -12,6 +12,7 @@ import CreateProjectDialog from "../project-setup/create-project-dialog";
 import CopyProjectDialog from "../project-setup/copy-project-dialog";
 import { openProjectFromDisk, projectPlaygroundPath } from "../project-setup/project-open";
 import { isFolderPickerSupported } from "../project-setup/project-folder-reader";
+import { describeOutcomes, importDomainFiles, importQueryFiles, pickFiles, type ConflictChoice, type ImportOutcome } from "../project-setup/open-project-items";
 
 export const WORKSPACE_PATH = "/projects";
 
@@ -29,7 +30,7 @@ export function pathForTopNavView(view: WorkspaceView): string {
 }
 
 // A null view means the item has no destination yet; it is rendered but disabled.
-type FileCommand = "new" | "open" | "save" | "saveAs" | "reload";
+type FileCommand = "new" | "open" | "openDomains" | "openQueries" | "save" | "saveAs" | "reload";
 type TopNavMenuEntry = "separator" | { label: string; icon: IconName; shortcut?: string; command: FileCommand };
 // `showsUnsavedBadge` marks the item whose menu holds Save, so it flags open pages with unsaved edits.
 // `requiresConnection` items are disabled until a database connection succeeds.
@@ -41,6 +42,8 @@ const FILES_MENU: TopNavMenuEntry[] = [
   { label: "New...", icon: "plus", command: "new" },
   "separator",
   { label: "Open...", icon: "folder", command: "open" },
+  { label: "Open Domains...", icon: "schema", command: "openDomains" },
+  { label: "Open Queries...", icon: "code", command: "openQueries" },
   "separator",
   { label: "Save", icon: "save", shortcut: "Ctrl+S", command: "save" },
   { label: "Save As...", icon: "save", command: "saveAs" },
@@ -162,6 +165,63 @@ export default function MainLayoutTopNav({ view, onSelect, connected }: MainLayo
     }
   };
 
+  // Domain and query files are added to the project open in the Playground. The file picker opens synchronously, before any await.
+  const requireOpenProject = async (needsDomain: boolean) => {
+    const selection = rememberedPlaygroundSelection();
+    if (selection && (!needsDomain || selection.domainId)) return selection;
+    await showMessageBox({
+      eyebrow: "Files",
+      title: "Open a project first",
+      message: needsDomain
+        ? "Open a domain in the Playground first, then choose Open Queries."
+        : "Open a project in the Playground first, then choose Open Domains.",
+      actions: [{ value: "ok", label: "OK" }],
+    });
+    return null;
+  };
+
+  const confirmConflict = async (kind: "domain" | "query", name: string): Promise<ConflictChoice> => {
+    const choice = await showMessageBox({
+      eyebrow: "Files",
+      title: kind === "domain" ? "Domain already exists" : "Query already exists",
+      message: `"${name}" already exists in this project. Overwrite it with the file, or skip the file?`,
+      actions: [
+        { value: "skip", label: "Skip" },
+        { value: "overwrite", label: "Overwrite", variant: "danger" },
+      ],
+    });
+    return choice === "overwrite" ? "overwrite" : "skip";
+  };
+
+  const showOutcomes = (title: string, outcomes: ImportOutcome[]) => {
+    if (outcomes.length === 0) return Promise.resolve("ok");
+    return showMessageBox({ eyebrow: "Files", title, message: describeOutcomes(outcomes), actions: [{ value: "ok", label: "OK" }] });
+  };
+
+  const openDomains = async () => {
+    const selection = await requireOpenProject(false);
+    if (!selection) return;
+    const files = await pickFiles(".json,application/json");
+    if (files.length === 0) return;
+    try {
+      await showOutcomes("Open domains", await importDomainFiles(selection.projectId, files, confirmConflict));
+    } catch (error) {
+      await showError("Open domains failed", error);
+    }
+  };
+
+  const openQueries = async () => {
+    const selection = await requireOpenProject(true);
+    if (!selection) return;
+    const files = await pickFiles(".oquery,text/plain");
+    if (files.length === 0) return;
+    try {
+      await showOutcomes("Open queries", await importQueryFiles(selection.projectId, selection.domainId, files, confirmConflict));
+    } catch (error) {
+      await showError("Open queries failed", error);
+    }
+  };
+
   const saveAs = async () => {
     const sourceProjectId = rememberedPlaygroundSelection()?.projectId;
     if (!sourceProjectId) {
@@ -202,6 +262,8 @@ export default function MainLayoutTopNav({ view, onSelect, connected }: MainLayo
   const runCommand = (command: FileCommand) => {
     if (command === "new") newProject();
     else if (command === "open") void openProject();
+    else if (command === "openDomains") void openDomains();
+    else if (command === "openQueries") void openQueries();
     else if (command === "saveAs") void saveAs();
     else if (command === "save") void saveAndNotify();
     else void reloadPages();

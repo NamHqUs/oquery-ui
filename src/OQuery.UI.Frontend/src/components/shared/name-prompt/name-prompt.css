@@ -1,0 +1,6 @@
+.name-prompt-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #0008; }
+.name-prompt-dialog { display: grid; gap: 14px; width: min(420px, calc(100vw - 32px)); padding: 20px; box-sizing: border-box; border: 1px solid #354a49; border-radius: 6px; background: #161a24; color: #e3e5ed; }
+.name-prompt-dialog h2 { margin: 0; font-size: 16px; }
+.name-prompt-dialog label { display: grid; gap: 6px; font-size: 13px; color: #9299aa; }
+.name-prompt-dialog input { padding: 8px 10px; border: 1px solid #3b3d52; border-radius: 4px; background: #11141c; color: #e3e5ed; font: inherit; }
+.name-prompt-actions { display: flex; justify-content: flex-end; gap: 8px; }

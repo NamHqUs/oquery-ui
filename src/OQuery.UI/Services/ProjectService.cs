@@ -218,7 +218,7 @@ public sealed class ProjectService(
     {
         ArgumentNullException.ThrowIfNull(domain);
         RequireProject(projectId);
-        var normalized = Normalize(domain, Guid.NewGuid().ToString("N")[..10]);
+        var normalized = Normalize(domain, AvailableDomainId(projectId, domain.Id));
         EnsureDomainNameAvailable(projectId, normalized, currentId: null);
         ResolveEngineMetadata(normalized);
         repository.SaveDomain(SectionId(), projectId, normalized);
@@ -299,6 +299,16 @@ public sealed class ProjectService(
             throw new InvalidOperationException("The connection string was encrypted with another server key, so this project cannot be imported on this server.");
         }
         return protectedValue;
+    }
+
+    /// <summary>Keeps the requested domain ID when it is safe and no domain in the project uses it; otherwise a new ID is generated.</summary>
+    private string AvailableDomainId(string projectId, string? requested)
+    {
+        if (!string.IsNullOrEmpty(requested)
+            && requested.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_')
+            && !repository.GetDomains(SectionId(), projectId).Any(domain => domain.Id == requested))
+            return requested;
+        return Guid.NewGuid().ToString("N")[..10];
     }
 
     private string AvailableProjectId(string sectionId, string? requested)

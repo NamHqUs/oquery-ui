@@ -152,6 +152,19 @@ internal sealed class ProjectServiceTests
     }
 
     [Test]
+    public void CreateDomainKeepsFreeRequestedIdAndGeneratesNewIdWhenTaken()
+    {
+        var project = _service.Create(new ProjectFileDto("", "Sales", "", "Profile"));
+        var entities = new[] { new EntityDto("Clients", [new Field("Id", "Id", DataType.Number)], "Users") { DbTable = "Users" } };
+
+        var kept = _service.CreateDomain(project.Id, new DomainDto { Id = "clients", Name = "Clients", Entities = entities.ToList() });
+        var regenerated = _service.CreateDomain(project.Id, new DomainDto { Id = "clients", Name = "Clients copy", Entities = entities.ToList() });
+
+        Assert.That(kept.Id, Is.EqualTo("clients"));
+        Assert.That(regenerated.Id, Is.Not.EqualTo("clients"));
+    }
+
+    [Test]
     public void ImportKeepsFreeProjectIdAndStoresQueriesAndPlaygrounds()
     {
         var imported = _service.Import(ImportRequest("abc123", "Imported"));

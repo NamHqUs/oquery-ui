@@ -3,6 +3,7 @@ import { useDispatch, useSelector, useStore } from "react-redux";
 import Icon, { type IconName } from "../shared/icon/icon";
 import { PageActions, PageHeader } from "../main-layout/main-layout";
 import { usePageSaveHandler } from "../main-layout/page-save-registry";
+import { publishActivePlaygroundText } from "./playground-active-text";
 import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-editor";
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
 import { useMessageBox } from "../shared/message-box/message-box";
@@ -531,6 +532,10 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   // The text of the editor that is shown: the SQL buffer in SQL mode, otherwise the oQuery buffer.
   const activeText = sqlMode ? activeTab.sqlText ?? "" : activeTab.text;
+  useEffect(() => {
+    publishActivePlaygroundText(sqlMode ? null : { projectId, domainId, text: activeText });
+    return () => publishActivePlaygroundText(null);
+  }, [sqlMode, projectId, domainId, activeText]);
   // Each SQL run shows under its own statement, so only the active tab's runs are passed to the editor.
   const activeSqlRuns = useMemo(() => sqlRuns.filter((run) => run.tabId === activeTab.id), [sqlRuns, activeTab.id]);
   const isDirty = snapshotOf(tabs, playgroundName) !== baseline;
