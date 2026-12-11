@@ -78,6 +78,13 @@ public sealed class FunctionDefinitionDto
                 value.TryGetDateTime(out var dateTime) => dateTime,
             DataType.Boolean when value.ValueKind is JsonValueKind.True or JsonValueKind.False =>
                 value.GetBoolean(),
+            DataType.Any => value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString()!,
+                JsonValueKind.Number => value.GetDecimal(),
+                JsonValueKind.True or JsonValueKind.False => value.GetBoolean(),
+                _ => throw new ArgumentException($"The default value must match argument data type [{dataType}].")
+            },
             _ => throw new ArgumentException($"The default value must match argument data type [{dataType}].")
         };
 
