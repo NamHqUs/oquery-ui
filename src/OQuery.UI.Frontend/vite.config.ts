@@ -25,7 +25,6 @@ export default defineConfig(({ mode, command }) => {
         "/result-grid": { target: backendApiUrl, changeOrigin: true },
         "/query-request": { target: backendApiUrl, changeOrigin: true },
         "/playgrounds": { target: backendApiUrl, changeOrigin: true },
-        "/analytics": { target: backendApiUrl, changeOrigin: true },
       },
     },
   };

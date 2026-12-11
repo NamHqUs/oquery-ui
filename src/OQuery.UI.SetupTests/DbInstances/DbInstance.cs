@@ -12,8 +12,8 @@ public abstract class DbInstance : ScriptDbInstance
     // Test connections are cached and handed to tests, so bootstrap must not dispose them.
     protected override bool DisposeCreatedConnections => false;
 
-    protected DbInstance(string provider, string connectionString, string[] scriptFiles, string dbVersion, ScriptSql sql)
-        : base(provider, connectionString, scriptFiles, dbVersion, sql)
+    protected DbInstance(string provider, string connectionString, string[] scriptFiles)
+        : base(provider, connectionString, scriptFiles)
     {
     }
 

@@ -13,6 +13,8 @@ from app.oquery_tools import (
     ExampleStore,
     entities_from_domain,
     extract_oquery,
+    name_hint,
+    rule_hint,
     narrow_entities,
     retrieve_examples,
 )
@@ -119,7 +121,10 @@ class Assistant:
         return "end"
 
     async def _repair(self, state: AssistantState) -> dict:
-        message = build_repair_message(state.get("candidate") or "", state.get("error") or "unknown error")
+        entities = [(e.name, e.fields, e.relations) for e in state.get("schema_entities", [])]
+        error = state.get("error") or "unknown error"
+        hint = name_hint(error, entities) or rule_hint(error)
+        message = build_repair_message(state.get("candidate") or "", error, hint)
         return {
             "attempts": state.get("attempts", 0) + 1,
             "messages": [*state["messages"], HumanMessage(content=message)],

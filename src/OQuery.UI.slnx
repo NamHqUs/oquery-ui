@@ -5,7 +5,6 @@
     <Project Path="OQuery.UI.Api/OQuery.UI.Api.csproj" Id="4db7bc93-1b7c-43fe-a3f8-89fa82649c6a" />
     <Project Path="OQuery.UI.SetupTests/OQuery.UI.SetupTests.csproj" />
     <Project Path="OQuery.UI.Storage.Files/OQuery.UI.Storage.Files.csproj" />
-    <Project Path="OQuery.UI.Storage.Postgres/OQuery.UI.Storage.Postgres.csproj" />
     <Project Path="OQuery.UI.UnitTest/OQuery.UI.UnitTest.csproj" />
     <Project Path="OQuery.UI/OQuery.UI.csproj" />
   </Folder>

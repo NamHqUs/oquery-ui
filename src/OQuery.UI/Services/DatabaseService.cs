@@ -76,26 +76,12 @@ public class DatabaseService(IOptions<OQueryOptions> options) : IDatabaseService
     public DatabaseTableData GetTableData(string tableName, string? schema = null, int? limit = null)
         => CurrentDbInstance.GetTableData(tableName, schema, limit);
 
+    // Connections never provision: seeding runs once at API startup (DatabaseSeedHostedService).
     private DbSchemaLoader CreateDbInstance(string provider, string connectionString)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new ArgumentException("A connection string is required.", nameof(connectionString));
 
-        var scriptFiles = GetInitializationScripts(provider, connectionString);
-        var dbVersion = options.Value.Seeds.DBVersion
-            ?? throw new InvalidOperationException("OQuery:Seeds:DBVersion is required in the configuration.");
-        return SqlDialectRegistry.CreateDbInstance(provider, connectionString, scriptFiles, dbVersion);
-    }
-
-    // A database is seeded only by the data sets that target its connection string.
-    private string[] GetInitializationScripts(string provider, string connectionString)
-    {
-        var seeds = options.Value.Seeds;
-        if (!seeds.Enabled)
-            return [];
-
-        if (seeds.DataSets is null)
-            throw new InvalidOperationException("OQuery:Seeds:DataSets is required in the configuration.");
-        return BuiltinDataLoader.GetScripts(seeds.BasePath, seeds.DataSetNamesFor(connectionString), provider).ToArray();
+        return SqlDialectRegistry.CreateSchemaLoader(provider, connectionString);
     }
 }

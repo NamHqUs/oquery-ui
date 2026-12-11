@@ -67,13 +67,11 @@ started by the hero.
 - External GitHub links must point to the current repository.
 - A route that cannot be loaded must show the application error state.
 
-## Accessibility and analytics
+## Accessibility
 
 - Buttons are used for in-page state changes; links are used for navigation.
 - Every action has a unique, descriptive accessible name.
 - Tabs expose selected state and their associated panel.
-- Analytics, when enabled, must record action intent without recording query
-  contents or credentials.
 
 ## Acceptance checklist
 

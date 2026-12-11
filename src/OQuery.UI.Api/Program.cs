@@ -1,8 +1,5 @@
-using Microsoft.Extensions.Options;
-using OQuery.UI.Abstracts.Repositories;
 using OQuery.UI.Application;
 using OQuery.UI.Hosting;
-using OQuery.UI.Storage.Postgres.Analytics;
 
 // Sample host: the OQuery.UI library provides AddOQuery (services), UseOQuery (API + Swagger) and UseOQueryUI (embedded frontend).
 var configuration = new ConfigurationBuilder()
@@ -16,11 +13,8 @@ var configuration = new ConfigurationBuilder()
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddConfiguration(configuration);
 
-// The host supplies the database dialects and the Postgres analytics store; the library does not reference them.
+// The host supplies the database dialects; the library does not reference them.
 DialectModules.RegisterAll();
-builder.Services.AddSingleton<IAnalyticsRepository>(sp => new PostgresAnalyticsRepository(
-    sp.GetRequiredService<IOptions<OQueryOptions>>().Value.Analytics.ConnectionString
-    ?? throw new InvalidOperationException("Analytics is not configured.")));
 
 builder.Services.AddOQuery();
 builder.Services.AddEndpointsApiExplorer();

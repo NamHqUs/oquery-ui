@@ -12,9 +12,7 @@ import DatabaseExplorerPage from "./components/data-sources/database-explorer-pa
 import Home from "./components/home/home";
 import Documentation from "./components/documentation/documentation";
 import { isDocumentationPath } from "./components/documentation/doc-paths";
-import AdminAnalytics from "./components/admin/admin-analytics";
 import { MessageBoxProvider } from "./components/shared/message-box/message-box";
-import { readAnalyticsConsent } from "./services/api-client";
 import ProjectListPage from "./components/project-setup/project-list-page";
 import ProjectSetupLayout from "./components/project-setup/project-setup-layout";
 import { pathForTopNavView, WORKSPACE_PATH } from "./components/main-layout/main-layout-top-nav";
@@ -46,8 +44,6 @@ const LEGACY_BUILDER_PATH = "/query-builder";
 const PROJECT_CREATE_PATH = "/projects/create";
 // The project list used to live at /workspace. The old URL redirects to WORKSPACE_PATH.
 const LEGACY_WORKSPACE_PATH = "/workspace";
-// Not linked from the navigation. Admins open it by URL; the page asks for the admin token.
-const ADMIN_PATH = "/admin";
 const PRIVACY_PATH = "/privacy";
 const TERMS_PATH = "/terms";
 const DOMAINS_PATH = "/metadata/domains";
@@ -66,39 +62,6 @@ const PAGE_SUBMENUS: Record<Exclude<Page, "home">, readonly string[]> = {
   documentation: [],
 };
 const QUERY_DOMAIN_TONES = ["revenue", "customer", "product", "finance", "custom"] as const;
-
-function saveAnalyticsConsent(value: "granted" | null) {
-  try {
-    if (value) window.localStorage.setItem("oquery.analytics.consent", value);
-    else window.localStorage.removeItem("oquery.analytics.consent");
-  } catch {
-    // The preference remains valid for this render when storage is unavailable.
-  }
-}
-
-function AnalyticsConsentNotice({
-  onChoose,
-  onOpenPrivacy,
-}: {
-  onChoose: (value: "granted" | "declined") => void;
-  onOpenPrivacy: () => void;
-}) {
-  return (
-    <aside className="analytics-consent" role="dialog" aria-labelledby="analytics-consent-title">
-      <div>
-        <strong id="analytics-consent-title">Help us improve Open Query</strong>
-        <p>
-          We use optional, aggregated analytics to understand API usage. Your saved data stays separate using a necessary section cookie.
-          <button type="button" className="inline-policy-link" onClick={onOpenPrivacy}>Privacy Notice</button>
-        </p>
-      </div>
-      <div className="analytics-consent-actions">
-        <button type="button" className="consent-secondary" onClick={() => onChoose("declined")}>Decline</button>
-        <button type="button" className="consent-primary" onClick={() => onChoose("granted")}>Accept</button>
-      </div>
-    </aside>
-  );
-}
 
 function ConnectionDialog({ onClose }: { onClose: () => void }) {
   return createPortal(
@@ -128,19 +91,15 @@ function PolicyPage({ kind }: { kind: "privacy" | "terms" }) {
       <h1>{isPrivacy ? "Privacy Notice" : "Terms of Service"}</h1>
       <p className="policy-lead">
         {isPrivacy
-          ? "This notice explains how Open Query handles the information needed to provide custom data separation and optional usage analytics."
+          ? "This notice explains how Open Query handles the information needed to keep your saved data separate."
           : "These terms describe the expected use of the Open Query preview service."}
       </p>
       {isPrivacy ? (
         <>
           <h2>Section cookie</h2>
           <p>Open Query creates a random, pseudonymous section identifier so saved queries and other custom data remain separated between browsers. It is not an account ID and is not linked to your name or email address.</p>
-          <h2>Optional analytics</h2>
-          <p>Only after you choose “Accept analytics” do we count aggregated API activity by section and day. We record route templates and the frontend page path, not request bodies, query text, query results, IP addresses, or account details.</p>
-          <h2>Your choices</h2>
-          <p>You can decline analytics when prompted or change your choice with the Analytics settings link in the footer. Declining analytics does not prevent the core service from working.</p>
-          <h2>Storage and retention</h2>
-          <p>Custom data is stored by the configured application provider. Optional analytics is stored in the configured analytics database and daily analytics rows are retained for 365 days.</p>
+          <h2>Saved data</h2>
+          <p>Custom data is stored by the configured application provider. Open Query does not collect usage analytics.</p>
         </>
       ) : (
         <>
@@ -540,7 +499,6 @@ function App() {
   const showWorkspaceGate = workspaceNeedsProject
     && (!workspaceProjects.projects || !workspaceProjects.projects.some((item) => item.id === workspaceProjectId));
   const [connectionDialogOpen, setConnectionDialogOpen] = useState(false);
-  const [analyticsConsent, setAnalyticsConsent] = useState<"granted" | "declined" | null>(readAnalyticsConsent);
   const connectionPromptShown = useRef(false);
   const functionNavigationGuard = useRef<NavigationGuard | null>(null);
   const approvedNavigation = useRef<string | null>(null);
@@ -784,20 +742,10 @@ function App() {
           <Route path={LEGACY_FUNCTIONS_PATH} element={<Navigate to={PAGE_PATHS.functions} replace />} />
           <Route path={LEGACY_FUNCTION_DEFINITIONS_PATH} element={<Navigate to={PAGE_PATHS.functions} replace />} />
           <Route path={PAGE_PATHS.sources} element={<div className="page-transition page-transition-no-slide"><DataSources onRequestConnection={requestDatabaseConnection} /></div>} />
-          <Route path={ADMIN_PATH} element={<div className="page-transition page-transition-no-slide"><AdminAnalytics /></div>} />
           <Route path={PRIVACY_PATH} element={<PolicyPage kind="privacy" />} />
           <Route path={TERMS_PATH} element={<PolicyPage kind="terms" />} />
           <Route path="*" element={<Navigate to={PAGE_PATHS.home} replace />} />
         </Routes>
-      {analyticsConsent === null && (
-        <AnalyticsConsentNotice
-          onChoose={(value) => {
-            if (value === "granted") saveAnalyticsConsent(value);
-            setAnalyticsConsent(value);
-          }}
-          onOpenPrivacy={() => routerNavigate(PRIVACY_PATH)}
-        />
-      )}
       </div>
       <footer>
         <span><span className="footer-mark">✦</span> oQuery engine</span>
@@ -805,10 +753,6 @@ function App() {
         <nav className="footer-links" aria-label="Legal">
           <button type="button" onClick={() => routerNavigate(PRIVACY_PATH)}>Privacy Notice</button>
           <button type="button" onClick={() => routerNavigate(TERMS_PATH)}>Terms</button>
-          <button type="button" onClick={() => {
-            saveAnalyticsConsent(null);
-            setAnalyticsConsent(null);
-          }}>Analytics settings</button>
         </nav>
         <span>© 2026 Your App</span>
       </footer>

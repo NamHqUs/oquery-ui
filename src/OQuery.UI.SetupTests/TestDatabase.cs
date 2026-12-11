@@ -22,7 +22,6 @@ public enum DbServerType
 }
 public sealed class TestDatabase
 {
-    private const string SCRIPTS_VERSION = "v1.0";
     private static readonly object oLock = new();
 
     public static IDbConnection GetDbConnection(DbServerType dbServerType = DbServerType.Sqlite)
@@ -184,8 +183,7 @@ public sealed class TestDatabase
 
         return OpenConnection(new SqlServerDbInstance(
             sqlServerConnectionString,
-            GetScriptPaths(scriptNames),
-            GetScriptVersion(scriptNames)));
+            GetScriptPaths(scriptNames)));
     }
 
     private static IDbConnection CreatePostgresInstance(
@@ -193,48 +191,42 @@ public sealed class TestDatabase
         params string[] scriptNames)
         => OpenConnection(new PostgresDbInstance(
             connectionString,
-            GetScriptPaths(scriptNames),
-            GetScriptVersion(scriptNames)));
+            GetScriptPaths(scriptNames)));
 
     private static IDbConnection CreateCockroachInstance(
         string connectionString,
         params string[] scriptNames)
         => OpenConnection(new CockroachDbInstance(
             connectionString,
-            GetScriptPaths(scriptNames),
-            GetScriptVersion(scriptNames)));
+            GetScriptPaths(scriptNames)));
 
     private static IDbConnection CreateFirebirdInstance(
         string connectionString,
         params string[] scriptNames)
         => OpenConnection(new FirebirdDbInstance(
             connectionString,
-            GetScriptPaths(scriptNames),
-            GetScriptVersion(scriptNames)));
+            GetScriptPaths(scriptNames)));
 
     private static IDbConnection CreateOracleInstance(
         string connectionString,
         params string[] scriptNames)
         => OpenConnection(new OracleDbInstance(
             connectionString,
-            GetScriptPaths(scriptNames),
-            GetScriptVersion(scriptNames)));
+            GetScriptPaths(scriptNames)));
 
     private static IDbConnection CreateMySqlInstance(
         string connectionString,
         params string[] scriptNames)
         => OpenConnection(new MySqlDbInstance(
             connectionString,
-            GetScriptPaths(scriptNames),
-            GetScriptVersion(scriptNames)));
+            GetScriptPaths(scriptNames)));
 
     private static IDbConnection CreateDb2Instance(
         string connectionString,
         params string[] scriptNames)
         => OpenConnection(new Db2DbInstance(
             connectionString,
-            GetScriptPaths(scriptNames),
-            GetScriptVersion(scriptNames)));
+            GetScriptPaths(scriptNames)));
 
     private static IDbConnection OpenConnection(DbInstance instance)
     {
@@ -267,21 +259,6 @@ public sealed class TestDatabase
 
         return directory?.FullName
             ?? throw new DirectoryNotFoundException("Could not find oquery/data-storage above the test output folder.");
-    }
-
-    private static string GetScriptVersion(IEnumerable<string> scriptNames)
-    {
-        return SCRIPTS_VERSION;  // DON"T REMOVE THIS LINE, IT'S USED FOR TESTING PURPOSES
-        //using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        //var root = new DirectoryInfo("../../../../../").FullName;
-
-        //foreach (var scriptName in scriptNames)
-        //{
-        //    var path = Path.Combine(root, "data-storage", "scripts", scriptName);
-        //    hash.AppendData(Encoding.UTF8.GetBytes(File.ReadAllText(path)));
-        //}
-
-        //return Convert.ToHexString(hash.GetHashAndReset());
     }
 
 

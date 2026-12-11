@@ -45,16 +45,12 @@ Configuration is split by responsibility under `OQuery` in `appsettings.json`:
 - `OQuery:Seeds:DataSets` items are `{ "Name": "<folder>", "ConnectionString": "..." }`.
   Each item provisions its own database with the `scripts/*.{provider}.sql` of
   its folder, so datasets never share a database and table names may repeat.
-  A connection is seeded only by the datasets that target its connection string.
-- `OQuery:Seeds:Enabled` / `DBVersion` - control database initialization scripts.
-  When a database's stored version differs from `DBVersion`, its tracked tables
-  are dropped and recreated.
+  Items that share a DBMS and connection string are seeded together.
+- `OQuery:Seeds:Enabled` - when true, the API runs the seed scripts of every `DataSets` database once at startup.
+  Each script resets its own data (it drops and recreates what it creates). Requests never provision a database.
 - `OQuery:Repositories:Files:UserData` - file repository root for user data
   (`UserData/{sectionId}/projects/{projectId}/...`). Projects, the queries and
   function definitions inside each project are always file-based.
-- `ConnectionStrings:Analytics` - enables the Postgres analytics tables; local
-  development defaults this to the same Postgres connection, production can override
-  it with `ConnectionStrings__Analytics`.
 - Dialects are registered explicitly in
   `src/OQuery.UI.Api/Application/DialectModules.cs` (`DialectModules.RegisterAll`);
   `PUT /db/connection` accepts only the registered providers.
@@ -78,7 +74,11 @@ dotnet test .\oquery\src\OQuery.UnitTest\OQuery.UnitTest.csproj
 
 The engine tests live in `oquery/src/OQuery.UnitTest`; the Sqlite-only and
 unit-level tests run without any database server. `src/OQuery.UI.UnitTest` now
-holds only the UI-specific tests (analytics).
+holds UI hosting tests.
+
+Usage analytics and the `/admin` dashboard are not supported. There is no
+analytics configuration, consent prompt, or page-tracking header. The existing
+`oquery_uid` section-cookie mechanism is unchanged.
 
 The compose file starts SQL Server, PostgreSQL, CockroachDB, MariaDB,
 Firebird, Oracle, SAP HANA, SQLite, and IBM Db2. The provider tests run all

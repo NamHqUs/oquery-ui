@@ -1,6 +1,7 @@
 """Metadata narrowing, example retrieval, and OQuery validation shared by the in-process and MCP toolboxes."""
 
 import asyncio
+import difflib
 import json
 import re
 import tempfile
@@ -161,14 +162,63 @@ def retrieve_examples(question: str, examples: list[Example], count: int, exclud
 _FENCE = re.compile(r"```([A-Za-z0-9_-]*)[ \t]*\r?\n(.*?)```", re.DOTALL)
 
 
+_NOT_FOUND = re.compile(r"(Field|Relation) \[([^\]]+)\] was not found in entity \[([^\]]+)\]")
+
+
+def name_hint(error: str, entities: list[tuple[str, list[str], list[str]]]) -> str | None:
+    """Explain an unknown field or relation with the valid names of that entity and the closest match."""
+    match = _NOT_FOUND.search(error or "")
+    if not match:
+        return None
+    kind, name, entity_name = match.groups()
+    by_name = {entity: (fields, relations) for entity, fields, relations in entities}
+    if entity_name not in by_name:
+        return f"Entity [{entity_name}] is not in the schema for this request."
+    fields, relations = by_name[entity_name]
+    valid = relations if kind == "Relation" else fields
+    label = "navigation names" if kind == "Relation" else "fields"
+    if not valid:
+        return f"Entity [{entity_name}] has no {label}."
+    close = difflib.get_close_matches(name, valid, n=1, cutoff=0.4)
+    suggestion = f" Closest match to [{name}]: [{close[0]}]." if close else ""
+    return f"Valid {label} of [{entity_name}]: {', '.join(valid)}.{suggestion}"
+
+
+_RULE_HINTS: tuple[tuple[str, str], ...] = (
+    ("has Join clauses and a header projection", "Remove the field list from the header line. Put a Select clause directly under the header, before the Join line."),
+    ("clause appears before a query header", "Start the statement with the header line (Name:). Put Select, Where, Join and Order By under it."),
+    ("previous Select stage does not produce", "A later stage can use only the columns its earlier Select produces. Add the column to the inner Select, then reference it by its alias."),
+    ("Joins are allowed only in the first stage", "Move the Join into the first stage. Later stages may only use Select, Where and Order By."),
+    ("multi-line join must end with a comma", "End the join's On line with a comma only when another join follows it."),
+    ("Unsupported match operator", "Subqueries are not supported in a Where. Compare with a literal, e.g. ListPrice > <100>."),
+    ("Expected a filter operator, received [NotIn]", "NotIn is not supported. Use the relation with NotAny(), e.g. Reviews.NotAny()."),
+    ("Group By", "Group By is not supported. Aggregate over a relation instead, e.g. Items.Sum(Quantity), CountIf(Status = <Pending>)."),
+    ("[GroupBy]", "Group By is not supported. Aggregate over a relation instead, e.g. Items.Sum(Quantity), CountIf(Status = <Pending>)."),
+)
+
+
+def rule_hint(error: str) -> str | None:
+    """Map a validator message to the grammar fix that the rules describe."""
+    for fragment, hint in _RULE_HINTS:
+        if fragment in (error or ""):
+            return hint
+    return None
+
+
+def clean_oquery(body: str) -> str:
+    """Drop comment lines the model adds before or inside the statement; they are not OQuery."""
+    kept = [line for line in body.splitlines() if not line.lstrip().startswith("#")]
+    return "\n".join(kept).strip()
+
+
 def extract_oquery(reply: str) -> str | None:
-    """Return the body of the fenced block labelled oquery (or the only unlabelled block)."""
+    """Return the cleaned body of the fenced block labelled oquery (or the only unlabelled block)."""
     blocks = _FENCE.findall(reply)
     for label, body in blocks:
         if label.lower() == "oquery":
-            return body.strip()
+            return clean_oquery(body)
     if len(blocks) == 1 and blocks[0][0] == "":
-        return blocks[0][1].strip()
+        return clean_oquery(blocks[0][1])
     return None
 
 

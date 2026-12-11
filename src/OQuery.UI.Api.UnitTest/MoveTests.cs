@@ -1,8 +1,10 @@
 using NUnit.Framework;
+using OQuery.UI.Abstracts.Application;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
 using OQuery.UI.Services;
 using OQuery.UI.Storage.Files;
+using OQuery.UI.Storage.Files.FileStorage;
 
 namespace OQuery.UI.Api.UnitTest;
 

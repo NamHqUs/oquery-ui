@@ -36,7 +36,7 @@ internal static class AdventureWorksTestSupport
             new FixedSection(),
             new EmptyDatabase(),
             protector,
-            new ProjectDatabaseSchemaLoader(Options.Create(new OQueryOptions())),
+            new ProjectDatabaseSchemaLoader(),
             provider.Queries,
             provider.Playgrounds);
     }

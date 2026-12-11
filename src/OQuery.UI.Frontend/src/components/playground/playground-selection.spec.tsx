@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -11,6 +11,10 @@ import * as monacoMock from "../oquery-editor/monaco-test-double";
 import { gridState } from "../oquery-editor/result-grid/grid-state";
 
 vi.mock("monaco-editor", () => import("../oquery-editor/monaco-test-double"));
+vi.mock("../main-layout/main-layout", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../main-layout/main-layout")>();
+  return { ...actual, PageHeader: ({ children }: { children: ReactNode }) => <>{children}</> };
+});
 vi.mock("../../services/oquery-editor-service", () => ({ load: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../services/playground-service", () => ({ fetchPlaygrounds: vi.fn().mockResolvedValue([]) }));
 vi.mock("./copilot-chat/copilot-thread", () => ({ default: () => null }));
@@ -220,6 +224,53 @@ describe("Playground editor tabs", () => {
 
     expect([...container.querySelectorAll<HTMLElement>(".playground-tab-strip > [data-tab-id]")].map((tab) => tab.dataset.tabId))
       .toEqual(["tab-2", "tab-1"]);
+  });
+});
+
+describe("Playground AI assistant dock", () => {
+  it("stays hidden until opened from the sub-navigation dock button", async () => {
+    expect(container.querySelector(".playground-copilot")).toBeNull();
+    const dockButton = container.querySelector<HTMLButtonElement>(".playground-assistant-toggle")!;
+    expect(dockButton.getAttribute("aria-label")).toBe("AI assistant");
+    const toolbarButtons = [...container.querySelectorAll(".page-header-fit > button")];
+    expect(toolbarButtons[0].textContent).toContain("Clear");
+    expect(toolbarButtons[1].textContent).toContain("Run");
+    expect(toolbarButtons[2]).toBe(dockButton);
+    expect(dockButton.querySelector(".icon--robot")).not.toBeNull();
+
+    await act(async () => {
+      dockButton.click();
+    });
+
+    expect(container.querySelector(".playground-copilot")).not.toBeNull();
+    expect(container.querySelector(".playground-copilot-header")).not.toBeNull();
+
+    await act(async () => {
+      dockButton.click();
+    });
+
+    expect(container.querySelector(".playground-copilot")).toBeNull();
+  });
+});
+
+describe("Playground clear action", () => {
+  it("clears only the active tab and appears before Run", async () => {
+    const firstEditor = monacoMock.lastEditor()!;
+    act(() => firstEditor.model.applyEdit(0, 0, "Keep this query"));
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="New query tab"]')!.click());
+    const activeEditor = monacoMock.lastEditor()!;
+    act(() => activeEditor.model.applyEdit(0, 0, "Clear this query"));
+
+    const actions = [...container.querySelectorAll<HTMLButtonElement>(".page-header-fit > button")];
+    expect(actions[0].textContent).toContain("Clear");
+    expect(actions[1].textContent).toContain("Run");
+
+    await act(async () => actions[0].click());
+    expect(activeEditor.model.getValue()).toBe("");
+    expect(actions[0].disabled).toBe(true);
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-tab-id="tab-1"] [role="tab"]')!.click());
+    expect(monacoMock.lastEditor()!.model.getValue()).toBe("Keep this query");
   });
 });
 

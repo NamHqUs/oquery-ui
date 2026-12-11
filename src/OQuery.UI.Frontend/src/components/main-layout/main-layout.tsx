@@ -5,6 +5,7 @@ import PageHeaderActions, { type HeaderAction } from "../shared/page-header/page
 import { getProject, type ProjectSummary } from "../../services/project-service";
 import MainLayoutSelect from "./main-layout-select";
 import MainLayoutTopNav from "./main-layout-top-nav";
+import { DesktopTitlebarControls, useDesktopTitlebar } from "./desktop-titlebar";
 import { domainMatchesMode, setWorkspaceMode, useWorkspaceMode, WORKSPACE_MODES, type WorkspaceMode } from "./workspace-mode";
 import "./main-layout.css";
 import "./main-layout-compat.css";
@@ -67,10 +68,14 @@ export type MainLayoutHeaderProps = {
 
 // The one top menu. The app frame renders it above every route, so it is never remounted when the page changes.
 export function MainLayoutHeader({ view, onSelectView, onNavigateHome, connectionStatus, provider, onOpenConnection }: MainLayoutHeaderProps) {
-  return <header className="root-header">
+  const titlebar = useDesktopTitlebar();
+  return <header className={`root-header${titlebar.maximized ? " desktop-titlebar" : ""}`}>
     <button type="button" className="main-layout-logo" onClick={onNavigateHome} aria-label="Go to home"><img src="/brand-concepts/23-oquery-orbit-core.svg" alt="" /></button>
     <MainLayoutTopNav view={view} onSelect={onSelectView} connected={connectionStatus === "succeeded"} />
+    {titlebar.maximized && <div className="desktop-titlebar-drag" data-tauri-drag-region />}
     <DatabaseConnectionButton connectionStatus={connectionStatus} provider={provider} onOpenConnection={onOpenConnection} />
+    {titlebar.maximized && <DesktopTitlebarControls run={titlebar.run} />}
+    {titlebar.error && <div className="desktop-titlebar-error" role="alert">{titlebar.error}</div>}
   </header>;
 }
 

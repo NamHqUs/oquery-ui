@@ -23,7 +23,6 @@
 
 		<ProjectReference Include="..\OQuery.UI\OQuery.UI.csproj" />
 		<ProjectReference Include="..\OQuery.UI.SetupTests\OQuery.UI.SetupTests.csproj" />
-		<ProjectReference Include="..\OQuery.UI.Storage.Postgres\OQuery.UI.Storage.Postgres.csproj" />
 
 		<ProjectReference Include="..\..\oquery\src\OQuery.Sqlite\OQuery.Sqlite.csproj" />
 		<ProjectReference Include="..\..\oquery\src\OQuery.Postgres\OQuery.Postgres.csproj" />

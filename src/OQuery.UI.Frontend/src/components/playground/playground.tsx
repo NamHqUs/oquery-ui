@@ -71,7 +71,6 @@ const ROW_OVERSCAN = 6;
 const ENTITY_WIDTH = { default: 240, min: 0, max: 420 };
 const ENTITY_HIDDEN_WIDTH = 48;
 const COPILOT_WIDTH = { default: 250, min: 200, max: 460 };
-const COPILOT_COLLAPSED_WIDTH = 36;
 // Gap between the screen top and the entity list while it is pinned during scroll.
 const ENTITY_PIN_TOP = 6;
 type EditorTab = PlaygroundEditorTab;
@@ -159,11 +158,24 @@ function rowAt(offsets: number[], y: number) {
   return low;
 }
 
-// Run is listed first, then the other actions; the ⋯ menu takes whatever does not fit.
-function PlaygroundHeading({ dirty, onRun, onDelete, saving, deleting, running }: { dirty: boolean; onRun: () => void; onDelete?: () => void; saving: boolean; deleting: boolean; running: boolean }) {
+// Clear and Run stay first, then the other actions; the ⋯ menu takes whatever does not fit.
+function PlaygroundHeading({ onClear, hasText, onRun, onDelete, onToggleAssistant, assistantOpen, saving, deleting, running }: {
+  onClear: () => void;
+  hasText: boolean;
+  dirty: boolean;
+  onRun: () => void;
+  onDelete?: () => void;
+  onToggleAssistant: () => void;
+  assistantOpen: boolean;
+  saving: boolean;
+  deleting: boolean;
+  running: boolean;
+}) {
   const busy = saving || deleting;
   const actions: HeaderAction[] = [
+    { key: "clear", label: "Clear", icon: "close", onSelect: onClear, disabled: busy || running || !hasText, className: "button secondary" },
     { key: "run", label: running ? "Running..." : "Run", icon: "play", onSelect: onRun, disabled: busy || running, className: "button primary" },
+    { key: "assistant", label: "AI assistant", icon: "robot", onSelect: onToggleAssistant, title: assistantOpen ? "Hide AI assistant panel" : "Show AI assistant panel", iconOnly: true, className: "button secondary playground-assistant-toggle" },
   ];
   if (onDelete) actions.push({ key: "delete", label: deleting ? "Deleting..." : "Delete", icon: "trash", onSelect: onDelete, disabled: busy, danger: true, className: "button danger" });
   return <PageHeader>
@@ -773,24 +785,17 @@ function EntityExplorer({ entities, relations, error, onInsertEntity, sqlMode = 
   </>;
 }
 
-function CopilotAside({ collapsed, onToggle, mode, entities, getEditorText, onStatement }: {
-  collapsed: boolean;
+function CopilotAside({ onToggle, mode, entities, getEditorText, onStatement }: {
   onToggle: () => void;
   mode: AssistantMode;
   entities: MetadataEntity[];
   getEditorText: () => string;
   onStatement: (statement: string) => void;
 }) {
-  if (collapsed) {
-    return <aside className="playground-copilot collapsed">
-      <button type="button" className="playground-icon-button" aria-label="Expand AI assistant" onClick={onToggle}><Icon name="chevron-left" size={14} /></button>
-      <span className="playground-copilot-rail" title="AI assistant"><Icon name="robot" size={16} /></span>
-    </aside>;
-  }
   return <aside className="playground-copilot">
     <header className="playground-copilot-header">
       <span className="playground-copilot-title"><Icon name="robot" size={16} /><span className="playground-eyebrow">AI assistant</span></span>
-      <button type="button" className="playground-icon-button" aria-label="Collapse AI assistant" onClick={onToggle}><Icon name="chevron-right" size={14} /></button>
+      <button type="button" className="playground-icon-button" aria-label="Collapse AI assistant panel" onClick={onToggle}><Icon name="chevron-right" size={14} /></button>
     </header>
     <CopilotThread mode={mode} entities={entities} getEditorText={getEditorText} onStatement={onStatement} />
   </aside>;
@@ -830,7 +835,7 @@ export default function Playground({ projectId, domainId, panel = "entities", do
   // Width to restore when the entities list is expanded again by double-clicking its splitter.
   const expandedEntityWidth = useRef(ENTITY_WIDTH.default);
   const [copilotWidth, setCopilotWidth] = useState(COPILOT_WIDTH.default);
-  const [copilotCollapsed, setCopilotCollapsed] = useState(false);
+  const [copilotCollapsed, setCopilotCollapsed] = useState(true);
   // The side panel is part of the URL (/playground/{project}/{mode}/{domain}/{panel}); clicking a tab navigates there.
   const sidePanel = panel;
   const [savedPlaygroundId, setSavedPlaygroundId] = useState<string | null>(restored?.savedPlaygroundId ?? null);
@@ -1766,7 +1771,7 @@ export default function Playground({ projectId, domainId, panel = "entities", do
   };
 
   return <div className="playground-shell">
-      <PlaygroundHeading dirty={isDirty} onRun={() => runEntry()} onDelete={savedPlaygroundId ? requestDelete : undefined} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
+      <PlaygroundHeading onClear={() => writeEditorText("")} hasText={activeText.length > 0} dirty={isDirty} onRun={() => runEntry()} onDelete={savedPlaygroundId ? requestDelete : undefined} onToggleAssistant={() => setCopilotCollapsed((collapsed) => !collapsed)} assistantOpen={!copilotCollapsed} saving={saveStatus === "saving"} deleting={deleting} running={runStatus === "running"} />
 
       {nameDraft !== null && <PlaygroundNameDialog initial={nameDraft} onConfirm={confirmSave} onCancel={() => { setNameDraft(null); setPendingAction(null); }} />}
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
@@ -1792,7 +1797,7 @@ export default function Playground({ projectId, domainId, panel = "entities", do
         <button type="button" className={`playground-icon-button${notice.pinned ? " pinned" : ""}`} aria-pressed={notice.pinned} aria-label={notice.pinned ? "Unpin message" : "Pin message"} title={notice.pinned ? "Unpin message" : "Pin message"} onClick={() => setNotice((current) => current && { ...current, pinned: !current.pinned })}><Icon name="pin" size={13} /></button>
         <button type="button" className="playground-icon-button" aria-label="Close message" title="Close" onClick={() => setNotice(null)}><Icon name="close" size={12} /></button>
       </div>}
-  <div className="playground-root" style={{ gridTemplateColumns: `${entityWidth}px 6px minmax(0,1fr) 6px ${copilotCollapsed ? COPILOT_COLLAPSED_WIDTH : copilotWidth}px` }}>
+  <div className="playground-root" style={{ gridTemplateColumns: `${entityWidth}px 6px minmax(0,1fr) ${copilotCollapsed ? "0px" : `6px ${copilotWidth}px`}` }}>
     <div ref={entitiesSlotRef} className="playground-entities-slot">
       <aside ref={entitiesRef} className={`playground-entities${entityWidth < ENTITY_HIDDEN_WIDTH ? " is-collapsed" : ""}`}>
         <div className="playground-tabs" role="tablist">
@@ -1899,21 +1904,20 @@ export default function Playground({ projectId, domainId, panel = "entities", do
         />
       </div>
     </section>
-    <Splitter
+    {!copilotCollapsed && <Splitter
       label="Resize AI assistant"
       onDrag={(delta) => {
         if (!copilotCollapsed) setCopilotWidth((width) => clamp(width - delta, COPILOT_WIDTH.min, COPILOT_WIDTH.max));
       }}
-      onDoubleClick={() => setCopilotCollapsed((collapsed) => !collapsed)} />
+      onDoubleClick={() => setCopilotCollapsed((collapsed) => !collapsed)} />}
     <div ref={copilotSlotRef} className="playground-copilot-slot">
-      <CopilotAside
-        collapsed={copilotCollapsed}
+      {!copilotCollapsed && <CopilotAside
         onToggle={() => setCopilotCollapsed((collapsed) => !collapsed)}
         mode={sqlMode ? "sql" : "oquery"}
         entities={metadata}
         getEditorText={() => editorRef.current?.getText() ?? ""}
         onStatement={writeEditorText}
-      />
+      />}
     </div>
         </div>
   </div>;

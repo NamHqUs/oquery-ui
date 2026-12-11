@@ -1,12 +1,19 @@
 using Microsoft.Data.SqlClient;
 using System.Data;
+using System.Text.RegularExpressions;
 using OQuery.Database.Scripts;
 
 namespace OQuery.UnitTest.Setup.DbInstances;
 
-public class SqlServerDbInstance(string connectionString, string[] scriptFiles, string dbVersion)
-    : DbInstance("SqlServer", connectionString, scriptFiles, dbVersion, new SqlServerScriptSql())
+public class SqlServerDbInstance(string connectionString, string[] scriptFiles)
+    : DbInstance("SqlServer", connectionString, scriptFiles)
 {
+    // A "GO" line ends a batch, as in sqlcmd and SSMS. The scripts use it for multi-batch restores.
+    private static readonly Regex BatchSeparator = new(
+        @"^\s*GO\s*$",
+        RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    protected override IEnumerable<string> SplitBatches(string script) => BatchSeparator.Split(script);
     public override bool TestConnection()
     {
         try

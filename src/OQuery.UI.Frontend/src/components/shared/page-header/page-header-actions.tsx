@@ -8,6 +8,7 @@ export type HeaderAction = {
   onSelect: () => void;
   disabled?: boolean;
   title?: string;
+  iconOnly?: boolean;
   // Button class for the inline version, for example "button primary" or "domain-action-button danger".
   className?: string;
   // Menu item style for destructive actions.
@@ -89,8 +90,8 @@ export default function PageHeaderActions({ actions, status, label }: { actions:
   return <div className="page-header-actions">
     {status}
     <div className="page-header-fit" ref={fitRef} role={label ? "toolbar" : undefined} aria-label={label}>
-      {shownInline.map((action) => <button key={action.key} type="button" className={action.className ?? "button secondary"} title={action.title} onClick={action.onSelect} disabled={action.disabled}>
-        <Icon name={action.icon} size={14} />{action.label}
+      {shownInline.map((action) => <button key={action.key} type="button" className={action.className ?? "button secondary"} title={action.title} aria-label={action.iconOnly ? action.label : undefined} onClick={action.onSelect} disabled={action.disabled}>
+        <Icon name={action.icon} size={14} />{action.iconOnly ? null : action.label}
       </button>)}
       {menuItems.length > 0 && <div className="page-header-menu" ref={menuRef}>
         <button type="button" className="button secondary" aria-label="More actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setOpen((current) => !current)}>
@@ -110,7 +111,7 @@ export default function PageHeaderActions({ actions, status, label }: { actions:
     {/* Renders every inline action off-screen so its natural width can be measured. */}
     <div className="page-header-measure" aria-hidden="true" ref={measureRef}>
       {inline.map((action) => <button key={action.key} type="button" tabIndex={-1} data-measure-action className={action.className ?? "button secondary"}>
-        <Icon name={action.icon} size={14} />{action.label}
+        <Icon name={action.icon} size={14} />{action.iconOnly ? null : action.label}
       </button>)}
       <button type="button" tabIndex={-1} data-measure-more className="button secondary"><span>⋯</span></button>
     </div>

@@ -1628,12 +1628,6 @@ button.playground-saved-item {
   background: linear-gradient(135deg, #11141c, #0f1218);
 }
 
-.playground-copilot.collapsed {
-  align-items: center;
-  gap: 12px;
-  padding: 10px 6px;
-}
-
 .playground-copilot-header {
   display: flex;
   align-items: center;

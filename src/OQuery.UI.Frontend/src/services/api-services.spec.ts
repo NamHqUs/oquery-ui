@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { allScalarApplyFor } from "../components/function-definition/types";
 import { formatApiError } from "./api-error";
-import { datesForDays, rangeForDates, toCsv, validateDates } from "./admin-analytics-service";
 
 // Each test reloads the services so their module-level caches start empty.
 async function loadServices() {
@@ -138,6 +137,23 @@ describe("API endpoints used by the frontend services", () => {
 });
 
 describe("api-client transport", () => {
+  it("does not send usage tracking headers even with a legacy consent preference", async () => {
+    window.localStorage.setItem("oquery.analytics.consent", "granted");
+    try {
+      const { requestJson } = await import("./api-client");
+      const calls = mockFetch(() => respond({}));
+
+      await requestJson("/anything", { headers: { "Content-Type": "application/json" } });
+
+      const headers = new Headers(calls[0].init?.headers);
+      expect(headers.has("X-Analytics-Consent")).toBe(false);
+      expect(headers.has("X-Client-Page")).toBe(false);
+      expect(headers.get("Content-Type")).toBe("application/json");
+    } finally {
+      window.localStorage.removeItem("oquery.analytics.consent");
+    }
+  });
+
   it("returns null for 204 responses", async () => {
     const { requestJson } = await import("./api-client");
     mockFetch(() => respond(undefined));
@@ -168,7 +184,7 @@ describe("request bodies", () => {
     await services.connection.connect({ provider: "Db2", connectionString: "Server=x" });
 
     expect(calls[0].init?.method).toBe("PUT");
-    expect(calls[0].init?.headers).toEqual({ "Content-Type": "application/json" });
+    expect(new Headers(calls[0].init?.headers).get("Content-Type")).toBe("application/json");
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ provider: "Db2", connectionString: "Server=x" });
   });
 
@@ -179,7 +195,7 @@ describe("request bodies", () => {
     await services.dynamic.oqueryTextToSql("Users:", "p1", "d1");
     await services.dynamic.parseOQuery("Users:");
 
-    expect(calls[0].init?.headers).toEqual({ "Content-Type": "text/plain" });
+    expect(new Headers(calls[0].init?.headers).get("Content-Type")).toBe("text/plain");
     expect(calls[0].init?.body).toBe("Users:");
     expect(JSON.parse(String(calls[1].init?.body))).toEqual({ text: "Users:" });
   });
@@ -361,29 +377,6 @@ describe("loadDataSource", () => {
 
     await expect(loadDataSource("")).rejects.toThrow("Set VITE_DATA_SOURCE_URL");
     await expect(loadDataSource("https://example.test/down")).rejects.toThrow("Datasource request failed (503).");
-  });
-});
-
-describe("admin analytics date helpers", () => {
-  it("converts an inclusive day range to the API's half-open range", () => {
-    expect(rangeForDates("2026-01-01", "2026-01-31")).toEqual({ from: "2026-01-01", to: "2026-02-01" });
-  });
-
-  it("builds the last N days ending today in UTC", () => {
-    expect(datesForDays(7, new Date("2026-03-10T12:00:00Z"))).toEqual({ fromDay: "2026-03-04", toDay: "2026-03-10" });
-  });
-
-  it("rejects a reversed range and a span over 366 days", () => {
-    expect(validateDates("2026-02-01", "2026-01-01")).toBe("'From' must be on or before 'To'.");
-    expect(validateDates("2025-01-01", "2026-01-02")).toBe("The range may not exceed 366 days.");
-    expect(validateDates("2025-01-01", "2026-01-01")).toBeNull();
-  });
-});
-
-describe("toCsv", () => {
-  it("quotes commas, quotes and newlines per RFC 4180", () => {
-    const csv = toCsv(["URL", "Requests"], [["/a,b", 1], ['/say "hi"', 2], ["/line\nbreak", 3]]);
-    expect(csv).toBe('URL,Requests\r\n"/a,b",1\r\n"/say ""hi""",2\r\n"/line\nbreak",3\r\n');
   });
 });
 

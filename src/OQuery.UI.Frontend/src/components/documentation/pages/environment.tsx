@@ -3,12 +3,10 @@ import { CodeBlock, Callout } from "../doc-blocks";
 const CONFIG_KEYS = [
   { key: "OQuery:Seeds:BasePath", value: "{FileStorePath}", meaning: "Root of the built-in data. Each dataset is a folder below it." },
   { key: "OQuery:Seeds:DataSets", value: "unit-test -> SqlServer, unit-test -> Sqlite, AdventureWorks2022 -> AdventureWorks2022", meaning: "Each item is a dataset folder (Name) and the database it seeds (ConnectionString). Datasets never share a database." },
-  { key: "OQuery:Seeds:Enabled", value: "true", meaning: "Runs the scripts/*.{provider}.sql files of the datasets that target each database." },
-  { key: "OQuery:Seeds:DBVersion", value: "2", meaning: "Version of the seed scripts. A change drops and recreates the tracked tables." },
+  { key: "OQuery:Seeds:Enabled", value: "true", meaning: "Runs the seed scripts of every DataSets database once when the API starts. Each script resets its own data. Requests never provision a database." },
   { key: "OQuery:Repositories:Files:UserData", value: "../../.data-storage/userdata", meaning: "File root for user data: projects, saved queries, and custom functions." },
   { key: "OQuery:DbProvider", value: "SqlServer", meaning: "Provider and connection string used by default." },
-  { key: "OQuery:Analytics:FlushIntervalSeconds", value: "60", meaning: "How often collected usage analytics are written." },
-  { key: "ConnectionStrings:<name>", value: "SqlServer, AdventureWorks2022, Sqlite", meaning: "Named connections offered in the Studio. Uncomment ConnectionStrings:Analytics to enable the Postgres analytics tables." },
+  { key: "ConnectionStrings:<name>", value: "SqlServer, AdventureWorks2022, Sqlite", meaning: "Connection strings referenced by OQuery:Seeds:DataSets. They are not listed in the Studio." },
 ];
 
 export default function EnvironmentPage() {
@@ -48,7 +46,7 @@ export default function EnvironmentPage() {
 
       <h2>Override a value</h2>
       <p>ASP.NET Core reads environment variables with double underscores as nested keys. Set them before starting the API:</p>
-      <CodeBlock language="PowerShell">{`$env:ConnectionStrings__Analytics = "Host=localhost;Port=5432;Database=oquery;Username=postgres;Password=<secret>;"
+      <CodeBlock language="PowerShell">{`$env:OQuery__Repositories__Files__UserData = "D:\\OQuery\\userdata"
 dotnet run --project .\\src\\OQuery.UI.Api`}</CodeBlock>
       <Callout icon="play">
         <strong>Keep secrets out of source.</strong> The repository's connection strings use local development credentials.

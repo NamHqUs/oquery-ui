@@ -171,8 +171,9 @@ only). Clicking a configured connection sets the connection and the name automat
 `SqlServer-DynamicSqlTest`. If the connection name does not match a DBMS, the user chooses one. Connection strings
 are encrypted by the server with the configured `OQuery:Security:EncryptionKey` before they are saved.
 
-Configured connections come from `ConnectionStrings` in appsettings. Only the name, provider, and database name are
-sent to the browser (`GET /db/connection-profiles`). The server reads the connection string itself
+Configured connections come from `OQuery:Seeds:DataSets` in appsettings, one per item, named `{Dbms}-{database}`
+(for example `SqlServer-AdventureWorks`). Only the name, DBMS, and database name are
+sent to the browser (`GET /db/connection-profiles`). The server reads the connection string and DBMS itself
 (`ConnectionProfile` on `POST /metadata/projects/from-database`), so the secret never reaches the browser.
 Test Connection is available only for new connection strings.
 
@@ -184,10 +185,9 @@ Test Connection is available only for new connection strings.
 | `ProjectService.createProjectFromDatabase(...)` (`POST /metadata/projects/from-database`) | Create Project | Creates the project, FullDomain and `Main` domain in one server call. Sends `connectionProfile` for a configured connection. On success the page navigates to `/playground/{projectId}/main`. |
 
 Any failure (validation, connection, schema load, or write) keeps the popup open and shows the server's error
-details. The server removes any partly written project folder before it responds. An in-memory SQLite connection
-(`Data Source=:memory:`) is first provisioned with the seed scripts of the data sets
-that target in-memory SQLite, when `OQuery:Seeds:Enabled` is true, so test projects get tables. File databases
-are never seeded, because the seed scripts drop and recreate tables.
+details. The server removes any partly written project folder before it responds. Projects never provision a
+database: the seed scripts run once at API startup (`OQuery:Seeds:Enabled`), so an in-memory SQLite connection
+(`Data Source=:memory:`) starts empty for each new connection.
 
 ### Playground (`/playground/{projectId}/{domainId}/{queryId}`)
 

@@ -14,14 +14,15 @@ public class SqliteDbInstance : DbInstance, IDisposable
         """ATTACH\s+DATABASE\s+':memory:'\s+AS\s+(?<schema>"(?:""|[^"])+"|[A-Za-z_][A-Za-z0-9_]*)\s*;""",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private readonly object _keepAliveLock = new();
+    // Static: the base constructor runs the scripts (and locks this) before instance field initializers run.
+    private static readonly object KeepAliveLock = new();
 
     private bool? _inMemory;
     private bool InMemory => _inMemory ??= ConnectionString.Contains(":memory:");
     private SqliteConnection? _keepAliveConnection;
 
-    public SqliteDbInstance(string connectionString, string[] scriptFiles, string dbVersion)
-        : base("Sqlite", NormalizeConnectionString(connectionString), scriptFiles, dbVersion, new SqliteScriptSql())
+    public SqliteDbInstance(string connectionString, string[] scriptFiles)
+        : base("Sqlite", NormalizeConnectionString(connectionString), scriptFiles)
     {
     }
 
@@ -35,7 +36,7 @@ public class SqliteDbInstance : DbInstance, IDisposable
         if (connectionStringBuilder.Mode != SqliteOpenMode.Memory)
             return CreateConfiguredConnection(attachedDatabases);
 
-        lock (_keepAliveLock)
+        lock (KeepAliveLock)
         {
             if (_keepAliveConnection?.State != ConnectionState.Open)
             {
@@ -51,7 +52,7 @@ public class SqliteDbInstance : DbInstance, IDisposable
 
     public void Dispose()
     {
-        lock (_keepAliveLock)
+        lock (KeepAliveLock)
         {
             _keepAliveConnection?.Dispose();
             _keepAliveConnection = null;
@@ -106,7 +107,7 @@ public class SqliteDbInstance : DbInstance, IDisposable
         }
     }
 
-    private static new string QuoteIdentifier(string identifier)
+    private static string QuoteIdentifier(string identifier)
         => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     public static string NormalizeConnectionString(string connectionString)

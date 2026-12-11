@@ -4,8 +4,8 @@ using OQuery.Database.Scripts;
 
 namespace OQuery.UnitTest.Setup.DbInstances;
 
-public sealed class CockroachDbInstance(string connectionString, string[] scriptFiles, string dbVersion)
-    : DbInstance("Cockroach", connectionString, scriptFiles, dbVersion, new PostgresScriptSql())
+public sealed class CockroachDbInstance(string connectionString, string[] scriptFiles)
+    : DbInstance("Cockroach", connectionString, scriptFiles)
 {
     public override IDbConnection CreateDbConnection()
     {

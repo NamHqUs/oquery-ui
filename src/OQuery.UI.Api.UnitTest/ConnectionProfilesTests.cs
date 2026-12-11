@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using OQuery.UI.Application;
+using OQuery.UI.Hosting;
 
 namespace OQuery.UI.Api.UnitTest;
 
@@ -11,5 +12,19 @@ internal sealed class ConnectionProfilesTests
     public void DatabaseNameIsReadWithoutDirectoryOrSecret(string connectionString, string expected)
     {
         Assert.That(ConnectionProfiles.DatabaseName(connectionString), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FromDataSetsNamesEachProfileByDbmsAndDatabaseAndKeepsOneOfDuplicates()
+    {
+        var profiles = ConnectionProfiles.FromDataSets(
+        [
+            new() { Name = "unit-test", Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=OQuery;User Id=sa;" },
+            new() { Name = "unit-test", Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=OQuery;User Id=sa;" },
+            new() { Name = "adventure-works", Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=AdventureWorks;" },
+        ]);
+
+        Assert.That(profiles.Select(profile => profile.Name), Is.EqualTo(new[] { "SqlServer-OQuery", "SqlServer-AdventureWorks" }));
+        Assert.That(profiles.Select(profile => profile.Dbms).Distinct(), Is.EqualTo(new[] { "SqlServer" }));
     }
 }

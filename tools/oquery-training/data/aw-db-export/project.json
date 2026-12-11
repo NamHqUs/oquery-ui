@@ -1,0 +1,10 @@
+{
+  "Id": "rD4j0Ujj",
+  "Name": "AdventureWorks2022",
+  "Description": "",
+  "DbConnectionProfile": "",
+  "Connection": {
+    "Provider": "SqlServer",
+    "EncryptedConnectionString": "IbX73G9DS2vFnY6gZvR1NWP5Jo8u6h2/jdx056pGIEl\u002BVwIRwqtkneq9uQOaamZnTusItJNMKqGf9ObFbzqhCNoF5cWuaeAOhgoNgX6gWgcpN3BDmGbKNJmOBr9GOQN\u002BBpyfyl7QupxA71LF39k9NpH\u002BmuarX8z6jevbvE0Bq2JviHBvocobzLZXza57"
+  }
+}

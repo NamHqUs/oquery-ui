@@ -4,7 +4,7 @@ namespace OQuery.Database;
 public sealed record SqlDialectRegistration(
     string Name,
     Func<ISqlDialect> CreateDialect,
-    Func<string, string[], string, DbSchemaLoader>? CreateDbInstance = null,
+    Func<string, string[], DbSchemaLoader>? CreateDbInstance = null,
     IReadOnlyList<string>? Aliases = null,
     Func<string, DbSchemaLoader>? CreateSchemaLoader = null);
 
@@ -49,13 +49,13 @@ public static class SqlDialectRegistry
         return registration.CreateDialect();
     }
 
-    public static DbSchemaLoader CreateDbInstance(string provider, string connectionString, string[] scriptFiles, string dbVersion)
+    public static DbSchemaLoader CreateDbInstance(string provider, string connectionString, string[] scriptFiles)
     {
         var registration = FindByProvider(provider)
             ?? throw new ArgumentException($"Unsupported database '{provider}'.", nameof(provider));
         return (registration.CreateDbInstance ?? throw new ArgumentException(
                 $"Database '{provider}' does not support provisioning.", nameof(provider)))
-            (connectionString, scriptFiles, dbVersion);
+            (connectionString, scriptFiles);
     }
 
     /// <summary>Creates a schema loader without provisioning. Use it for databases that OQuery must not write to.</summary>

@@ -6,21 +6,21 @@ namespace OQuery.UI.Application;
 /// <summary>
 /// Registers the OQuery dialects the sample API ships with. Each dialect's OQuery.&lt;Db&gt; project (from the oquery submodule) provides its
 /// dialect module (SQL dialect factory and provider aliases) and its schema loader, so adding a dialect means adding a project reference and one line here.
-/// The host owns provisioning: each factory first runs the database's DbInstance (version table and seed scripts), then returns the schema loader.
+/// The host owns provisioning: each factory runs the database's DbInstance (seed scripts) once at startup, then returns the schema loader.
 /// </summary>
 public static class DialectModules
 {
-    private static readonly Dictionary<string, Func<string, string[], string, DbSchemaLoader>> DbInstanceFactories =
+    private static readonly Dictionary<string, Func<string, string[], DbSchemaLoader>> DbInstanceFactories =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            ["Sqlite"] = (connectionString, scriptFiles, dbVersion) => ProvisionSqlite(connectionString, scriptFiles, dbVersion),
-            ["SqlServer"] = (connectionString, scriptFiles, dbVersion) => Provision(() => new SqlServerDbInstance(connectionString, scriptFiles, dbVersion), () => new SqlServerDbSchemaLoader(connectionString, scriptFiles)),
-            ["Postgres"] = (connectionString, scriptFiles, dbVersion) => Provision(() => new PostgresDbInstance(connectionString, scriptFiles, dbVersion), () => new PostgresDbSchemaLoader(connectionString, scriptFiles)),
-            ["Cockroach"] = (connectionString, scriptFiles, dbVersion) => Provision(() => new CockroachDbInstance(connectionString, scriptFiles, dbVersion), () => new CockroachDbSchemaLoader(connectionString, scriptFiles)),
-            ["MySql"] = (connectionString, scriptFiles, dbVersion) => Provision(() => new MySqlDbInstance(connectionString, scriptFiles, dbVersion), () => new MySqlDbSchemaLoader(connectionString, scriptFiles)),
-            ["Oracle"] = (connectionString, scriptFiles, dbVersion) => Provision(() => new OracleDbInstance(connectionString, scriptFiles, dbVersion), () => new OracleDbSchemaLoader(connectionString, scriptFiles)),
-            ["Db2"] = (connectionString, scriptFiles, dbVersion) => Provision(() => new Db2DbInstance(connectionString, scriptFiles, dbVersion), () => new Db2DbSchemaLoader(connectionString, scriptFiles)),
-            ["Firebird"] = (connectionString, scriptFiles, dbVersion) => Provision(() => new FirebirdDbInstance(connectionString, scriptFiles, dbVersion), () => new FirebirdDbSchemaLoader(connectionString, scriptFiles)),
+            ["Sqlite"] = (connectionString, scriptFiles) => ProvisionSqlite(connectionString, scriptFiles),
+            ["SqlServer"] = (connectionString, scriptFiles) => Provision(() => new SqlServerDbInstance(connectionString, scriptFiles), () => new SqlServerDbSchemaLoader(connectionString, scriptFiles)),
+            ["Postgres"] = (connectionString, scriptFiles) => Provision(() => new PostgresDbInstance(connectionString, scriptFiles), () => new PostgresDbSchemaLoader(connectionString, scriptFiles)),
+            ["Cockroach"] = (connectionString, scriptFiles) => Provision(() => new CockroachDbInstance(connectionString, scriptFiles), () => new CockroachDbSchemaLoader(connectionString, scriptFiles)),
+            ["MySql"] = (connectionString, scriptFiles) => Provision(() => new MySqlDbInstance(connectionString, scriptFiles), () => new MySqlDbSchemaLoader(connectionString, scriptFiles)),
+            ["Oracle"] = (connectionString, scriptFiles) => Provision(() => new OracleDbInstance(connectionString, scriptFiles), () => new OracleDbSchemaLoader(connectionString, scriptFiles)),
+            ["Db2"] = (connectionString, scriptFiles) => Provision(() => new Db2DbInstance(connectionString, scriptFiles), () => new Db2DbSchemaLoader(connectionString, scriptFiles)),
+            ["Firebird"] = (connectionString, scriptFiles) => Provision(() => new FirebirdDbInstance(connectionString, scriptFiles), () => new FirebirdDbSchemaLoader(connectionString, scriptFiles)),
         };
 
     /// <summary>Registers every dialect shipped with the API. Safe to call more than once.</summary>
@@ -52,11 +52,11 @@ public static class DialectModules
         };
 
     // An in-memory SQLite database gets a generated name per normalization. Normalize once so the seed and the loader share it.
-    private static DbSchemaLoader ProvisionSqlite(string connectionString, string[] scriptFiles, string dbVersion)
+    private static DbSchemaLoader ProvisionSqlite(string connectionString, string[] scriptFiles)
     {
         var normalized = SqliteDbInstance.NormalizeConnectionString(connectionString);
         return Provision(
-            () => new SqliteSeedDbInstance(normalized, scriptFiles, dbVersion),
+            () => new SqliteSeedDbInstance(normalized, scriptFiles),
             () => new SqliteDbSchemaLoader(normalized, scriptFiles));
     }
 
@@ -78,8 +78,8 @@ public static class DialectModules
 
 // Sqlite seed scripts attach in-memory schemas themselves. The loader used to strip those ATTACH statements before seeding,
 // because the seeding connection already has the schemas attached.
-internal sealed class SqliteSeedDbInstance(string connectionString, string[] scriptFiles, string dbVersion)
-    : SqliteDbInstance(connectionString, scriptFiles, dbVersion)
+internal sealed class SqliteSeedDbInstance(string connectionString, string[] scriptFiles)
+    : SqliteDbInstance(connectionString, scriptFiles)
 {
     protected override string PrepareInitializationScript(string script)
         => MemoryDatabaseAttachment.Replace(script, string.Empty);

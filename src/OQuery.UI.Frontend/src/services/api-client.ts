@@ -7,23 +7,9 @@ const DESKTOP_TOKEN_HEADER = "X-OQuery-Desktop-Token";
 // Shared transport for all services. Services own the URL, validation and caching;
 // this module only performs the request and maps HTTP failures to readable errors.
 // The section is identified by the server-issued cookie, which the browser sends with same-origin requests.
-// The page path (no query string) is sent so the server can attribute each API call to the frontend page.
-export const ANALYTICS_CONSENT_KEY = "oquery.analytics.consent";
-
-export function readAnalyticsConsent(): "granted" | null {
-  try {
-    return window.localStorage.getItem(ANALYTICS_CONSENT_KEY) === "granted" ? "granted" : null;
-  } catch {
-    return null;
-  }
-}
-
 async function send(url: string, options?: RequestInit): Promise<Response> {
   const headers = new Headers(options?.headers);
-  headers.set("X-Client-Page", window.location.pathname);
   if (desktopApiToken) headers.set(DESKTOP_TOKEN_HEADER, desktopApiToken);
-  if (readAnalyticsConsent() === "granted") headers.set("X-Analytics-Consent", "granted");
-  else headers.delete("X-Analytics-Consent");
   let response: Response;
   try {
     response = await fetch(url, { ...options, headers });

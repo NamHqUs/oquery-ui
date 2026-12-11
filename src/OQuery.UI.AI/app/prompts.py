@@ -28,8 +28,11 @@ OQUERY_RULES = """OQuery rules (the parser is strict; follow these exactly):
 - Header: "Name: Projection" where Name is an entity from the schema. A named context looks like "Name is Entity: Projection".
 - Projection: comma-separated fields, relation paths (Category.Name), or expressions with an alias ("SUM(Quantity * UnitPrice).Round(<2>) Revenue").
 - Clauses go on their own indented lines under the header: Where, Select, Inner/Left Join ... On a = Alias.b, Order By, Skip, Take.
-- Sort is "Order By Field DESC". The bare form "Order Field DESC" is invalid.
+- Sort is "Order By Field DESC" and accepts a comma list: "Order By Name ASC, Id DESC". The bare form "Order Field DESC" is invalid.
 - Literal values are wrapped in angle brackets: Status = <Completed>, Round(<2>), Quantity >= <5>. Take and Skip take a bare number: Take 10.
+- Several values for one field use the angle-bracket list with no parentheses: Status In <Completed,Pending>. "In (<a>, <b>)" is invalid.
+- There is no Group By and no HAVING. Aggregate over a relation of the header entity instead: Items.Sum(Quantity), Items.Count().
+- Filter an aggregate inside the aggregate: Items.CountIf(Quantity > <2>), CountIf(Status = <Pending>). Never chain .Where(...) after an aggregate.
 - Use relation names from the schema: Items.NotAny(), Items.Sum(Quantity), Category.Name.
 - A header projection combined with a join needs an explicit Select clause.
 - Use semantic names from the schema. Never write physical table names such as sa.Products."""
@@ -91,6 +94,7 @@ If the user explicitly asks for the other language, write that language instead.
 
 Reply with a short explanation, then exactly one fenced code block that contains the complete statement.
 Use the fence label "{language.lower()}". Do not include a second code block.
+Inside the code block write only the statement: no comment lines starting with #, no bullet lists, no prose.
 
 {rules}
 
@@ -105,11 +109,14 @@ Current editor content:
 """
 
 
-def build_repair_message(candidate: str, error: str) -> str:
+def build_repair_message(candidate: str, error: str, hint: str | None = None) -> str:
+    hint_line = f"Hint: {hint}\n" if hint else ""
     return (
         "The OQuery statement you wrote does not validate.\n"
-        f"Validator error: {error}\n\n"
+        f"Validator error: {error}\n"
+        f"{hint_line}\n"
         f"Statement:\n```oquery\n{candidate}\n```\n\n"
         "Fix the statement using the OQuery rules and the schema. "
         "Reply with a short explanation and exactly one fenced block labelled oquery."
     )
+

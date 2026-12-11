@@ -7,7 +7,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from app.graph import Assistant
 from app.main import create_app
-from app.oquery_tools import Example, ExampleStore, extract_oquery, narrow_entities, retrieve_examples
+from app.oquery_tools import Example, ExampleStore, extract_oquery, name_hint, narrow_entities, retrieve_examples
 from app.prompts import SampleTable, SchemaEntity, build_system_prompt
 from app.settings import Settings, load_settings
 
@@ -96,6 +96,18 @@ def test_openai_provider_requires_api_key():
 def test_extract_oquery_reads_labelled_block_only():
     assert extract_oquery("Here:\n```oquery\nProducts: Id\n```") == "Products: Id"
     assert extract_oquery("```sql\nSELECT 1\n```") is None
+
+
+def test_extract_oquery_drops_comment_lines():
+    reply = "```oquery\n# Question: list products\nProducts: Id,\n  # inner note\n  Name\n```"
+    assert extract_oquery(reply) == "Products: Id,\n  Name"
+
+
+def test_name_hint_lists_valid_names_and_closest_match():
+    entities = [("Products", ["Id", "Name", "UnitPrice"], ["Category"])]
+    hint = name_hint("Field [UnitPrice2] was not found in entity [Products].", entities)
+    assert "Closest match to [UnitPrice2]: [UnitPrice]" in hint
+    assert name_hint("Entity [Foo] was not found.", entities) is None
 
 
 def test_narrowing_keeps_matched_entity_and_its_neighbour():

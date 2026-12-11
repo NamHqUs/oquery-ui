@@ -1,17 +1,31 @@
-using Microsoft.Extensions.Configuration;
+using OQuery.UI.Hosting;
 
 namespace OQuery.UI.Application;
 
-/// <summary>Reads the named ConnectionStrings entries. Callers may expose names and database names, but never the connection string.</summary>
+/// <summary>
+/// Connections offered in the Studio, built from <c>OQuery:Seeds:DataSets</c>. Each item is one database,
+/// so the list reflects the databases the app provisions. Callers may expose names and database names, but never the connection string.
+/// </summary>
 public static class ConnectionProfiles
 {
     private static readonly string[] DatabaseKeys = ["database", "initial catalog", "dbname", "filename", "data source"];
 
-    public static IReadOnlyList<string> Names(IConfiguration configuration)
-        => configuration.GetSection("ConnectionStrings").GetChildren().Select(section => section.Key).ToArray();
+    public sealed record ConnectionProfile(string Name, string Dbms, string ConnectionString);
 
-    public static string? ConnectionString(IConfiguration configuration, string name)
-        => string.IsNullOrWhiteSpace(name) ? null : configuration.GetConnectionString(name.Trim());
+    /// <summary>Profile name is "{Dbms}-{database}", for example "SqlServer-AdventureWorks". Duplicate names keep the first item.</summary>
+    public static IReadOnlyList<ConnectionProfile> FromDataSets(IEnumerable<OQueryOptions.DataSetOptions> dataSets)
+        => dataSets
+            .Where(dataSet => !string.IsNullOrWhiteSpace(dataSet.Dbms) && !string.IsNullOrWhiteSpace(dataSet.ConnectionString))
+            .Select(dataSet =>
+            {
+                var dbms = dataSet.Dbms!.Trim();
+                var database = DatabaseName(dataSet.ConnectionString!);
+                var name = $"{dbms}-{(string.IsNullOrEmpty(database) ? dataSet.Name : database)}";
+                return new ConnectionProfile(name, dbms, dataSet.ConnectionString!);
+            })
+            .GroupBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToArray();
 
     /// <summary>Returns the database name from a key=value connection string, without any directory part. Empty when none is found.</summary>
     public static string DatabaseName(string connectionString)

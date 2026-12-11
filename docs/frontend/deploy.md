@@ -37,7 +37,6 @@ In the static site's **Redirects/Rewrites** settings, add these rules, in this o
 | `/result-grid/*` | `https://oquery-ui-1.onrender.com/result-grid/*` | Rewrite |
 | `/query-request` | `https://oquery-ui-1.onrender.com/query-request` | Rewrite |
 | `/query-request/*` | `https://oquery-ui-1.onrender.com/query-request/*` | Rewrite |
-| `/analytics/*` | `https://oquery-ui-1.onrender.com/analytics/*` | Rewrite |
 | `/*` | `/index.html` | Rewrite |
 
 Notes:
@@ -45,19 +44,15 @@ Notes:
 - Keep the `/*` catch-all last.
 - Rules are applied on save, usually within a minute, with no rebuild.
 
-### Analytics (API service `oquery-ui-1`)
+### Removed analytics
 
-Set these environment variables on the API service. Without `ConnectionStrings__Analytics`, usage counts are not saved and the admin endpoints return 503.
-
-| Variable | Purpose |
-|---|---|
-| `ConnectionStrings__Analytics` | Neon Postgres connection string. The table is created on first use. |
-| `ADMIN_TOKEN` | Shared secret for `/admin`. If unset, the admin endpoints return 404. |
-
-The API counts each routed request per day, section, and route template, and flushes the counts to the database every 60 seconds. The browser receives only the `oquery_uid` cookie, which lasts 400 days.
-
-The admin page is at `/admin`. Enter `ADMIN_TOKEN` there. The token is kept in `sessionStorage` for that tab only.
-
+The application no longer supports usage analytics or the `/admin` dashboard.
+Remove legacy `/analytics/*` rewrite rules and the `ConnectionStrings__Analytics`,
+`OQuery__Analytics__ConnectionString`, `OQuery__Analytics__FlushIntervalSeconds`,
+and `ADMIN_TOKEN` environment variables from existing deployments. They are no
+longer used. The essential `oquery_uid` cookie remains for saved-data separation;
+there is no analytics consent prompt. Existing analytics tables are not deleted
+by the application; any database cleanup is a separate operator action.
 
 The repo has no `public/_redirects` file. The Render dashboard rules are the only source of routing.
 

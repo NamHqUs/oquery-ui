@@ -71,7 +71,7 @@ flowchart TB
 | `src/OQuery.UI.Frontend` | TypeScript / React / Vite | UI. Builds to `dist/`. Has `api-client.ts`, which sends the desktop token. |
 | `src/OQuery.UI.Api` | C# (ASP.NET Core) | Host. `Program.cs` wires the token middleware and the UI. Also the sidecar source. |
 | `src/OQuery.UI` | C# library | Controllers, services, `UseOQueryUI` (serves the embedded UI), `UseOQueryApiToken` (desktop auth). |
-| `src/OQuery.UI.Abstracts`, `Storage.Files`, `Storage.Postgres` | C# | Repositories and storage. |
+| `src/OQuery.UI.Abstracts`, `Storage.Files` | C# | Repositories and storage. |
 | `src/OQuery.UI.Desktop` | Rust (Tauri) + PowerShell | Desktop shell, loading page, sidecar build script. |
 | `oquery/src/*` (sibling repo folder) | C# | Query engine and SQL dialects, referenced by the API. |
 
@@ -79,7 +79,6 @@ flowchart TB
 
 ```
 OQuery.UI.Api ──► OQuery.UI
-              ├──► OQuery.UI.Storage.Postgres
               ├──► OQuery.UI.SetupTests
               └──► oquery/src: Sqlite, Postgres, SqlServer, MySql, Oracle, Db2, Firebird, SapHana, CockroachDb
 
@@ -169,6 +168,10 @@ Notes:
 | `VITE_BACKEND_API_URL` | You (optional) | Frontend | Web fallback API base when no runtime config is injected. |
 | `VITE_AI_ASSISTANT_URL` | You (optional) | Frontend | AI assistant URL. Default `http://127.0.0.1:8000`. |
 | `VITE_DATA_SOURCE_URL` | You (optional) | Frontend | External data source. Not an OQuery API call. |
+| `OQUERY_DESKTOP_API_URL` | You (optional) | UI-only build | API base address. Default `http://localhost:21210`. |
+| `OQUERY_DESKTOP_DEV_URL` | You (optional) | Full build | Opens this URL instead of starting the sidecar. |
+| `OQUERY_CONFIG_DIR` | Shell (automatic) | API host | Folder that holds the sidecar's `appsettings.json`. |
+| `Cors__AllowedOrigins__0` | You (optional) | API host | Allowed origin for the UI-only build, such as `http://tauri.localhost`. |
 
 Never commit secrets. Put connection strings in user secrets or environment variables.
 
@@ -235,18 +238,23 @@ cd src\OQuery.UI.Desktop\src-tauri
 
 Use `cargo check` for quick validation, or run `npm run build` for the full installer build.
 
-### 6.3 Full desktop build
+### 6.3 Desktop builds: two variants
 
-```powershell
-cd src\OQuery.UI.Desktop
-npm run build          # build:api, then tauri build
-```
+Choose the variant at build time:
 
-Outputs (under `src-tauri/target/release/`):
-- `oquery-desktop.exe`: the shell.
-- `bundle/`: MSI or NSIS installers. The sidecar is placed next to the app executable.
+| Variant | Command | What it contains | Output folder (`src-tauri/target/variants/...`) |
+|---|---|---|---|
+| **Full** (`embed-api`) | `npm run build:full` | Tauri shell + API sidecar with embedded UI + `appsettings.json` resource | `full/` |
+| **UI-only** | `npm run build:ui` | Tauri shell + embedded frontend. Calls an API at `OQUERY_DESKTOP_API_URL` | `ui/` |
 
-Installer packaging is not complete yet. See the known gaps below.
+`npm run build` is the same as `build:full`.
+
+For a quick test executable without installers, add `--no-bundle` to the Tauri command. Copy the outputs into a folder per variant, because both builds write `src-tauri/target/release/OQuery.exe`:
+- Full: `OQuery.exe`, `oquery-api.exe`, and `resources/appsettings.json` from `src-tauri/target/release/`.
+- UI-only: `OQuery.exe` from `src-tauri/target/release/`.
+
+The UI-only build must be able to reach the API. The backend allows the Tauri webview origin only when `Cors:AllowedOrigins` is set (section 7.5).
+
 
 ### 6.4 Frontend only
 
@@ -278,11 +286,14 @@ start http://127.0.0.1:4173
 
 Use `OQUERY_API_PROXY_TARGET` only if the API runs somewhere else.
 
-### 7.2 Desktop window, development (planned)
+### 7.2 Desktop window with the Vite dev server
 
-The shell does not yet support a dev URL. The planned switch is an environment variable (for example `OQUERY_DESKTOP_DEV_URL`) that makes the shell skip the sidecar and open a given URL. With it, the window can show the Vite dev server while the API runs with `dotnet run`.
+Set `OQUERY_DESKTOP_DEV_URL` to a running frontend (for example `http://127.0.0.1:4173`) and the full build opens that URL instead of starting the sidecar. Run the API with `dotnet run --launch-profile Local` as in 7.1.
 
-Until that exists, test the desktop window with a packaged sidecar (7.3).
+```powershell
+$env:OQUERY_DESKTOP_DEV_URL = "http://127.0.0.1:4173"
+src-tauri\target\variants\full\OQuery.exe
+```
 
 ### 7.3 Desktop app, packaged sidecar
 
@@ -326,6 +337,26 @@ sequenceDiagram
 On failure the loading page shows the error. Details are in `oquery-api.log` in the temp folder, which is `%TEMP%` on Windows.
 
 ---
+
+### 7.5 UI-only build against a remote API
+
+The UI-only executable calls the API from the Tauri origin, so the backend must allow it. Enable CORS on the backend with the origins you need. Windows uses `http://tauri.localhost`, and macOS and Linux use `tauri://localhost`:
+
+```powershell
+$env:Cors__AllowedOrigins__0 = "http://tauri.localhost"
+$env:Cors__AllowedOrigins__1 = "tauri://localhost"
+$env:ASPNETCORE_URLS = "http://localhost:21211"
+dotnet run --no-launch-profile
+```
+
+Then point the UI-only app at that backend:
+
+```powershell
+$env:OQUERY_DESKTOP_API_URL = "http://localhost:21211"
+src-tauri\target\variants\ui\OQuery.exe
+```
+
+Without `OQUERY_DESKTOP_API_URL` the app uses `http://localhost:21210`. Only backends started with the allowed origins accept its requests. Any backend started without them returns 405 to the browser's preflight request.
 
 ## 8. Test
 
@@ -401,14 +432,13 @@ cargo check
 
 | Gap | Impact | Plan |
 |---|---|---|
-| Sidecar needs `appsettings.json` beside the executable (`optional: false`) | Installed and `tauri dev` builds fail at startup | Decide: embed config, ship as a resource, or set the content root |
-| No dev-URL switch in the shell | Cannot open the Vite UI in the desktop window | Add `OQUERY_DESKTOP_DEV_URL` handling in `main.rs` |
-| Sidecar logs go to `%TEMP%\oquery-api.log` | Hard to diagnose on user machines | Move to the app log directory |
+| Sidecar logs go to `oquery-api.log` in the app log folder | Users must find the folder to diagnose | Show the log path in the error page |
 | AI assistant (FastAPI) not started by the shell | AI features unavailable in the desktop app | Start it from the shell, or document it as separate |
 | Port reservation has a small race | Rare startup failure | Retry with another port on bind failure |
 | Installers not validated end to end | Release readiness unknown | Test MSI and NSIS on a clean machine |
 | macOS and Linux untested | Cross-platform claim unverified | Build and test each target on its own OS |
 | Full frontend test suite has pre-existing failures | CI noise | Triage separately |
+| Cross-origin cookies in the UI-only build | The section cookie may not be sent to a remote API | Verify on a running backend, then decide on SameSite settings |
 
 ---
 

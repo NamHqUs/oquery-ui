@@ -1,5 +1,8 @@
+using Microsoft.Extensions.Options;
 using OQuery.UI.Abstracts.Services;
 using OQuery.UI.Abstracts.Dto;
+using OQuery.UI.Application;
+using OQuery.UI.Hosting;
 using System.Data.Common;
 
 namespace OQuery.UI.Application.Controllers;
@@ -10,27 +13,19 @@ public sealed class DatabaseController(
     IDatabaseService databaseService,
     IDbConnectionService connectionService,
     IProjectDatabaseSchemaLoader projectDatabaseSchemaLoader,
-    IConfiguration configuration,
+    IOptions<OQueryOptions> options,
     ILogger<DatabaseController> logger) : ControllerBase
 {
     [HttpGet("connections")]
     public ActionResult<DatabaseConnectionOptionsDto> GetConnections()
         => Ok(connectionService.GetConnectionOptions());
 
-    /// <summary>Lists the configured ConnectionStrings entries with their matched provider and database name. Connection strings are never returned.</summary>
+    /// <summary>Lists the connections of the configured data sets with their DBMS and database name. Connection strings are never returned.</summary>
     [HttpGet("connection-profiles")]
     public ActionResult<IReadOnlyList<ConnectionProfileDto>> GetConnectionProfiles()
-    {
-        var providers = connectionService.GetConnectionOptions().Providers;
-        return Ok(ConnectionProfiles.Names(configuration)
-            .Select(name =>
-            {
-                var connectionString = ConnectionProfiles.ConnectionString(configuration, name) ?? string.Empty;
-                var provider = providers.FirstOrDefault(item => string.Equals(item, name, StringComparison.OrdinalIgnoreCase));
-                return new ConnectionProfileDto(name, provider, ConnectionProfiles.DatabaseName(connectionString));
-            })
+        => Ok(ConnectionProfiles.FromDataSets(options.Value.Seeds.DataSets ?? [])
+            .Select(profile => new ConnectionProfileDto(profile.Name, profile.Dbms, ConnectionProfiles.DatabaseName(profile.ConnectionString)))
             .ToArray());
-    }
 
     [HttpGet("connections/provider")]
     public ActionResult<string?> GetDbProvider()

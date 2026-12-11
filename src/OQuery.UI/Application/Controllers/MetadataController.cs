@@ -1,5 +1,8 @@
+using Microsoft.Extensions.Options;
 using OQuery.UI.Abstracts.Dto;
 using OQuery.UI.Abstracts.Services;
+using OQuery.UI.Application;
+using OQuery.UI.Hosting;
 
 namespace OQuery.UI.Application.Controllers;
 
@@ -7,7 +10,7 @@ namespace OQuery.UI.Application.Controllers;
 [Route("metadata/projects")]
 public sealed class MetadataController(
     IProjectService projectService,
-    IConfiguration configuration,
+    IOptions<OQueryOptions> options,
     ILogger<MetadataController> logger) : ControllerBase
 {
     [HttpGet]
@@ -29,9 +32,10 @@ public sealed class MetadataController(
         {
             if (!string.IsNullOrWhiteSpace(request.ConnectionProfile))
             {
-                var profileConnectionString = ConnectionProfiles.ConnectionString(configuration, request.ConnectionProfile)
+                var profile = ConnectionProfiles.FromDataSets(options.Value.Seeds.DataSets ?? [])
+                    .FirstOrDefault(item => string.Equals(item.Name, request.ConnectionProfile.Trim(), StringComparison.OrdinalIgnoreCase))
                     ?? throw new InvalidOperationException($"Connection profile '{request.ConnectionProfile}' is not configured.");
-                request = request with { ConnectionString = profileConnectionString };
+                request = request with { Provider = profile.Dbms, ConnectionString = profile.ConnectionString };
             }
 
             var created = projectService.CreateFromDatabase(request);

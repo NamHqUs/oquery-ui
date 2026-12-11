@@ -63,11 +63,6 @@ export const apiUrls = {
     deletePreview: `${backendApiUrl}/result-grid/delete/preview`,
     delete: `${backendApiUrl}/result-grid/rows`,
   },
-  analytics: {
-    adminSummary: `${backendApiUrl}/analytics/admin/summary`,
-    adminUrls: `${backendApiUrl}/analytics/admin/urls`,
-    adminPages: `${backendApiUrl}/analytics/admin/pages`,
-  },
   queryRequests: {
     list: `${backendApiUrl}/query-request`,
     create: `${backendApiUrl}/query-request`,

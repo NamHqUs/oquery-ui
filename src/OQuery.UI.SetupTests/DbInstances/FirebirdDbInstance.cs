@@ -4,8 +4,8 @@ using OQuery.Database.Scripts;
 
 namespace OQuery.UnitTest.Setup.DbInstances;
 
-public sealed class FirebirdDbInstance(string connectionString, string[] scriptFiles, string dbVersion)
-    : DbInstance("Firebird", connectionString, scriptFiles, dbVersion, new FirebirdScriptSql())
+public sealed class FirebirdDbInstance(string connectionString, string[] scriptFiles)
+    : DbInstance("Firebird", connectionString, scriptFiles)
 {
     protected override void EnsureDatabaseExists()
     {

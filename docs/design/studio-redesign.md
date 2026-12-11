@@ -26,7 +26,7 @@ Every feature declares the **scope it needs**. The shell asks only for that scop
 | **Data** | Project | Connection, schemas, tables, columns, preview, "mapped in N domains" |
 | **Functions** | Workspace | Custom function library, dialect templates, test, usage |
 | **Docs** | none | OQuery syntax and guides |
-| Settings (bottom) | Workspace / Project | Security policies, query limits, audit log, admin analytics |
+| Settings (bottom) | Workspace / Project | Security policies, query limits, audit log |
 
 Rules:
 
@@ -104,7 +104,6 @@ the forced selection gate.
 | Database explorer / Data sources | **Data** (project scope) |
 | Custom functions | **Functions** (workspace scope) |
 | Security | **Settings › Security** (policies, limits, audit) |
-| Admin analytics | **Settings › Admin** (admins only) |
 
 ## 6. Implementation notes (for later)
 

@@ -2,7 +2,6 @@ using Microsoft.Extensions.Options;
 using OQuery.QueryDefinitions.Parsers;
 using OQuery.UI.Abstracts.Application;
 using OQuery.UI.Services;
-using OQuery.UI.Application.Analytics;
 using OQuery.UI.Application.Middlewares;
 using OQuery.UI.Storage.Files;
 using OQuery.UI.Storage.Files.FileStorage;
@@ -22,16 +21,16 @@ public static class OQueryServiceCollectionExtensions
 
         services.AddOptions<OQueryOptions>()
             .BindConfiguration(OQueryOptions.ConfigurationSection)
-            .Configure<IConfiguration>((options, configuration) =>
-                options.Analytics.ConnectionString ??= configuration.GetConnectionString("Analytics"))
             .Configure(options => configure?.Invoke(options))
             .Validate(options => !string.IsNullOrWhiteSpace(options.Repositories.Files.UserData),
                 "OQuery:Repositories:Files:UserData is required.")
             .Validate(options => options.Seeds.DataSets is not null,
                 "OQuery:Seeds:DataSets is required.")
             .Validate(options => (options.Seeds.DataSets ?? []).All(dataSet =>
-                    !string.IsNullOrWhiteSpace(dataSet.Name) && !string.IsNullOrWhiteSpace(dataSet.ConnectionString)),
-                "Each OQuery:Seeds:DataSets item requires Name and ConnectionString.")
+                    !string.IsNullOrWhiteSpace(dataSet.Name)
+                    && !string.IsNullOrWhiteSpace(dataSet.Dbms)
+                    && !string.IsNullOrWhiteSpace(dataSet.ConnectionString)),
+                "Each OQuery:Seeds:DataSets item requires Name, Dbms and ConnectionString.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Security.EncryptionKey),
                 "OQuery:Security:EncryptionKey is required to encrypt project connection strings.")
             .ValidateOnStart();
@@ -42,11 +41,8 @@ public static class OQueryServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddSingleton<IUserSectionManager, UserSectionManager>();
 
-        // Analytics is optional. Its services are always registered, but nothing is written unless Analytics.IsEnabled.
-        // The host registers the IAnalyticsRepository implementation (for example PostgresAnalyticsRepository).
-        services.AddSingleton<RequestUsageCollector>();
-        services.AddSingleton<RequestUsageMiddleware>();
-        //services.AddHostedService<AnalyticsUsageFlushService>();
+        // Seeding runs once at startup when Seeds:Enabled is true; no request path provisions a database.
+        services.AddHostedService<DatabaseSeedHostedService>();
 
         services.AddOptions<MvcOptions>()
             .Configure<IOptions<OQueryOptions>>((mvc, options) =>

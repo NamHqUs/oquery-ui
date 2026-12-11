@@ -57,6 +57,17 @@ fn main() {
                 .title("OQuery")
                 .inner_size(1400.0, 900.0);
 
+            #[cfg(windows)]
+            let window = window
+                .initialization_script("window.__OQUERY_DESKTOP_TITLEBAR__ = true;")
+                .on_page_load(|window, payload| {
+                    if payload.event() == tauri::webview::PageLoadEvent::Started {
+                        if let Err(error) = window.set_decorations(true) {
+                            eprintln!("Could not restore the window decorations: {error}");
+                        }
+                    }
+                });
+
             // UI-only build: the page is served by Tauri, so there is no server to inject the API address.
             #[cfg(not(feature = "embed-api"))]
             let window = window.initialization_script(&format!(
@@ -93,6 +104,11 @@ fn api_base_url() -> String {
 fn start_api(app: &AppHandle) {
     match launch_api(app) {
         Ok(url) => {
+            #[cfg(windows)]
+            if let Err(error) = allow_titlebar_controls(app, &url) {
+                show_error(app, &format!("Could not configure desktop window controls: {error}"));
+                return;
+            }
             if let Some(window) = app.get_webview_window("main") {
                 if let Err(error) = window.navigate(url) {
                     show_error(app, &format!("Could not open OQuery: {error}"));
@@ -104,6 +120,23 @@ fn start_api(app: &AppHandle) {
             show_error(app, &message);
         }
     }
+}
+
+#[cfg(all(windows, feature = "embed-api"))]
+fn allow_titlebar_controls(app: &AppHandle, url: &Url) -> tauri::Result<()> {
+    let capability = tauri::ipc::CapabilityBuilder::new("desktop-titlebar-remote")
+        .local(false)
+        .window("main")
+        .remote(format!("{}/*", url.origin().ascii_serialization()))
+        .permission("core:window:allow-is-maximized")
+        .permission("core:window:allow-is-minimized")
+        .permission("core:window:allow-set-decorations")
+        .permission("core:window:allow-minimize")
+        .permission("core:window:allow-unmaximize")
+        .permission("core:window:allow-close")
+        .permission("core:window:allow-start-dragging")
+        .permission("core:window:allow-internal-toggle-maximize");
+    app.add_capability(capability)
 }
 
 /// The UI-only build has no sidecar to start.

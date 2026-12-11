@@ -24,6 +24,28 @@ The API already serves the React build at `/oquery` (`UseOQueryUI`) and injects 
 
 The earlier plan (Tauri serves `dist/` and injects `apiBasePath` from Rust) is replaced by this design because the API already provides both.
 
+## Windows title bar
+
+When the main window is maximized, the existing application header replaces the native title bar.
+It retains the main menu and connection button and adds minimize, restore, and close controls plus
+a draggable area. Restoring the window brings back the native frame. The loading page and browser
+deployment keep their existing appearance. Custom controls do not provide the native Windows Snap
+Layouts menu.
+
+The shell restores native decorations when a page starts loading, so a failed load does not leave
+the loading page without window controls. The UI-only build uses the local window capability. For
+the sidecar build, the shell grants only the required window commands to the main window at the
+sidecar's exact origin; it grants no filesystem or process permissions. The same restriction applies
+to the explicitly configured development URL.
+
+### Testing feedback
+
+- Frontend production build and the focused title-bar and main-menu tests passed.
+- Both UI-only and sidecar Rust configurations passed `cargo check`.
+- On Windows, the UI-only app was manually checked for maximize, menu navigation, minimize,
+  restore, and close.
+- The sidecar build's remote-origin window controls have not yet been manually exercised.
+
 ## Startup sequence
 
 1. Shell binds `127.0.0.1:0`, reads the assigned port, and releases it.

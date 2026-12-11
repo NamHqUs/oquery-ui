@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
-using OQuery.UI.Application.Analytics;
 using System.Text.Json;
 
 namespace OQuery.UI.Hosting;
@@ -13,17 +12,12 @@ public static class OQueryApplicationBuilderExtensions
     private const string EmbeddedManifestName = "Microsoft.Extensions.FileProviders.Embedded.Manifest.xml";
     private const string BaseHrefPlaceholder = "<head>";
 
-    /// <summary>Adds the OQuery API pipeline: exception handling and request analytics, then maps the controllers.</summary>
+    /// <summary>Adds exception handling and maps the OQuery API controllers.</summary>
     public static WebApplication UseOQuery(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        var oqueryOptions = app.Services.GetRequiredService<IOptions<OQueryOptions>>().Value;
-
         app.UseExceptionHandler();
-
-        if (oqueryOptions.Analytics.IsEnabled)
-            app.UseMiddleware<RequestUsageMiddleware>();
 
         app.MapControllers();
         return app;

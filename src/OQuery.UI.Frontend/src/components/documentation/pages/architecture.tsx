@@ -41,7 +41,6 @@ export default function ArchitecturePage() {
           <tr><td><code>src/OQuery.UI</code></td><td>Services for projects, domains, the dynamic query endpoint, and the result grid.</td></tr>
           <tr><td><code>src/OQuery.UI.Abstracts</code></td><td>Request and response contracts shared by the API and the services.</td></tr>
           <tr><td><code>src/OQuery.UI.Storage.Files</code></td><td>File repository for projects, queries, custom functions, and domains.</td></tr>
-          <tr><td><code>src/OQuery.UI.Storage.Postgres</code></td><td>Optional repository for analytics tables.</td></tr>
           <tr><td><code>src/OQuery.UI.AI</code></td><td>The AI assistant's backend.</td></tr>
           <tr><td><code>oquery/src/OQuery.Abstracts</code></td><td>Input and output contracts of the engine (QueryStatement, QueryDto, results).</td></tr>
           <tr><td><code>oquery/src/OQuery.Core</code></td><td>The engine: parsing, compilation, the SQL IR, and rendering.</td></tr>

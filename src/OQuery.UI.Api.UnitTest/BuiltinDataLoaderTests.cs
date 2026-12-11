@@ -76,20 +76,18 @@ internal sealed class BuiltinDataLoaderTests
     }
 
     [Test]
-    public void DataSetNamesForSelectsOnlyDataSetsThatTargetTheConnection()
+    public void AllDataSetNamesReturnsEachFolderOnce()
     {
         var seeds = new OQueryOptions.SeedOptions
         {
             DataSets =
             [
-                new() { Name = "unit-test", ConnectionString = "Server=db;Database=DynamicSqlTest" },
-                new() { Name = "unit-test", ConnectionString = "Data Source=:memory:" },
-                new() { Name = "adventure", ConnectionString = "Server=db;Database=AdventureWorks2022" },
+                new() { Name = "unit-test", Dbms = "SqlServer", ConnectionString = "Server=db;Database=OQuery" },
+                new() { Name = "unit-test", Dbms = "Sqlite", ConnectionString = "Data Source=:memory:" },
+                new() { Name = "adventure", Dbms = "SqlServer", ConnectionString = "Server=db;Database=AdventureWorks2022" },
             ],
         };
 
-        Assert.That(seeds.DataSetNamesFor("Server=db;Database=AdventureWorks2022"), Is.EqualTo(new[] { "adventure" }));
-        Assert.That(seeds.DataSetNamesFor("Data Source=:memory:;Cache=Shared"), Is.EqualTo(new[] { "unit-test" }));
         Assert.That(seeds.AllDataSetNames(), Is.EqualTo(new[] { "unit-test", "adventure" }));
     }
 
