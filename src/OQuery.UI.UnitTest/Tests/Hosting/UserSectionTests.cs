@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
 using OQuery.UI.Application.Middlewares;
+using OQuery.UI.Hosting;
 
 namespace OQuery.UnitTest.Tests.Hosting;
 
@@ -45,9 +47,19 @@ public class UserSectionTests
         Assert.That(context.Response.Headers["Set-Cookie"].ToString(), Does.StartWith($"{UserSectionManager.CookieName}={sectionId}"));
     }
 
-    private static UserSectionManager CreateManager(HttpContext context)
+    [Test]
+    public void UserSection_DoesNotRequireHttpContext_WhenMultiTenancyIsDisabled()
+    {
+        var manager = new UserSectionManager(
+            new HttpContextAccessor(),
+            Options.Create(new OQueryOptions { MultiTenancy = false }));
+
+        Assert.That(manager.GetSectionId(), Is.Empty);
+    }
+
+    private static UserSectionManager CreateManager(HttpContext context, bool multiTenancy = true)
     {
         var accessor = new HttpContextAccessor { HttpContext = context };
-        return new UserSectionManager(accessor);
+        return new UserSectionManager(accessor, Options.Create(new OQueryOptions { MultiTenancy = multiTenancy }));
     }
 }

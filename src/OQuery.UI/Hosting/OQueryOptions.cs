@@ -8,6 +8,9 @@ public sealed class OQueryOptions
 {
     public const string ConfigurationSection = "OQuery";
 
+    /// <summary>When enabled, user data is isolated by a section ID under the UserData folder.</summary>
+    public bool MultiTenancy { get; set; } = true;
+
     public RepositoryOptions Repositories { get; set; } = new();
     public ApiOptions Api { get; set; } = new();
 
@@ -34,7 +37,7 @@ public sealed class OQueryOptions
 
     public sealed class FileRepositoryOptions
     {
-        /// <summary>Folder that stores each user section's domains, queries and function definitions. Relative paths resolve against the current directory.</summary>
+        /// <summary>Folder that stores user data. Relative paths resolve against the current directory.</summary>
         public string? UserData { get; set; }
     }
 

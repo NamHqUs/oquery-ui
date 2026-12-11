@@ -1,12 +1,17 @@
 using OQuery.UI.Abstracts.Application;
+using OQuery.UI.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace OQuery.UI.Application.Middlewares;
 
 /// <summary>
-/// Resolves the section ID for the current request from the first-party <c>oquery_uid</c> cookie. When the cookie is
-/// missing or not a GUID, a new ID is created and set as a long-lived cookie. An existing valid ID is never replaced.
+/// When multi-tenancy is enabled, resolves the section ID from the first-party <c>oquery_uid</c> cookie. When the
+/// cookie is missing or not a GUID, a new ID is created and set as a long-lived cookie. An existing valid ID is
+/// never replaced.
 /// </summary>
-public sealed class UserSectionManager(IHttpContextAccessor httpContextAccessor) : IUserSectionManager
+public sealed class UserSectionManager(
+    IHttpContextAccessor httpContextAccessor,
+    IOptions<OQueryOptions> options) : IUserSectionManager
 {
     public const string CookieName = "oquery_uid";
     private static readonly TimeSpan CookieLifetime = TimeSpan.FromDays(400);
@@ -14,6 +19,9 @@ public sealed class UserSectionManager(IHttpContextAccessor httpContextAccessor)
 
     public string GetSectionId()
     {
+        if (!options.Value.MultiTenancy)
+            return string.Empty;
+
         var context = httpContextAccessor.HttpContext
             ?? throw new InvalidOperationException("The user section can only be resolved inside an HTTP request.");
 

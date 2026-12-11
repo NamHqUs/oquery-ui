@@ -39,6 +39,17 @@ internal sealed class FileRepositoryProviderTests
     }
 
     [Test]
+    public void ProjectIsStoredDirectlyUnderUserDataWhenMultiTenancyIsDisabled()
+    {
+        var provider = new FileRepositoryProvider(new FilePathResolver(_root, multiTenancy: false), []);
+        provider.Projects.Save(string.Empty, new ProjectFileDto("p1", "Sales", "Desc", "Profile-A"));
+
+        var path = Path.Combine(_root, "projects", "p1", "project.json");
+        Assert.That(File.Exists(path), Is.True);
+        Assert.That(provider.Projects.Get(string.Empty, "p1")?.DbConnectionProfile, Is.EqualTo("Profile-A"));
+    }
+
+    [Test]
     public void ProjectNamesMustBeUniqueWithinSection()
     {
         _provider.Projects.Save(Section, new ProjectFileDto("p1", "Sales", "", ""));

@@ -76,7 +76,7 @@ public static class OQueryServiceCollectionExtensions
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(path => path!));
         return new FileRepositoryProvider(
-            new FilePathResolver(options.Repositories.Files.UserData!),
+            new FilePathResolver(options.Repositories.Files.UserData!, options.MultiTenancy),
             seeds.Queries);
     }
 }

@@ -4,6 +4,7 @@ const CONFIG_KEYS = [
   { key: "OQuery:DataSets:<name>:Seeds:BasePath", value: "{FileStorePath}/unit-test", meaning: "Folder of one data set. It holds its queries/ and scripts/ folders." },
   { key: "OQuery:DataSets:<name>:Dbms", value: "SqlServer, Sqlite", meaning: "DBMS that runs the data set's scripts/*.{Dbms}.sql files." },
   { key: "OQuery:DataSets:<name>:Seeds:Enabled", value: "true", meaning: "Runs the data set's seed scripts once when the API starts. Each script resets its own data. Requests never provision a database." },
+  { key: "OQuery:MultiTenancy", value: "false", meaning: "When true, isolates user data under a section ID. When false, stores user data directly under UserData." },
   { key: "OQuery:Repositories:Files:UserData", value: "../../.data-storage/userdata", meaning: "File root for user data: projects, saved queries, and custom functions." },
   { key: "ConnectionStrings:<name>", value: "SqlServer, northstar-demo, Sqlite", meaning: "Connection strings referenced by OQuery:DataSets. They are not listed in the Studio." },
 ];
@@ -54,8 +55,9 @@ dotnet run --project .\\src\\OQuery.UI.Api`}</CodeBlock>
 
       <h2>Where user data lives</h2>
       <p>
-        Projects, the queries and custom functions inside each project, and the domain files are stored on disk under
-        <code> UserData/{"{sectionId}"}/projects/{"{projectId}"}/</code>. The built-in data (datasets with
+        Projects, queries and custom functions inside each project, and domain files are stored under
+        <code> UserData/projects/{"{projectId}"}/</code> when <code>OQuery:MultiTenancy</code> is false, or
+        <code> UserData/{"{sectionId}"}/projects/{"{projectId}"}/</code> when it is true. The built-in data (datasets with
         <code> queries/</code> and <code>scripts/</code>) is read-only. Built-in projects are not supported: projects are
         created from a connected database.
       </p>

@@ -71,8 +71,11 @@ and can be overridden with environment variables:
 - `OQuery:DataSets:<name>:Seeds:Enabled` - when true, the API runs that data set's
   `scripts/*.{Dbms}.sql` once at startup on its own database. Each script resets its own data
   (it drops and recreates what it creates). Requests never provision a database.
+- `OQuery:MultiTenancy` - when true, isolates user data under a section ID; when
+  false, stores it directly under `UserData`.
 - `OQuery:Repositories:Files:UserData` - file repository root for user data
-  (`UserData/{sectionId}/projects/{projectId}/...`). Projects, the queries and
+  (`UserData/{sectionId}/projects/{projectId}/...` when multi-tenancy is enabled,
+  or `UserData/projects/{projectId}/...` when disabled). Projects, queries and
   function definitions inside each project are always file-based.
 - `OQuery:Security:EncryptionKey` - required key used to encrypt project connection strings.
 - `OQuery:Api:BasePath` - optional API route prefix. The UI prefix must not overlap it.

@@ -3,21 +3,27 @@ using OQuery.UI.Abstracts.Repositories;
 namespace OQuery.UI.Storage.Files.FileStorage;
 
 /// <param name="userDataDirectory">Relative paths resolve against the current directory.</param>
-public sealed class FilePathResolver(string userDataDirectory)
+/// <param name="multiTenancy">When disabled, user data is stored directly under the UserData root.</param>
+public sealed class FilePathResolver(string userDataDirectory, bool multiTenancy = true)
 {
     public string GetUserDataRootDirectory()
         => Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, userDataDirectory));
 
     public string GetUserStoreFolder(string userSectionId, string? subDir)
     {
-        if (string.IsNullOrWhiteSpace(userSectionId) || Path.GetFileName(userSectionId) != userSectionId)
-            throw new InvalidOperationException("User section ID is not available.");
-
         var rootDir = GetUserDataRootDirectory();
+        var userDir = rootDir;
+        if (multiTenancy)
+        {
+            if (string.IsNullOrWhiteSpace(userSectionId) || Path.GetFileName(userSectionId) != userSectionId)
+                throw new InvalidOperationException("User section ID is not available.");
+
+            userDir = Path.Combine(rootDir, userSectionId);
+        }
 
         return subDir is null
-            ? Path.Combine(rootDir, userSectionId)
-            : Path.Combine(rootDir, userSectionId, subDir);
+            ? userDir
+            : Path.Combine(userDir, subDir);
     }
 
     public string GetProjectsFolder(string userSectionId)
