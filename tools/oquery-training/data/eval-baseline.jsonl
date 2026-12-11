@@ -13,3 +13,6 @@
 {"question": "Build a scrap reason label that starts with its numeric code", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
 {"question": "Show each sales reason with its category, defaulting when none is set", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
 {"question": "Find red or black products that have a positive list price", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "Find products priced inside the 100 to 500 band", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "Find products whose number uses the FR frame prefix", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "List products that have been discontinued, newest first", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
