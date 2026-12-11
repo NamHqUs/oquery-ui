@@ -32,7 +32,7 @@ public sealed class MetadataController(
         {
             if (!string.IsNullOrWhiteSpace(request.ConnectionProfile))
             {
-                var profile = ConnectionProfiles.FromDataSets(options.Value.Seeds.DataSets ?? [])
+                var profile = ConnectionProfiles.FromDataSets(options.Value.DataSets)
                     .FirstOrDefault(item => string.Equals(item.Name, request.ConnectionProfile.Trim(), StringComparison.OrdinalIgnoreCase))
                     ?? throw new InvalidOperationException($"Connection profile '{request.ConnectionProfile}' is not configured.");
                 request = request with { Provider = profile.Dbms, ConnectionString = profile.ConnectionString };

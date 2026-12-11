@@ -24,13 +24,12 @@ public static class OQueryServiceCollectionExtensions
             .Configure(options => configure?.Invoke(options))
             .Validate(options => !string.IsNullOrWhiteSpace(options.Repositories.Files.UserData),
                 "OQuery:Repositories:Files:UserData is required.")
-            .Validate(options => options.Seeds.DataSets is not null,
-                "OQuery:Seeds:DataSets is required.")
-            .Validate(options => (options.Seeds.DataSets ?? []).All(dataSet =>
-                    !string.IsNullOrWhiteSpace(dataSet.Name)
-                    && !string.IsNullOrWhiteSpace(dataSet.Dbms)
-                    && !string.IsNullOrWhiteSpace(dataSet.ConnectionString)),
-                "Each OQuery:Seeds:DataSets item requires Name, Dbms and ConnectionString.")
+            .Validate(options => options.DataSets.Values.All(dataSet =>
+                    !string.IsNullOrWhiteSpace(dataSet.Dbms) && !string.IsNullOrWhiteSpace(dataSet.ConnectionString)),
+                "Each OQuery:DataSets item requires Dbms and ConnectionString.")
+            .Validate(options => options.DataSets.Values.All(dataSet =>
+                    !dataSet.Seeds.Enabled || !string.IsNullOrWhiteSpace(dataSet.Seeds.BasePath)),
+                "OQuery:DataSets:<name>:Seeds:BasePath is required when Seeds:Enabled is true.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Security.EncryptionKey),
                 "OQuery:Security:EncryptionKey is required to encrypt project connection strings.")
             .ValidateOnStart();
@@ -41,7 +40,7 @@ public static class OQueryServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddSingleton<IUserSectionManager, UserSectionManager>();
 
-        // Seeding runs once at startup when Seeds:Enabled is true; no request path provisions a database.
+        // Seeding runs once at startup for each data set with Seeds:Enabled; no request path provisions a database.
         services.AddHostedService<DatabaseSeedHostedService>();
 
         services.AddOptions<MvcOptions>()
@@ -72,7 +71,10 @@ public static class OQueryServiceCollectionExtensions
     // Projects, Queries and Function definitions are file-based. Built-in queries are consumer-owned: loaded here and passed to the file provider.
     private static FileRepositoryProvider CreateFileRepositoryProvider(OQueryOptions options)
     {
-        var seeds = BuiltinDataLoader.Load(options.Seeds.BasePath, options.Seeds.AllDataSetNames());
+        var seeds = BuiltinDataLoader.Load(options.DataSets.Values
+            .Select(dataSet => dataSet.Seeds.BasePath)
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => path!));
         return new FileRepositoryProvider(
             new FilePathResolver(options.Repositories.Files.UserData!),
             seeds.Queries);

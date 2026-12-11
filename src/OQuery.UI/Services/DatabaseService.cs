@@ -1,12 +1,10 @@
 using OQuery.Database;
 using OQuery.UI.Abstracts.Services;
-using OQuery.UI.Hosting;
-using Microsoft.Extensions.Options;
 using System.Data;
 
 namespace OQuery.UI.Services;
 
-public class DatabaseService(IOptions<OQueryOptions> options) : IDatabaseService, IDisposable
+public class DatabaseService : IDatabaseService, IDisposable
 {
     private readonly object _instanceLock = new();
     private DbSchemaLoader? _currentDbInstance;
@@ -16,17 +14,7 @@ public class DatabaseService(IOptions<OQueryOptions> options) : IDatabaseService
         get
         {
             lock (_instanceLock)
-            {
-                if (_currentDbInstance is null)
-                {
-                    var defaultProvider = options.Value.DbProvider.Provider;
-                    var defaultConnectionString = options.Value.DbProvider.ConnectionString;
-                    if (!string.IsNullOrWhiteSpace(defaultProvider) && !string.IsNullOrWhiteSpace(defaultConnectionString))
-                        _currentDbInstance = CreateDbInstance(defaultProvider, defaultConnectionString);
-                }
-
                 return _currentDbInstance;
-            }
         }
     }
 

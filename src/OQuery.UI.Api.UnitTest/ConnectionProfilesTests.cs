@@ -17,12 +17,12 @@ internal sealed class ConnectionProfilesTests
     [Test]
     public void FromDataSetsNamesEachProfileByDbmsAndDatabaseAndKeepsOneOfDuplicates()
     {
-        var profiles = ConnectionProfiles.FromDataSets(
-        [
-            new() { Name = "unit-test", Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=OQuery;User Id=sa;" },
-            new() { Name = "unit-test", Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=OQuery;User Id=sa;" },
-            new() { Name = "adventure-works", Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=AdventureWorks;" },
-        ]);
+        var profiles = ConnectionProfiles.FromDataSets(new Dictionary<string, OQueryOptions.DataSetOptions>
+        {
+            ["unit-test"] = new() { Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=OQuery;User Id=sa;" },
+            ["unit-test-copy"] = new() { Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=OQuery;User Id=sa;" },
+            ["adventure-works"] = new() { Dbms = "SqlServer", ConnectionString = "Server=localhost;Database=AdventureWorks;" },
+        });
 
         Assert.That(profiles.Select(profile => profile.Name), Is.EqualTo(new[] { "SqlServer-OQuery", "SqlServer-AdventureWorks" }));
         Assert.That(profiles.Select(profile => profile.Dbms).Distinct(), Is.EqualTo(new[] { "SqlServer" }));

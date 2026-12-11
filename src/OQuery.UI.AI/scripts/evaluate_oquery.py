@@ -1,6 +1,8 @@
-"""Leave-one-out evaluation of the OQuery assistant over the validated northstar rows.
+"""Evaluation of the OQuery assistant: retrieval store and held-out rows are separate files.
 
-Usage (from src\\OQuery.UI.AI):  python -m scripts.evaluate_oquery [--limit N] [--configs baseline narrow repair]
+Usage (from src\\OQuery.UI.AI):
+  python -m scripts.evaluate_oquery --examples <training.jsonl> --eval <heldout.jsonl> [--configs narrow repair]
+The store is the training examples; the scored rows are never in the store, so no leave-one-out is needed.
 
 Configurations:
   baseline   full schema (fields capped at 25 per entity), no examples, no repair
@@ -27,6 +29,7 @@ CONFIGS = {
     "baseline": {"narrow_top_k": 10_000, "example_count": 0, "repair_attempts": 0},
     "narrow": {"example_count": 3, "repair_attempts": 0},
     "repair": {"example_count": 3, "repair_attempts": 2},
+    "repair4": {"example_count": 3, "repair_attempts": 4},
 }
 
 
@@ -41,8 +44,9 @@ async def evaluate(args) -> None:
     print(f"model={base.model} base_url={base.base_url} provider={base.provider}", flush=True)
 
     data_storage = Path(base.data_storage_path)
-    examples_path = Path(base.examples_path)
-    rows = [json.loads(line) for line in examples_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    examples_path = Path(args.examples or base.examples_path)
+    eval_path = Path(args.eval or base.examples_path)
+    rows = [json.loads(line) for line in eval_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     rows = [row for row in rows if row.get("valid")][: args.limit or None]
     store = load_example_store(examples_path, data_storage)
     toolbox = DirectToolbox(base)
@@ -50,7 +54,7 @@ async def evaluate(args) -> None:
     for name in args.configs:
         settings = replace(base, **CONFIGS[name])
         assistant = Assistant(model, settings, toolbox=toolbox, store=store)
-        results_path = examples_path.parent / f"eval-{name}.jsonl"
+        results_path = eval_path.parent / f"eval-{name}.jsonl"
         totals = {"n": 0, "valid": 0, "sql_match": 0, "repaired": 0}
         started = time.time()
         with results_path.open("w", encoding="utf-8") as handle:
@@ -91,6 +95,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=0, help="Evaluate only the first N rows (0 = all).")
     parser.add_argument("--configs", nargs="+", default=list(CONFIGS), choices=list(CONFIGS))
+    parser.add_argument("--examples", help="Retrieval store (training examples). Defaults to AI_EXAMPLES_PATH.")
+    parser.add_argument("--eval", help="Held-out rows to score. Defaults to AI_EXAMPLES_PATH.")
     asyncio.run(evaluate(parser.parse_args()))
 
 

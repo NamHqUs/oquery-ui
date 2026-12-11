@@ -2,7 +2,7 @@ namespace OQuery.UI.Hosting;
 
 /// <summary>
 /// Backend settings. <c>AddOQuery</c> binds the "OQuery" configuration section first, then applies the caller's lambda.
-/// The property shape mirrors the configuration keys, so a key such as "OQuery:DbProvider:Provider" maps to <see cref="DbProviderOptions.Provider"/>.
+/// The property shape mirrors the configuration keys, so a key such as "OQuery:DataSets:unit-test:Seeds:BasePath" maps to <see cref="DataSetSeedOptions.BasePath"/>.
 /// </summary>
 public sealed class OQueryOptions
 {
@@ -10,8 +10,9 @@ public sealed class OQueryOptions
 
     public RepositoryOptions Repositories { get; set; } = new();
     public ApiOptions Api { get; set; } = new();
-    public DbProviderOptions DbProvider { get; set; } = new();
-    public SeedOptions Seeds { get; set; } = new();
+
+    /// <summary>Data sets keyed by name. Each one is a database, the DBMS that runs its scripts, and the folder with its queries and scripts.</summary>
+    public Dictionary<string, DataSetOptions> DataSets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public SecurityOptions Security { get; set; } = new();
 
     public sealed class SecurityOptions
@@ -37,41 +38,23 @@ public sealed class OQueryOptions
         public string? UserData { get; set; }
     }
 
-    public sealed class DbProviderOptions
-    {
-        /// <summary>Provider name of the default database, for example "SqlServer" or "Sqlite".</summary>
-        public string? Provider { get; set; }
-
-        /// <summary>Connection string of the default database. Both <see cref="Provider"/> and this value must be set to connect on startup.</summary>
-        public string? ConnectionString { get; set; }
-    }
-
-    public sealed class SeedOptions
-    {
-        public bool Enabled { get; set; }
-
-        /// <summary>Folder that contains the built-in seed data sets.</summary>
-        public string? BasePath { get; set; }
-
-        /// <summary>Each item provisions one database. Scripts from different data sets may create tables with the same name, so they never share a database.</summary>
-        public DataSetOptions[]? DataSets { get; set; }
-
-        public IReadOnlyList<string> AllDataSetNames()
-            => (DataSets ?? [])
-                .Select(dataSet => dataSet.Name!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-    }
-
     public sealed class DataSetOptions
     {
         /// <summary>DBMS that runs this data set's scripts, for example "SqlServer" or "Sqlite". Selects the scripts/*.{Dbms}.sql files.</summary>
         public string? Dbms { get; set; }
 
-        /// <summary>Folder under <see cref="SeedOptions.BasePath"/> that holds the data set's queries and scripts.</summary>
-        public string? Name { get; set; }
-
         /// <summary>Connection string of the database that receives this data set's scripts.</summary>
         public string? ConnectionString { get; set; }
+
+        public DataSetSeedOptions Seeds { get; set; } = new();
+    }
+
+    public sealed class DataSetSeedOptions
+    {
+        /// <summary>When true, the API runs this data set's scripts once at startup.</summary>
+        public bool Enabled { get; set; }
+
+        /// <summary>Folder of the data set. It holds the data set's queries/ and scripts/ folders.</summary>
+        public string? BasePath { get; set; }
     }
 }

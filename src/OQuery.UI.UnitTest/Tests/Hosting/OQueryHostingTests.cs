@@ -14,7 +14,7 @@ public class OQueryHostingTests
         builder.Services.AddOQuery(options =>
         {
             options.Repositories.Files.UserData = "unused-userdata";
-            options.Seeds.DataSets = [];
+            options.DataSets.Clear();
             options.Security.EncryptionKey = "unused-test-key";
         });
         await using var app = builder.Build();

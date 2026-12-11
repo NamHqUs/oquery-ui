@@ -8,45 +8,41 @@ namespace OQuery.UI.Services;
 public sealed record BuiltinData(IReadOnlyCollection<QueryRequestRecordDto> Queries);
 
 /// <summary>
-/// Loads built-in data from "{basePath}/{dataSet}/{queries|scripts}".
-/// The consumer chooses the dataset folders; a missing folder contributes nothing.
+/// Loads built-in data from each data set folder: "{dataSetFolder}/{queries|scripts}".
+/// The consumer chooses the folders; a missing folder contributes nothing.
 /// </summary>
 public static class BuiltinDataLoader
 {
     private const string QueriesFolder = "queries";
     private const string ScriptsFolder = "scripts";
 
-    public static BuiltinData Load(string? basePath, IEnumerable<string> dataSets)
+    public static BuiltinData Load(IEnumerable<string> dataSetFolders)
     {
-        var root = ResolveBasePath(basePath);
         var queries = new List<QueryRequestRecordDto>();
 
-        foreach (var dataSet in dataSets)
+        foreach (var dataSetFolder in dataSetFolders)
         {
-            var dataSetRoot = Path.Combine(root, dataSet);
-
-            foreach (var path in EnumerateFiles(Path.Combine(dataSetRoot, QueriesFolder), ".json"))
+            var root = ResolveFolder(dataSetFolder);
+            foreach (var path in EnumerateFiles(Path.Combine(root, QueriesFolder), ".json"))
                 queries.Add(ReadQueryRequest(path));
         }
 
         return new BuiltinData(queries.ToArray());
     }
 
-    /// <summary>Finds seed scripts named "*.{provider}.sql" in each chosen dataset's scripts folder.</summary>
-    public static IReadOnlyList<string> GetScripts(string? basePath, IEnumerable<string> dataSets, string provider)
+    /// <summary>Finds seed scripts named "*.{provider}.sql" in the data set's scripts folder.</summary>
+    public static IReadOnlyList<string> GetScripts(string? dataSetFolder, string provider)
     {
-        var root = ResolveBasePath(basePath);
         var suffix = $".{provider}.sql";
-        return dataSets
-            .SelectMany(dataSet => EnumerateFiles(Path.Combine(root, dataSet, ScriptsFolder), ".sql"))
+        return EnumerateFiles(Path.Combine(ResolveFolder(dataSetFolder), ScriptsFolder), ".sql")
             .Where(path => Path.GetFileName(path).EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             .ToArray();
     }
 
-    public static string ResolveBasePath(string? path)
+    public static string ResolveFolder(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
-            throw new InvalidOperationException("Seeds base path is missing.");
+            throw new InvalidOperationException("A data set BasePath is missing.");
         return Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, path));
     }
 

@@ -36,18 +36,14 @@ provider requires an x64 process.
 
 Configuration is split by responsibility under `OQuery` in `appsettings.json`:
 
-- `OQuery:Seeds:BasePath` - root of the built-in data. `OQuery:Seeds:DataSets`
-  lists the dataset subfolders to load (for example `northstar-demo`,
-  `unit-test`). Each dataset may contain `queries/` and `scripts/`.
-  `BuiltinDataLoader` (SetupTests) reads them, and the built-in queries are
-  read-only and handed to the repositories, which never seed them. Built-in
-  projects are not supported; projects are created from a connected database.
-- `OQuery:Seeds:DataSets` items are `{ "Name": "<folder>", "ConnectionString": "..." }`.
-  Each item provisions its own database with the `scripts/*.{provider}.sql` of
-  its folder, so datasets never share a database and table names may repeat.
-  Items that share a DBMS and connection string are seeded together.
-- `OQuery:Seeds:Enabled` - when true, the API runs the seed scripts of every `DataSets` database once at startup.
-  Each script resets its own data (it drops and recreates what it creates). Requests never provision a database.
+- `OQuery:DataSets` - one entry per database, keyed by data-set name. Each entry has `Dbms`
+  (for example `SqlServer`), `ConnectionString`, and `Seeds`: `Enabled` and `BasePath`, the
+  data-set folder that holds `queries/` and `scripts/`. Built-in queries are read-only and
+  handed to the repositories, which never seed them. Built-in projects are not supported;
+  projects are created from a connected database.
+- `OQuery:DataSets:<name>:Seeds:Enabled` - when true, the API runs that data set's
+  `scripts/*.{Dbms}.sql` once at startup on its own database. Each script resets its own data
+  (it drops and recreates what it creates). Requests never provision a database.
 - `OQuery:Repositories:Files:UserData` - file repository root for user data
   (`UserData/{sectionId}/projects/{projectId}/...`). Projects, the queries and
   function definitions inside each project are always file-based.

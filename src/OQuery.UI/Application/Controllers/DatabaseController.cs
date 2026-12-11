@@ -23,7 +23,7 @@ public sealed class DatabaseController(
     /// <summary>Lists the connections of the configured data sets with their DBMS and database name. Connection strings are never returned.</summary>
     [HttpGet("connection-profiles")]
     public ActionResult<IReadOnlyList<ConnectionProfileDto>> GetConnectionProfiles()
-        => Ok(ConnectionProfiles.FromDataSets(options.Value.Seeds.DataSets ?? [])
+        => Ok(ConnectionProfiles.FromDataSets(options.Value.DataSets)
             .Select(profile => new ConnectionProfileDto(profile.Name, profile.Dbms, ConnectionProfiles.DatabaseName(profile.ConnectionString)))
             .ToArray());
 
@@ -86,12 +86,22 @@ public sealed class DatabaseController(
     }
 
     [HttpGet("schema")]
-    public ActionResult<DatabaseSchema> GetSchema() => Ok(databaseService.GetDatabaseSchema());
+    public ActionResult<DatabaseSchema> GetSchema()
+        => NoConnectionProblem() ?? Ok(databaseService.GetDatabaseSchema());
 
     [HttpGet("data/{tableName}")]
     public ActionResult<DatabaseTableData> GetTableData(
         string tableName,
         [FromQuery] string? schema = null,
         [FromQuery] int? limit = null)
-        => Ok(databaseService.GetTableData(tableName, schema, limit));
+        => NoConnectionProblem() ?? Ok(databaseService.GetTableData(tableName, schema, limit));
+
+    // Without a selected connection there is nothing to read; say so without a stack trace.
+    private ActionResult? NoConnectionProblem()
+        => connectionService.GetCurrentProvider() is null
+            ? Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "No database connection",
+                detail: "Select a connection before loading the database.")
+            : null;
 }

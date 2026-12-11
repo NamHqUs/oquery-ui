@@ -5,18 +5,3 @@
 {"question": "Compute the first-order cost of each ship method as base plus rate", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
 {"question": "List sales territories with their country and territory group", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
 {"question": "List the credit card brands the company accepts", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Build a display label for each unit of measure from its code and name", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Express each special offer discount as a percentage", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Show the first page of phone number types sorted by name", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Rank countries by the length of their name", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Show culture codes in upper case with their names", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Build a scrap reason label that starts with its numeric code", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Show each sales reason with its category, defaulting when none is set", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Find red or black products that have a positive list price", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Find products priced inside the 100 to 500 band", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Find products whose number uses the FR frame prefix", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "List products that have been discontinued, newest first", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "List sales orders placed in the first quarter of 2013", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "List purchase orders that are still pending or approved", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "Find sales orders that have no assigned salesperson", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
-{"question": "List vendors that are both preferred and active", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}

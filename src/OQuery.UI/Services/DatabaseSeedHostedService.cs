@@ -1,15 +1,16 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OQuery.Database;
+using OQuery.Database.Scripts;
 using OQuery.UI.Hosting;
 
 namespace OQuery.UI.Services;
 
 /// <summary>
-/// Seeds every <c>OQuery:Seeds:DataSets</c> database once, when the API starts and <c>Seeds:Enabled</c> is true.
-/// Items that share a DBMS and connection string become one run of the scripts, in the order they are listed.
-/// A failed database is logged and the others still run; the API keeps starting.
+/// Seeds every enabled <c>OQuery:DataSets</c> item once, when the API starts. Each item runs its own scripts on its own database.
+/// A failed item is logged and the others still run; the API keeps starting.
 /// </summary>
 public sealed class DatabaseSeedHostedService(
     IOptions<OQueryOptions> options,
@@ -17,32 +18,46 @@ public sealed class DatabaseSeedHostedService(
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        var seeds = options.Value.Seeds;
-        if (!seeds.Enabled)
-            return Task.CompletedTask;
+        var seeded = 0;
+        var failed = 0;
+        var skipped = 0;
 
-        var targets = (seeds.DataSets ?? [])
-            .GroupBy(dataSet => (Dbms: dataSet.Dbms!.Trim(), ConnectionString: dataSet.ConnectionString!.Trim()));
-
-        foreach (var target in targets)
+        foreach (var (name, dataSet) in options.Value.DataSets)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var dataSetNames = target.Select(dataSet => dataSet.Name!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var label = $"{target.Key.Dbms} data sets [{string.Join(", ", dataSetNames)}]";
+            if (!dataSet.Seeds.Enabled)
+            {
+                skipped++;
+                logger.LogInformation("Skipping data set {DataSet}: seeding is disabled.", name);
+                continue;
+            }
+
+            var dbms = dataSet.Dbms!.Trim();
+            var stopwatch = Stopwatch.StartNew();
+            ScriptProgress.Current = step => logger.LogInformation("Data set {DataSet}: {Step}", name, step);
             try
             {
-                var scripts = BuiltinDataLoader.GetScripts(seeds.BasePath, dataSetNames, target.Key.Dbms).ToArray();
-                var instance = SqlDialectRegistry.CreateDbInstance(target.Key.Dbms, target.Key.ConnectionString, scripts);
+                var scripts = BuiltinDataLoader.GetScripts(dataSet.Seeds.BasePath, dbms).ToArray();
+                logger.LogInformation("Seeding data set {DataSet} ({Dbms}): {ScriptCount} script(s).", name, dbms, scripts.Length);
+
+                var instance = SqlDialectRegistry.CreateDbInstance(dbms, dataSet.ConnectionString!.Trim(), scripts);
                 (instance as IDisposable)?.Dispose();
-                logger.LogInformation("Seeded {DataSets} with {ScriptCount} script(s).", label, scripts.Length);
+                seeded++;
+                logger.LogInformation("Seeded data set {DataSet} ({Dbms}) in {ElapsedMs} ms.", name, dbms, stopwatch.ElapsedMilliseconds);
             }
             catch (Exception exception)
             {
+                failed++;
                 // The connection string is never logged.
-                logger.LogError(exception, "Seeding {DataSets} failed.", label);
+                logger.LogError(exception, "Seeding data set {DataSet} ({Dbms}) failed after {ElapsedMs} ms.", name, dbms, stopwatch.ElapsedMilliseconds);
+            }
+            finally
+            {
+                ScriptProgress.Current = null;
             }
         }
 
+        logger.LogInformation("Seeding finished: {Seeded} seeded, {Failed} failed, {Skipped} skipped.", seeded, failed, skipped);
         return Task.CompletedTask;
     }
 

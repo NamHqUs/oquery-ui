@@ -89,9 +89,22 @@ public abstract class ScriptDbInstance
         {
             foreach (var fileName in InitializationScripts)
             {
-                var script = PrepareInitializationScript(File.ReadAllText(ResolveScriptPath(fileName)));
-                foreach (var batch in SplitBatches(script).Where(batch => !string.IsNullOrWhiteSpace(batch)))
-                    ExecuteNonQuery(cn, batch);
+                var name = Path.GetFileName(fileName);
+                var batches = SplitBatches(PrepareInitializationScript(File.ReadAllText(ResolveScriptPath(fileName))))
+                    .Where(batch => !string.IsNullOrWhiteSpace(batch))
+                    .ToArray();
+                ScriptProgress.Current?.Invoke($"Running {name} ({batches.Length} batch(es))");
+                try
+                {
+                    foreach (var batch in batches)
+                        ExecuteNonQuery(cn, batch);
+                }
+                catch (Exception exception)
+                {
+                    ScriptProgress.Current?.Invoke($"Failed {name}: {exception.Message}");
+                    throw;
+                }
+                ScriptProgress.Current?.Invoke($"Finished {name}");
             }
         }
         finally

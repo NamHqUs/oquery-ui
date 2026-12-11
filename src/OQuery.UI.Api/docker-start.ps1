@@ -7,7 +7,6 @@ if ($LASTEXITCODE -ne 0) {
 
 docker run --rm `
 	-p 21210:8080 `
-	-e OQuery__DbProvider__Provider=Sqlite `
 	-e OQuery__Repositories__Files__UserDataStorePath="../var/data/UserData" `
 	-v "${fileStoragePath}:/var/data" `
 	oquery-ui:dev

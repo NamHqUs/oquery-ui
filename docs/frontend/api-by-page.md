@@ -171,7 +171,7 @@ only). Clicking a configured connection sets the connection and the name automat
 `SqlServer-DynamicSqlTest`. If the connection name does not match a DBMS, the user chooses one. Connection strings
 are encrypted by the server with the configured `OQuery:Security:EncryptionKey` before they are saved.
 
-Configured connections come from `OQuery:Seeds:DataSets` in appsettings, one per item, named `{Dbms}-{database}`
+Configured connections come from `OQuery:DataSets` in appsettings, one per item, named `{Dbms}-{database}`
 (for example `SqlServer-AdventureWorks`). Only the name, DBMS, and database name are
 sent to the browser (`GET /db/connection-profiles`). The server reads the connection string and DBMS itself
 (`ConnectionProfile` on `POST /metadata/projects/from-database`), so the secret never reaches the browser.
@@ -186,7 +186,7 @@ Test Connection is available only for new connection strings.
 
 Any failure (validation, connection, schema load, or write) keeps the popup open and shows the server's error
 details. The server removes any partly written project folder before it responds. Projects never provision a
-database: the seed scripts run once at API startup (`OQuery:Seeds:Enabled`), so an in-memory SQLite connection
+database: the seed scripts run once at API startup (`OQuery:DataSets:<name>:Seeds:Enabled`), so an in-memory SQLite connection
 (`Data Source=:memory:`) starts empty for each new connection.
 
 ### Playground (`/playground/{projectId}/{domainId}/{queryId}`)

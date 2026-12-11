@@ -1,12 +1,11 @@
 import { CodeBlock, Callout } from "../doc-blocks";
 
 const CONFIG_KEYS = [
-  { key: "OQuery:Seeds:BasePath", value: "{FileStorePath}", meaning: "Root of the built-in data. Each dataset is a folder below it." },
-  { key: "OQuery:Seeds:DataSets", value: "unit-test -> SqlServer, unit-test -> Sqlite, AdventureWorks2022 -> AdventureWorks2022", meaning: "Each item is a dataset folder (Name) and the database it seeds (ConnectionString). Datasets never share a database." },
-  { key: "OQuery:Seeds:Enabled", value: "true", meaning: "Runs the seed scripts of every DataSets database once when the API starts. Each script resets its own data. Requests never provision a database." },
+  { key: "OQuery:DataSets:<name>:Seeds:BasePath", value: "{FileStorePath}/unit-test", meaning: "Folder of one data set. It holds its queries/ and scripts/ folders." },
+  { key: "OQuery:DataSets:<name>:Dbms", value: "SqlServer, Sqlite", meaning: "DBMS that runs the data set's scripts/*.{Dbms}.sql files." },
+  { key: "OQuery:DataSets:<name>:Seeds:Enabled", value: "true", meaning: "Runs the data set's seed scripts once when the API starts. Each script resets its own data. Requests never provision a database." },
   { key: "OQuery:Repositories:Files:UserData", value: "../../.data-storage/userdata", meaning: "File root for user data: projects, saved queries, and custom functions." },
-  { key: "OQuery:DbProvider", value: "SqlServer", meaning: "Provider and connection string used by default." },
-  { key: "ConnectionStrings:<name>", value: "SqlServer, AdventureWorks2022, Sqlite", meaning: "Connection strings referenced by OQuery:Seeds:DataSets. They are not listed in the Studio." },
+  { key: "ConnectionStrings:<name>", value: "SqlServer, northstar-demo, Sqlite", meaning: "Connection strings referenced by OQuery:DataSets. They are not listed in the Studio." },
 ];
 
 export default function EnvironmentPage() {

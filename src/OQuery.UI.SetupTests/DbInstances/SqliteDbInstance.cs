@@ -83,17 +83,8 @@ public class SqliteDbInstance : DbInstance, IDisposable
                 var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{dataSource}|{schema}")));
                 return (Schema: schema, DataSource: $"file:DynamicSql-{key}?mode=memory&cache=shared");
             })
-            .Append((Schema: "scripts", DataSource: GetScriptsDataSource(dataSource)))
             .DistinctBy(database => database.Schema, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-
-    private static string GetScriptsDataSource(string dataSource)
-    {
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{dataSource}|scripts")));
-        return dataSource.StartsWith("DynamicSql-", StringComparison.Ordinal)
-            ? $"file:DynamicSql-{key}?mode=memory&cache=shared"
-            : $"{dataSource}.scripts";
-    }
 
     private static void AttachDatabases(
         SqliteConnection connection,

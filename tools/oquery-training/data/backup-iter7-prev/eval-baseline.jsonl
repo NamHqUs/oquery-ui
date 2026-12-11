@@ -1,0 +1,7 @@
+{"question": "List every product with its name and list price", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "Show the ten most expensive products by list price", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "List the distinct product colors that are set", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "List currency codes with their names in name order", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "Compute the first-order cost of each ship method as base plus rate", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "List sales territories with their country and territory group", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "List the credit card brands the company accepts", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}

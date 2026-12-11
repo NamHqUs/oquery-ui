@@ -3,7 +3,7 @@ using OQuery.UI.Hosting;
 namespace OQuery.UI.Application;
 
 /// <summary>
-/// Connections offered in the Studio, built from <c>OQuery:Seeds:DataSets</c>. Each item is one database,
+/// Connections offered in the Studio, built from <c>OQuery:DataSets</c>. Each item is one database,
 /// so the list reflects the databases the app provisions. Callers may expose names and database names, but never the connection string.
 /// </summary>
 public static class ConnectionProfiles
@@ -12,16 +12,16 @@ public static class ConnectionProfiles
 
     public sealed record ConnectionProfile(string Name, string Dbms, string ConnectionString);
 
-    /// <summary>Profile name is "{Dbms}-{database}", for example "SqlServer-AdventureWorks". Duplicate names keep the first item.</summary>
-    public static IReadOnlyList<ConnectionProfile> FromDataSets(IEnumerable<OQueryOptions.DataSetOptions> dataSets)
+    /// <summary>Profile name is "{Dbms}-{database}", for example "SqlServer-AdventureWorks". Without a database name it uses the data set name. Duplicate names keep the first item.</summary>
+    public static IReadOnlyList<ConnectionProfile> FromDataSets(IEnumerable<KeyValuePair<string, OQueryOptions.DataSetOptions>> dataSets)
         => dataSets
-            .Where(dataSet => !string.IsNullOrWhiteSpace(dataSet.Dbms) && !string.IsNullOrWhiteSpace(dataSet.ConnectionString))
+            .Where(dataSet => !string.IsNullOrWhiteSpace(dataSet.Value.Dbms) && !string.IsNullOrWhiteSpace(dataSet.Value.ConnectionString))
             .Select(dataSet =>
             {
-                var dbms = dataSet.Dbms!.Trim();
-                var database = DatabaseName(dataSet.ConnectionString!);
-                var name = $"{dbms}-{(string.IsNullOrEmpty(database) ? dataSet.Name : database)}";
-                return new ConnectionProfile(name, dbms, dataSet.ConnectionString!);
+                var dbms = dataSet.Value.Dbms!.Trim();
+                var database = DatabaseName(dataSet.Value.ConnectionString!);
+                var name = $"{dbms}-{(string.IsNullOrEmpty(database) ? dataSet.Key : database)}";
+                return new ConnectionProfile(name, dbms, dataSet.Value.ConnectionString!);
             })
             .GroupBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())

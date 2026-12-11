@@ -12,7 +12,6 @@
       "commandName": "Docker",
       "launchUrl": "{Scheme}://{ServiceHost}:{ServicePort}",
       "environmentVariables": {
-        "OQuery__DbProvider__Provider": "Sqlite",
         "OQuery__Repositories__Files__UserDataStorePath": "/tmp/file-storage/UserData"
       },
       "httpPort": 21210, /* Fixed VS port for HTTP */
@@ -23,7 +22,6 @@
       "commandName": "Docker",
       "launchUrl": "{Scheme}://{ServiceHost}:{ServicePort}",
       "environmentVariables": {
-        "OQuery__DbProvider__Provider": "Sqlite",
         "OQuery__Repositories__Files__UserDataStorePath": "../var/data/UserData"
       },
       "containerRunArguments": "-v \"{ProjectDir}/../../.data-storage:/var/data\"",
