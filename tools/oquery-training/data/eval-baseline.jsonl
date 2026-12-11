@@ -16,3 +16,7 @@
 {"question": "Find products priced inside the 100 to 500 band", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
 {"question": "Find products whose number uses the FR frame prefix", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
 {"question": "List products that have been discontinued, newest first", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "List sales orders placed in the first quarter of 2013", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "List purchase orders that are still pending or approved", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "Find sales orders that have no assigned salesperson", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
+{"question": "List vendors that are both preferred and active", "valid": false, "sql_match": false, "attempts": 0, "candidate": null, "error": "The reply did not contain a fenced oquery block."}
