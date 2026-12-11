@@ -199,6 +199,30 @@ describe("Playground selected text execution", () => {
   });
 });
 
+describe("Playground editor tabs", () => {
+  it("reorders tabs by dragging one tab onto another", async () => {
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="New query tab"]')!.click();
+    });
+
+    await act(async () => {
+      const source = container.querySelector<HTMLElement>('[data-tab-id="tab-1"]')!;
+      const target = container.querySelector<HTMLElement>('[data-tab-id="tab-2"]')!;
+      const dragEvent = (type: string) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "dataTransfer", { value: { effectAllowed: "", dropEffect: "", setData: () => {} } });
+        return event;
+      };
+      source.dispatchEvent(dragEvent("dragstart"));
+      target.dispatchEvent(dragEvent("dragover"));
+      target.dispatchEvent(dragEvent("drop"));
+    });
+
+    expect([...container.querySelectorAll<HTMLElement>(".playground-tab-strip > [data-tab-id]")].map((tab) => tab.dataset.tabId))
+      .toEqual(["tab-2", "tab-1"]);
+  });
+});
+
 describe("Playground navigation", () => {
   it("restores unsaved editor text and inline results after leaving and returning", async () => {
     const text = "Customers:\n  Name\nOrders:\n  Id";

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { playgroundPath, type PlaygroundPanel } from "./playground-memory";
@@ -199,7 +199,19 @@ function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: { 
   </div>;
 }
 
-function PlaygroundTabButton({ tab, active, canClose, onSelect, onRename, onClose }: { tab: EditorTab; active: boolean; canClose: boolean; onSelect: () => void; onRename: (title: string) => void; onClose: () => void }) {
+function PlaygroundTabButton({ tab, active, canClose, dragging, onSelect, onRename, onClose, onDragStart, onDragOver, onDrop, onDragEnd }: {
+  tab: EditorTab;
+  active: boolean;
+  canClose: boolean;
+  dragging: boolean;
+  onSelect: () => void;
+  onRename: (title: string) => void;
+  onClose: () => void;
+  onDragStart: (event: ReactDragEvent<HTMLDivElement>) => void;
+  onDragOver: (event: ReactDragEvent<HTMLDivElement>) => void;
+  onDrop: () => void;
+  onDragEnd: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(tab.title);
   // Blur also fires when Enter or Escape removes the input, so a finished edit must not finish twice.
@@ -216,7 +228,12 @@ function PlaygroundTabButton({ tab, active, canClose, onSelect, onRename, onClos
     const next = draft.trim();
     if (save && next && next !== tab.title) onRename(next);
   };
-  return <div data-tab-id={tab.id} className={`playground-tab${active ? " active" : ""}`}>
+  return <div data-tab-id={tab.id} className={`playground-tab${active ? " active" : ""}${dragging ? " is-dragging" : ""}`}
+    draggable={!editing}
+    onDragStart={onDragStart}
+    onDragOver={onDragOver}
+    onDrop={onDrop}
+    onDragEnd={onDragEnd}>
     {editing
       ? <div className="playground-tab-editing">
         <Icon name="file-text" size={13} />
@@ -502,21 +519,24 @@ function SavedLibrary({ domains, currentDomainId, entries, status, error, active
 
 // The editor's tab strip. Tabs that do not fit move into a "..." menu. Widths come from the rendered tabs; a tab is
 // rendered again whenever its width is unknown, so it is measured before it can be hidden.
-function EditorTabStrip({ tabs, activeTabId, onAdd, onSelect, onRename, onClose }: {
+function EditorTabStrip({ tabs, activeTabId, onAdd, onSelect, onRename, onClose, onReorder }: {
   tabs: EditorTab[];
   activeTabId: string;
   onAdd: () => void;
   onSelect: (tab: EditorTab) => void;
   onRename: (id: string, title: string) => void;
   onClose: (id: string) => void;
+  onReorder: (sourceId: string, targetId: string) => void;
 }) {
   const barRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   // Last measured width of each tab, kept while the tab is hidden.
   const widths = useRef(new Map<string, number>());
+  const draggedTabId = useRef<string | null>(null);
   const [visibleIds, setVisibleIds] = useState<Set<string>>(() => new Set(tabs.map((tab) => tab.id)));
   const [menuOpen, setMenuOpen] = useState(false);
+  const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
 
   const fit = useCallback(() => {
     const strip = stripRef.current;
@@ -567,9 +587,31 @@ function EditorTabStrip({ tabs, activeTabId, onAdd, onSelect, onRename, onClose 
         tab={tab}
         active={tab.id === activeTabId}
         canClose={canClose}
+        dragging={draggingTabId === tab.id}
         onSelect={() => onSelect(tab)}
         onRename={(title) => onRename(tab.id, title)}
         onClose={() => onClose(tab.id)}
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", tab.id);
+          draggedTabId.current = tab.id;
+          setDraggingTabId(tab.id);
+        }}
+        onDragOver={(event) => {
+          if (draggedTabId.current && draggedTabId.current !== tab.id) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+          }
+        }}
+        onDrop={() => {
+          if (draggedTabId.current && draggedTabId.current !== tab.id) onReorder(draggedTabId.current, tab.id);
+          draggedTabId.current = null;
+          setDraggingTabId(null);
+        }}
+        onDragEnd={() => {
+          draggedTabId.current = null;
+          setDraggingTabId(null);
+        }}
       />)}
     </div>
     {hidden.length > 0 && <div ref={moreRef} className="playground-tab-more">
@@ -1161,6 +1203,15 @@ export default function Playground({ projectId, domainId, panel = "entities", do
     updateTabText(activeTab.id, text, sqlMode);
   };
   const renameTab = (id: string, title: string) => setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, title } : tab)));
+  const reorderTabs = (sourceId: string, targetId: string) => setTabs((current) => {
+    const sourceIndex = current.findIndex((tab) => tab.id === sourceId);
+    const targetIndex = current.findIndex((tab) => tab.id === targetId);
+    if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return current;
+    const next = [...current];
+    const [moved] = next.splice(sourceIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    return next;
+  });
   // Results stay until the user clears them, so opening or switching tabs never wipes a grid.
   const selectTab = (id: string) => {
     if (id === activeTabId) return;
@@ -1792,7 +1843,8 @@ export default function Playground({ projectId, domainId, panel = "entities", do
         onAdd={addTab}
         onSelect={selectTabLinked}
         onRename={renameTab}
-        onClose={closeTab} />
+        onClose={closeTab}
+        onReorder={reorderTabs} />
       <div className="playground-editor-host">
         <OQueryEditor
           key={`${activeTab.id}-${sqlMode ? "sql" : "oquery"}`}

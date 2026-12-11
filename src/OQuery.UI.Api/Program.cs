@@ -6,6 +6,8 @@ using OQuery.UI.Storage.Postgres.Analytics;
 
 // Sample host: the OQuery.UI library provides AddOQuery (services), UseOQuery (API + Swagger) and UseOQueryUI (embedded frontend).
 var configuration = new ConfigurationBuilder()
+    // OQUERY_CONFIG_DIR lets the desktop shell point the sidecar at its bundled appsettings.json. Default is the executable folder.
+    .SetBasePath(Environment.GetEnvironmentVariable("OQUERY_CONFIG_DIR") is { Length: > 0 } configDir ? configDir : AppContext.BaseDirectory)
     .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
     .AddUserSecrets<Program>()
     .AddEnvironmentVariables()

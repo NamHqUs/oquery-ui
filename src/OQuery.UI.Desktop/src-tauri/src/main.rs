@@ -1,35 +1,69 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use tauri::{AppHandle, RunEvent, WebviewUrl, WebviewWindowBuilder};
+#[cfg(feature = "embed-api")]
+use tauri::Url;
+
+/// API used by the UI-only build when OQUERY_DESKTOP_API_URL is not set. Matches the Local profile of OQuery.UI.Api.
+#[cfg(not(feature = "embed-api"))]
+const DEFAULT_API_URL: &str = "http://localhost:21210";
+
+#[cfg(feature = "embed-api")]
 use std::fmt::Write as _;
+#[cfg(feature = "embed-api")]
 use std::fs::File;
+#[cfg(feature = "embed-api")]
 use std::io::{Read, Write};
+#[cfg(feature = "embed-api")]
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+#[cfg(feature = "embed-api")]
 use std::path::PathBuf;
+#[cfg(feature = "embed-api")]
 use std::process::{Child, Command, Stdio};
+#[cfg(feature = "embed-api")]
 use std::sync::Mutex;
+#[cfg(feature = "embed-api")]
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "embed-api")]
 use rand::RngCore;
+#[cfg(feature = "embed-api")]
 use tauri::path::BaseDirectory;
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
+#[cfg(feature = "embed-api")]
+use tauri::Manager;
 
 /// Where the API serves the embedded frontend (the UI base path, `/oquery` by default).
+#[cfg(feature = "embed-api")]
 const UI_PATH: &str = "/oquery/";
+#[cfg(feature = "embed-api")]
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
+#[cfg(feature = "embed-api")]
 const POLL_INTERVAL: Duration = Duration::from_millis(200);
+#[cfg(feature = "embed-api")]
 const SIDECAR_NAME: &str = if cfg!(windows) { "oquery-api.exe" } else { "oquery-api" };
 
+#[cfg(feature = "embed-api")]
 #[derive(Default)]
 struct ApiProcess(Mutex<Option<Child>>);
 
 fn main() {
-    let app = tauri::Builder::default()
-        .manage(ApiProcess::default())
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "embed-api")]
+    let builder = builder.manage(ApiProcess::default());
+
+    let app = builder
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("OQuery")
-                .inner_size(1400.0, 900.0)
-                .build()?;
+                .inner_size(1400.0, 900.0);
+
+            // UI-only build: the page is served by Tauri, so there is no server to inject the API address.
+            #[cfg(not(feature = "embed-api"))]
+            let window = window.initialization_script(&format!(
+                "window.__OQUERY_CONFIG__ = {};",
+                serde_json::json!({ "apiBasePath": api_base_url() })
+            ));
+            window.build()?;
 
             let handle = app.handle().clone();
             std::thread::spawn(move || start_api(&handle));
@@ -45,6 +79,17 @@ fn main() {
     });
 }
 
+/// API base address for the UI-only build. Set OQUERY_DESKTOP_API_URL to point at another backend.
+#[cfg(not(feature = "embed-api"))]
+fn api_base_url() -> String {
+    std::env::var("OQUERY_DESKTOP_API_URL")
+        .ok()
+        .map(|value| value.trim().trim_end_matches('/').to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| DEFAULT_API_URL.to_string())
+}
+
+#[cfg(feature = "embed-api")]
 fn start_api(app: &AppHandle) {
     match launch_api(app) {
         Ok(url) => {
@@ -54,10 +99,22 @@ fn start_api(app: &AppHandle) {
                 }
             }
         }
-        Err(message) => show_error(app, &message),
+        Err(message) => {
+            eprintln!("{message}");
+            show_error(app, &message);
+        }
     }
 }
 
+/// The UI-only build has no sidecar to start.
+#[cfg(not(feature = "embed-api"))]
+fn start_api(_app: &AppHandle) {}
+
+/// The UI-only build has no sidecar to stop.
+#[cfg(not(feature = "embed-api"))]
+fn stop_api(_app: &AppHandle) {}
+
+#[cfg(feature = "embed-api")]
 fn launch_api(app: &AppHandle) -> Result<Url, String> {
     // Development shortcut: open an already running frontend (for example the Vite dev server) without starting the sidecar.
     if let Ok(dev_url) = std::env::var("OQUERY_DESKTOP_DEV_URL") {
@@ -79,11 +136,13 @@ fn launch_api(app: &AppHandle) -> Result<Url, String> {
 }
 
 /// Binds to port 0 to let the OS pick a free loopback port, then releases it for the API to bind.
+#[cfg(feature = "embed-api")]
 fn free_port() -> std::io::Result<u16> {
     Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port())
 }
 
 /// 32 random bytes as hex. Sent to the API through the environment, not the command line, so it stays out of process listings.
+#[cfg(feature = "embed-api")]
 fn new_token() -> String {
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);
@@ -93,18 +152,34 @@ fn new_token() -> String {
     })
 }
 
+/// Folder that contains appsettings.json for the sidecar. Checks the locations used by a bundled install and a development run.
+#[cfg(feature = "embed-api")]
+fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let resolved = app.path().resolve("resources/appsettings.json", BaseDirectory::Resource).ok();
+    let resource_dir = app.path().resource_dir().ok();
+
+    let candidates = [
+        resolved,
+        resource_dir.as_ref().map(|dir| dir.join("resources").join("appsettings.json")),
+        resource_dir.as_ref().map(|dir| dir.join("appsettings.json")),
+    ];
+
+    let found = candidates.into_iter().flatten().find(|path| path.is_file());
+    match found.and_then(|path| path.parent().map(PathBuf::from)) {
+        Some(dir) => Ok(dir),
+        None => Err(format!(
+            "appsettings.json was not found. Checked: {}",
+            [resource_dir.as_ref().map(|dir| dir.display().to_string()).unwrap_or_default()].join(", ")
+        )),
+    }
+}
+
+#[cfg(feature = "embed-api")]
 fn spawn_api(app: &AppHandle, port: u16, token: &str) -> Result<Child, String> {
     let exe = sidecar_path()?;
     // appsettings.json ships as a resource next to the app. The API reads it relative to the working directory.
-    // Resolve the resource path so the code works for both the bundled layout and the development build layout.
-    let config_file = app
-        .path()
-        .resolve("resources/appsettings.json", BaseDirectory::Resource)
-        .map_err(|error| format!("Could not find the app resources: {error}"))?;
-    let config_dir = config_file
-        .parent()
-        .map(PathBuf::from)
-        .ok_or_else(|| "The app resources path has no folder.".to_string())?;
+    // Tauri lays resources out differently in bundled and non-installed runs, so take the first candidate that exists.
+    let config_dir = config_dir(app)?;
     let data_dir = app
         .path()
         .app_data_dir()
@@ -125,6 +200,7 @@ fn spawn_api(app: &AppHandle, port: u16, token: &str) -> Result<Child, String> {
     command
         .current_dir(&config_dir)
         .env("ASPNETCORE_CONTENTROOT", &config_dir)
+        .env("OQUERY_CONFIG_DIR", &config_dir)
         .env("ASPNETCORE_URLS", format!("http://127.0.0.1:{port}"))
         .env("OQUERY_DESKTOP_TOKEN", token)
         // Per-user data goes to the app data folder instead of the relative development paths in appsettings.json.
@@ -146,11 +222,13 @@ fn spawn_api(app: &AppHandle, port: u16, token: &str) -> Result<Child, String> {
 }
 
 /// The sidecar is copied next to the app executable by the Tauri bundler (and by `tauri dev`).
+#[cfg(feature = "embed-api")]
 fn sidecar_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|error| format!("Could not locate the app folder: {error}"))?;
     Ok(exe.with_file_name(SIDECAR_NAME))
 }
 
+#[cfg(feature = "embed-api")]
 fn wait_until_ready(app: &AppHandle, port: u16) -> Result<(), String> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let deadline = Instant::now() + STARTUP_TIMEOUT;
@@ -169,6 +247,7 @@ fn wait_until_ready(app: &AppHandle, port: u16) -> Result<(), String> {
     }
 }
 
+#[cfg(feature = "embed-api")]
 fn api_exited(app: &AppHandle) -> Result<bool, String> {
     let state = app.state::<ApiProcess>();
     let mut guard = state
@@ -182,6 +261,7 @@ fn api_exited(app: &AppHandle) -> Result<bool, String> {
 }
 
 /// Sends a GET for the UI page and checks for a 2xx status line. Returns false on any connection or I/O error.
+#[cfg(feature = "embed-api")]
 fn is_ok_response(address: SocketAddr) -> bool {
     let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_secs(1)) else {
         return false;
@@ -201,6 +281,7 @@ fn is_ok_response(address: SocketAddr) -> bool {
     &status[..7] == b"HTTP/1." && status[9] == b'2'
 }
 
+#[cfg(feature = "embed-api")]
 fn stop_api(app: &AppHandle) {
     if let Ok(mut guard) = app.state::<ApiProcess>().0.lock() {
         if let Some(mut child) = guard.take() {
@@ -210,6 +291,7 @@ fn stop_api(app: &AppHandle) {
     }
 }
 
+#[cfg(feature = "embed-api")]
 fn show_error(app: &AppHandle, message: &str) {
     if let Some(window) = app.get_webview_window("main") {
         let text = serde_json::to_string(message).unwrap_or_else(|_| "\"OQuery could not start.\"".to_string());

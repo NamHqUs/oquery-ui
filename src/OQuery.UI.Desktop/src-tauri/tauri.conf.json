@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "identifier": "com.oquery.desktop",
   "build": {
-    "frontendDist": "../ui"
+    "frontendDist": "../../OQuery.UI.Frontend/dist",
+    "beforeBuildCommand": "npm run build --prefix ../OQuery.UI.Frontend"
   },
   "app": {
     "windows": [],
@@ -21,12 +22,6 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ],
-    "externalBin": [
-      "binaries/oquery-api"
-    ],
-    "resources": [
-      "resources/appsettings.json"
     ]
   }
 }

@@ -9,6 +9,12 @@ rust-version = "1.77.2"
 name = "OQuery"
 path = "src/main.rs"
 
+# embed-api: the full build. The OQuery API runs as a sidecar and serves the embedded UI.
+# Without it, the UI-only build embeds the frontend and calls the API at OQUERY_DESKTOP_API_URL.
+[features]
+default = []
+embed-api = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

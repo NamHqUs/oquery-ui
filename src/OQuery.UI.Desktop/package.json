@@ -7,7 +7,10 @@
     "tauri": "tauri",
     "build:api": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-api.ps1",
     "dev": "tauri dev",
-    "build": "npm run build:api && tauri build"
+    "dev:full": "npm run build:api && tauri dev --config src-tauri/tauri.full.conf.json --features embed-api",
+    "build:ui": "tauri build",
+    "build:full": "npm run build:api && tauri build --config src-tauri/tauri.full.conf.json --features embed-api",
+    "build": "npm run build:full"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

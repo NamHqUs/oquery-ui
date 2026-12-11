@@ -830,22 +830,26 @@
 .playground-library-domain-row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #1b2030;
 }
 
 button.playground-library-add {
   flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 32px;
   padding: 0 !important;
   border: 0;
-  border-radius: 3px;
+  border-radius: 0;
   color: #8993a5;
   background: transparent !important;
   cursor: pointer;
 }
 
-button.playground-library-add:hover {
+button.playground-library-add:hover,
+button.playground-library-toggle:hover {
   color: #e9edf4;
   background: #242a3b !important;
 }
@@ -878,17 +882,14 @@ button.playground-library-add:hover {
 button.playground-library-toggle {
   flex: 1;
   min-width: 0;
+  height: 32px;
   padding: 0 6px !important;
   border: 0;
-  border-radius: 3px;
-  background: #1b2030 !important;
+  border-radius: 0;
+  background: transparent !important;
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-button.playground-library-toggle:hover {
-  background: #242a3b !important;
 }
 
 .playground-library-group.is-current .playground-library-domain {
@@ -1443,6 +1444,14 @@ button.playground-tab-menu-item:hover {
   color: #e9edf4;
   border-color: #252b38;
   background: #151923;
+}
+
+.playground-tab[draggable="true"] {
+  cursor: grab;
+}
+
+.playground-tab.is-dragging {
+  opacity: 0.55;
 }
 
 .playground-tab > button:first-child,
