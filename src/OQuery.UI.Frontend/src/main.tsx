@@ -22,11 +22,11 @@ import { getProject, listProjects, PROJECTS_CHANGED_EVENT, type ProjectSummary }
 import { store, type RootState } from "./store/store";
 import "./styles.css";
 import PlaygroundWorkspace from "./components/playground/playground-workspace";
-import { rememberPlaygroundSelection, rememberedPlaygroundPath } from "./components/playground/playground-memory";
+import { playgroundPath, rememberPlaygroundSelection, rememberedPlaygroundPath, type PlaygroundPanel } from "./components/playground/playground-memory";
 import { domainDiagramPath, domainDiagramRouteOf } from "./components/domains/domain-routes";
 import DomainPage from "./components/domains/domain-page";
 import { databaseExplorerPath, databaseExplorerProjectIdOf, isDatabaseExplorerPath, MainLayoutHeader, type WorkspaceView } from "./components/main-layout/main-layout";
-import { domainMatchesMode, setWorkspaceMode, useWorkspaceMode, WORKSPACE_MODES, type WorkspaceMode } from "./components/main-layout/workspace-mode";
+import { domainMatchesMode, getWorkspaceMode, normalizeWorkspaceMode, setWorkspaceMode, useWorkspaceMode, WORKSPACE_MODES, type WorkspaceMode } from "./components/main-layout/workspace-mode";
 
 const PAGE_PATHS = {
   home: "/",
@@ -156,17 +156,22 @@ function PolicyPage({ kind }: { kind: "privacy" | "terms" }) {
   );
 }
 
-type PlaygroundRoute = { projectId: string; domainId: string; queryId: string };
+type PlaygroundRoute = { projectId: string; mode: WorkspaceMode; domainId: string; panel: PlaygroundPanel };
 
 function playgroundRouteOf(pathname: string): PlaygroundRoute | null {
   const diagramRoute = domainDiagramRouteOf(pathname);
-  if (diagramRoute) return diagramRoute.kind === "view" ? { projectId: diagramRoute.projectId, domainId: diagramRoute.domainId, queryId: "" } : null;
+  if (diagramRoute) return diagramRoute.kind === "view" ? { projectId: diagramRoute.projectId, mode: getWorkspaceMode(), domainId: diagramRoute.domainId, panel: "entities" } : null;
   if (!pathname.startsWith(`${PLAYGROUND_PATH}/`)) return null;
-  const [projectId = "", domainId = "", queryId = ""] = pathname
+  const [projectId = "", mode = "", domainId = "", panel = ""] = pathname
     .slice(PLAYGROUND_PATH.length + 1)
     .split("/")
     .map((segment) => decodeURIComponent(segment));
-  return { projectId, domainId, queryId };
+  return {
+    projectId,
+    mode: domainId ? normalizeWorkspaceMode(mode) : getWorkspaceMode(),
+    domainId,
+    panel: panel === "queries" ? "queries" : "entities",
+  };
 }
 
 function builderProjectIdOf(pathname: string) {
@@ -184,9 +189,8 @@ function legacyProjectIdOf(pathname: string) {
 }
 
 function builderPath(projectId: string, domainId = "", from = "") {
-  const segments = [projectId, domainId].filter(Boolean).map(encodeURIComponent).join("/");
   const query = from ? `?${new URLSearchParams({ from }).toString()}` : "";
-  return `${PLAYGROUND_PATH}/${segments}${query}`;
+  return `${playgroundPath(projectId, getWorkspaceMode(), domainId)}${query}`;
 }
 
 function LegacyQueryBuilderRedirect() {
@@ -731,8 +735,9 @@ function App() {
         ? <DomainPage route={domainRoute} {...domainPageProps} />
         : <PlaygroundWorkspace
           projectId={playgroundRoute.projectId}
+          mode={playgroundRoute.mode}
           domainId={playgroundRoute.domainId}
-          queryId={playgroundRoute.queryId}
+          panel={playgroundRoute.panel}
           projects={workspaceProjects.projects ?? []}
           onNavigate={navigateWorkspace}
         />

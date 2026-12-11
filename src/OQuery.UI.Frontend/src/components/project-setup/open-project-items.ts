@@ -13,7 +13,16 @@ export type ImportOutcome = {
   name: string;
   status: "imported" | "overwritten" | "skipped" | "failed";
   message?: string;
+  // Set on domain outcomes that wrote a domain, so the caller can select it.
+  domainId?: string;
+  // Set on query outcomes that wrote a query, so the caller can open it.
+  queryId?: string;
 };
+
+function savedId(saved: unknown): string | undefined {
+  const id = (saved as { id?: unknown } | null)?.id;
+  return typeof id === "string" ? id : undefined;
+}
 
 type OpenedDomain = { id: string; name: string; mode: WorkspaceMode; body: Record<string, unknown> };
 
@@ -70,7 +79,7 @@ export async function importDomainFiles(projectId: string, files: File[], confir
       if (!existingIds.has(domain.id)) {
         await createDomain(projectId, domain.body);
         existingIds.add(domain.id);
-        outcomes.push({ name: domain.name, status: "imported" });
+        outcomes.push({ name: domain.name, status: "imported", domainId: domain.id });
         continue;
       }
       if (await confirmConflict("domain", domain.name) === "skip") {
@@ -78,7 +87,7 @@ export async function importDomainFiles(projectId: string, files: File[], confir
         continue;
       }
       await updateDomain(projectId, domain.id, domain.mode, domain.body);
-      outcomes.push({ name: domain.name, status: "overwritten" });
+      outcomes.push({ name: domain.name, status: "overwritten", domainId: domain.id });
     } catch (error) {
       outcomes.push({ name: file.name, status: "failed", message: errorMessage(error) });
     }
@@ -102,8 +111,8 @@ export async function importQueryFiles(projectId: string, domainId: string, file
       const existing = saved.find((query) => query.name.toLowerCase() === name.toLowerCase());
       const body = { name, domainId, entity: statement.entity, rawText: text, projections: [], isBuiltin: false };
       if (!existing) {
-        await saveQueryPayload(projectId, domainId, body);
-        outcomes.push({ name, status: "imported" });
+        const saved = await saveQueryPayload(projectId, domainId, body);
+        outcomes.push({ name, status: "imported", queryId: savedId(saved) });
         continue;
       }
       if (existing.isBuiltin) {
@@ -115,7 +124,7 @@ export async function importQueryFiles(projectId: string, domainId: string, file
         continue;
       }
       await saveQueryPayload(projectId, domainId, { ...body, id: existing.id }, existing.id);
-      outcomes.push({ name, status: "overwritten" });
+      outcomes.push({ name, status: "overwritten", queryId: existing.id });
     } catch (error) {
       outcomes.push({ name, status: "failed", message: errorMessage(error) });
     }
@@ -127,20 +136,22 @@ export async function importQueryFiles(projectId: string, domainId: string, file
 }
 
 // Saves the domain as a new domain with the given name. The server generates a new Id, so the source is not changed.
-export async function saveDomainAs(projectId: string, sourceDomainId: string, mode: WorkspaceMode, name: string): Promise<void> {
+export async function saveDomainAs(projectId: string, sourceDomainId: string, mode: WorkspaceMode, name: string) {
   const config = await getDomainConfig(projectId, sourceDomainId, mode);
-  await createDomain(projectId, { ...config, id: undefined, name });
+  return createDomain(projectId, { ...config, id: undefined, name });
 }
 
 // Saves OQuery text as a new saved query of the domain. Names are unique per project, so a taken name is rejected.
-export async function saveQueryAs(projectId: string, domainId: string, name: string, text: string): Promise<void> {
+// Returns the new query's ID.
+export async function saveQueryAs(projectId: string, domainId: string, name: string, text: string): Promise<string | undefined> {
   const statement = await parseOQuery(text) as { entity?: unknown };
   if (typeof statement.entity !== "string" || !statement.entity) throw new Error("The text is not a query.");
   const payload = await fetchQueryRequestPayload(projectId, domainId);
   const saved = (Array.isArray(payload) ? payload : []) as SavedQuerySummary[];
   if (saved.some((query) => query.name.toLowerCase() === name.toLowerCase())) throw new Error(`A query named "${name}" already exists.`);
-  await saveQueryPayload(projectId, domainId, { name, domainId, entity: statement.entity, rawText: text, projections: [], isBuiltin: false });
+  const created = await saveQueryPayload(projectId, domainId, { name, domainId, entity: statement.entity, rawText: text, projections: [], isBuiltin: false });
   void store.dispatch(fetchQueryRequests({ projectId, domainId }));
+  return savedId(created);
 }
 
 // One line per file, so the user can see what was added, skipped, or rejected.

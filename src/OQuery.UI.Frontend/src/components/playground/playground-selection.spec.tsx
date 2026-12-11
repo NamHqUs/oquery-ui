@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
 import { MessageBoxProvider } from "../shared/message-box/message-box";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Playground from "./playground";
@@ -35,7 +36,7 @@ beforeEach(async () => {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root.render(<Provider store={store}><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></Provider>);
+    root.render(<Provider store={store}><MemoryRouter><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></MemoryRouter></Provider>);
   });
 });
 
@@ -211,7 +212,7 @@ describe("Playground navigation", () => {
     act(() => root.unmount());
     root = createRoot(container);
     await act(async () => {
-      root.render(<Provider store={store}><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></Provider>);
+      root.render(<Provider store={store}><MemoryRouter><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></MemoryRouter></Provider>);
     });
 
     expect(monacoMock.lastEditor()!.model.getValue()).toBe(text);
@@ -224,7 +225,7 @@ describe("Playground navigation", () => {
     store.dispatch(saveSession({ projectId: "p1", domainId: "other", tabs: [{ id: "tab-9", title: "Saved", text: "Stale:" }], activeTabId: "tab-9", nextTabNumber: 10, baseline: "", savedPlaygroundId: null, playgroundName: "", openedRouteId: "" }));
     root = createRoot(container);
     await act(async () => {
-      root.render(<Provider store={store}><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></Provider>);
+      root.render(<Provider store={store}><MemoryRouter><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></MemoryRouter></Provider>);
     });
     expect(monacoMock.lastEditor()!.model.getValue()).toBe("");
   });

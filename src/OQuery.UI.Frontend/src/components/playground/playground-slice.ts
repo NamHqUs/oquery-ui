@@ -49,7 +49,8 @@ export const INLINE_PAGE_SIZE = 10;
 
 // `text` is the oQuery editor buffer and `sqlText` the SQL editor buffer. Each mode keeps its own in-memory text, so
 // switching modes shows what was being edited there. Only `text` is saved to the server.
-export type PlaygroundEditorTab = { id: string; title: string; text: string; sqlText?: string };
+// queryId is set on tabs opened from a saved query, so opening the same query again selects that tab.
+export type PlaygroundEditorTab = { id: string; title: string; text: string; sqlText?: string; queryId?: string };
 
 // The editor state of the open playground. It lives in the store so leaving the playground page (for example for
 // Custom functions) and coming back restores the same tabs, saved selection, and unsaved edits.

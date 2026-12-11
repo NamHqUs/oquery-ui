@@ -1,12 +1,18 @@
+import { getWorkspaceMode, type WorkspaceMode } from "../main-layout/workspace-mode";
+
 // Remembers the last project and domain the user worked in, so leaving the playground (for example to
 // Custom functions) and coming back restores the same selection instead of showing the project chooser.
 const LAST_PLAYGROUND_SELECTION_KEY = "oquery.playground.last-selection";
 
 type PlaygroundSelection = { projectId: string; domainId: string };
 
-export function playgroundPath(projectId: string, domainId = "") {
-  const segments = [projectId, domainId].filter(Boolean).map(encodeURIComponent).join("/");
-  return `/playground/${segments}`;
+// The side panel of the playground: its entities, or its queries and saved playgrounds.
+export type PlaygroundPanel = "entities" | "queries";
+
+// /playground/{projectId}/{mode}/{domainId}/{panel}; ?file={queryId} selects a saved query. A project alone has no domain segments.
+export function playgroundPath(projectId: string, mode: WorkspaceMode, domainId = "", panel: PlaygroundPanel = "entities") {
+  const segments = domainId ? [projectId, mode, domainId, panel] : [projectId];
+  return `/playground/${segments.filter(Boolean).map(encodeURIComponent).join("/")}`;
 }
 
 export function rememberPlaygroundSelection(projectId: string, domainId: string) {
@@ -24,5 +30,5 @@ export function rememberedPlaygroundSelection(): PlaygroundSelection | null {
 
 export function rememberedPlaygroundPath(): string | null {
   const selection = rememberedPlaygroundSelection();
-  return selection ? playgroundPath(selection.projectId, selection.domainId) : null;
+  return selection ? playgroundPath(selection.projectId, getWorkspaceMode(), selection.domainId) : null;
 }

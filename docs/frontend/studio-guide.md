@@ -29,6 +29,19 @@ Pages must not share another page's action state. They may reuse the shared page
 (`Heading` with `actionItems`) for their own actions.
 The Projects page owns the **New DB connection** and **Open project folder** actions and the project's
 sub-domain actions. The Diagram page owns its own **Reload domain** and
+
+The top menu **Files** entry holds the file commands:
+
+- **Open...** imports a project folder as a new project.
+- **Open Domains...** adds one or more domain JSON files to the project open in the Playground. Domain Ids are kept when they are free.
+- **Open Queries...** adds one or more `.oquery` files as saved queries of the Playground's domain. The file name becomes the query name.
+- **Save All** saves every open page with unsaved changes (Ctrl+S).
+- **Save As...** copies the open project under a new name.
+- **Save Domain As...** copies the selected domain under a new name. The copy gets a new Id.
+- **Save Query As...** saves the active OQuery tab of the Playground as a new saved query.
+
+When an opened domain Id or query name already exists, a prompt asks whether to overwrite it or skip the file.
+Opening domains or queries needs a project open in the Playground; queries also need a domain selected. The Diagram page owns its own **Reload domain** and
 sub-domain actions. Neither page shares action state with the other.
 
 On the Diagram page, the section header has **Delete**, **Save**, **Reload**, **Edit**, and **Create**

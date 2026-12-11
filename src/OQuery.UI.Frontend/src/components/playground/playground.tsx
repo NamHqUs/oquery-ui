@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
+import { useSearchParams } from "react-router-dom";
 import Icon, { type IconName } from "../shared/icon/icon";
 import { PageActions, PageHeader } from "../main-layout/main-layout";
 import { usePageSaveHandler } from "../main-layout/page-save-registry";
 import { publishActivePlaygroundText } from "./playground-active-text";
+import { fetchQueryRequests } from "../saved-queries/saved-queries-slice";
+import type { ApiQueryDto } from "../saved-queries/saved-query-model";
 import OQueryEditor, { type OQueryEditorHandle } from "../oquery-editor/oquery-editor";
 import { clearInlineChanges, hasInlineChanges } from "../oquery-editor/oquery-inline-result";
 import { useMessageBox } from "../shared/message-box/message-box";
@@ -281,6 +284,20 @@ function SavedPlaygroundItem({ name, active, dirty, onOpen, onRename }: { name: 
   return <button type="button" className={className} aria-current={active} title={active ? "Double-click to rename" : undefined} onClick={onOpen} onDoubleClick={startEditing}>{content}</button>;
 }
 
+// Saved queries of the domain. Clicking one opens its OQuery text in a new tab.
+function SavedQueryItems({ items, status, error, onOpen }: { items: ApiQueryDto[]; status: string; error: string; onOpen: (query: ApiQueryDto) => void }) {
+  if (status === "loading" && items.length === 0) return <p className="playground-message">Loading saved queries...</p>;
+  if (status === "failed") return <p className="playground-message">{error}</p>;
+  const queries = items.filter((query) => query.rawText).sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }));
+  if (queries.length === 0) return <p className="playground-message">No saved queries in this domain</p>;
+  return <div className="playground-saved-list">
+    {queries.map((query) => <button key={query.id} type="button" className="playground-saved-item" onClick={() => onOpen(query)}>
+      <span className="playground-saved-icon"><Icon name="code" size={13} /></span>
+      <span>{query.name}</span>
+    </button>)}
+  </div>;
+}
+
 function SavedPlaygroundList({ items, status, error, activeId, activeName, dirty, onOpen, onRename }: { items: SavedPlayground[]; status: string; error: string; activeId: string | null; activeName: string; dirty: boolean; onOpen: (item: SavedPlayground) => void; onRename: (name: string) => void }) {
   if (error) return <p className="playground-message error">{error}</p>;
   if (status === "loading" && items.length === 0) return <p className="playground-message">Loading saved playgrounds...</p>;
@@ -528,6 +545,9 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   }, [noticeId, noticePinned]);
   const notify = (text: string, kind: Notice["kind"]) => setNotice({ id: Date.now(), text, kind, pinned: false });
   const savedPlaygrounds = useSelector((state: RootState) => state.playground.saved);
+  const savedQueries = useSelector((state: RootState) => state.savedQueries);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryParam = searchParams.get("query") ?? "";
   const saveStatus = useSelector((state: RootState) => state.playground.saveStatus);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   // The text of the editor that is shown: the SQL buffer in SQL mode, otherwise the oQuery buffer.
@@ -776,8 +796,46 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
 
   const selectSidePanel = (panel: "entities" | "saved") => {
     setSidePanel(panel);
-    if (panel === "saved" && projectId && domainId) dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
+    if (panel === "saved" && projectId && domainId) {
+      dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
+      dispatch(fetchQueryRequests({ projectId, domainId }));
+    }
   };
+
+  // Opens the query in its tab, reusing the tab already open for it.
+  const openQueryTab = (query: ApiQueryDto) => {
+    const existing = tabs.find((tab) => tab.queryId === query.id);
+    if (existing) {
+      selectTab(existing.id);
+      return;
+    }
+    const id = `tab-${nextTabNumber.current++}`;
+    setTabs((current) => [...current, { id, title: query.name, text: query.rawText ?? "", queryId: query.id }]);
+    selectTab(id);
+  };
+
+  // Opening from the list also writes ?query= to the URL, so the selected query is shown in the address bar.
+  const openedQueryParam = useRef("");
+  const openSavedQuery = (query: ApiQueryDto) => {
+    openedQueryParam.current = query.id;
+    openQueryTab(query);
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("query", query.id);
+      return next;
+    });
+  };
+  useEffect(() => {
+    if (queryParam && projectId && domainId) dispatch(fetchQueryRequests({ projectId, domainId }));
+  }, [queryParam, projectId, domainId, dispatch]);
+  // A ?query= in the URL opens its tab once per value, for example after an import or on a shared link.
+  useEffect(() => {
+    if (!queryParam || openedQueryParam.current === queryParam) return;
+    const query = savedQueries.items.find((item) => item.id === queryParam);
+    if (!query) return;
+    openedQueryParam.current = queryParam;
+    openQueryTab(query);
+  }, [queryParam, savedQueries.items, tabs]);
 
   const updateTabText = (id: string, text: string, sql: boolean) => setTabs((current) => current.map((tab) => (
     tab.id !== id ? tab : sql ? { ...tab, sqlText: text } : { ...tab, text }
@@ -1363,12 +1421,16 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
             <button type="button" role="tab" aria-selected={sidePanel === "entities"} onClick={() => selectSidePanel("entities")}>{sqlMode ? "Tables" : "Entities"}<span className="playground-count-badge" aria-label={`${metadata.length} ${sqlMode ? "tables" : "entities"}`}>{metadata.length}</span></button>
           </div>
           <div className={`playground-tab${sidePanel === "saved" ? " active" : ""}`}>
-            <button type="button" role="tab" aria-selected={sidePanel === "saved"} onClick={() => selectSidePanel("saved")}><Icon name="pin" size={13} />Saved</button>
+            <button type="button" role="tab" aria-selected={sidePanel === "saved"} onClick={() => selectSidePanel("saved")}><Icon name="pin" size={13} />Queries</button>
           </div>
         </div>
         {sidePanel === "entities"
           ? <EntityExplorer entities={metadata} relations={metadataRelations} error={loadError} onInsertEntity={sqlMode ? insertSqlTableAndRun : insertEntityAndRun} sqlMode={sqlMode} />
-          : <SavedPlaygroundList items={savedPlaygrounds.items} status={savedPlaygrounds.status} error={savedPlaygrounds.error} activeId={savedPlaygroundId} activeName={playgroundName} dirty={isDirty} onOpen={(item) => requestAction({ kind: "open", item })} onRename={setPlaygroundName} />}
+          : <>
+            <SavedPlaygroundList items={savedPlaygrounds.items} status={savedPlaygrounds.status} error={savedPlaygrounds.error} activeId={savedPlaygroundId} activeName={playgroundName} dirty={isDirty} onOpen={(item) => requestAction({ kind: "open", item })} onRename={setPlaygroundName} />
+            <span className="section-kicker">SAVED QUERIES</span>
+            <SavedQueryItems items={savedQueries.items} status={savedQueries.status} error={savedQueries.error} onOpen={openSavedQuery} />
+          </>}
       </aside>
     </div>
     <Splitter
