@@ -15,8 +15,13 @@ Eval: 91 held-out rows (`validated-adventureworks.jsonl`), store `training-adven
 | iter 8 | lexical | 68/91 (74.7%) | previous run |
 | iter 8 | lexical | 69/91 (75.8%) | second run |
 | iter 9 | hybrid | 68/91 (74.7%) | 8 rows gained, 9 rows lost against the iter 8 run |
+| iter 9b | hybrid, relevant-only prompt (8 fields per entity, function catalogue, no full domain) | 74/91 (81.3%) | 631s, 26 valid after repair |
 
 Lost rows show the new entities cause new errors: a join in a later Select stage, a header projection without an explicit Select, and an unknown field name. More entities in context appear to add distraction as well as recall.
+
+## Prompt change (iter 9b)
+
+The model now sees only the narrowed entities, at most 8 fields per entity (keys, then question matches, then label fields), and the function definitions the question needs. The full domain is used only for validation and repair name hints. This is the run that produced 74/91, the best result so far. The run used the default settings, so hybrid retrieval (lexical plus embedding top 3) was active. The 74/91 result therefore combines the new prompt with hybrid retrieval. A lexical-only run with the new prompt has not been measured. The unit tests cover the cap and the prompt scope.
 
 ## Decision needed
 

@@ -63,27 +63,23 @@ def entities_from_domain(domain: dict) -> list[dict]:
 
 def narrow_entities(question: str, entities: list[dict], top_k: int) -> list[dict]:
     """Keep the entities that match the question, their one-hop neighbours, and the most relevant fields."""
-    if len(entities) <= top_k:
-        selected = list(entities)
-    else:
-        question_tokens = tokens(question)
-        scored = []
-        for index, entity in enumerate(entities):
-            name_hits = len(tokens(entity["name"]) & question_tokens)
-            field_hits = sum(1 for name in entity["fields"] if tokens(name) & question_tokens)
-            scored.append((-(3 * name_hits + field_hits), index, entity))
-        scored.sort(key=lambda item: (item[0], item[1]))
-        selected = [entity for score, _, entity in scored[:top_k] if score < 0] or [e for _, _, e in scored[:top_k]]
-
-        chosen = {entity["name"] for entity in selected}
-        neighbours = [n for entity in selected for n in entity["neighbours"]]
-        by_name = {entity["name"]: entity for entity in entities}
-        for name in neighbours:
-            if name not in chosen and name in by_name and len(selected) < top_k * 2:
-                selected.append(by_name[name])
-                chosen.add(name)
-
     question_tokens = tokens(question)
+    scored = []
+    for index, entity in enumerate(entities):
+        name_hits = len(tokens(entity["name"]) & question_tokens)
+        field_hits = sum(1 for name in entity["fields"] if tokens(name) & question_tokens)
+        scored.append((-(3 * name_hits + field_hits), index, entity))
+    scored.sort(key=lambda item: (item[0], item[1]))
+    selected = [entity for score, _, entity in scored[:top_k] if score < 0] or [e for _, _, e in scored[:top_k]]
+
+    chosen = {entity["name"] for entity in selected}
+    neighbours = [n for entity in selected for n in entity["neighbours"]]
+    by_name = {entity["name"]: entity for entity in entities}
+    for name in neighbours:
+        if name not in chosen and name in by_name and len(selected) < top_k * 2:
+            selected.append(by_name[name])
+            chosen.add(name)
+
     return [
         {
             "name": entity["name"],
