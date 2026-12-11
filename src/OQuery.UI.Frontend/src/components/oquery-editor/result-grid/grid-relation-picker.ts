@@ -571,6 +571,18 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
     submenu.style.maxHeight = `${Math.min(cap, window.innerHeight - margin - top)}px`;
   };
 
+  const placeCrumbList = (anchor: HTMLElement, list: HTMLElement): void => {
+    const margin = 8;
+    const gap = 4;
+    const rect = anchor.getBoundingClientRect();
+    const width = list.offsetWidth;
+    const height = list.offsetHeight;
+    const below = rect.bottom + gap;
+    const top = below + height <= window.innerHeight - margin ? below : rect.top - gap - height;
+    list.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin))}px`;
+    list.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`;
+  };
+
   // The items are built when the menu opens, so they follow the grid's current context.
   const crumbMenu = (label: string, level: string | null): HTMLElement => {
     const menu = el("details", "query-oquery-inline-relation-crumb-menu");
@@ -583,6 +595,7 @@ export function openRelationPicker(popover: GridPopover, picker: InlineRelationP
       if (!menu.open) return;
       closeCrumbMenus(menu);
       list.replaceChildren(...relationRowsOf(level));
+      placeCrumbList(summary, list);
     });
     return menu;
   };

@@ -189,7 +189,7 @@ details. The server removes any partly written project folder before it responds
 database: the seed scripts run once at API startup (`OQuery:DataSets:<name>:Seeds:Enabled`), so an in-memory SQLite connection
 (`Data Source=:memory:`) starts empty for each new connection.
 
-### Playground (`/playground/{projectId}/{domainId}/{queryId}`)
+### Playground (`/playground/{projectId}/{mode}/{domainId}/{entities|queries}?file={queryId}`)
 
 The playground is the workspace component (`playground-workspace.tsx`)
 shown in the content area. `domainId` and `queryId` are optional trailing
@@ -209,7 +209,7 @@ uses `VITE_HOME_PROJECT_ID` and `VITE_HOME_DOMAIN_ID` (the sub-domain) through
 | --- | --- | --- |
 | `OQueryEditorService` with configured project and sub-domain IDs | Page load | Provides the resolved sub-domain, functions, and operators required by the editor. |
 
-### Query Builder (`/playground/{projectId}/{domainId}`, formerly `/query-builder`)
+### Playground OQuery and SQL panels (`/playground/{projectId}/{mode}/{domainId}/{entities|queries}`)
 
 The Query Builder page was removed. The playground at the same URL uses the
 calls below.

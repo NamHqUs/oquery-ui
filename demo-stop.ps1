@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-$ports = @(21210, 5173)
+$ports = @(21210, 4173)
 
 function Write-Step {
     param(

@@ -19,8 +19,7 @@ disagree, the file named as canonical wins.
 | How does the OQuery engine work? | [oquery/README.md](./oquery/README.md) (index of core docs) | canonical |
 | How do I write OQuery text? | [oquery/OQUERY-SYNTAX.md](../oquery/OQUERY-SYNTAX.md) | canonical |
 | Which open bugs and improvements exist? | [reports/bugs-and-improvements.md](./reports/bugs-and-improvements.md) | report |
-| What did the last UI validation find? | [reports/validation-report.md](./reports/validation-report.md) | report |
-| What is wrong or missing in these docs? | [reports/documentation-audit.md](./reports/documentation-audit.md) | report |
+| What did the latest system review find? | [reports/documentation-audit.md](./reports/documentation-audit.md) | report |
 
 ## Folder map
 
@@ -37,8 +36,12 @@ disagree, the file named as canonical wins.
 | Project | File |
 |---|---|
 | `src/OQuery.UI.Abstracts` | [projects/OQuery.UI.Abstracts.md](./projects/OQuery.UI.Abstracts.md) |
-| `src/OQuery.UI.Api/Services` | [projects/OQuery.UI.Api.Services.md](./projects/OQuery.UI.Api.Services.md) |
+| `src/OQuery.UI.Storage.Files` | [projects/OQuery.UI.Storage.Files.md](./projects/OQuery.UI.Storage.Files.md) |
+| `src/OQuery.UI` | [projects/OQuery.UI.md](./projects/OQuery.UI.md) |
 | `src/OQuery.UI.Api` | [projects/OQuery.UI.Api.md](./projects/OQuery.UI.Api.md) |
+| `src/OQuery.UI.Frontend` | [projects/OQuery.UI.Frontend.md](./projects/OQuery.UI.Frontend.md) |
+| `src/OQuery.UI.AI` | [projects/OQuery.UI.AI.md](./projects/OQuery.UI.AI.md) |
+| `src/OQuery.UI.Desktop` | [project: desktop guide](../src/OQuery.UI.Desktop/INSTALL-GUIDE.md) |
 | `oquery/` (core engine) | [../oquery/AGENT.md](../oquery/AGENT.md) |
 
 The Copilot instruction map in `.github/copilot-instructions.md` uses the same
@@ -56,7 +59,6 @@ mapping.
 
 ## Naming rules
 
-- Brand: **OQuery**. The name `MQuery` in older files is a known conflict
-  (see the audit); use `OQuery` in new text.
+- Brand: **OQuery**. Use `OQuery` consistently in product and technical text.
 - Project guidance files do not use the word "agent" in their names.
 - Keep one topic in one canonical file. Link to it instead of copying it.

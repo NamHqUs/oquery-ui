@@ -69,7 +69,7 @@ Environment variables, read once at startup (see `src/OQuery.UI.AI/.env.example`
 | `AI_LLM_BASE_URL` | `http://127.0.0.1:11435` | Ollama host or OpenAI-compatible base URL |
 | `AI_LLM_API_KEY` | empty | Required for `openai` |
 | `AI_LLM_TEMPERATURE` | `0.1` | Low value for statement output |
-| `AI_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated Vite origins |
+| `AI_CORS_ORIGINS` | `http://localhost:4173` | Comma-separated Vite origins |
 
 The default port is 11435 because another local process owns 11434 on the
 development machine. Set `AI_LLM_BASE_URL` to change it.

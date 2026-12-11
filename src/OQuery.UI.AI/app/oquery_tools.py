@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections.abc import Iterator
 
-MAX_FIELDS_PER_ENTITY = 25
+MAX_FIELDS_PER_ENTITY = 8
+_LABEL_TOKENS = {"name", "code", "title", "number"}
 _STOPWORDS = {
     "a", "an", "and", "are", "by", "each", "for", "from", "have", "has", "how", "in", "is", "list", "me",
     "more", "most", "of", "on", "or", "per", "show", "than", "that", "the", "to", "what", "which", "who", "with",
@@ -37,6 +38,10 @@ def entities_from_domain(domain: dict) -> list[dict]:
         {
             "name": entity["Name"],
             "fields": [field_["Name"] for field_ in entity.get("Fields") or [] if field_.get("Name")],
+            "keys": [
+                field_["Name"] for field_ in entity.get("Fields") or []
+                if field_.get("Name") and field_.get("IsPrimaryKey")
+            ],
             "relations": [],
             "neighbours": [],
         }
@@ -82,23 +87,27 @@ def narrow_entities(question: str, entities: list[dict], top_k: int) -> list[dic
     return [
         {
             "name": entity["name"],
-            "fields": _select_fields(entity["fields"], question_tokens),
+            "fields": _select_fields(entity["fields"], set(entity.get("keys", [])), question_tokens),
             "relations": entity["relations"],
         }
         for entity in selected
     ]
 
 
-def _select_fields(fields: list[str], question_tokens: set[str]) -> list[str]:
-    if len(fields) <= MAX_FIELDS_PER_ENTITY:
-        return fields
-    named = [name for name in fields if tokens(name) & question_tokens]
-    chosen = list(named)
-    for name in fields:
-        if len(chosen) >= MAX_FIELDS_PER_ENTITY:
-            break
-        if name not in chosen:
-            chosen.append(name)
+def _select_fields(fields: list[str], keys: set[str], question_tokens: set[str]) -> list[str]:
+    """Pick at most MAX_FIELDS_PER_ENTITY fields: keys, then question matches, then label fields, then source order."""
+    groups = (
+        [name for name in fields if name in keys],
+        [name for name in fields if tokens(name) & question_tokens],
+        [name for name in fields if tokens(name) & _LABEL_TOKENS],
+        fields,
+    )
+    chosen: set[str] = set()
+    for group in groups:
+        for name in group:
+            if len(chosen) >= MAX_FIELDS_PER_ENTITY:
+                break
+            chosen.add(name)
     return [name for name in fields if name in chosen]
 
 

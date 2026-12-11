@@ -5,13 +5,14 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
+from app.entity_retrieval import EntityEmbedder, retrieve_entities
 from app.graph import Assistant
 from app.main import create_app
 from app.oquery_tools import Example, ExampleStore, extract_oquery, name_hint, narrow_entities, retrieve_examples
 from app.prompts import SampleTable, SchemaEntity, build_system_prompt
 from app.settings import Settings, load_settings
 
-SETTINGS = Settings(provider="ollama", model="test", base_url="", api_key="", temperature=0.0, cors_origins=("http://localhost:5173",))
+SETTINGS = Settings(provider="ollama", model="test", base_url="", api_key="", temperature=0.0, cors_origins=("http://localhost:4173",))
 SCHEMA = [SchemaEntity(name="Products", schema="sa", dbTable="Product", fields=["Id", "Name"])]
 DOMAIN = {
     "Id": "TEST_DOMAIN",
@@ -120,6 +121,36 @@ def test_narrowing_keeps_matched_entity_and_its_neighbour():
     assert "Suppliers" not in names
 
 
+class _FakeEmbedder(EntityEmbedder):
+    """Makes the question closest to Suppliers, whatever the lexical match says."""
+
+    def __init__(self, fail: bool = False) -> None:
+        super().__init__("http://unused", "fake")
+        self._fail = fail
+
+    async def _embed(self, texts):
+        if self._fail:
+            return None
+        return [[0.0, 1.0] if text.startswith("Suppliers.") or "Fields:" not in text else [1.0, 0.0] for text in texts]
+
+
+def test_hybrid_retrieval_adds_embedding_pick_to_lexical_set():
+    from app.oquery_tools import entities_from_domain
+
+    entities = entities_from_domain(DOMAIN)
+    narrowed = asyncio.run(retrieve_entities("list product names", entities, 1, _FakeEmbedder()))
+    names = [entity["name"] for entity in narrowed]
+    assert "Products" in names and "Suppliers" in names
+
+
+def test_hybrid_retrieval_falls_back_to_lexical_when_embeddings_fail():
+    from app.oquery_tools import entities_from_domain
+
+    entities = entities_from_domain(DOMAIN)
+    narrowed = asyncio.run(retrieve_entities("list product names", entities, 1, _FakeEmbedder(fail=True)))
+    assert [entity["name"] for entity in narrowed] == [entity["name"] for entity in narrow_entities("list product names", entities, 1)]
+
+
 def test_retrieval_excludes_the_question_under_evaluation():
     examples = [
         Example("list product names", "Products: Name", "", "TEST_DOMAIN"),
@@ -127,6 +158,48 @@ def test_retrieval_excludes_the_question_under_evaluation():
     ]
     picked = retrieve_examples("list product names", examples, count=2, exclude_question="list product names")
     assert [example.question for example in picked] == ["list product ids"]
+
+
+def test_field_selection_caps_fields_and_keeps_keys_and_question_matches():
+    from app.oquery_tools import entities_from_domain
+
+    wide = {
+        "Entities": [{
+            "Name": "Items",
+            "Fields": [{"Name": "Id", "IsPrimaryKey": True}]
+            + [{"Name": f"Filler{i}"} for i in range(12)]
+            + [{"Name": "Color"}],
+        }],
+        "Relations": [],
+    }
+    narrowed = narrow_entities("items by color", entities_from_domain(wide), top_k=6)
+    fields = narrowed[0]["fields"]
+    assert len(fields) == 8
+    assert "Id" in fields and "Color" in fields
+    assert "Filler11" not in fields
+
+
+def test_function_catalogue_adds_groups_only_when_the_question_matches():
+    from app.function_catalog import select_functions
+
+    plain = {entry.signature for entry in select_functions("list product names")}
+    dated = {entry.signature for entry in select_functions("orders per year")}
+    assert "Sum(expression)" in plain
+    assert not any(sig.startswith("Year(") for sig in plain)
+    assert any(sig.startswith("Year(") for sig in dated)
+
+
+def test_graph_prompt_carries_only_retrieved_entities_and_functions():
+    assistant = Assistant(model=None, settings=replace(SETTINGS, embed_model=""), toolbox=None, store=ExampleStore())
+    state = asyncio.run(assistant._prepare({
+        "mode": "oquery", "question": "list product names", "history": [], "editor_text": "",
+        "domain": DOMAIN, "sample_rows": [], "schema_entities": [],
+    }))
+    prompt = state["messages"][0].content
+    assert "- Products: Id, Name" in prompt
+    assert "Suppliers" not in prompt
+    assert "Functions (the only functions" in prompt
+
 
 
 def test_repair_route_revalidates_until_valid():

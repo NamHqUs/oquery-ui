@@ -21,7 +21,7 @@ edit. The status column says how much each file can be trusted.
 | What is the JSON query contract? | [QUERY-MODEL-REFERENCE.md](../../oquery/QUERY-MODEL-REFERENCE.md) | canonical |
 | How do I use the C# fluent API? | [FULENT-SYNTAX.md](../../oquery/FULENT-SYNTAX.md) | canonical |
 | How do I install, define metadata, and use providers? | [MANUAL.md](../../oquery/MANUAL.md) | reference |
-| How do I build and test the core? | [MANUAL.md, Build and test](../../oquery/MANUAL.md#build-and-test) | canonical |
+| How do I build and test the core? | [MANUAL.md](../../oquery/MANUAL.md) | reference |
 | What rules apply when editing the core repo? | [oquery/AGENT.md](../../oquery/AGENT.md) | canonical |
 | Which sample reports exist? | [northstar-demo-queries.md](../../oquery/data-storage/scripts/northstar-samples-docs/northstar-demo-queries.md), [sales-report-queries.md](../../oquery/data-storage/scripts/sales-report-queries.md) | reference |
 
@@ -40,8 +40,9 @@ edit. The status column says how much each file can be trusted.
 Recorded in the [documentation audit](../reports/documentation-audit.md). The
 most relevant to readers of this page:
 
-- `MANUAL.md` uses `ToListWithTotal` and `ToListWithTotalAsync`. The code has
-  `ToListWithTotalRecords` and `ToListWithTotalRecordsAsync`.
+- The parent documentation audit is the repository-level report; submodule
+  changes require a commit in `oquery` and a submodule pointer update in the
+  parent repository.
 - `TECH.md` links to a missing `artifacts/query-architecture.svg`.
 - `sales-report-queries.md` links to a missing `db-scripts.sqlite.sql`.
 - No document describes the metadata YAML format in `data-storage/metadata`.

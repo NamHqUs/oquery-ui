@@ -1,10 +1,10 @@
-# Demo.Frontend project guidance
+# OQuery.UI.Frontend project guidance
 
 ## Scope
 
-This is the TypeScript frontend for the OQuery demo UI. It communicates with
-the ASP.NET API in `OQuery.UI` and provides query building, metadata, reports,
-data-source, and result experiences.
+This is the React/TypeScript/Vite frontend. It communicates with the ASP.NET
+Core host and provides Playground, Metadata, database exploration, projects,
+custom functions, documentation, and result-grid experiences.
 
 ## Before changing code
 
@@ -27,6 +27,5 @@ data-source, and result experiences.
 
 ## Validation
 
-Install dependencies only when required. Run the existing frontend lint/build
-commands from this directory or the repository root, and manually verify the
-affected flow when browser behavior changes.
+Install dependencies only when required. Use `npx vite build` for the build
+and `npx vitest run` for tests from `src/OQuery.UI.Frontend`.

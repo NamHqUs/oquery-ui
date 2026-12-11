@@ -1,8 +1,8 @@
-# Meta Query (MQuery)
+﻿# Meta Query (OQuery)
 
 ## A Dynamic Query Platform for Applications
 
-> **Internal technical definition:** MQuery is a metadata-driven query platform. Its metadata model is what gives the query engine the context to understand logical business data, provide a customizable query experience, and translate user intent into database-specific SQL.
+> **Internal technical definition:** OQuery is a metadata-driven query platform. Its metadata model is what gives the query engine the context to understand logical business data, provide a customizable query experience, and translate user intent into database-specific SQL.
 >
 > **Product-facing principle:** Lead with what people can do, not with the internal mechanism. Visitors should experience the simplicity first. Explain the underlying model only after they understand its value.
 
@@ -10,7 +10,7 @@
 
 Make data accessible, queryable, and actionable without requiring developers to hardcode every business scenario.
 
-MQuery provides a flexible way for applications, developers, and users to work with data. It introduces a logical layer between applications and physical databases, together with a query engine that understands the application's data model.
+OQuery provides a flexible way for applications, developers, and users to work with data. It introduces a logical layer between applications and physical databases, together with a query engine that understands the application's data model.
 
 Instead of implementing a separate backend endpoint, query, or business rule for every reporting requirement and data scenario, applications can use shared data definitions and dynamic query capabilities to respond to changing requirements at runtime.
 
@@ -43,11 +43,11 @@ Each new scenario can require code changes, testing, and deployment. The applica
 
 ## 3. The Solution
 
-MQuery introduces a logical data model between applications and physical databases.
+OQuery introduces a logical data model between applications and physical databases.
 
 Rather than requiring every consumer to understand physical tables, columns, and foreign-key relationships, developers define the data concepts that an application should expose. Consumers query those logical entities and relationships.
 
-This model is called **Metadata** within the MQuery architecture.
+This model is called **Metadata** within the OQuery architecture.
 
 Metadata describes:
 
@@ -58,13 +58,13 @@ Metadata describes:
 - **Available fields and permissions** for different consumers.
 - **The query context** that determines which entities, fields, relationships, and expressions are meaningful and available.
 
-The model is similar in concept to Entity Framework metadata, but MQuery metadata can be defined and changed dynamically at runtime through YAML, JSON, or programmatic definitions.
+The model is similar in concept to Entity Framework metadata, but OQuery metadata can be defined and changed dynamically at runtime through YAML, JSON, or programmatic definitions.
 
 An entity does not have to map one-to-one to a physical table. It can expose a subset of fields, combine multiple tables, or present a business-oriented view of the data.
 
 ### 3.1 Metadata does more than describe the database
 
-Metadata is not merely a mapping configuration used to translate logical names into table and column names. It provides the context that makes MQuery's query experience possible.
+Metadata is not merely a mapping configuration used to translate logical names into table and column names. It provides the context that makes OQuery's query experience possible.
 
 The query engine uses metadata to understand:
 
@@ -75,7 +75,7 @@ The query engine uses metadata to understand:
 - Which fields and relationships are available to the current consumer.
 - How a logical request should be translated into physical database operations.
 
-This context allows MQuery to offer a query experience that is different from traditional SQL.
+This context allows OQuery to offer a query experience that is different from traditional SQL.
 
 For example, a consumer can write:
 
@@ -87,11 +87,11 @@ The consumer does not need to know the physical tables, foreign keys, aliases, o
 
 ### 3.2 Metadata enables a customizable query experience
 
-This is a central architectural principle of MQuery.
+This is a central architectural principle of OQuery.
 
 Without a logical model that describes the data and its relationships, a query engine has limited context. It generally has to expose database-oriented concepts or rely on hardcoded assumptions.
 
-Because MQuery has that context, it can provide a more natural and application-specific query experience:
+Because OQuery has that context, it can provide a more natural and application-specific query experience:
 
 - Consumers query logical entities rather than physical tables.
 - Related fields can be addressed through their logical paths.
@@ -101,15 +101,15 @@ Because MQuery has that context, it can provide a more natural and application-s
 - Applications can expose different logical data models without changing the core engine.
 - The available query vocabulary and capabilities can be extended.
 
-**The important distinction:** MQuery does not merely shorten SQL. Its data model gives the query engine enough context to interpret a different, more expressive way of asking for data.
+**The important distinction:** OQuery does not merely shorten SQL. Its data model gives the query engine enough context to interpret a different, more expressive way of asking for data.
 
 ## 4. Platform Capabilities
 
-MQuery is broader than SQL generation. The query engine is the core execution component; the platform capabilities use the logical data model and query engine to support dynamic data experiences.
+OQuery is broader than SQL generation. The query engine is the core execution component; the platform capabilities use the logical data model and query engine to support dynamic data experiences.
 
 ### 4.1 Multi-Tenant SaaS
 
-MQuery supports multi-tenant SaaS applications. Each tenant can have its own:
+OQuery supports multi-tenant SaaS applications. Each tenant can have its own:
 
 - Entities and metadata definitions.
 - Tables and fields.
@@ -140,17 +140,17 @@ This offers another approach to rigid, predefined API endpoints and can compleme
 
 ## 5. Query Interfaces
 
-MQuery provides multiple ways to define a query. All interfaces use the same logical data model and ultimately feed the same query engine.
+OQuery provides multiple ways to define a query. All interfaces use the same logical data model and ultimately feed the same query engine.
 
 The query interfaces are different ways to express the same underlying data request. They do not each implement their own query semantics or SQL generation.
 
-### 5.1 MQuery — Plain-Text Query Syntax
+### 5.1 OQuery â€” Plain-Text Query Syntax
 
-MQuery (Meta Query) is a simplified, context-aware query syntax.
+OQuery (Meta Query) is a simplified, context-aware query syntax.
 
-Traditional SQL exposes concepts such as `GROUP BY`, `HAVING`, aggregate functions, window functions, `CASE` expressions, and joins. MQuery aims to let users express the intended data request without having to manage all of those SQL mechanics explicitly.
+Traditional SQL exposes concepts such as `GROUP BY`, `HAVING`, aggregate functions, window functions, `CASE` expressions, and joins. OQuery aims to let users express the intended data request without having to manage all of those SQL mechanics explicitly.
 
-The syntax is not the foundation of the platform by itself. Its capabilities come from the logical data model and the context supplied to the query engine. That context is what allows MQuery to interpret entity names, relationship paths, fields, and expressions meaningfully.
+The syntax is not the foundation of the platform by itself. Its capabilities come from the logical data model and the context supplied to the query engine. That context is what allows OQuery to interpret entity names, relationship paths, fields, and expressions meaningfully.
 
 The syntax is designed for people as well as programmatic clients, including applications and APIs.
 
@@ -176,7 +176,7 @@ The short expression works because the engine already knows what `Products` repr
 Employees: FirstName, Location.Name, Department.Name
 ```
 
-MQuery resolves the entity relationships from metadata and generates the required joins.
+OQuery resolves the entity relationships from metadata and generates the required joins.
 
 Equivalent SQL (illustrative):
 
@@ -200,7 +200,7 @@ EmployeeTree is Employees:
     INNER JOIN EmployeeTree tree on Id = tree.ManagerId
 ```
 
-MQuery supports recursive query definitions and translates them into recursive CTE statements.
+OQuery supports recursive query definitions and translates them into recursive CTE statements.
 
 #### Fluent aggregation
 
@@ -212,7 +212,7 @@ Departments:
     ).Count() EmployeesInAtlanta
 ```
 
-MQuery supports fluent aggregate expressions, including conditional aggregation, without requiring users to explicitly define complex joins and `GROUP BY` statements. Native aggregate expressions are also supported.
+OQuery supports fluent aggregate expressions, including conditional aggregation, without requiring users to explicitly define complex joins and `GROUP BY` statements. Native aggregate expressions are also supported.
 
 #### Automatic aggregate and window operations
 
@@ -224,17 +224,17 @@ Products:
 WHERE Revenue > Average
 ```
 
-MQuery can resolve aggregate dependencies and generate the required intermediate queries and window operations.
+OQuery can resolve aggregate dependencies and generate the required intermediate queries and window operations.
 
-These examples illustrate the goal: users express the data they want, while MQuery uses the available data context to determine the SQL structure needed to retrieve it.
+These examples illustrate the goal: users express the data they want, while OQuery uses the available data context to determine the SQL structure needed to retrieve it.
 
-MQuery text is translated into a structured QueryDefinition and compiled by MQueryEngine.
+OQuery text is translated into a structured QueryDefinition and compiled by OQueryEngine.
 
 ### 5.2 QueryDefinition
 
 QueryDefinition is a structured, .NET-based way to define queries.
 
-Developers use .NET classes to describe query structure, fields, relationships, conditions, and other query components. The resulting definition is passed to MQueryEngine for compilation and execution.
+Developers use .NET classes to describe query structure, fields, relationships, conditions, and other query components. The resulting definition is passed to OQueryEngine for compilation and execution.
 
 ### 5.3 Fluent API
 
@@ -244,13 +244,13 @@ Developers write queries using C# fluent syntax. The API compiles these expressi
 
 ### 5.4 Frontend API
 
-The Frontend API exposes MQuery capabilities to applications over HTTP.
+The Frontend API exposes OQuery capabilities to applications over HTTP.
 
 Frontend applications can submit dynamic query definitions without requiring every query scenario to have a dedicated backend implementation. The API uses the same logical data model, permissions, and query execution infrastructure.
 
-## 6. MQuery Engine
+## 6. OQuery Engine
 
-MQueryEngine is the central query compilation and execution component of the platform.
+OQueryEngine is the central query compilation and execution component of the platform.
 
 It receives input from the supported query interfaces, resolves that input against metadata and function definitions, creates an intermediate representation (IR), and translates the IR into database-specific SQL statements and parameters.
 
@@ -266,7 +266,7 @@ The engine is extensible through metadata providers, function definitions, and S
 Query Inputs
     |
     v
-MQueryEngine
+OQueryEngine
     |
     +-- MetadataProvider
     |
@@ -287,7 +287,7 @@ SQL Statement + Parameters
 Database Execution
 ```
 
-The query inputs include MQuery text, QueryDefinition, Fluent expressions, and requests submitted through the Frontend API.
+The query inputs include OQuery text, QueryDefinition, Fluent expressions, and requests submitted through the Frontend API.
 
 ### 7.2 Core components
 
@@ -309,7 +309,7 @@ A logical entity does not have to correspond directly to one physical database t
 
 #### FunctionDefinition
 
-FunctionDefinition provides an extensibility mechanism for the MQuery language.
+FunctionDefinition provides an extensibility mechanism for the OQuery language.
 
 Developers can extend the query vocabulary by defining:
 
@@ -326,7 +326,7 @@ Function definitions extend the expressions the query engine can understand. Met
 
 SQL Dialects provide database-specific SQL generation.
 
-Developers can inherit and extend existing dialect implementations or introduce new database providers. MQuery currently supports nine database providers.
+Developers can inherit and extend existing dialect implementations or introduce new database providers. OQuery currently supports nine database providers.
 
 #### Intermediate Representation (IR)
 
@@ -357,7 +357,7 @@ Any SQL-injection detection or guardrail should be applied before execution; a c
 
 ## 9. Extensibility and Integration
 
-MQuery is designed to be embedded in applications and extended to fit different environments.
+OQuery is designed to be embedded in applications and extended to fit different environments.
 
 Its extension points include:
 
@@ -383,13 +383,13 @@ A visual interface for defining entities, fields, relationships, mappings, and p
 
 ### Query Playground
 
-An environment where users can write MQuery, inspect generated SQL, execute queries, and view results.
+An environment where users can write OQuery, inspect generated SQL, execute queries, and view results.
 
 The Playground should demonstrate the relationship between a short logical query and the SQL generated from it. For example, visitors should be able to enter `Products:` and immediately see the corresponding data.
 
 ### Visual Query Builder
 
-A visual way to select entities, fields, relationships, filters, and aggregations, with the resulting query represented through MQuery or QueryDefinition.
+A visual way to select entities, fields, relationships, filters, and aggregations, with the resulting query represented through OQuery or QueryDefinition.
 
 ### Dynamic Rules and Conditions
 
@@ -397,20 +397,20 @@ A way for applications to define, evaluate, and manage conditions that can drive
 
 ### AI-Assisted Querying
 
-An AI integration can discover relevant metadata and function definitions, then generate MQuery or structured query input. The engine remains responsible for validating permissions and compiling the request; AI-generated input is not trusted as executable SQL.
+An AI integration can discover relevant metadata and function definitions, then generate OQuery or structured query input. The engine remains responsible for validating permissions and compiling the request; AI-generated input is not trusted as executable SQL.
 
 ## 11. Positioning
 
-MQuery is a platform for building dynamic data experiences in applications. Its technical foundation is a metadata-driven query engine, but the value to users and application developers is what that foundation makes possible.
+OQuery is a platform for building dynamic data experiences in applications. Its technical foundation is a metadata-driven query engine, but the value to users and application developers is what that foundation makes possible.
 
-MQuery is not simply a shorter SQL syntax or a SQL query builder.
+OQuery is not simply a shorter SQL syntax or a SQL query builder.
 
 - It is not an ORM intended to replace Entity Framework.
 - It is not only a BI or reporting product.
 - It is not a replacement for the underlying database.
 - It is not limited to one query syntax or one application interface.
 
-MQuery provides a logical data layer and a unified query engine that applications can use for dynamic querying, reporting, conditions, and data-driven experiences.
+OQuery provides a logical data layer and a unified query engine that applications can use for dynamic querying, reporting, conditions, and data-driven experiences.
 
 **Define how your application exposes data. Let people and applications query it naturally. Build dynamic experiences without hardcoding every scenario.**
 
@@ -420,7 +420,7 @@ MQuery provides a logical data layer and a unified query engine that application
 
 The internal architecture uses the term **metadata**. Public-facing messaging should not lead with that term.
 
-For most visitors, “metadata” sounds like an implementation detail and creates a new concept they must understand before they see the product's value.
+For most visitors, â€œmetadataâ€ sounds like an implementation detail and creates a new concept they must understand before they see the product's value.
 
 The public experience should follow this order:
 
@@ -431,19 +431,19 @@ The public experience should follow this order:
 5. Explain the logical data model in approachable language.
 6. Introduce the technical term **metadata** in developer documentation, architecture explanations, and deeper technical material.
 
-This is a messaging decision, not an architectural change. Metadata remains central to how MQuery works; it simply does not need to be the first thing a visitor reads.
+This is a messaging decision, not an architectural change. Metadata remains central to how OQuery works; it simply does not need to be the first thing a visitor reads.
 
 ## 13. Design Philosophy and Differentiation
 
-MQuery is designed to make database querying easier without requiring developers to adopt an entirely different query-language model.
+OQuery is designed to make database querying easier without requiring developers to adopt an entirely different query-language model.
 
 Its design principle is: **preserve the familiarity and expressive power of SQL while reducing the complexity users must manage themselves.**
 
 ### 13.1 SQL familiarity
 
-MQuery intentionally stays close to the concepts developers already know from SQL. Concepts such as selecting entities and fields, filtering data, navigating relationships, and expressing calculations should feel recognizable.
+OQuery intentionally stays close to the concepts developers already know from SQL. Concepts such as selecting entities and fields, filtering data, navigating relationships, and expressing calculations should feel recognizable.
 
-MQuery is not intended to make developers learn a completely new way of thinking about data just to perform familiar query tasks. Its syntax should be approachable to developers with SQL experience, while remaining suitable for application users and programmatic clients.
+OQuery is not intended to make developers learn a completely new way of thinking about data just to perform familiar query tasks. Its syntax should be approachable to developers with SQL experience, while remaining suitable for application users and programmatic clients.
 
 ### 13.2 Reduce query complexity, not query capability
 
@@ -455,11 +455,11 @@ Traditional SQL often requires users to manage implementation details explicitly
 - Managing intermediate queries, subqueries, and CTEs.
 - Understanding when aggregate calculations require window functions or additional query layers.
 
-MQuery aims to let users express the intended result while the engine resolves these details using metadata and query context.
+OQuery aims to let users express the intended result while the engine resolves these details using metadata and query context.
 
 For example, metadata allows `Location.Name` to represent a relationship path and allows `Employees.Where(...).Count()` to express a filtered aggregate without requiring the consumer to manually construct every join and grouping operation.
 
-The goal is not to remove advanced querying capabilities. It is to make those capabilities easier to express and use. MQuery should retain the ability to represent complex queries while reducing the amount of SQL machinery users need to write and maintain.
+The goal is not to remove advanced querying capabilities. It is to make those capabilities easier to express and use. OQuery should retain the ability to represent complex queries while reducing the amount of SQL machinery users need to write and maintain.
 
 ### 13.3 Metadata is what makes the simpler syntax possible
 
@@ -467,11 +467,11 @@ The SQL-like syntax and metadata model are not independent features. Metadata is
 
 Metadata tells the engine what logical entities and fields mean, how relationships connect, which paths are valid, and what the current consumer is allowed to access. With that context, the engine can interpret concise expressions and generate the required database operations.
 
-Without this context, a shorter syntax would mostly be a different spelling of SQL. With it, MQuery can understand application-specific data concepts and resolve details that would otherwise need to be written explicitly.
+Without this context, a shorter syntax would mostly be a different spelling of SQL. With it, OQuery can understand application-specific data concepts and resolve details that would otherwise need to be written explicitly.
 
 ### 13.4 Reuse without changing the query-language philosophy
 
-Reusable queries, shared definitions, and composable query structures are valuable capabilities. MQuery can support reuse through structured QueryDefinition objects and query composition while keeping its SQL-like query experience.
+Reusable queries, shared definitions, and composable query structures are valuable capabilities. OQuery can support reuse through structured QueryDefinition objects and query composition while keeping its SQL-like query experience.
 
 Reuse should complement the language rather than force users into a separate syntax or mental model. The objective is to make common query logic reusable without making everyday queries harder to read or learn.
 
@@ -479,14 +479,14 @@ Reuse should complement the language rather than force users into a separate syn
 
 Malloy is a relevant point of comparison because it combines a data model with a query language and supports reusable query logic. Its approach introduces its own modeling and query-language concepts.
 
-MQuery takes a different design direction:
+OQuery takes a different design direction:
 
 - **Malloy:** provides a distinct language and modeling approach for describing and querying data.
-- **MQuery:** aims to retain a SQL-like experience while using metadata to hide much of the complexity involved in expressing and compiling queries.
+- **OQuery:** aims to retain a SQL-like experience while using metadata to hide much of the complexity involved in expressing and compiling queries.
 
-This is a difference in design philosophy, not a claim that one language is universally more capable or that Malloy lacks useful abstractions. Malloy's reusable definitions and relationship-aware querying address real problems. MQuery's intended distinction is that developers can build on familiar SQL concepts instead of adopting a substantially different query-language model.
+This is a difference in design philosophy, not a claim that one language is universally more capable or that Malloy lacks useful abstractions. Malloy's reusable definitions and relationship-aware querying address real problems. OQuery's intended distinction is that developers can build on familiar SQL concepts instead of adopting a substantially different query-language model.
 
-Other products, including semantic-layer and data API platforms, also overlap with parts of MQuery's architecture. MQuery should therefore be differentiated by its complete combination of capabilities and its application-development use cases—not by claiming that metadata, reusable queries, relationship resolution, or SQL generation are unique by themselves.
+Other products, including semantic-layer and data API platforms, also overlap with parts of OQuery's architecture. OQuery should therefore be differentiated by its complete combination of capabilities and its application-development use casesâ€”not by claiming that metadata, reusable queries, relationship resolution, or SQL generation are unique by themselves.
 
 ### 13.6 Design principles to protect
 
@@ -495,7 +495,7 @@ The following principles should guide future language and engine decisions:
 1. **Familiarity over novelty:** Introduce new syntax only when it provides a meaningful improvement over familiar SQL concepts.
 2. **Simplify expression, preserve capability:** Hide query implementation complexity without arbitrarily limiting what users can express.
 3. **Use context instead of hardcoded assumptions:** Resolve entities, fields, relationships, permissions, and operations through metadata and definitions.
-4. **Keep interfaces unified:** MQuery text, QueryDefinition, Fluent, and the Frontend API should converge on the same query semantics and engine.
+4. **Keep interfaces unified:** OQuery text, QueryDefinition, Fluent, and the Frontend API should converge on the same query semantics and engine.
 5. **Make reuse composable:** Support reusable query definitions without making the everyday query syntax unnecessarily complex.
 6. **Keep generated SQL transparent:** Developers should be able to inspect the SQL and parameters produced by the engine when debugging or validating behavior.
 
@@ -515,3 +515,4 @@ No single OQuery feature is unique on its own. Our advantage is that the busines
 **Our assessment:** OQuery's distinctiveness comes from this combination, not from any one feature. Several capabilities overlap with other platforms. Its strongest competitive advantage depends on how well the editor and the engine deliver that unified experience, so the editor's suggestions and the engine's relationship resolution are the areas to protect first.
 
 **Differentiation statement:** OQuery lets developers express database queries using familiar SQL concepts while its metadata-aware engine handles much of the complexity traditionally required to build those queries.
+

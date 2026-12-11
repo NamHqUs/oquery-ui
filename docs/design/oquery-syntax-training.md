@@ -1,6 +1,6 @@
 # OQuery Syntax Training (Playground AI Assistant)
 
-Status: Accepted. Method A (retrieval few-shot, no weight change). Model: `qwen2.5-coder:7b` on local Ollama.
+Status: Accepted. Method A (retrieval few-shot, no weight change). Model: `qwen2.5-coder:14b` on local Ollama (approved by the user; 7b was the earlier default).
 Related: [playground-ai-assistant.md](./playground-ai-assistant.md), `src/OQuery.UI.AI`.
 
 ## Goal
@@ -52,9 +52,30 @@ Rejected for now:
 
 Metadata is narrowed per question so that a 7B model gets a small, relevant context.
 
-1. **Entity selection:** score each entity by shared tokens with the question (entity name counts three times, each matching field counts once). Keep the top `AI_NARROW_TOP_K` entities, then add their one-hop neighbours (from relations) up to twice that number.
-2. **Field selection:** keep all fields of a selected entity when there are at most 25. Otherwise keep the fields named in the question (word match on split identifiers) and fill up to 25 in source order.
+1. **Entity selection (hybrid retrieval):** two signals, merged.
+   - Lexical: score each entity by shared tokens with the question (entity name counts three times, each matching field counts once). Keep the top `AI_NARROW_TOP_K` entities, then add their one-hop neighbours (from relations) up to twice that number.
+   - Embedding: embed each entity document (split name, fields, relation names) once per domain with `AI_EMBED_MODEL` (default `nomic-embed-text`, local Ollama). Embed the question and add the top 3 entities by cosine similarity. This catches business terms the lexical match misses (for example "sold line items" for `SalesOrderDetail`).
+   - Fallback: if the embedding call fails or `AI_EMBED_MODEL` is empty, use the lexical result only. Never fail the request because retrieval is unavailable.
+   - Measured on the 91 held-out statements (scratch script, no LLM): lexical alone 75/91 all-gold (82.4%), embedding alone 73/91 (80.2%), hybrid 79/91 (86.8%). The embedding-only and hybrid numbers come from the same 91 rows, so this is a retrieval check, not a tuned score.
+
+2. **Field selection (relevant fields only):** a selected entity never sends all its fields to the LLM. Keep, in order: the primary key fields (`IsPrimaryKey`), fields named in the question (word match on split identifiers), then fields whose names look like labels (`Name`, `Code`, `Title`, `Number`). Cap the result at `MAX_FIELDS_PER_ENTITY` = 8. If no field matches and no key or label field exists, keep the first 8 fields in source order.
 3. **Sample rows:** still come from the playground request (frontend) for the selected columns. Nothing new is added; the MCP path does not read rows, because the validator has no database connection.
+
+## LLM prompt context (the only domain the model sees)
+
+The full domain is never sent to the LLM. It is used only by the server-side validator and the repair hint lookup. The prompt contains exactly:
+
+- **Question-relevant entities:** the output of step 1 (hybrid retrieval), with their navigation names.
+- **Relevant fields:** the output of step 2 per entity, not the full field list.
+- **Function definitions:** a short catalogue of OQuery functions, from `oquery/src/OQuery.Core/Contracts/FunctionDefintions/BuiltinSqlFunctions.cs`. Always included: the aggregates (`Count`, `Sum`, `Avg`, `Min`, `Max`, `CountIf`, `SumIf`) and the collection predicates (`Any`, `NotAny`). Added only when the question matches a keyword group: dates (`Year`, `Month`, `Day`, `MonthKey`, `YearsToNow`, `DaysToNow`), text (`Length`, `Upper`, `Lower`, `Concat`), null handling (`IfNull`, `NullIf`), and ranking (`Rank`, `RowNumber`, `Lag`, `WindowSum`). Each entry shows the call form and the argument meaning, not the C# implementation.
+- **Examples:** up to `AI_EXAMPLE_COUNT` validated examples for the same domain, retrieved by question similarity (unchanged).
+- **Rules and editor text:** unchanged.
+
+Validation still runs against the full domain, so a statement that uses an entity or field outside the prompt is rejected and repaired using the full domain's name hints.
+
+Test: the rendered system prompt must not contain an entity outside the retrieved set, and must not list more than 8 fields for any entity.
+
+Measurement: the 91-row eval (14b) must be run again after this change. Compare with the valid rate before this change (68/91 hybrid, 69/91 lexical). A drop of more than 3 rows means the field cap is too tight, so the cap is raised (not the full domain restored).
 
 ## Implementation design
 

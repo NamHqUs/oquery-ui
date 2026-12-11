@@ -1,10 +1,10 @@
-# Demo.Contracts project guidance
+# OQuery.UI.Abstracts project guidance
 
 ## Scope
 
-This project defines the UI/demo contracts: DTOs, repository interfaces,
-service interfaces, and application abstractions. It targets .NET 10 and
-references the OQuery core library through the parent `oquery` submodule.
+This project defines backend contracts: DTOs, repository interfaces,
+service interfaces, application abstractions, and execution DTOs. It targets
+.NET 10 and references `oquery/src/OQuery.Core`.
 
 ## Project model
 

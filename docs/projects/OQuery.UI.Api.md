@@ -1,14 +1,14 @@
-# OQuery.UI project guidance
+# OQuery.UI.Api project guidance
 
 ## Scope
 
-This is the ASP.NET Core demo API host. It wires controllers, middleware,
-configuration, Swagger, dependency injection, demo services, repositories,
-database services, and file storage.
+This is the executable ASP.NET Core API host. It wires configuration, Swagger,
+dependency injection, dialect registration, middleware, the OQuery backend
+library, and the optional embedded React frontend.
 
 ## Before changing code
 
-- Read the endpoint/controller, contract DTO, service, and middleware chain
+- Read the endpoint/controller, contract DTO, service, repository, and middleware chain
   before changing an API behavior.
 - Search registration in `Program.cs`, configuration in `appsettings.json`,
   and relevant root `.data-storage` fixtures.
@@ -19,7 +19,7 @@ database services, and file storage.
 
 ## Generating code
 
-- Keep controllers thin; put business logic in `Demo.Services`.
+- Keep controllers thin; put business logic in `src/OQuery.UI/Services`.
 - Use dependency injection and existing exception-handling middleware.
 - Validate request models and return explicit, meaningful failures.
 - Never expose secrets, connection strings, or filesystem internals.

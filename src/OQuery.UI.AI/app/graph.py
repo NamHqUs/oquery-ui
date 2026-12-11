@@ -9,15 +9,16 @@ from typing import Any, TypedDict
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 
+from app.entity_retrieval import EntityEmbedder, retrieve_entities
 from app.oquery_tools import (
     ExampleStore,
     entities_from_domain,
     extract_oquery,
     name_hint,
     rule_hint,
-    narrow_entities,
     retrieve_examples,
 )
+from app.function_catalog import FunctionEntry, select_functions
 from app.prompts import SampleTable, SchemaEntity, build_repair_message, build_system_prompt
 from app.settings import Settings
 
@@ -47,6 +48,7 @@ class Assistant:
         self._settings = settings
         self._toolbox = toolbox
         self._store = store or ExampleStore()
+        self._embedder = EntityEmbedder(settings.base_url, settings.embed_model) if settings.embed_model else None
         self._graph = self._build()
 
     def _build(self):
@@ -67,10 +69,14 @@ class Assistant:
 
     async def _prepare(self, state: AssistantState) -> dict:
         examples: list[tuple[str, str]] = []
+        functions: list[FunctionEntry] = []
         domain = state.get("domain")
         schema = state.get("schema_entities", [])
         if state["mode"] == "oquery" and domain:
-            narrowed = narrow_entities(state["question"], entities_from_domain(domain), self._settings.narrow_top_k)
+            functions = select_functions(state["question"])
+            narrowed = await retrieve_entities(
+                state["question"], entities_from_domain(domain), self._settings.narrow_top_k, self._embedder
+            )
             schema = [SchemaEntity(name=e["name"], fields=e["fields"], relations=e["relations"]) for e in narrowed]
             picked = retrieve_examples(
                 state["question"],
@@ -81,7 +87,7 @@ class Assistant:
             examples = [(example.question, example.oquery) for example in picked]
 
         system_prompt = build_system_prompt(
-            state["mode"], schema, state.get("sample_rows", []), state.get("editor_text", ""), examples
+            state["mode"], schema, state.get("sample_rows", []), state.get("editor_text", ""), examples, functions
         )
         messages: list[BaseMessage] = [SystemMessage(content=system_prompt)]
         for turn in state.get("history", []):
@@ -121,7 +127,12 @@ class Assistant:
         return "end"
 
     async def _repair(self, state: AssistantState) -> dict:
-        entities = [(e.name, e.fields, e.relations) for e in state.get("schema_entities", [])]
+        # Hints use the full domain so a wrong name can still be matched to the real entity or field.
+        domain = state.get("domain")
+        if domain:
+            entities = [(e["name"], e["fields"], e["relations"]) for e in entities_from_domain(domain)]
+        else:
+            entities = [(e.name, e.fields, e.relations) for e in state.get("schema_entities", [])]
         error = state.get("error") or "unknown error"
         hint = name_hint(error, entities) or rule_hint(error)
         message = build_repair_message(state.get("candidate") or "", error, hint)

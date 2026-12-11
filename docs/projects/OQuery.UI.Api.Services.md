@@ -1,12 +1,12 @@
-# Demo.Services project guidance
+# OQuery.UI API services and implementation guidance
 
 ## Scope
 
-This project contains application services for dynamic queries, metadata,
-functions, operators, database connections, and reports. It coordinates
-contracts, repositories, and the OQuery core engine. Database connection
-services (`DatabaseService`, `DbConnectionService`) live here. Dialect package
-discovery (`Application/DialectModules.cs`) runs at startup from `Program.cs`.
+The implementation lives in `src/OQuery.UI/Services`, `src/OQuery.UI/Application`,
+and `src/OQuery.UI/Operations`. Services coordinate contracts, repositories,
+and the OQuery core engine. Database connection services, metadata, function
+definitions, playgrounds, saved queries, and result-grid mutations live here.
+Dialect discovery is registered in `src/OQuery.UI.Api/DialectModules.cs`.
 
 ## Before changing code
 

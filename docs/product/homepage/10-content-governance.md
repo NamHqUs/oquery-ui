@@ -1,4 +1,4 @@
-# Homepage item 10: content governance and release checks
+﻿# Homepage item 10: content governance and release checks
 
 ## Purpose
 
@@ -50,7 +50,7 @@ it Roadmap in both content and UI.
 ## Required review checklist
 
 - [ ] Brand is written as **OQuery**.
-- [ ] No stale “MQuery” copy remains in the homepage content.
+- [ ] No stale â€œOQueryâ€ copy remains in the homepage content.
 - [ ] Every code block uses the correct language fence.
 - [ ] Every query example uses current entity, field, relationship, and
   function names.
@@ -90,3 +90,4 @@ A homepage content review should report:
 Do not hide a failed live example by deleting it from the document. Mark the
 example unavailable and record the reason so the next contributor can resolve
 the underlying issue.
+

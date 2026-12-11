@@ -1,16 +1,17 @@
-# Demo.Repositories project guidance
+# OQuery.UI.Storage.Files project guidance
 
 ## Scope
 
-This project implements demo persistence and repository adapters, including
-file-storage and in-memory repositories. It consumes contracts and shared
-metadata but must remain independent of controllers.
+This project implements file-backed repository adapters for projects, domains,
+saved queries, playgrounds, and custom function definitions. It consumes
+`OQuery.UI.Abstracts` contracts and must remain independent of ASP.NET
+controllers and frontend concerns.
 
 ## Before changing code
 
 - Read the repository interface and every caller before changing persistence
   semantics.
-- Inspect root `.data-storage` conventions, file names, YAML/JSON shapes, and
+- Inspect root `.data-storage` conventions, file names, JSON shapes, and
   path layout before changing file-backed behavior.
 - Search storage-provider registration and tests before adding an adapter.
 

@@ -254,7 +254,7 @@ Start-DetachedCommand `
 $ErrorActionPreference = "Stop"
 
 $hostName = "127.0.0.1"
-$port = 5173
+$port = 4173
 $uri = "http://localhost:4173"
 $log = Join-Path $env:TEMP "DynamicSqlDemo\browser.log"
 

@@ -34,7 +34,7 @@ Same 91 statements, 34-example store, temperature 0, repair4 config (4 attempts)
 | qwen2.5-coder:14b | run 1 | 68/91 (74.7%) | 23 | 652 s |
 | qwen2.5-coder:14b | run 2 | 69/91 (75.8%) | 25 | 627 s |
 
-The 14b model was pulled into the local Ollama server (`qwen2.5-coder:14b`). The default model is still 7b. Switching the default needs your approval.
+The 14b model was pulled into the local Ollama server (`qwen2.5-coder:14b`). The user approved 14b as the default. `settings.py` and `.env.example` now use `qwen2.5-coder:14b`, and the example store is `training-adventureworks.jsonl` (34 examples, no held-out statements).
 Backups: `tools\oquery-training\data\backup-iter8-7b-repair4\`.
 
 ## Status

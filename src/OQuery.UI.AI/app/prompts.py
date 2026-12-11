@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.function_catalog import FunctionEntry
+
 Mode = Literal["oquery", "sql"]
 
 
@@ -77,17 +79,26 @@ def _format_examples(examples: list[tuple[str, str]]) -> str:
     return "\n\nValidated examples for this domain (each one parses and runs):\n\n" + "\n\n".join(blocks)
 
 
+def _format_functions(functions: list[FunctionEntry]) -> str:
+    if not functions:
+        return ""
+    lines = [f"- {entry.signature}: {entry.description}" for entry in functions]
+    return "\n\nFunctions (the only functions you may call; use them with the signatures shown):\n" + "\n".join(lines)
+
+
 def build_system_prompt(
     mode: Mode,
     schema: list[SchemaEntity],
     sample_rows: list[SampleTable],
     editor_text: str,
     examples: list[tuple[str, str]] | None = None,
+    functions: list[FunctionEntry] | None = None,
 ) -> str:
     language = "OQuery" if mode == "oquery" else "SQL"
     rules = OQUERY_RULES if mode == "oquery" else SQL_RULES
     editor = editor_text.strip() or "(empty)"
     example_block = _format_examples(examples or []) if mode == "oquery" else ""
+    function_block = _format_functions(functions or []) if mode == "oquery" else ""
     return f"""You are the query assistant in the OQuery playground.
 Help the user write one {language} statement for the request.
 If the user explicitly asks for the other language, write that language instead.
@@ -98,8 +109,8 @@ Inside the code block write only the statement: no comment lines starting with #
 
 {rules}
 
-Schema:
-{_format_schema(schema, mode)}
+Schema (only the entities and fields relevant to this request):
+{_format_schema(schema, mode)}{function_block}
 
 Sample rows for tables the user named (sample data, not a complete table):
 {_format_samples(sample_rows)}
@@ -107,6 +118,7 @@ Sample rows for tables the user named (sample data, not a complete table):
 Current editor content:
 {editor}{example_block}
 """
+
 
 
 def build_repair_message(candidate: str, error: str, hint: str | None = None) -> str:

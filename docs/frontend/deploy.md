@@ -67,7 +67,11 @@ Both should return `200 application/json`. A `text/html` response means a rule i
 
 ## Local development
 
-`npm run dev` uses the Vite proxy in `vite.config.ts`, not the Render rules. The proxy targets `VITE_BACKEND_API_URL`, falling back to `https://oquery-ui-1.onrender.com`. Each proxy entry sets `changeOrigin: true`, which is required for the HTTPS backend. Restart the dev server after changing `vite.config.ts`.
+`npm run dev` uses the Vite proxy in `vite.config.ts`, not the Render rules.
+The proxy target is `OQUERY_API_PROXY_TARGET`, then `VITE_BACKEND_API_URL`,
+then `http://localhost:21210`. The configured Vite server port is `4173`.
+Each proxy entry sets `changeOrigin: true`. Restart the dev server after
+changing `vite.config.ts`.
 
 ## Desktop build (Tauri)
 

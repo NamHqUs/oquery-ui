@@ -36,7 +36,7 @@ dotnet build .\\src\\OQuery.UI.slnx
 cd .\\src\\OQuery.UI.Api
 dotnet run
 
-# Terminal 2: the frontend (Vite dev server, 5173 by default)
+# Terminal 2: the frontend (Vite dev server, 4173)
 cd .\\src\\OQuery.UI.Frontend
 npm install
 npm run dev`}</CodeBlock>

@@ -12,7 +12,7 @@ LangGraph.
 ## Status
 
 - Service: LangGraph `generate` node, FastAPI `/health` and `/assistant/chat`.
-- LLM: local Ollama (`llama3.1`) by default. Any OpenAI-compatible endpoint is
+- LLM: local Ollama (`qwen2.5-coder:14b`) by default. Any OpenAI-compatible endpoint is
   selected with `AI_LLM_PROVIDER=openai`.
 - Playground: the mock adapter is replaced. Replies that include a fenced block
   labelled for the current mode replace the editor text.

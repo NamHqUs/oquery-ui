@@ -1,4 +1,4 @@
-# Homepage item 01: hero and live playground
+﻿# Homepage item 01: hero and live playground
 
 > Status: superseded for the compact static homepage. The hero shows a static,
 > read-only query sample; it does not run queries or connect to the database.
@@ -122,5 +122,6 @@ misleading expectations.
 - [ ] A non-empty query is visible on first load.
 - [ ] The query runs against the live demo domain.
 - [ ] The result is real, or the failure explains what is unavailable.
-- [ ] The copy does not say “MQuery”.
+- [ ] The copy does not say â€œOQueryâ€.
 - [ ] The hero does not claim write support or no-code setup.
+

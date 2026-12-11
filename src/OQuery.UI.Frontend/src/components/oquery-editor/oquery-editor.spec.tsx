@@ -287,6 +287,40 @@ describe("inline grid column resize", () => {
     view.node.remove();
   });
 
+  it("positions the breadcrumb dropdown within the viewport, above the crumb when needed", () => {
+    const relationPicker = {
+      entityName: "Orders",
+      state: { context: null as string | null },
+      children: () => [{ expression: "Items", label: "Items", kind: "relation", side: "target", refEntity: "OrderItem" }],
+      columns: () => ["Id"],
+      isAttached: () => true,
+      onApply: vi.fn(),
+    };
+    const entry: InlineQueryResult = {
+      status: "succeeded",
+      result: { columns: ["Id"], rows: [["1"]], totalRecords: 1 },
+      sql: null,
+      error: "",
+    };
+    const view = grid("PopupCrumbPosition", entry, { relationPicker });
+    document.body.append(view.node);
+    view.node.querySelector<HTMLButtonElement>('[aria-label="Fields visibility"]')!.click();
+    const menu = document.querySelector<HTMLDetailsElement>(".query-oquery-inline-relation-crumb-menu")!;
+    const summary = menu.querySelector<HTMLElement>("summary")!;
+    const list = menu.querySelector<HTMLElement>(".query-oquery-inline-relation-crumb-list")!;
+    Object.defineProperties(list, { offsetWidth: { value: 200 }, offsetHeight: { value: 120 } });
+    summary.getBoundingClientRect = () => ({ left: window.innerWidth - 50, right: window.innerWidth - 10, top: window.innerHeight - 40, bottom: window.innerHeight - 20, width: 40, height: 20, x: window.innerWidth - 50, y: window.innerHeight - 40, toJSON: () => ({}) }) as DOMRect;
+    menu.open = true;
+    menu.dispatchEvent(new Event("toggle"));
+    expect(list.style.left).toBe(`${window.innerWidth - 208}px`);
+    expect(list.style.top).toBe(`${window.innerHeight - 164}px`);
+    summary.getBoundingClientRect = () => ({ left: 30, right: 70, top: 20, bottom: 40, width: 40, height: 20, x: 30, y: 20, toJSON: () => ({}) }) as DOMRect;
+    menu.dispatchEvent(new Event("toggle"));
+    expect(list.style.left).toBe("30px");
+    expect(list.style.top).toBe("44px");
+    view.node.remove();
+  });
+
   it("splits the Fields visibility popup into tabs, puts Clear all and Apply under Visible fields, and lists relations in breadcrumb dropdowns", () => {
 
     const collections = { entityName: "Orders", root: [], collections: [{ path: "Items", fields: [{ name: "Qty", numeric: true }] }], builder: null, onBuilderChange: vi.fn(), onToggleCollapse: vi.fn() };

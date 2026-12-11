@@ -1,40 +1,67 @@
 # OQuery UI
 
-The UI, API, frontend, and demo projects for OQuery.
-The OQuery engine is included as the `oquery` Git submodule.
+OQuery UI is a metadata-driven query application built around the OQuery engine.
+The repository contains the React frontend, ASP.NET Core API and host library,
+file-backed repositories, optional Python AI assistant, and Tauri desktop shell.
+The OQuery engine and SQL dialects are included as the `oquery` Git submodule.
 
-Documentation is centralized in [`docs/`](./docs/README.md). Start there to find
-the right file for product, frontend, project, engine, or report questions.
+Documentation starts at [`docs/README.md`](./docs/README.md).
 
-Clone with the submodule initialized:
+## Repository map
+
+| Area | Project | Purpose |
+|---|---|---|
+| Frontend | `src/OQuery.UI.Frontend` | React 19, TypeScript, Vite, Redux Toolkit, Monaco Editor |
+| API host | `src/OQuery.UI.Api` | Executable ASP.NET Core host, Swagger, launch profiles |
+| Backend library | `src/OQuery.UI` | Controllers, services, middleware, embedded UI hosting |
+| Contracts | `src/OQuery.UI.Abstracts` | DTOs, repository interfaces, service interfaces |
+| File storage | `src/OQuery.UI.Storage.Files` | Projects, domains, queries, playgrounds and functions on disk |
+| AI service | `src/OQuery.UI.AI` | Optional FastAPI/LangGraph/Ollama or OpenAI-compatible assistant |
+| Desktop | `src/OQuery.UI.Desktop` | Windows-first Tauri 2 shell and API sidecar |
+| Engine | `oquery/src/OQuery.Core`, `oquery/src/OQuery.Abstracts` | Core parser, query model, compiler and execution engine |
+| Dialects | `oquery/src/OQuery.*` | SQL Server, PostgreSQL, CockroachDB, MySQL, Oracle, Db2, Firebird, SAP HANA and SQLite |
+
+## Clone
 
 ```powershell
 git clone --recurse-submodules <repository-url>
 ```
 
-If you already cloned the repository, initialize the submodule with:
+If the repository is already cloned, initialize the submodule:
 
 ```powershell
 git submodule update --init --recursive
 ```
 
-## Run the demo
+## Run the demo on Windows
 
-Install the **x64 .NET 10 SDK**, **Node.js with npm**, and **Windows Terminal**,
-then run this from the repository root in PowerShell:
+Install the x64 .NET 10 SDK and Node.js/npm, then run from the repository root:
 
 ```powershell
 .\demo-start.ps1
 ```
 
-The script installs frontend dependencies on first run, then opens the API and
-frontend in separate Windows Terminal tabs. The API's Swagger UI is at
-<http://localhost:21210/swagger>; the frontend is at <http://localhost:5173>.
+The script stops existing demo processes on ports `21210` and `4173`, installs
+frontend dependencies with `npm ci` if needed, starts the API and Vite, and opens
+the frontend in the browser.
 
-The API host and database-services project target x64 because the IBM DB2
-provider requires an x64 process.
+- API and Swagger: <http://localhost:21210/swagger>
+- Frontend demo: <http://localhost:4173>
+- `npm run dev` in `src/OQuery.UI.Frontend` is Vite-only and normally uses port `4173`
+  because `vite.config.ts` fixes that port.
 
-Configuration is split by responsibility under `OQuery` in `appsettings.json`:
+Stop the demo with:
+
+```powershell
+.\demo-stop.ps1
+```
+
+The API host and providers target x64; the IBM Db2 provider requires an x64 process.
+
+## Configuration
+
+Backend configuration is under `OQuery` in `src/OQuery.UI.Api/appsettings.json`
+and can be overridden with environment variables:
 
 - `OQuery:DataSets` - one entry per database, keyed by data-set name. Each entry has `Dbms`
   (for example `SqlServer`), `ConnectionString`, and `Seeds`: `Enabled` and `BasePath`, the
@@ -47,6 +74,8 @@ Configuration is split by responsibility under `OQuery` in `appsettings.json`:
 - `OQuery:Repositories:Files:UserData` - file repository root for user data
   (`UserData/{sectionId}/projects/{projectId}/...`). Projects, the queries and
   function definitions inside each project are always file-based.
+- `OQuery:Security:EncryptionKey` - required key used to encrypt project connection strings.
+- `OQuery:Api:BasePath` - optional API route prefix. The UI prefix must not overlap it.
 - Dialects are registered explicitly in
   `src/OQuery.UI.Api/Application/DialectModules.cs` (`DialectModules.RegisterAll`);
   `PUT /db/connection` accepts only the registered providers.
@@ -54,27 +83,25 @@ Configuration is split by responsibility under `OQuery` in `appsettings.json`:
 The database is connected directly with `PUT /db/connection` (provider and
 connection string).
 
-The API and demo projects are in `src/`; the OQuery engine is in
-`oquery/src/OQuery.Core` (engine) and `oquery/src/OQuery.Abstracts` (input and output contracts). Build the complete solution with:
+Build the complete solution:
 
 ```powershell
 dotnet build .\src\OQuery.UI.slnx
 ```
 
-Run the engine and provider tests against every database service with:
+Run provider tests against every database service:
 
 ```powershell
 docker compose -f .\oquery\docker\docker-compose.dbservers.yml up -d
 dotnet test .\oquery\src\OQuery.UnitTest\OQuery.UnitTest.csproj
 ```
 
-The engine tests live in `oquery/src/OQuery.UnitTest`; the Sqlite-only and
-unit-level tests run without any database server. `src/OQuery.UI.UnitTest` now
-holds UI hosting tests.
+The engine tests live in `oquery/src/OQuery.UnitTest`; SQLite-only and unit-level
+tests do not require Docker database services. UI tests are in
+`src/OQuery.UI.UnitTest` and `src/OQuery.UI.Api.UnitTest`.
 
-Usage analytics and the `/admin` dashboard are not supported. There is no
-analytics configuration, consent prompt, or page-tracking header. The existing
-`oquery_uid` section-cookie mechanism is unchanged.
+Usage analytics and the `/admin` dashboard are not implemented. The
+`oquery_uid` section cookie remains for saved-data separation.
 
 The compose file starts SQL Server, PostgreSQL, CockroachDB, MariaDB,
 Firebird, Oracle, SAP HANA, SQLite, and IBM Db2. The provider tests run all

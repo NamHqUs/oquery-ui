@@ -12,7 +12,7 @@ Requires Python 3.13 (the venv used during development) and a running Ollama.
 cd src\OQuery.UI.AI
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-ollama pull llama3.1
+ollama pull qwen2.5-coder:14b
 $env:AI_LLM_BASE_URL = "http://127.0.0.1:11435"   # or the default Ollama port
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```

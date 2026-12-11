@@ -19,7 +19,7 @@ export default function EnvironmentPage() {
         <tbody>
           <tr><td>API and Swagger</td><td><code>http://localhost:21210</code></td><td><code>demo-start.ps1</code> ($apiPort)</td></tr>
           <tr><td>Frontend, demo</td><td><code>http://localhost:4173</code></td><td><code>demo-start.ps1</code> ($frontendPort)</td></tr>
-          <tr><td>Frontend, dev server</td><td><code>http://localhost:5173</code></td><td>Vite default for <code>npm run dev</code></td></tr>
+          <tr><td>Frontend, dev server</td><td><code>http://localhost:4173</code></td><td>Vite port in <code>vite.config.ts</code></td></tr>
         </tbody>
       </table>
 
