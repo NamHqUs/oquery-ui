@@ -57,7 +57,7 @@ public static class OQueryApplicationBuilderExtensions
             return app;
         }
 
-        var indexHtml = ReadIndexWithBaseHref(indexFile, basePath + "/", apiBasePath);
+        var indexHtml = ReadIndexWithBaseHref(indexFile, basePath + "/", apiBasePath, ui.ApiToken);
 
         app.Map(basePath, branch =>
         {
@@ -100,7 +100,7 @@ public static class OQueryApplicationBuilderExtensions
         return trimmed;
     }
 
-    private static string ReadIndexWithBaseHref(IFileInfo indexFile, string baseHref, string apiBasePath)
+    private static string ReadIndexWithBaseHref(IFileInfo indexFile, string baseHref, string apiBasePath, string? apiToken)
     {
         using var stream = indexFile.CreateReadStream();
         using var reader = new StreamReader(stream);
@@ -111,7 +111,7 @@ public static class OQueryApplicationBuilderExtensions
             throw new InvalidOperationException("The embedded index.html has no <head> element.");
 
         // "<" is escaped so the JSON cannot close the script element.
-        var runtimeConfig = JsonSerializer.Serialize(new { apiBasePath }).Replace("<", "\\u003C", StringComparison.Ordinal);
+        var runtimeConfig = JsonSerializer.Serialize(new { apiBasePath, apiToken }).Replace("<", "\\u003C", StringComparison.Ordinal);
         var insertAt = headIndex + BaseHrefPlaceholder.Length;
         return html.Insert(insertAt, $"<base href=\"{baseHref}\" /><script>window.__OQUERY_CONFIG__ = {runtimeConfig};</script>");
     }

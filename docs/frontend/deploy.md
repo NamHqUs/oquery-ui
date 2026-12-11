@@ -73,3 +73,19 @@ Both should return `200 application/json`. A `text/html` response means a rule i
 ## Local development
 
 `npm run dev` uses the Vite proxy in `vite.config.ts`, not the Render rules. The proxy targets `VITE_BACKEND_API_URL`, falling back to `https://oquery-ui-1.onrender.com`. Each proxy entry sets `changeOrigin: true`, which is required for the HTTPS backend. Restart the dev server after changing `vite.config.ts`.
+
+## Desktop build (Tauri)
+
+The desktop shell lives in `src/OQuery.UI.Desktop` and is described in [desktop-shell.md](../design/desktop-shell.md). It runs the API as a sidecar and loads the embedded UI from it.
+
+Prerequisites: Node.js, the .NET 10 SDK, Rust (`rustup`, MSVC toolchain on Windows), and the Visual Studio C++ tools with a Windows SDK.
+
+```powershell
+cd src/OQuery.UI.Desktop
+npm install
+npm run build:api        # publishes OQuery.UI.Api to src-tauri/binaries (win-x64 by default)
+npm run dev              # tauri dev, after the sidecar exists
+```
+
+`npm run build:api -- -Runtime osx-arm64` (or `linux-x64`, `osx-x64`, `win-arm64`) publishes for other targets. Build each target on its own OS.
+

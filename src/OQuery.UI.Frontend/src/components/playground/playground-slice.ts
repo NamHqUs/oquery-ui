@@ -3,6 +3,9 @@ import * as dynamicQueryService from "../../services/dynamic-query-service";
 import type { GridSort, QueryResult, QueryStatementJson } from "../../services/dynamic-query-service";
 import * as playgroundService from "../../services/playground-service";
 import type { PlaygroundPayload, SavedPlayground } from "../../services/playground-service";
+import * as queryService from "../../services/query-service";
+import type { ApiQueryDto } from "../saved-queries/saved-query-model";
+import { parseQueryRequestPayload } from "../saved-queries/saved-queries-slice";
 import type { InlineQueryResult, InlineSqlSource } from "../oquery-editor/oquery-inline-result";
 import { applyGridView, predictedColumnsOf, readableStatement, statementForSql, type GridView } from "../oquery-editor/result-grid/grid-statement";
 import { isCollectionPath } from "../oquery-editor/relation-picker-model";
@@ -45,6 +48,63 @@ export const deletePlayground = createAsyncThunk(
   },
 );
 
+// The saved playgrounds and custom queries of one domain, as the Queries panel lists them.
+export type LibraryEntry = { playgrounds: SavedPlayground[]; queries: ApiQueryDto[] };
+
+// Loads every domain of the project in parallel: two requests per domain. The result replaces the whole library.
+export const fetchPlaygroundLibrary = createAsyncThunk(
+  "playground/fetchLibrary",
+  async ({ projectId, domainIds }: { projectId: string; domainIds: string[] }, { rejectWithValue }) => {
+    try {
+      const entries = await Promise.all(domainIds.map(async (domainId) => {
+        const [playgrounds, queries] = await Promise.all([
+          playgroundService.fetchPlaygrounds(projectId, domainId),
+          queryService.fetchQueryRequestPayload(projectId, domainId).then(parseQueryRequestPayload),
+        ]);
+        if (!Array.isArray(playgrounds)) throw new Error("Playground API must return saved playgrounds.");
+        return [domainId, { playgrounds, queries: queries.filter((query) => !query.isBuiltin && query.rawText) }] as const;
+      }));
+      return Object.fromEntries(entries) as Record<string, LibraryEntry>;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to load saved items.");
+    }
+  },
+);
+
+export const moveLibraryItem = createAsyncThunk(
+  "playground/moveLibraryItem",
+  async ({ kind, projectId, domainId, id, targetDomainId }: { kind: "playground" | "query"; projectId: string; domainId: string; id: string; targetDomainId: string }, { rejectWithValue }) => {
+    try {
+      if (kind === "playground") await playgroundService.movePlaygroundRequest(projectId, domainId, id, targetDomainId);
+      else await queryService.moveQueryRequest(projectId, domainId, id, targetDomainId);
+      return kind;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to move item.");
+    }
+  },
+);
+
+// A saved playground is renamed by rewriting it with its tabs; a query is renamed by rewriting its stored definition.
+export type LibraryRenameTarget = { kind: "playground"; playground: SavedPlayground } | { kind: "query"; domainId: string; id: string };
+
+export const renameLibraryItem = createAsyncThunk(
+  "playground/renameLibraryItem",
+  async (args: LibraryRenameTarget & { projectId: string; name: string }, { rejectWithValue }) => {
+    try {
+      if (args.kind === "playground") {
+        const { playground } = args;
+        await playgroundService.savePlaygroundRequest(args.projectId, { name: args.name, entity: playground.entity, domainId: playground.domainId, tabs: playground.tabs }, playground.id);
+      } else {
+        const stored = await queryService.fetchQueryRequestById(args.projectId, args.id);
+        await queryService.saveQueryPayload(args.projectId, args.domainId, { ...stored, name: args.name }, args.id);
+      }
+      return args.kind;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to rename item.");
+    }
+  },
+);
+
 export const INLINE_PAGE_SIZE = 10;
 
 // `text` is the oQuery editor buffer and `sqlText` the SQL editor buffer. Each mode keeps its own in-memory text, so
@@ -64,7 +124,6 @@ export type PlaygroundSession = {
   baseline: string;
   savedPlaygroundId: string | null;
   playgroundName: string;
-  openedRouteId: string;
 };
 
 type ContextPayload = { name?: unknown; columns?: unknown; rows?: unknown; totalRecords?: unknown; page?: unknown; pageSize?: unknown; keyColumns?: unknown; columnTypes?: unknown } | null;
@@ -238,6 +297,13 @@ const playgroundSlice = createSlice({
       status: "idle" as "idle" | "loading" | "succeeded" | "failed",
       error: "",
     },
+    // requestId of the latest fetch; an older response that finishes later is ignored.
+    library: {
+      entries: {} as Record<string, LibraryEntry>,
+      status: "idle" as "idle" | "loading" | "succeeded" | "failed",
+      error: "",
+      requestId: "",
+    },
     saveStatus: "idle" as "idle" | "saving" | "failed",
     saveError: "",
     run: {
@@ -362,6 +428,21 @@ const playgroundSlice = createSlice({
       })
       .addCase(deletePlayground.rejected, (state, action) => {
         state.saved.error = String(action.payload || action.error.message || "Unable to delete playground.");
+      })
+      .addCase(fetchPlaygroundLibrary.pending, (state, action) => {
+        state.library.status = "loading";
+        state.library.error = "";
+        state.library.requestId = action.meta.requestId;
+      })
+      .addCase(fetchPlaygroundLibrary.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.library.requestId) return;
+        state.library.entries = action.payload;
+        state.library.status = "succeeded";
+      })
+      .addCase(fetchPlaygroundLibrary.rejected, (state, action) => {
+        if (action.meta.requestId !== state.library.requestId) return;
+        state.library.status = "failed";
+        state.library.error = String(action.payload || action.error.message || "Unable to load saved items.");
       });
   },
 });

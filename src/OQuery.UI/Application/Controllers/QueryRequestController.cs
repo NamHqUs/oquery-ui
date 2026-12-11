@@ -72,4 +72,22 @@ public sealed class QueryRequestController(IQueryRequestService queryRequestServ
             ? Conflict("Built-in query requests cannot be deleted.")
             : NotFound();
     }
+
+    [HttpPost("{id}/move")]
+    public ActionResult<QueryDto> Move([FromRoute] string id, [FromQuery] string projectId, [FromQuery] string targetDomainId)
+    {
+        try
+        {
+            var moved = queryRequestService.Move(projectId, id, targetDomainId);
+            return moved is null ? NotFound() : Ok(moved);
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(exception.Message);
+        }
+    }
 }

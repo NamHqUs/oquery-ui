@@ -206,6 +206,16 @@ internal sealed class DynamicQueryServiceTests
     }
 
     [Test]
+    public void AnyResultTypeSurvivesDtoRoundTrip()
+    {
+        var ifNull = new FunctionProvider(new SqliteDialect()).GetFunction("IfNull");
+
+        var restored = FunctionDefinitionDto.FromFunctionDefinition(ifNull).ToFunctionDefinition();
+
+        Assert.That(restored.ResultType, Is.EqualTo(DataType.Any));
+    }
+
+    [Test]
     public async Task SqlRunReadsRawRowsWithNullCellsFromTheDataReader()
     {
         var service = CreateService(new SqliteDbConnectionService(_connectionString));

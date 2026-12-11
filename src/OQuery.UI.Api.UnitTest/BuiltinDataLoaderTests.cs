@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using OQuery.UI.Hosting;
 using OQuery.UI.Services;
 
 namespace OQuery.UI.Api.UnitTest;
@@ -72,6 +73,24 @@ internal sealed class BuiltinDataLoaderTests
     public void LoadThrowsWhenBasePathIsMissing()
     {
         Assert.That(() => BuiltinDataLoader.Load(null, DataSets), Throws.InvalidOperationException);
+    }
+
+    [Test]
+    public void DataSetNamesForSelectsOnlyDataSetsThatTargetTheConnection()
+    {
+        var seeds = new OQueryOptions.SeedOptions
+        {
+            DataSets =
+            [
+                new() { Name = "unit-test", ConnectionString = "Server=db;Database=DynamicSqlTest" },
+                new() { Name = "unit-test", ConnectionString = "Data Source=:memory:" },
+                new() { Name = "adventure", ConnectionString = "Server=db;Database=AdventureWorks2022" },
+            ],
+        };
+
+        Assert.That(seeds.DataSetNamesFor("Server=db;Database=AdventureWorks2022"), Is.EqualTo(new[] { "adventure" }));
+        Assert.That(seeds.DataSetNamesFor("Data Source=:memory:;Cache=Shared"), Is.EqualTo(new[] { "unit-test" }));
+        Assert.That(seeds.AllDataSetNames(), Is.EqualTo(new[] { "unit-test", "adventure" }));
     }
 
     private void WriteFile(string dataSet, string folder, string fileName, string content)

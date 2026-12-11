@@ -15,6 +15,7 @@ export type ImportOutcome = {
   message?: string;
   // Set on domain outcomes that wrote a domain, so the caller can select it.
   domainId?: string;
+  mode?: WorkspaceMode;
   // Set on query outcomes that wrote a query, so the caller can open it.
   queryId?: string;
 };
@@ -79,7 +80,7 @@ export async function importDomainFiles(projectId: string, files: File[], confir
       if (!existingIds.has(domain.id)) {
         await createDomain(projectId, domain.body);
         existingIds.add(domain.id);
-        outcomes.push({ name: domain.name, status: "imported", domainId: domain.id });
+        outcomes.push({ name: domain.name, status: "imported", domainId: domain.id, mode: domain.mode });
         continue;
       }
       if (await confirmConflict("domain", domain.name) === "skip") {
@@ -87,7 +88,7 @@ export async function importDomainFiles(projectId: string, files: File[], confir
         continue;
       }
       await updateDomain(projectId, domain.id, domain.mode, domain.body);
-      outcomes.push({ name: domain.name, status: "overwritten", domainId: domain.id });
+      outcomes.push({ name: domain.name, status: "overwritten", domainId: domain.id, mode: domain.mode });
     } catch (error) {
       outcomes.push({ name: file.name, status: "failed", message: errorMessage(error) });
     }

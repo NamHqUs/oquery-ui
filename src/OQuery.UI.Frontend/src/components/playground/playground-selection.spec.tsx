@@ -222,7 +222,7 @@ describe("Playground navigation", () => {
 
   it("does not restore the session for another domain", async () => {
     act(() => root.unmount());
-    store.dispatch(saveSession({ projectId: "p1", domainId: "other", tabs: [{ id: "tab-9", title: "Saved", text: "Stale:" }], activeTabId: "tab-9", nextTabNumber: 10, baseline: "", savedPlaygroundId: null, playgroundName: "", openedRouteId: "" }));
+    store.dispatch(saveSession({ projectId: "p1", domainId: "other", tabs: [{ id: "tab-9", title: "Saved", text: "Stale:" }], activeTabId: "tab-9", nextTabNumber: 10, baseline: "", savedPlaygroundId: null, playgroundName: "" }));
     root = createRoot(container);
     await act(async () => {
       root.render(<Provider store={store}><MemoryRouter><MessageBoxProvider><Playground queryId="" projectId="p1" domainId="d1" /></MessageBoxProvider></MemoryRouter></Provider>);

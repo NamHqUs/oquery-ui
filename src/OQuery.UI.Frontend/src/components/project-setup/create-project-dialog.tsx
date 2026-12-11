@@ -4,6 +4,7 @@ import Icon from "../shared/icon/icon";
 import "../data-sources/database-connection/database-connection.css";
 import { getConnectionOptions, type ConnectionProfile } from "../../services/database-connection-service";
 import { createProjectFromDatabase, projectNameFromConnection, testDatabaseConnection } from "../../services/project-service";
+import { playgroundPath } from "../playground/playground-memory";
 import ConnectionStringInput from "../data-sources/database-connection/connection-string-input";
 import "./projects.css";
 
@@ -118,7 +119,7 @@ export default function CreateProjectDialog({ profiles, initialProfile, onClose 
         connectionString: selected ? "" : connectionString,
         connectionProfile: selected?.name,
       });
-      navigate(`/playground/${encodeURIComponent(created.id)}/${MAIN_DOMAIN_ID}`);
+      navigate(playgroundPath(created.id, "oquery", MAIN_DOMAIN_ID));
     } catch (error) {
       setFeedback({ tone: "error", message: messageOf(error) });
     } finally {

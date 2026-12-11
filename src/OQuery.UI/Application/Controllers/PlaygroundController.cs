@@ -35,4 +35,11 @@ public sealed class PlaygroundController(IPlaygroundService playgroundService) :
     [HttpDelete("{id}")]
     public IActionResult Delete([FromRoute] string id, [FromQuery] string projectId, [FromQuery] string domainId)
         => playgroundService.Delete(projectId, domainId, id) ? NoContent() : NotFound();
+
+    [HttpPost("{id}/move")]
+    public ActionResult<PlaygroundDto> Move([FromRoute] string id, [FromQuery] string projectId, [FromQuery] string domainId, [FromQuery] string targetDomainId)
+    {
+        var moved = playgroundService.Move(projectId, domainId, id, targetDomainId);
+        return moved is null ? NotFound() : Ok(moved);
+    }
 }

@@ -84,6 +84,23 @@ public sealed class QueryRequestService(
         return !IsBuiltin(projectId, id) && repository.Delete(Scope(projectId), id);
     }
 
+    /// <summary>Changes the domain of a custom query. Names are unique per project, so the move never needs a rename.</summary>
+    public QueryDto? Move(string projectId, string id, string targetDomainId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetDomainId);
+        if (IsBuiltin(projectId, id))
+            throw new InvalidOperationException($"Built-in query request '{id}' cannot be moved.");
+
+        var scope = Scope(projectId);
+        if (Find(scope, id) is not { } query)
+            return null;
+
+        var moved = query with { DomainId = targetDomainId };
+        Store(scope, moved);
+        return moved;
+    }
+
     private void EnsureNameIsAvailable(StorageScope scope, string name, string? currentId)
     {
         if (Builtins(scope).Any(item =>

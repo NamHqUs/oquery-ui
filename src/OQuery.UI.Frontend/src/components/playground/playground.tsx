@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { playgroundPath, type PlaygroundPanel } from "./playground-memory";
 import Icon, { type IconName } from "../shared/icon/icon";
 import { PageActions, PageHeader } from "../main-layout/main-layout";
 import { usePageSaveHandler } from "../main-layout/page-save-registry";
@@ -29,10 +30,15 @@ import {
   clearAllInlineResults,
   clearInlineResult,
   deletePlayground,
+  fetchPlaygroundLibrary,
   fetchSavedPlaygrounds,
   INLINE_PAGE_SIZE,
   loadInlineOQuery,
   loadInlineSql,
+  type LibraryEntry,
+  moveLibraryItem,
+  type LibraryRenameTarget,
+  renameLibraryItem,
   type PlaygroundEditorTab,
   type PlaygroundSession,
   requeryInlineResult,
@@ -52,7 +58,10 @@ import { deleteResultGridRows, previewResultGridDelete, updateResultGrid, type R
 import type { InlineDeletePreviewState } from "../oquery-editor/result-grid/grid-delete-preview";
 import { offlineRecordsLoader } from "../oquery-editor/result-grid/grid-delete-records";
 import type { InlineRowSelection } from "../oquery-editor/oquery-inline-result";
-import { useWorkspaceMode } from "../main-layout/workspace-mode";
+import { useWorkspaceMode, type WorkspaceMode } from "../main-layout/workspace-mode";
+import { getDomain } from "../../services/project-service";
+import { saveQueryPayload } from "../../services/query-service";
+import { tabsThatFit } from "./playground-tab-overflow";
 
 const ENTITY_ROW_HEIGHT = 28;
 const SECTION_ROW_HEIGHT = 20;
@@ -207,7 +216,7 @@ function PlaygroundTabButton({ tab, active, canClose, onSelect, onRename, onClos
     const next = draft.trim();
     if (save && next && next !== tab.title) onRename(next);
   };
-  return <div className={`playground-tab${active ? " active" : ""}`}>
+  return <div data-tab-id={tab.id} className={`playground-tab${active ? " active" : ""}`}>
     {editing
       ? <div className="playground-tab-editing">
         <Icon name="file-text" size={13} />
@@ -221,6 +230,65 @@ function PlaygroundTabButton({ tab, active, canClose, onSelect, onRename, onClos
         <Icon name="file-text" size={13} />{tab.title}
       </button>}
     {canClose && <button type="button" className="playground-tab-close" aria-label={`Close ${tab.title}`} onClick={onClose}><Icon name="close" size={11} /></button>}
+  </div>;
+}
+// Creates a saved query in a domain. Its text starts as the chosen entity, so it opens with that entity's rows.
+function NewQueryDialog({ projectId, domainId, domainName, mode, onCreated, onCancel }: { projectId: string; domainId: string; domainName: string; mode: WorkspaceMode; onCreated: (id: string) => void; onCancel: () => void }) {
+  const [entities, setEntities] = useState<string[]>([]);
+  const [entity, setEntity] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let current = true;
+    getDomain(projectId, domainId, mode)
+      .then((details) => {
+        if (!current) return;
+        const names = details.entities.map((item) => item.name);
+        setEntities(names);
+        setEntity(names[0] ?? "");
+      })
+      .catch((reason: unknown) => {
+        if (current) setError(reason instanceof Error ? reason.message : "Unable to load the domain's entities.");
+      });
+    return () => { current = false; };
+  }, [projectId, domainId, mode]);
+  const trimmed = name.trim();
+  const ready = trimmed.length > 0 && entity.length > 0 && !busy;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await saveQueryPayload(projectId, domainId, { name: trimmed, entity, domainId, rawText: entity, projections: [] }) as { id: string };
+      onCreated(saved.id);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to create the query.");
+      setBusy(false);
+    }
+  };
+  return <div className="playground-name-backdrop" onClick={onCancel}>
+    <form
+      className="playground-name-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="playground-new-query-title"
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }}
+      onSubmit={submit}
+    >
+      <h2 id="playground-new-query-title">New query in {domainName}</h2>
+      <label>Query name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Top customers" /></label>
+      <label>Entity<select value={entity} onChange={(event) => setEntity(event.target.value)} disabled={entities.length === 0}>
+        {entities.map((item) => <option key={item} value={item}>{item}</option>)}
+      </select></label>
+      {error && <p className="playground-message error">{error}</p>}
+      <div className="playground-name-actions">
+        <button type="button" className="button secondary" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="button" disabled={!ready}>Create</button>
+      </div>
+    </form>
   </div>;
 }
 
@@ -269,9 +337,9 @@ function SavedPlaygroundItem({ name, active, dirty, onOpen, onRename }: { name: 
   };
   const pencil = editing || (dirty && active);
   const className = `playground-saved-item${active ? " active" : ""}${pencil ? " is-edit" : ""}`;
-  const leadingIcon = pencil ? "edit" : "file-text";
+  // The pencil marks an open rename or unsaved change. Rows otherwise have no icon, only the indent under their domain.
   const content = <>
-    <span className="playground-saved-icon"><Icon name={leadingIcon} size={13} /></span>
+    {pencil && <span className="playground-saved-icon"><Icon name="edit" size={13} /></span>}
     {editing
       ? <input className="playground-tab-input" aria-label="Playground name" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => finish(true)}
         onKeyDown={(event) => {
@@ -284,30 +352,237 @@ function SavedPlaygroundItem({ name, active, dirty, onOpen, onRename }: { name: 
   return <button type="button" className={className} aria-current={active} title={active ? "Double-click to rename" : undefined} onClick={onOpen} onDoubleClick={startEditing}>{content}</button>;
 }
 
-// Saved queries of the domain. Clicking one opens its OQuery text in a new tab.
-function SavedQueryItems({ items, status, error, onOpen }: { items: ApiQueryDto[]; status: string; error: string; onOpen: (query: ApiQueryDto) => void }) {
-  if (status === "loading" && items.length === 0) return <p className="playground-message">Loading saved queries...</p>;
-  if (status === "failed") return <p className="playground-message">{error}</p>;
-  const queries = items.filter((query) => query.rawText).sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }));
-  if (queries.length === 0) return <p className="playground-message">No saved queries in this domain</p>;
-  return <div className="playground-saved-list">
-    {queries.map((query) => <button key={query.id} type="button" className="playground-saved-item" onClick={() => onOpen(query)}>
-      <span className="playground-saved-icon"><Icon name="code" size={13} /></span>
-      <span>{query.name}</span>
-    </button>)}
+// Drag payload for moving a saved item to another domain. It lives in component state because dataTransfer cannot be read during dragover.
+type LibraryDrag = { kind: "playground" | "query"; id: string; domainId: string };
+
+// A single click waits this long before opening, so a double-click can start a rename without opening the item first.
+const LIBRARY_DOUBLE_CLICK_WAIT_MS = 250;
+
+// Double-click an item to rename it. Enter or blur saves; Escape cancels. An empty name keeps the old one.
+function LibraryRenameButton({ name, displayName, className, onOpen, onRename }: { name: string; displayName: string; className: string; onOpen: () => void; onRename: (name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  // Blur also fires when Enter or Escape removes the input, so a finished edit must not finish twice.
+  const finished = useRef(false);
+  const openTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(openTimer.current), []);
+  const finish = (save: boolean) => {
+    if (finished.current) return;
+    finished.current = true;
+    setEditing(false);
+    const next = draft.trim();
+    if (save && next && next !== name) onRename(next);
+  };
+  if (editing) return <div className={className}>
+    <input className="playground-tab-input" aria-label="Item name" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => finish(true)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") finish(true);
+        else if (event.key === "Escape") finish(false);
+      }} />
+  </div>;
+  return <button type="button" className={className} title="Double-click to rename"
+    onClick={() => {
+      window.clearTimeout(openTimer.current);
+      openTimer.current = window.setTimeout(onOpen, LIBRARY_DOUBLE_CLICK_WAIT_MS);
+    }}
+    onDoubleClick={() => {
+      window.clearTimeout(openTimer.current);
+      finished.current = false;
+      setDraft(name);
+      setEditing(true);
+    }}>
+    <span className="playground-name">{displayName}</span>
+  </button>;
+}
+
+export function libraryCount(entries: Record<string, LibraryEntry>): number {
+  return Object.values(entries).reduce((total, entry) => total + entry.playgrounds.length + entry.queries.length, 0);
+}
+
+// The saved playgrounds and queries of every domain, one group per domain. Drop an item on another group to move it there.
+// Only the current domain's items open in place; other domains' items switch to their domain.
+function SavedLibrary({ domains, currentDomainId, entries, status, error, activeId, activeQueryId, activeName, dirty, onOpenPlayground, onOpenQuery, onOpenElsewhere, onMove, onRenameItem, onAddQuery, onRename }: {
+  domains: { id: string; name: string }[];
+  currentDomainId: string;
+  entries: Record<string, LibraryEntry>;
+  status: string;
+  error: string;
+  activeId: string | null;
+  activeQueryId: string | null;
+  activeName: string;
+  dirty: boolean;
+  onOpenPlayground: (item: SavedPlayground) => void;
+  onOpenQuery: (query: ApiQueryDto) => void;
+  onOpenElsewhere: (domainId: string, queryId?: string) => void;
+  onMove: (drag: LibraryDrag, targetDomainId: string) => void;
+  onRenameItem: (target: LibraryRenameTarget, name: string) => void;
+  onAddQuery: (domain: { id: string; name: string }) => void;
+  onRename: (name: string) => void;
+}) {
+  const [drag, setDrag] = useState<LibraryDrag | null>(null);
+  const [dropDomainId, setDropDomainId] = useState<string | null>(null);
+  // Domains the user folded. Every domain starts expanded.
+  const [collapsedDomainIds, setCollapsedDomainIds] = useState<Set<string>>(() => new Set());
+  const toggleDomain = (domainId: string) => setCollapsedDomainIds((current) => {
+    const next = new Set(current);
+    if (next.has(domainId)) next.delete(domainId);
+    else next.add(domainId);
+    return next;
+  });
+  const groups = domains.flatMap((domain) => {
+    const entry = entries[domain.id];
+    return entry && (entry.playgrounds.length > 0 || entry.queries.length > 0) ? [{ domain, entry }] : [];
+  });
+  if (error && groups.length === 0) return <p className="playground-message error">{error}</p>;
+  if (status === "loading" && groups.length === 0) return <p className="playground-message">Loading saved items...</p>;
+  return <div className="playground-library" onDragEnd={() => { setDrag(null); setDropDomainId(null); }}>
+    {groups.map(({ domain, entry }) => {
+      const isCurrent = domain.id === currentDomainId;
+      const isOpen = !collapsedDomainIds.has(domain.id);
+      const queries = [...entry.queries].sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }));
+      return <section
+        key={domain.id}
+        aria-label={`${domain.name} saved items`}
+        className={`playground-library-group${isCurrent ? " is-current" : ""}${dropDomainId === domain.id ? " is-drop-target" : ""}`}
+        onDragOver={(event) => {
+          if (!drag || drag.domainId === domain.id) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          setDropDomainId(domain.id);
+        }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropDomainId(null); }}
+        onDrop={(event) => {
+          event.preventDefault();
+          if (drag && drag.domainId !== domain.id) onMove(drag, domain.id);
+          setDrag(null);
+          setDropDomainId(null);
+        }}>
+        <div className="playground-library-domain-row">
+          <button type="button" className="playground-library-domain playground-library-toggle" aria-expanded={isOpen} onClick={() => toggleDomain(domain.id)}>
+            <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={12} />
+            <Icon name="schema" size={12} />
+            <span className="playground-library-domain-name">{domain.name}</span>
+            <span className="playground-library-count" aria-label={`${entry.playgrounds.length + queries.length} items`}>{entry.playgrounds.length + queries.length}</span>
+          </button>
+          <button type="button" className="playground-library-add" aria-label={`New query in ${domain.name}`} title="New query" onClick={() => onAddQuery(domain)}>
+            <Icon name="plus" size={12} />
+          </button>
+        </div>
+        {isOpen && <>
+        {entry.playgrounds.map((item) => {
+          const active = isCurrent && item.id === activeId;
+          // The open playground renames in memory and writes on Save. The others are rewritten at once.
+          // The open playground cannot move: its saved ID and domain are the ones the editor saves to.
+          const row = active
+            ? <SavedPlaygroundItem name={activeName} active dirty={dirty} onOpen={() => onOpenPlayground(item)} onRename={onRename} />
+            : <LibraryRenameButton name={item.name} displayName={item.name || "Untitled playground"} className="playground-saved-item"
+              onOpen={() => (isCurrent ? onOpenPlayground(item) : onOpenElsewhere(domain.id))}
+              onRename={(next) => onRenameItem({ kind: "playground", playground: item }, next)} />;
+          return <div key={`p-${item.id}`} className="playground-library-row" draggable={!active} title={active ? "Open another playground to move this one" : undefined}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", item.id);
+              setDrag({ kind: "playground", id: item.id, domainId: domain.id });
+            }}>{row}</div>;
+        })}
+        {queries.map((query) => <div key={`q-${query.id}`} className="playground-library-row" draggable={!query.isBuiltin} onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", query.id);
+          setDrag({ kind: "query", id: query.id, domainId: domain.id });
+        }}>
+          <LibraryRenameButton name={query.name} displayName={query.name} className={`playground-saved-item${isCurrent && query.id === activeQueryId ? " active" : ""}`}
+            onOpen={() => (isCurrent ? onOpenQuery(query) : onOpenElsewhere(domain.id, query.id))}
+            onRename={(next) => onRenameItem({ kind: "query", domainId: domain.id, id: query.id }, next)} />
+        </div>)}
+        </>}
+      </section>;
+    })}
   </div>;
 }
 
-function SavedPlaygroundList({ items, status, error, activeId, activeName, dirty, onOpen, onRename }: { items: SavedPlayground[]; status: string; error: string; activeId: string | null; activeName: string; dirty: boolean; onOpen: (item: SavedPlayground) => void; onRename: (name: string) => void }) {
-  if (error) return <p className="playground-message error">{error}</p>;
-  if (status === "loading" && items.length === 0) return <p className="playground-message">Loading saved playgrounds...</p>;
-  if (items.length === 0) return <p className="playground-message">No saved playgrounds in this domain</p>;
-  return <div className="playground-saved-list">
-    {items.map((item) => {
-      const active = item.id === activeId;
-      return <SavedPlaygroundItem key={item.id} name={active ? activeName : item.name} active={active} dirty={dirty} onOpen={() => onOpen(item)} onRename={onRename} />;
-    })}
+// The editor's tab strip. Tabs that do not fit move into a "..." menu. Widths come from the rendered tabs; a tab is
+// rendered again whenever its width is unknown, so it is measured before it can be hidden.
+function EditorTabStrip({ tabs, activeTabId, onAdd, onSelect, onRename, onClose }: {
+  tabs: EditorTab[];
+  activeTabId: string;
+  onAdd: () => void;
+  onSelect: (tab: EditorTab) => void;
+  onRename: (id: string, title: string) => void;
+  onClose: (id: string) => void;
+}) {
+  const barRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  // Last measured width of each tab, kept while the tab is hidden.
+  const widths = useRef(new Map<string, number>());
+  const [visibleIds, setVisibleIds] = useState<Set<string>>(() => new Set(tabs.map((tab) => tab.id)));
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const fit = useCallback(() => {
+    const strip = stripRef.current;
+    const bar = barRef.current;
+    if (!strip || !bar) return;
+    // Without layout (no width yet), nothing can be measured, so every tab stays visible.
+    if (strip.clientWidth === 0) {
+      setVisibleIds(new Set(tabs.map((tab) => tab.id)));
+      return;
+    }
+    strip.querySelectorAll<HTMLElement>("[data-tab-id]").forEach((element) => {
+      widths.current.set(element.dataset.tabId ?? "", element.offsetWidth);
+    });
+    // The "..." button sits outside the strip, so its width and the gap are added back to the strip's own width.
+    const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+    const reclaimed = moreRef.current ? moreRef.current.offsetWidth + gap : 0;
+    const next = tabsThatFit(tabs.map((tab) => tab.id), (id) => widths.current.get(id) ?? 0, strip.clientWidth + reclaimed, activeTabId);
+    setVisibleIds((current) => (sameIds(current, next) ? current : next));
+  }, [tabs, activeTabId]);
+
+  useLayoutEffect(() => { fit(); }, [fit]);
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => fit());
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [fit]);
+
+  // A click outside the "..." menu closes it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!moreRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menuOpen]);
+
+  const shown = tabs.filter((tab) => visibleIds.has(tab.id) || !widths.current.has(tab.id));
+  const hidden = tabs.filter((tab) => !shown.includes(tab));
+  const canClose = tabs.length > 1;
+  return <div ref={barRef} className="playground-tabs playground-editor-tabs">
+    <button type="button" className="playground-tab-add" aria-label="New query tab" onClick={onAdd}><Icon name="plus" size={13} /></button>
+    <div ref={stripRef} className="playground-tab-strip" role="tablist">
+      {shown.map((tab) => <PlaygroundTabButton
+        key={tab.id}
+        tab={tab}
+        active={tab.id === activeTabId}
+        canClose={canClose}
+        onSelect={() => onSelect(tab)}
+        onRename={(title) => onRename(tab.id, title)}
+        onClose={() => onClose(tab.id)}
+      />)}
+    </div>
+    {hidden.length > 0 && <div ref={moreRef} className="playground-tab-more">
+      <button type="button" className="playground-tab-add playground-tab-more-button" aria-label={`${hidden.length} more tabs`} aria-haspopup="menu" aria-expanded={menuOpen} title="More tabs" onClick={() => setMenuOpen((open) => !open)}>...</button>
+      {menuOpen && <div role="menu" className="playground-tab-menu">
+        {hidden.map((tab) => <button key={tab.id} type="button" role="menuitem" className="playground-tab-menu-item" onClick={() => { setMenuOpen(false); onSelect(tab); }}>{tab.title}</button>)}
+      </div>}
+    </div>}
   </div>;
+}
+
+function sameIds(left: Set<string>, right: Set<string>): boolean {
+  return left.size === right.size && [...left].every((id) => right.has(id));
 }
 
 function Splitter({ label, minimized = false, onDrag, onDoubleClick }: { label: string; minimized?: boolean; onDrag: (delta: number) => void; onDoubleClick?: () => void }) {
@@ -479,7 +754,7 @@ function CopilotAside({ collapsed, onToggle, mode, entities, getEditorText, onSt
   </aside>;
 }
 
-export default function Playground({ queryId, projectId, domainId }: { queryId: string; projectId: string; domainId: string }) {
+export default function Playground({ projectId, domainId, panel = "entities", domains = [] }: { projectId: string; domainId: string; panel?: PlaygroundPanel; domains?: { id: string; name: string }[] }) {
   const { entities: metadata, relations: metadataRelations } = useSelector((state: RootState) => state.metadata);
   const functionDefinitions = useSelector((state: RootState) => state.functionDefinitions.definitions);
   const filterOperators = builtinFilterOperators;
@@ -490,7 +765,8 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const reduxStore = useStore<RootState>();
   const showMessageBox = useMessageBox();
   // SQL mode lists the domain's tables and uses the SQL editor. Runs go through runSql instead of the oQuery run.
-  const sqlMode = useWorkspaceMode() === "sql";
+  const workspaceMode = useWorkspaceMode();
+  const sqlMode = workspaceMode === "sql";
   const editorRef = useRef<OQueryEditorHandle>(null);
   const inlineRequests = useRef(new Map<string, { abort: () => void }>());
   const refreshAfterDeleteRef = useRef<(contextName: string) => void>(() => undefined);
@@ -513,13 +789,16 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   const expandedEntityWidth = useRef(ENTITY_WIDTH.default);
   const [copilotWidth, setCopilotWidth] = useState(COPILOT_WIDTH.default);
   const [copilotCollapsed, setCopilotCollapsed] = useState(false);
-  const [sidePanel, setSidePanel] = useState<"entities" | "saved">("entities");
+  // The side panel is part of the URL (/playground/{project}/{mode}/{domain}/{panel}); clicking a tab navigates there.
+  const sidePanel = panel;
   const [savedPlaygroundId, setSavedPlaygroundId] = useState<string | null>(restored?.savedPlaygroundId ?? null);
   const [playgroundName, setPlaygroundName] = useState(restored?.playgroundName ?? "");
   // null means the name dialog is closed; otherwise it holds the name shown in the dialog.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   // Set when the user asked to switch playgrounds while the current one has unsaved changes.
   const [pendingAction, setPendingAction] = useState<PlaygroundAction | null>(null);
+  // The domain whose "New query" dialog is open; null when it is closed.
+  const [newQueryDomain, setNewQueryDomain] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   // An update that would change several rows waits here until the user confirms it.
@@ -545,9 +824,10 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
   }, [noticeId, noticePinned]);
   const notify = (text: string, kind: Notice["kind"]) => setNotice({ id: Date.now(), text, kind, pinned: false });
   const savedPlaygrounds = useSelector((state: RootState) => state.playground.saved);
+  const library = useSelector((state: RootState) => state.playground.library);
   const savedQueries = useSelector((state: RootState) => state.savedQueries);
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryParam = searchParams.get("query") ?? "";
+  const queryParam = searchParams.get("file") ?? "";
   const saveStatus = useSelector((state: RootState) => state.playground.saveStatus);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   // The text of the editor that is shown: the SQL buffer in SQL mode, otherwise the oQuery buffer.
@@ -722,21 +1002,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     else applyAction(action);
   };
 
-  // A saved playground in the URL (/playground/:projectId/:domainId/:queryId) opens once per URL value.
-  // Later list refreshes do not reopen it, so a new unsaved playground is not replaced.
-  const openedRouteId = useRef(restored?.openedRouteId ?? "");
-  useEffect(() => {
-    if (!queryId || !projectId || !domainId) return;
-    dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
-  }, [queryId, projectId, domainId, dispatch]);
-  useEffect(() => {
-    if (!queryId || openedRouteId.current === queryId) return;
-    const item = savedPlaygrounds.items.find((saved) => saved.id === queryId);
-    if (!item) return;
-    openedRouteId.current = queryId;
-    applyAction({ kind: "open", item });
-  }, [queryId, savedPlaygrounds.items]);
-
   // Mirrors the editor state into the store, so leaving the playground page and coming back restores it.
   useEffect(() => {
     if (!projectId || !domainId) return;
@@ -749,7 +1014,6 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       baseline,
       savedPlaygroundId,
       playgroundName,
-      openedRouteId: openedRouteId.current,
     }));
   }, [dispatch, projectId, domainId, tabs, activeTabId, baseline, savedPlaygroundId, playgroundName]);
 
@@ -794,12 +1058,63 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
     reload: async () => reloadCurrent(),
   });
 
-  const selectSidePanel = (panel: "entities" | "saved") => {
-    setSidePanel(panel);
-    if (panel === "saved" && projectId && domainId) {
-      dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
-      dispatch(fetchQueryRequests({ projectId, domainId }));
+  const navigate = useNavigate();
+  // The side panel is part of the URL, so clicking a tab navigates to its panel.
+  const selectSidePanel = (panel: PlaygroundPanel) => {
+    if (panel !== sidePanel) navigate(playgroundPath(projectId, workspaceMode, domainId, panel));
+  };
+  // Saved playgrounds and saved queries load when the Queries panel is shown. The library covers every domain of the
+  // project, so it reloads too: when the panel opens, when the domain list changes, and when either list of the current domain changes (save, delete).
+  useEffect(() => {
+    if (sidePanel !== "queries" || !projectId || !domainId) return;
+    dispatch(fetchSavedPlaygrounds({ projectId, domainId }));
+    dispatch(fetchQueryRequests({ projectId, domainId }));
+  }, [sidePanel, projectId, domainId, dispatch]);
+  const domainKey = domains.map((domain) => domain.id).join("\u0000");
+  useEffect(() => {
+    if (sidePanel !== "queries" || !projectId || !domainKey) return;
+    dispatch(fetchPlaygroundLibrary({ projectId, domainIds: domainKey.split("\u0000") }));
+  }, [sidePanel, projectId, domainKey, savedPlaygrounds.items, savedQueries.items, dispatch]);
+
+  // Moves a saved item to another domain. The library reloads so the item shows under its new domain.
+  const moveItem = async (drag: LibraryDrag, targetDomainId: string) => {
+    if (!projectId) return;
+    const targetName = domains.find((domain) => domain.id === targetDomainId)?.name ?? targetDomainId;
+    const result = await dispatch(moveLibraryItem({ ...drag, projectId, targetDomainId }));
+    if (moveLibraryItem.rejected.match(result)) {
+      notify(String(result.payload ?? "Unable to move item."), "error");
+      return;
     }
+    notify(`Moved to ${targetName}`, "success");
+    dispatch(fetchPlaygroundLibrary({ projectId, domainIds: domainKey.split("\u0000") }));
+    // The editor reads its metadata from the domain in the URL, so switching there reloads it and refreshes the highlighting.
+    openInDomain(targetDomainId);
+  };
+
+  // Renames a library item and reloads the library. Queries and saved playgrounds other than the open one are written at once.
+  const renameItem = async (target: LibraryRenameTarget, name: string) => {
+    if (!projectId) return;
+    const result = await dispatch(renameLibraryItem({ ...target, projectId, name }));
+    if (renameLibraryItem.rejected.match(result)) {
+      notify(String(result.payload ?? "Unable to rename item."), "error");
+      return;
+    }
+    dispatch(fetchPlaygroundLibrary({ projectId, domainIds: domainKey.split("\u0000") }));
+    if (target.kind === "query" && target.domainId === domainId) dispatch(fetchQueryRequests({ projectId, domainId }));
+  };
+
+  // Items of another domain open by switching to that domain's Queries panel. A query also opens in its tab through ?file=.
+  const openInDomain = (targetDomainId: string, queryId?: string) => {
+    const path = playgroundPath(projectId, workspaceMode, targetDomainId, "queries");
+    navigate(queryId ? `${path}?file=${encodeURIComponent(queryId)}` : path);
+  };
+
+  // Selecting a query tab highlights its item in the Queries list. A query saved in another domain switches the view to that domain.
+  const selectTabLinked = (tab: EditorTab) => {
+    selectTab(tab.id);
+    if (!tab.queryId) return;
+    const owner = Object.entries(library.entries).find(([, entry]) => entry.queries.some((query) => query.id === tab.queryId));
+    if (owner && owner[0] !== domainId) openInDomain(owner[0], tab.queryId);
   };
 
   // Opens the query in its tab, reusing the tab already open for it.
@@ -810,25 +1125,25 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       return;
     }
     const id = `tab-${nextTabNumber.current++}`;
-    setTabs((current) => [...current, { id, title: query.name, text: query.rawText ?? "", queryId: query.id }]);
+    setTabs((current) => [{ id, title: query.name, text: query.rawText ?? "", queryId: query.id }, ...current]);
     selectTab(id);
   };
 
-  // Opening from the list also writes ?query= to the URL, so the selected query is shown in the address bar.
+  // Opening from the list also writes ?file= to the URL, so the selected query is shown in the address bar.
   const openedQueryParam = useRef("");
   const openSavedQuery = (query: ApiQueryDto) => {
     openedQueryParam.current = query.id;
     openQueryTab(query);
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
-      next.set("query", query.id);
+      next.set("file", query.id);
       return next;
     });
   };
   useEffect(() => {
     if (queryParam && projectId && domainId) dispatch(fetchQueryRequests({ projectId, domainId }));
   }, [queryParam, projectId, domainId, dispatch]);
-  // A ?query= in the URL opens its tab once per value, for example after an import or on a shared link.
+  // A ?file= in the URL opens its tab once per value, for example after an import or on a shared link.
   useEffect(() => {
     if (!queryParam || openedQueryParam.current === queryParam) return;
     const query = savedQueries.items.find((item) => item.id === queryParam);
@@ -1405,6 +1720,19 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
       {nameDraft !== null && <PlaygroundNameDialog initial={nameDraft} onConfirm={confirmSave} onCancel={() => { setNameDraft(null); setPendingAction(null); }} />}
       {pendingAction && nameDraft === null && <UnsavedChangesDialog saving={saveStatus === "saving"} onSave={saveFromPrompt} onDiscard={() => { const action = pendingAction; setPendingAction(null); applyAction(action); }} onCancel={() => setPendingAction(null)} />}
       {deleteConfirmOpen && <ConfirmDialog title="Delete playground?" message={`"${playgroundName || "This playground"}" will be deleted. This cannot be undone.`} confirmLabel="Delete" onConfirm={() => { setDeleteConfirmOpen(false); performDelete(); }} onCancel={() => setDeleteConfirmOpen(false)} />}
+      {newQueryDomain && <NewQueryDialog
+        projectId={projectId}
+        domainId={newQueryDomain.id}
+        domainName={newQueryDomain.name}
+        mode={workspaceMode}
+        onCancel={() => setNewQueryDomain(null)}
+        onCreated={(id) => {
+          const target = newQueryDomain;
+          setNewQueryDomain(null);
+          dispatch(fetchPlaygroundLibrary({ projectId, domainIds: domainKey.split("\u0000") }));
+          // The new query opens in its tab; the ?file= path loads it once the domain's queries arrive.
+          openInDomain(target.id, id);
+        }} />}
       {reloadConfirmOpen && <ConfirmDialog title="Discard pending changes?" message="Reloading replaces the editor with the saved playground. Pending changes will be lost." confirmLabel="Discard and reload" onConfirm={() => { setReloadConfirmOpen(false); performReload(); }} onCancel={() => setReloadConfirmOpen(false)} />}
       {pendingUpdate && <ConfirmDialog title="Confirm update" message={`${pendingUpdate.reasons.join("\n")}\n\nContinue?`} confirmLabel="Update rows" onConfirm={() => { const pending = pendingUpdate; setPendingUpdate(null); confirmPendingUpdate(pending); }} onCancel={() => setPendingUpdate(null)} />}
       {notice && <div className={`playground-toast ${notice.kind}`} role="status" aria-live="polite">
@@ -1420,17 +1748,29 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
           <div className={`playground-tab${sidePanel === "entities" ? " active" : ""}`}>
             <button type="button" role="tab" aria-selected={sidePanel === "entities"} onClick={() => selectSidePanel("entities")}>{sqlMode ? "Tables" : "Entities"}<span className="playground-count-badge" aria-label={`${metadata.length} ${sqlMode ? "tables" : "entities"}`}>{metadata.length}</span></button>
           </div>
-          <div className={`playground-tab${sidePanel === "saved" ? " active" : ""}`}>
-            <button type="button" role="tab" aria-selected={sidePanel === "saved"} onClick={() => selectSidePanel("saved")}><Icon name="pin" size={13} />Queries</button>
+          <div className={`playground-tab${sidePanel === "queries" ? " active" : ""}`}>
+            <button type="button" role="tab" aria-selected={sidePanel === "queries"} onClick={() => selectSidePanel("queries")}><Icon name="pin" size={13} />Queries<span className="playground-count-badge" aria-label={`${libraryCount(library.entries)} saved items`}>{libraryCount(library.entries)}</span></button>
           </div>
         </div>
         {sidePanel === "entities"
           ? <EntityExplorer entities={metadata} relations={metadataRelations} error={loadError} onInsertEntity={sqlMode ? insertSqlTableAndRun : insertEntityAndRun} sqlMode={sqlMode} />
-          : <>
-            <SavedPlaygroundList items={savedPlaygrounds.items} status={savedPlaygrounds.status} error={savedPlaygrounds.error} activeId={savedPlaygroundId} activeName={playgroundName} dirty={isDirty} onOpen={(item) => requestAction({ kind: "open", item })} onRename={setPlaygroundName} />
-            <span className="section-kicker">SAVED QUERIES</span>
-            <SavedQueryItems items={savedQueries.items} status={savedQueries.status} error={savedQueries.error} onOpen={openSavedQuery} />
-          </>}
+          : <SavedLibrary
+            domains={domains}
+            currentDomainId={domainId}
+            entries={library.entries}
+            status={library.status}
+            error={library.error}
+            activeId={savedPlaygroundId}
+            activeQueryId={activeTab.queryId ?? null}
+            activeName={playgroundName}
+            dirty={isDirty}
+            onOpenPlayground={(item) => requestAction({ kind: "open", item })}
+            onOpenQuery={openSavedQuery}
+            onOpenElsewhere={openInDomain}
+            onMove={moveItem}
+            onRenameItem={renameItem}
+            onAddQuery={(domain) => setNewQueryDomain(domain)}
+            onRename={setPlaygroundName} />}
       </aside>
     </div>
     <Splitter
@@ -1446,18 +1786,13 @@ export default function Playground({ queryId, projectId, domainId }: { queryId: 
         }
       }} />
     <section className="playground-editor-area">
-      <div className="playground-tabs" role="tablist">
-        {tabs.map((tab) => <PlaygroundTabButton
-          key={tab.id}
-          tab={tab}
-          active={tab.id === activeTab.id}
-          canClose={tabs.length > 1}
-          onSelect={() => selectTab(tab.id)}
-          onRename={(title) => renameTab(tab.id, title)}
-          onClose={() => closeTab(tab.id)}
-        />)}
-        <button type="button" className="playground-tab-add" aria-label="New query tab" onClick={addTab}><Icon name="plus" size={13} /></button>
-      </div>
+      <EditorTabStrip
+        tabs={tabs}
+        activeTabId={activeTab.id}
+        onAdd={addTab}
+        onSelect={selectTabLinked}
+        onRename={renameTab}
+        onClose={closeTab} />
       <div className="playground-editor-host">
         <OQueryEditor
           key={`${activeTab.id}-${sqlMode ? "sql" : "oquery"}`}

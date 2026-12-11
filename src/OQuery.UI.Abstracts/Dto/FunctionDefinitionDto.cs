@@ -108,6 +108,7 @@ public sealed class FunctionDefinitionDto
             ["Number"] = DataType.Number,
             ["Datetime"] = DataType.Datetime,
             ["Boolean"] = DataType.Boolean,
+            ["Any"] = DataType.Any,
             ["int"] = DataType.Number,
             ["long"] = DataType.Number,
             ["decimal"] = DataType.Number,

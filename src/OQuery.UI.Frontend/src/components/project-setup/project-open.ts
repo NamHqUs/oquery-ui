@@ -1,4 +1,6 @@
 import { importProjectFromDisk, type ProjectDetails } from "../../services/project-service";
+import { playgroundPath } from "../playground/playground-memory";
+import { normalizeWorkspaceMode } from "../main-layout/workspace-mode";
 import { pickProjectFolder, readProjectFolder } from "./project-folder-reader";
 
 const RECENT_PROJECTS_KEY = "oquery.projects.recent";
@@ -19,7 +21,8 @@ export function rememberProject(projectId: string) {
 }
 
 export function projectPlaygroundPath(project: ProjectDetails) {
-  return `/playground/${encodeURIComponent(project.id)}/${encodeURIComponent(project.domains[0]?.id ?? "main")}`;
+  const domain = project.domains[0];
+  return playgroundPath(project.id, normalizeWorkspaceMode(domain?.mode), domain?.id ?? "main");
 }
 
 // Picks a project folder, imports it and remembers it. Returns null when the user cancels the picker.

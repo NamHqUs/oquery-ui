@@ -44,6 +44,19 @@ export async function deleteQueryRequestById(id: string, projectId: string, doma
   invalidate(projectId, domainId);
 }
 
+// The stored query as the server has it, so a rename can send back the whole definition.
+export function fetchQueryRequestById(projectId: string, id: string): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(`${apiUrls.queryRequests.byId(id)}?projectId=${encodeURIComponent(projectId.trim())}`);
+}
+
+// Moves a custom query to another domain. Both domains' cached payloads are stale afterwards.
+export async function moveQueryRequest(projectId: string, domainId: string, id: string, targetDomainId: string): Promise<unknown> {
+  const moved = await requestJson(`${apiUrls.queryRequests.move(id)}?projectId=${encodeURIComponent(projectId.trim())}&targetDomainId=${encodeURIComponent(targetDomainId.trim())}`, { method: "POST" });
+  invalidate(projectId, domainId);
+  invalidate(projectId, targetDomainId);
+  return moved;
+}
+
 export function invalidate(projectId?: string, domainId?: string) {
   if (projectId && domainId) payloadCache.delete(scopeKey(projectId, domainId));
   else payloadCache.clear();

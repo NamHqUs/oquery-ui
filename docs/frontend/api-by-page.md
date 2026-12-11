@@ -185,8 +185,8 @@ Test Connection is available only for new connection strings.
 
 Any failure (validation, connection, schema load, or write) keeps the popup open and shows the server's error
 details. The server removes any partly written project folder before it responds. An in-memory SQLite connection
-(`Data Source=:memory:`) is first provisioned with the configured seed scripts
-when `OQuery:Seeds:Enabled` is true, so test projects get tables. File databases
+(`Data Source=:memory:`) is first provisioned with the seed scripts of the data sets
+that target in-memory SQLite, when `OQuery:Seeds:Enabled` is true, so test projects get tables. File databases
 are never seeded, because the seed scripts drop and recreate tables.
 
 ### Playground (`/playground/{projectId}/{domainId}/{queryId}`)

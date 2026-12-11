@@ -1,4 +1,8 @@
 import { formatApiError } from "./api-error";
+import { desktopApiToken } from "../const/api-urls";
+
+// Must match OQueryApiTokenExtensions.HeaderName on the server.
+const DESKTOP_TOKEN_HEADER = "X-OQuery-Desktop-Token";
 
 // Shared transport for all services. Services own the URL, validation and caching;
 // this module only performs the request and maps HTTP failures to readable errors.
@@ -17,6 +21,7 @@ export function readAnalyticsConsent(): "granted" | null {
 async function send(url: string, options?: RequestInit): Promise<Response> {
   const headers = new Headers(options?.headers);
   headers.set("X-Client-Page", window.location.pathname);
+  if (desktopApiToken) headers.set(DESKTOP_TOKEN_HEADER, desktopApiToken);
   if (readAnalyticsConsent() === "granted") headers.set("X-Analytics-Consent", "granted");
   else headers.delete("X-Analytics-Consent");
   let response: Response;

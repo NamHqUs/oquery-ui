@@ -29,6 +29,9 @@ public static class OQueryServiceCollectionExtensions
                 "OQuery:Repositories:Files:UserData is required.")
             .Validate(options => options.Seeds.DataSets is not null,
                 "OQuery:Seeds:DataSets is required.")
+            .Validate(options => (options.Seeds.DataSets ?? []).All(dataSet =>
+                    !string.IsNullOrWhiteSpace(dataSet.Name) && !string.IsNullOrWhiteSpace(dataSet.ConnectionString)),
+                "Each OQuery:Seeds:DataSets item requires Name and ConnectionString.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Security.EncryptionKey),
                 "OQuery:Security:EncryptionKey is required to encrypt project connection strings.")
             .ValidateOnStart();
@@ -73,7 +76,7 @@ public static class OQueryServiceCollectionExtensions
     // Projects, Queries and Function definitions are file-based. Built-in queries are consumer-owned: loaded here and passed to the file provider.
     private static FileRepositoryProvider CreateFileRepositoryProvider(OQueryOptions options)
     {
-        var seeds = BuiltinDataLoader.Load(options.Seeds.BasePath, options.Seeds.DataSets!);
+        var seeds = BuiltinDataLoader.Load(options.Seeds.BasePath, options.Seeds.AllDataSetNames());
         return new FileRepositoryProvider(
             new FilePathResolver(options.Repositories.Files.UserData!),
             seeds.Queries);

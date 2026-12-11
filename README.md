@@ -42,8 +42,13 @@ Configuration is split by responsibility under `OQuery` in `appsettings.json`:
   `BuiltinDataLoader` (SetupTests) reads them, and the built-in queries are
   read-only and handed to the repositories, which never seed them. Built-in
   projects are not supported; projects are created from a connected database.
-- `OQuery:Seeds:Enabled` / `DBVersion` - control database initialization scripts
-  (`scripts/*.{provider}.sql` from the chosen datasets).
+- `OQuery:Seeds:DataSets` items are `{ "Name": "<folder>", "ConnectionString": "..." }`.
+  Each item provisions its own database with the `scripts/*.{provider}.sql` of
+  its folder, so datasets never share a database and table names may repeat.
+  A connection is seeded only by the datasets that target its connection string.
+- `OQuery:Seeds:Enabled` / `DBVersion` - control database initialization scripts.
+  When a database's stored version differs from `DBVersion`, its tracked tables
+  are dropped and recreated.
 - `OQuery:Repositories:Files:UserData` - file repository root for user data
   (`UserData/{sectionId}/projects/{projectId}/...`). Projects, the queries and
   function definitions inside each project are always file-based.

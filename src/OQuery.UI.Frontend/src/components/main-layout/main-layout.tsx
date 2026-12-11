@@ -95,6 +95,8 @@ type MainLayoutProps = {
   domainId: string;
   onSelectProject: (projectId: string) => void;
   onSelectDomain: (domainId: string) => void;
+  // Called after the mode changes, with the domain of that mode to select (empty when the mode has no domain).
+  onSelectMode?: (mode: WorkspaceMode, domainId: string) => void;
   // Project-only pages (such as the database explorer) hide the Domain selector.
   hideDomainSelect?: boolean;
   // Scope selectors belong to the main content area for pages that work inside a project/domain.
@@ -139,7 +141,7 @@ function WorkspaceContext({ projects, projectId, domains, domainId, onSelectProj
   </div>;
 }
 
-export default function MainLayout({ view, projects, projectId, domainId, onSelectProject, onSelectDomain, hideDomainSelect, showWorkspaceContext = true, children }: MainLayoutProps) {
+export default function MainLayout({ view, projects, projectId, domainId, onSelectProject, onSelectDomain, onSelectMode, hideDomainSelect, showWorkspaceContext = true, children }: MainLayoutProps) {
   // Remounts (e.g. moving from another page) would otherwise render an empty Active Domain list until the fetch returns.
   const [domains, setDomains] = useState<WorkspaceDomain[]>(() => projectDomainsCache.get(projectId) ?? []);
   const [domainsVersion, setDomainsVersion] = useState(0);
@@ -186,6 +188,9 @@ export default function MainLayout({ view, projects, projectId, domainId, onSele
   // Changing mode only refreshes the domain list. The selected domain falls back to the first domain of the new mode (selectedDomainId), and project changes never touch the mode.
   const selectMode = (nextMode: WorkspaceMode) => {
     setWorkspaceMode(nextMode);
+    const nextDomains = domains.filter((domain) => domainMatchesMode(domain, nextMode));
+    const nextDomainId = nextDomains.some((domain) => domain.id === selectedDomainId) ? selectedDomainId : (nextDomains[0]?.id ?? "");
+    onSelectMode?.(nextMode, nextDomainId);
   };
   return <div className="root-workspace"><div className={`root-body${view === "playground" ? " playground-body" : ""}`}><main className={view === "playground" || view === "functions" || view === "explorer" ? "root-main-playground" : undefined}>{showWorkspaceContext
     ? <WorkspaceContext projects={projects} projectId={projectId} domains={modeDomains} domainId={selectedDomainId} mode={mode} onSelectMode={selectMode} onSelectProject={onSelectProject} onSelectDomain={onSelectDomain} hideDomainSelect={hideDomainSelect} setSlot={setHeaderSlot} />

@@ -2,9 +2,9 @@ import { CodeBlock, Callout } from "../doc-blocks";
 
 const CONFIG_KEYS = [
   { key: "OQuery:Seeds:BasePath", value: "{FileStorePath}", meaning: "Root of the built-in data. Each dataset is a folder below it." },
-  { key: "OQuery:Seeds:DataSets", value: "unit-test, AdventureWorks2022", meaning: "Dataset folders to load. Each may contain queries/ and scripts/." },
-  { key: "OQuery:Seeds:Enabled", value: "true", meaning: "Runs the scripts/*.{provider}.sql files of the chosen datasets." },
-  { key: "OQuery:Seeds:DBVersion", value: "2", meaning: "Version of the seed scripts to apply." },
+  { key: "OQuery:Seeds:DataSets", value: "unit-test -> SqlServer, unit-test -> Sqlite, AdventureWorks2022 -> AdventureWorks2022", meaning: "Each item is a dataset folder (Name) and the database it seeds (ConnectionString). Datasets never share a database." },
+  { key: "OQuery:Seeds:Enabled", value: "true", meaning: "Runs the scripts/*.{provider}.sql files of the datasets that target each database." },
+  { key: "OQuery:Seeds:DBVersion", value: "2", meaning: "Version of the seed scripts. A change drops and recreates the tracked tables." },
   { key: "OQuery:Repositories:Files:UserData", value: "../../.data-storage/userdata", meaning: "File root for user data: projects, saved queries, and custom functions." },
   { key: "OQuery:DbProvider", value: "SqlServer", meaning: "Provider and connection string used by default." },
   { key: "OQuery:Analytics:FlushIntervalSeconds", value: "60", meaning: "How often collected usage analytics are written." },

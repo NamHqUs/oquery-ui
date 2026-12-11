@@ -33,8 +33,8 @@ sub-domain actions. The Diagram page owns its own **Reload domain** and
 The top menu **Files** entry holds the file commands:
 
 - **Open...** imports a project folder as a new project.
-- **Open Domains...** adds one or more domain JSON files to the project open in the Playground. Domain Ids are kept when they are free.
-- **Open Queries...** adds one or more `.oquery` files as saved queries of the Playground's domain. The file name becomes the query name.
+- **Import Domain...** adds one or more domain JSON files to the project open in the Playground. Domain Ids are kept when they are free.
+- **Import oQueries...** adds one or more `.oquery` files as saved queries of the Playground's domain. The file name becomes the query name.
 - **Save All** saves every open page with unsaved changes (Ctrl+S).
 - **Save As...** copies the open project under a new name.
 - **Save Domain As...** copies the selected domain under a new name. The copy gets a new Id.
@@ -42,6 +42,13 @@ The top menu **Files** entry holds the file commands:
 
 When an opened domain Id or query name already exists, a prompt asks whether to overwrite it or skip the file.
 Opening domains or queries needs a project open in the Playground; queries also need a domain selected. The Diagram page owns its own **Reload domain** and
+
+The Playground URL names its whole state: `/playground/{projectId}/{mode}/{domainId}/{entities|queries}?file={queryId}`.
+`mode` is `oquery` or `sql`; changing it opens the first domain of that mode and reloads its metadata. Changing the domain
+reloads the entities list. The Queries panel lists the saved playgrounds and saved queries of every domain in the project,
+one group per domain, and its tab shows the total count. Drag an item onto another domain's group to move it there; the open
+playground cannot be moved. Items of another domain switch to that domain. Clicking a side-panel tab changes the
+URL. `?file={queryId}` opens that saved query in a tab, reusing the tab if it is already open. The Diagram page owns its own **Reload domain** and
 sub-domain actions. Neither page shares action state with the other.
 
 On the Diagram page, the section header has **Delete**, **Save**, **Reload**, **Edit**, and **Create**

@@ -15,13 +15,13 @@ import { isFolderPickerSupported } from "../project-setup/project-folder-reader"
 import { describeOutcomes, importDomainFiles, importQueryFiles, pickFiles, saveDomainAs as saveDomainCopy, saveQueryAs as saveQueryCopy, type ConflictChoice, type ImportOutcome } from "../project-setup/open-project-items";
 import { activePlaygroundText } from "../playground/playground-active-text";
 import NamePrompt from "../shared/name-prompt/name-prompt";
-import { useWorkspaceMode, type WorkspaceMode } from "./workspace-mode";
+import { getWorkspaceMode, useWorkspaceMode, type WorkspaceMode } from "./workspace-mode";
 
 export const WORKSPACE_PATH = "/projects";
 
-// Playground URL that selects a saved query: the query's tab is opened from the ?query= parameter.
-export function queryUrl(projectId: string, domainId: string, queryId: string) {
-  return `${playgroundPath(projectId, domainId)}?query=${encodeURIComponent(queryId)}`;
+// Playground URL that selects a saved query: /playground/{project}/{mode}/{domain}/queries?file={queryId}.
+export function queryUrl(projectId: string, domainId: string, queryId: string, mode: WorkspaceMode = getWorkspaceMode()) {
+  return `${playgroundPath(projectId, mode, domainId, "queries")}?file=${encodeURIComponent(queryId)}`;
 }
 
 // Maps a top-menu view to the route it opens. Shared by every page that renders the top menu.
@@ -50,8 +50,8 @@ const FILES_MENU: TopNavMenuEntry[] = [
   { label: "New...", icon: "plus", command: "new" },
   "separator",
   { label: "Open...", icon: "folder", command: "open" },
-  { label: "Open Domains...", icon: "schema", command: "openDomains" },
-  { label: "Open Queries...", icon: "code", command: "openQueries" },
+  { label: "Import Domain...", icon: "schema", command: "openDomains" },
+  { label: "Import oQueries...", icon: "code", command: "openQueries" },
   "separator",
   { label: "Save All", icon: "save", shortcut: "Ctrl+S", command: "save" },
   { label: "Save As...", icon: "save", command: "saveAs" },
@@ -218,12 +218,12 @@ export default function MainLayoutTopNav({ view, onSelect, connected }: MainLayo
       const written = outcomes.find((outcome) => outcome.domainId);
       if (written?.domainId) {
         notifyWorkspaceDomainsChanged(selection.projectId, written.domainId);
-        navigate(playgroundPath(selection.projectId, written.domainId));
+        navigate(playgroundPath(selection.projectId, written.mode ?? workspaceMode, written.domainId));
       }
       // The new domain is already selected; the summary only appears when a file was skipped or failed.
-      if (outcomes.some((outcome) => outcome.status === "failed" || outcome.status === "skipped")) await showOutcomes("Open domains", outcomes);
+      if (outcomes.some((outcome) => outcome.status === "failed" || outcome.status === "skipped")) await showOutcomes("Import domains", outcomes);
     } catch (error) {
-      await showError("Open domains failed", error);
+      await showError("Import domains failed", error);
     } finally {
       notifyWorkspaceDomainsChanged(selection.projectId);
     }
@@ -238,9 +238,10 @@ export default function MainLayoutTopNav({ view, onSelect, connected }: MainLayo
       const outcomes = await importQueryFiles(selection.projectId, selection.domainId, files, confirmConflict);
       const written = outcomes.find((outcome) => outcome.queryId);
       if (written?.queryId) navigate(queryUrl(selection.projectId, selection.domainId, written.queryId));
-      await showOutcomes("Open queries", outcomes);
+      // The new query is already opened; the summary only appears when a file was skipped or failed.
+      if (outcomes.some((outcome) => outcome.status === "failed" || outcome.status === "skipped")) await showOutcomes("Import oQueries", outcomes);
     } catch (error) {
-      await showError("Open queries failed", error);
+      await showError("Import oQueries failed", error);
     }
   };
 
@@ -365,7 +366,7 @@ export default function MainLayoutTopNav({ view, onSelect, connected }: MainLayo
       onConfirm={(name) => void finishSaveAs(async () => {
         const created = await saveDomainCopy(popup.projectId, popup.domainId, popup.mode, name);
         notifyWorkspaceDomainsChanged(popup.projectId, created.id);
-        navigate(playgroundPath(popup.projectId, created.id));
+        navigate(playgroundPath(popup.projectId, popup.mode, created.id));
       }, `Saved domain "${name}"`)}
     />}
     {popup?.kind === "saveQueryAs" && <NamePrompt

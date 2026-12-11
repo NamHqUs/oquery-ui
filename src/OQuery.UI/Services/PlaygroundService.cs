@@ -53,6 +53,51 @@ public sealed class PlaygroundService(
         return repository.Delete(Scope(projectId), domainId, id);
     }
 
+    /// <summary>
+    /// Moves a playground to another domain under a new ID. A name already used in the target domain gets a
+    /// numbered suffix, such as "Sales (2)". The copy is saved before the source is removed, so a failed delete
+    /// leaves a duplicate instead of losing the playground.
+    /// </summary>
+    public PlaygroundDto? Move(string projectId, string domainId, string id, string targetDomainId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(domainId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetDomainId);
+        var scope = Scope(projectId);
+        var playground = repository.Get(scope, domainId, id);
+        if (playground is null)
+            return null;
+        if (string.Equals(domainId, targetDomainId, StringComparison.OrdinalIgnoreCase))
+            return playground;
+
+        var takenNames = repository.GetAll(scope, targetDomainId)
+            .Select(item => item.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var moved = playground with
+        {
+            Id = repository.CreateId(scope, targetDomainId),
+            DomainId = targetDomainId,
+            Name = UniqueName(playground.Name, takenNames),
+        };
+        repository.Save(scope, moved);
+        repository.Delete(scope, domainId, id);
+        return moved;
+    }
+
+    // An empty name is not a name, so it never conflicts and stays empty.
+    private static string UniqueName(string name, ISet<string> takenNames)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !takenNames.Contains(name))
+            return name;
+
+        for (var number = 2; ; number++)
+        {
+            var candidate = $"{name} ({number})";
+            if (!takenNames.Contains(candidate))
+                return candidate;
+        }
+    }
+
     private StorageScope Scope(string projectId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);

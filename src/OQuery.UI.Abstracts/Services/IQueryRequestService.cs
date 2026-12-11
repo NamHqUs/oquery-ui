@@ -10,4 +10,5 @@ public interface IQueryRequestService
     QueryDto? Update(string projectId, string id, QueryDto query);
     bool IsBuiltin(string projectId, string id);
     bool Delete(string projectId, string id);
+    QueryDto? Move(string projectId, string id, string targetDomainId);
 }

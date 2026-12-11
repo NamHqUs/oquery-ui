@@ -27,6 +27,13 @@ export async function deleteSavedPlayground(projectId: string, domainId: string,
   const url = `${apiUrls.playgrounds.byId(id)}?projectId=${encodeURIComponent(projectId.trim())}&domainId=${encodeURIComponent(domainId.trim())}`;
   await requestJson(url, { method: "DELETE" });
 }
+
+// The server copies the playground into the target domain under a new ID, and returns it.
+export async function movePlaygroundRequest(projectId: string, domainId: string, id: string, targetDomainId: string): Promise<SavedPlayground> {
+  const query = `?projectId=${encodeURIComponent(projectId.trim())}&domainId=${encodeURIComponent(domainId.trim())}&targetDomainId=${encodeURIComponent(targetDomainId.trim())}`;
+  const moved = await requestJson<Partial<SavedPlayground>>(`${apiUrls.playgrounds.move(id)}${query}`, { method: "POST" });
+  return normalizePlayground(moved);
+}
 export async function savePlaygroundRequest(projectId: string, playground: PlaygroundPayload, id?: string): Promise<SavedPlayground> {
   const query = `?projectId=${encodeURIComponent(projectId.trim())}`;
   const saved = await requestJson<Partial<SavedPlayground>>(id ? `${apiUrls.playgrounds.byId(id)}${query}` : `${apiUrls.playgrounds.create}${query}`, {

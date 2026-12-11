@@ -1,22 +1,49 @@
+import asyncio
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
+from app.graph import Assistant
 from app.main import create_app
+from app.oquery_tools import Example, ExampleStore, extract_oquery, narrow_entities, retrieve_examples
 from app.prompts import SampleTable, SchemaEntity, build_system_prompt
 from app.settings import Settings, load_settings
 
 SETTINGS = Settings(provider="ollama", model="test", base_url="", api_key="", temperature=0.0, cors_origins=("http://localhost:5173",))
 SCHEMA = [SchemaEntity(name="Products", schema="sa", dbTable="Product", fields=["Id", "Name"])]
+DOMAIN = {
+    "Id": "TEST_DOMAIN",
+    "Entities": [
+        {"Name": "Products", "Fields": [{"Name": "Id"}, {"Name": "Name"}]},
+        {"Name": "Categories", "Fields": [{"Name": "Id"}, {"Name": "Title"}]},
+        {"Name": "Suppliers", "Fields": [{"Name": "Id"}, {"Name": "Company"}]},
+    ],
+    "Relations": [
+        {"SourceEntity": "Products", "SourceRelationName": "Category", "TargetEntity": "Categories", "TargetRelationName": "Products"},
+    ],
+}
 
 
 class FailingModel(FakeListChatModel):
-    def _stream(self, *args, **kwargs):
+    def _generate(self, *args, **kwargs):
         raise ConnectionError("Ollama is not running")
 
-    async def _astream(self, *args, **kwargs):
+    async def _agenerate(self, *args, **kwargs):
         raise ConnectionError("Ollama is not running")
-        yield  # pragma: no cover
+
+
+class ScriptedToolbox:
+    """Returns queued validation results in order and records the statements it was asked to check."""
+
+    def __init__(self, results):
+        self.results = list(results)
+        self.checked = []
+
+    async def validate(self, domain, text):
+        self.checked.append(text)
+        return self.results.pop(0)
 
 
 def test_sql_prompt_uses_physical_table_names():
@@ -32,7 +59,7 @@ def test_oquery_prompt_uses_semantic_names_only():
     assert "Current editor content:\nProducts:" in prompt
 
 
-def test_chat_streams_reply_with_code_block():
+def test_chat_returns_reply_with_code_block():
     model = FakeListChatModel(responses=["Use this:\n```sql\nSELECT Id FROM sa.Product\n```"])
     payload = {"message": "list product ids", "mode": "sql", "schema": [{"name": "Products", "schema": "sa", "dbTable": "Product", "fields": ["Id"]}]}
 
@@ -64,3 +91,64 @@ def test_chat_rejects_sample_rows_over_limit():
 def test_openai_provider_requires_api_key():
     with pytest.raises(ValueError, match="AI_LLM_API_KEY"):
         load_settings({"AI_LLM_PROVIDER": "openai"})
+
+
+def test_extract_oquery_reads_labelled_block_only():
+    assert extract_oquery("Here:\n```oquery\nProducts: Id\n```") == "Products: Id"
+    assert extract_oquery("```sql\nSELECT 1\n```") is None
+
+
+def test_narrowing_keeps_matched_entity_and_its_neighbour():
+    from app.oquery_tools import entities_from_domain
+
+    narrowed = narrow_entities("list product names", entities_from_domain(DOMAIN), top_k=1)
+    names = [entity["name"] for entity in narrowed]
+    assert names[0] == "Products"
+    assert "Categories" in names
+    assert "Suppliers" not in names
+
+
+def test_retrieval_excludes_the_question_under_evaluation():
+    examples = [
+        Example("list product names", "Products: Name", "", "TEST_DOMAIN"),
+        Example("list product ids", "Products: Id", "", "TEST_DOMAIN"),
+    ]
+    picked = retrieve_examples("list product names", examples, count=2, exclude_question="list product names")
+    assert [example.question for example in picked] == ["list product ids"]
+
+
+def test_repair_route_revalidates_until_valid():
+    model = FakeListChatModel(responses=["```oquery\nProducts: Bad\n```", "```oquery\nProducts: Name\n```"])
+    toolbox = ScriptedToolbox([{"valid": False, "error": "unknown field Bad"}, {"valid": True, "sql": "SELECT Name"}])
+    assistant = Assistant(model, SETTINGS, toolbox=toolbox)
+
+    result = asyncio.run(assistant.ainvoke({"mode": "oquery", "question": "product names", "domain": DOMAIN}))
+
+    assert toolbox.checked == ["Products: Bad", "Products: Name"]
+    assert result["valid"] is True
+    assert result["attempts"] == 1
+    assert "Products: Name" in result["reply"]
+
+
+def test_invalid_reply_is_reported_after_repair_limit():
+    model = FakeListChatModel(responses=["```oquery\nX\n```"] * 3)
+    toolbox = ScriptedToolbox([{"valid": False, "error": "bad"}] * 3)
+    settings = replace(SETTINGS, repair_attempts=2)
+    assistant = Assistant(model, settings, toolbox=toolbox)
+
+    result = asyncio.run(assistant.ainvoke({"mode": "oquery", "question": "x", "domain": DOMAIN}))
+
+    assert len(toolbox.checked) == 3
+    assert result["valid"] is False
+    assert result["error"] == "bad"
+
+
+def test_chat_without_domain_skips_validation():
+    model = FakeListChatModel(responses=["```oquery\nProducts: Name\n```"])
+    toolbox = ScriptedToolbox([])
+    assistant = Assistant(model, SETTINGS, toolbox=toolbox)
+
+    result = asyncio.run(assistant.ainvoke({"mode": "oquery", "question": "names"}))
+
+    assert result["checked"] is False
+    assert toolbox.checked == []

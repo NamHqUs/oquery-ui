@@ -39,7 +39,7 @@ const PAGE_PATHS = {
 
 const LEGACY_FUNCTIONS_PATH = "/functions";
 const LEGACY_FUNCTION_DEFINITIONS_PATH = "/function-definitions";
-// Playground URL: /playground/:projectId/:domainId/:queryId (domain and query segments are optional).
+// Playground URL: /playground/:projectId/:mode/:domainId/:entities|queries (the project alone opens the builder). ?file={queryId} selects a saved query.
 const PLAYGROUND_PATH = "/playground";
 // The Query Builder moved from /query-builder to /playground/:projectId. The old URLs redirect.
 const LEGACY_BUILDER_PATH = "/query-builder";

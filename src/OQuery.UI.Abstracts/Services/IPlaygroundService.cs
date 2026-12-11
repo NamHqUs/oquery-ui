@@ -9,4 +9,5 @@ public interface IPlaygroundService
     PlaygroundDto Create(string projectId, PlaygroundDto playground);
     PlaygroundDto? Update(string projectId, string id, PlaygroundDto playground);
     bool Delete(string projectId, string domainId, string id);
+    PlaygroundDto? Move(string projectId, string domainId, string id, string targetDomainId);
 }

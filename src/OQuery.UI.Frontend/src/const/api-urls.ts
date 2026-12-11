@@ -1,8 +1,11 @@
-type OQueryRuntimeConfig = { apiBasePath?: string };
+type OQueryRuntimeConfig = { apiBasePath?: string; apiToken?: string | null };
 
 // The embedded host injects window.__OQUERY_CONFIG__; the Vite dev server falls back to VITE_BACKEND_API_URL.
 const runtimeConfig = (window as Window & { __OQUERY_CONFIG__?: OQueryRuntimeConfig }).__OQUERY_CONFIG__;
 const backendApiUrl = runtimeConfig?.apiBasePath ?? import.meta.env.VITE_BACKEND_API_URL ?? "";
+
+// Set only by the desktop sidecar; sent as X-OQuery-Desktop-Token on API calls.
+export const desktopApiToken = runtimeConfig?.apiToken || null;
 
 // The AI assistant is a separate FastAPI service (src/OQuery.UI.AI) that talks to the LLM directly.
 const aiAssistantApiUrl = import.meta.env.VITE_AI_ASSISTANT_URL || "http://127.0.0.1:8000";
@@ -69,10 +72,12 @@ export const apiUrls = {
     list: `${backendApiUrl}/query-request`,
     create: `${backendApiUrl}/query-request`,
     byId: (id: string) => `${backendApiUrl}/query-request/${encodeURIComponent(id)}`,
+    move: (id: string) => `${backendApiUrl}/query-request/${encodeURIComponent(id)}/move`,
   },
   playgrounds: {
     list: `${backendApiUrl}/playgrounds`,
     create: `${backendApiUrl}/playgrounds`,
     byId: (id: string) => `${backendApiUrl}/playgrounds/${encodeURIComponent(id)}`,
+    move: (id: string) => `${backendApiUrl}/playgrounds/${encodeURIComponent(id)}/move`,
   },
 } as const;

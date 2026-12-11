@@ -51,10 +51,46 @@ public sealed class OQueryOptions
     {
         public bool Enabled { get; set; }
         public string? DBVersion { get; set; }
-        public string[]? DataSets { get; set; }
 
         /// <summary>Folder that contains the built-in seed data sets.</summary>
         public string? BasePath { get; set; }
+
+        /// <summary>Each item provisions one database. Scripts from different data sets may create tables with the same name, so they never share a database.</summary>
+        public DataSetOptions[]? DataSets { get; set; }
+
+        /// <summary>Names of the data sets whose target is the given connection string. Provider-specific scripts are filtered later.</summary>
+        public IReadOnlyList<string> DataSetNamesFor(string connectionString)
+            => (DataSets ?? [])
+                .Where(dataSet => IsSameTarget(dataSet.ConnectionString, connectionString))
+                .Select(dataSet => dataSet.Name!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+        public IReadOnlyList<string> AllDataSetNames()
+            => (DataSets ?? [])
+                .Select(dataSet => dataSet.Name!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+        // In-memory SQLite connection strings differ in options but always name the same kind of target, so they match each other.
+        private static bool IsSameTarget(string? dataSetConnectionString, string connectionString)
+        {
+            if (string.IsNullOrWhiteSpace(dataSetConnectionString))
+                return false;
+            if (string.Equals(dataSetConnectionString.Trim(), connectionString.Trim(), StringComparison.OrdinalIgnoreCase))
+                return true;
+            return dataSetConnectionString.Contains(":memory:", StringComparison.OrdinalIgnoreCase)
+                && connectionString.Contains(":memory:", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public sealed class DataSetOptions
+    {
+        /// <summary>Folder under <see cref="SeedOptions.BasePath"/> that holds the data set's queries and scripts.</summary>
+        public string? Name { get; set; }
+
+        /// <summary>Connection string of the database that receives this data set's scripts. The provider is <see cref="DbProviderOptions.Provider"/>.</summary>
+        public string? ConnectionString { get; set; }
     }
 
     public sealed class AnalyticsOptions

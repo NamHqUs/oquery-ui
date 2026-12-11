@@ -38,9 +38,7 @@ public sealed class ProjectDatabaseSchemaLoader(IOptions<OQueryOptions> options)
         var seeds = options.Value.Seeds;
         var dbVersion = seeds.DBVersion
             ?? throw new InvalidOperationException("OQuery:Seeds:DBVersion is required in the configuration.");
-        var dataSets = seeds.DataSets
-            ?? throw new InvalidOperationException("OQuery:Seeds:DataSets is required in the configuration.");
-        var scripts = BuiltinDataLoader.GetScripts(seeds.BasePath, dataSets, provider.Trim()).ToArray();
+        var scripts = BuiltinDataLoader.GetScripts(seeds.BasePath, seeds.DataSetNamesFor(connectionString), provider.Trim()).ToArray();
         return SqlDialectRegistry.CreateDbInstance(provider.Trim(), connectionString, scripts, dbVersion);
     }
 
