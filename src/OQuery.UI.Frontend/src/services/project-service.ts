@@ -6,6 +6,7 @@ import {
   type MetadataEntity,
 } from "../components/domains/domain-model";
 import { setQueryMetadata } from "../components/domains/domain-slice";
+import { projectConnectionActivated } from "../components/data-sources/database-slice";
 import type { WorkspaceMode } from "../components/main-layout/workspace-mode";
 import { store } from "../store/store";
 import { requestJson } from "./api-client";
@@ -34,6 +35,7 @@ export type DomainConfig = {
 };
 
 export type ProjectDetails = ProjectSummary & {
+  dbProvider?: string;
   domains: DomainConfig[];
 };
 
@@ -87,8 +89,14 @@ export async function listProjects(): Promise<ProjectSummary[]> {
   return requestJson<ProjectSummary[]>(apiUrls.metadata.projects);
 }
 
-export function getProject(projectId: string): Promise<ProjectDetails> {
-  return requestJson<ProjectDetails>(apiUrls.metadata.projectById(projectId.trim()));
+function publishProjectConnection(project: ProjectDetails): ProjectDetails {
+  if (project.dbProvider) store.dispatch(projectConnectionActivated(project.dbProvider));
+  return project;
+}
+
+export async function getProject(projectId: string): Promise<ProjectDetails> {
+  const project = await requestJson<ProjectDetails>(apiUrls.metadata.projectById(projectId.trim()));
+  return publishProjectConnection(project);
 }
 
 // The server ignores the incoming ID on create, but its request DTO still requires the field to be present.
@@ -98,6 +106,7 @@ export async function createProject(body: object): Promise<ProjectDetails> {
 
 export async function updateProject(projectId: string, body: object): Promise<ProjectDetails> {
   const updated = await requestJson<ProjectDetails>(apiUrls.metadata.projectById(projectId.trim()), jsonRequest("PUT", body));
+  publishProjectConnection(updated);
   notifyProjectsChanged();
   return updated;
 }
@@ -144,8 +153,9 @@ export async function testDatabaseConnection(provider: string, connectionString:
 }
 
 // The server creates the project, its encrypted connection and the Main domain, or nothing at all.
-export function createProjectFromDatabase(body: DatabaseProjectRequest): Promise<ProjectDetails> {
-  return requestJson<ProjectDetails>(apiUrls.metadata.createFromDatabase, jsonRequest("POST", body));
+export async function createProjectFromDatabase(body: DatabaseProjectRequest): Promise<ProjectDetails> {
+  const project = await requestJson<ProjectDetails>(apiUrls.metadata.createFromDatabase, jsonRequest("POST", body));
+  return publishProjectConnection(project);
 }
 
 // A project folder read from disk: the JSON objects are sent as stored, and the server validates them.

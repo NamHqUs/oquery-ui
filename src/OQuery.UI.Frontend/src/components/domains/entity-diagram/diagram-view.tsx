@@ -2,6 +2,7 @@ import ELK from "elkjs/lib/elk.bundled.js";
 import type { ElkEdgeSection, ElkNode } from "elkjs/lib/elk-api";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
 import Icon from "../../shared/icon/icon";
 import { fetchDbTableData, selectDbTable, setPreviewDbTable } from "../../data-sources/database-slice";
@@ -49,9 +50,14 @@ type DiagramViewProps = {
   readOnly?: boolean;
   // Shows an entity search box; Enter pans the best match into the center of the diagram.
   searchable?: boolean;
+  ctrlWheelZoom?: boolean;
+  focusable?: boolean;
+  visibilityResetVersion?: number;
 };
 
 const CARD_WIDTH = 170;
+const MIN_DIAGRAM_ZOOM = 0.35;
+const MAX_DIAGRAM_ZOOM = 2.5;
 // Stable across renders, so memoized cards in read-only mode do not re-render on each parent update.
 const noopSelect = (): void => undefined;
 const CARD_HEIGHT = 77;
@@ -516,7 +522,7 @@ function createLayout(tables, relationships, boardWidth, boardHeight, compact = 
   };
 }
 
-function getDiagramRelationships(activeGroup, schemaRelationships) {
+function getDiagramRelationships(activeGroup, schemaRelationships, showJunctionRelations = false) {
   const tables = activeGroup?.tables || [];
   const tableByName = new Map(tables.map((table) => [tableKey(table.schema, table.name), table]));
   const keyOf = (schema, name) => {
@@ -532,6 +538,7 @@ function getDiagramRelationships(activeGroup, schemaRelationships) {
     }))
     .filter((item) => item.from && item.to)
     .map((item) => ({ ...item.relation, from: item.from, to: item.to }));
+  if (showJunctionRelations) return sourceRelations.map((relation) => ({ ...relation, isManyToMany: false }));
   const junctionKeys = new Set(sourceRelations
     .reduce((byTable, relation) => {
       byTable.set(relation.from, [...(byTable.get(relation.from) || []), relation]);
@@ -595,6 +602,11 @@ const DiagramRelations = memo(function DiagramRelations({ width, height, edges }
 
 // editing: unsaved draft change. schema-changed: saved definition differs from the physical DB schema.
 type DiagramCardStatus = "editing" | "schema-changed" | "normal";
+type DiagramVisibility = { hidden: Set<string>; collapsed: Set<string>; expansions: Map<string, Set<string>> };
+
+function emptyDiagramVisibility(): DiagramVisibility {
+  return { hidden: new Set(), collapsed: new Set(), expansions: new Map() };
+}
 
 const cardStatusLabels: Record<DiagramCardStatus, string> = {
   editing: "pending changes",
@@ -613,8 +625,14 @@ type DiagramCardProps = {
   selected: boolean;
   status: DiagramCardStatus;
   badge?: number;
+  focusable: boolean;
+  relationsExpanded: boolean;
+  hasRelations: boolean;
   onSelect: (table: DiagramTable) => void;
   onPreview: (table: DiagramTable) => void;
+  onFocus: (table: DiagramTable) => void;
+  onToggleRelations: (table: DiagramTable) => void;
+  onHide: (table: DiagramTable) => void;
   onHeaderPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardKey: string) => void;
   onHeaderPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onHeaderPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -631,13 +649,59 @@ const DiagramCard = memo(function DiagramCard({
   selected,
   status,
   badge,
+  focusable,
+  relationsExpanded,
+  hasRelations,
   onSelect,
   onPreview,
+  onFocus,
+  onToggleRelations,
+  onHide,
   onHeaderPointerDown,
   onHeaderPointerMove,
   onHeaderPointerUp,
 }: DiagramCardProps) {
   const statusLabel = cardStatusLabels[status];
+  const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuPosition) return undefined;
+    menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !triggerRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) setMenuPosition(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuPosition(null);
+        triggerRef.current?.focus();
+      }
+    };
+    const close = () => setMenuPosition(null);
+    document.addEventListener("pointerdown", closeOutside, true);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("wheel", close, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside, true);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("wheel", close, true);
+    };
+  }, [menuPosition]);
+  const openMenu = () => {
+    if (menuPosition) {
+      setMenuPosition(null);
+      return;
+    }
+    const bounds = triggerRef.current!.getBoundingClientRect();
+    setMenuPosition({
+      left: Math.max(0, Math.min(bounds.right - 190, window.innerWidth - 190)),
+      top: bounds.bottom + 108 <= window.innerHeight ? bounds.bottom : Math.max(0, bounds.top - 108),
+    });
+  };
   return (
     <article
       className={`diagram-table-card${compact ? " compact" : ""}${selected ? " selected" : ""}${status === "editing" ? " changed" : ""}`}
@@ -664,6 +728,52 @@ const DiagramCard = memo(function DiagramCard({
           <span className="diagram-table-schema">{table.dbTable}</span>
         )}
       </button>
+      {focusable && (
+        <>
+          <button
+            ref={triggerRef}
+            type="button"
+            className="diagram-card-menu-trigger"
+            aria-label={`Actions for ${table.name}`}
+            aria-haspopup="menu"
+            aria-expanded={Boolean(menuPosition)}
+            title="Entity actions"
+            onClick={openMenu}
+          >
+            <span aria-hidden="true">⋯</span>
+          </button>
+          {menuPosition && createPortal(
+            <div
+              ref={menuRef}
+              className="diagram-card-menu"
+              role="menu"
+              aria-label={`Actions for ${table.name}`}
+              style={menuPosition}
+              onPointerDown={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+                const index = items.findIndex((item) => item === document.activeElement);
+                const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+                  : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+                items[next]?.focus();
+              }}
+            >
+              <button type="button" role="menuitem" aria-label={`Focus on ${table.name} and related entities`} onClick={() => { setMenuPosition(null); onFocus(table); }}>
+                <Icon name="focus" size={14} />Focus
+              </button>
+              <button type="button" role="menuitem" aria-label={`${relationsExpanded ? "Collapse" : "Expand"} relations for ${table.name}`} disabled={!hasRelations} onClick={() => { setMenuPosition(null); onToggleRelations(table); }}>
+                <Icon name={relationsExpanded ? "relation-collapse" : "relation-expand"} size={16} />{relationsExpanded ? "Collapse relations" : "Expand relations"}
+              </button>
+              <button type="button" role="menuitem" aria-label={`Hide ${table.name}`} onClick={() => { setMenuPosition(null); onHide(table); }}>
+                <Icon name="eye-off" size={14} />Hide
+              </button>
+            </div>,
+            document.body,
+          )}
+        </>
+      )}
     </article>
   );
 });
@@ -683,6 +793,9 @@ export default function DiagramView({
   badges,
   readOnly = false,
   searchable = false,
+  ctrlWheelZoom = false,
+  focusable = false,
+  visibilityResetVersion = 0,
 }: DiagramViewProps) {
   const dispatch = useDispatch();
   const { schema, schemaStatus, schemaError } = useSelector((state) => state.database);
@@ -696,6 +809,8 @@ export default function DiagramView({
   ], [suppliedTables, schema.tables, schema.views]);
   const [positions, setPositions] = useState({});
   const [graphPan, setGraphPan] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(1);
   const [boardSize, setBoardSize] = useState({ width: 720, height: 360 });
   const [layoutSize, setLayoutSize] = useState({ width: 720, height: 360 });
   const [compactLayout, setCompactLayout] = useState<CompactLayout | null>(null);
@@ -706,6 +821,25 @@ export default function DiagramView({
   const hasInitialLayoutSize = useRef(false);
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
+  const [focus, setFocus] = useState<{ key: string; group: string | undefined } | null>(null);
+  const [visibility, setVisibility] = useState<DiagramVisibility>(emptyDiagramVisibility);
+  const previousGroup = useRef(initialGroup);
+  const previousResetVersion = useRef(visibilityResetVersion);
+
+  useEffect(() => {
+    if (previousGroup.current === initialGroup) return;
+    previousGroup.current = initialGroup;
+    setFocus(null);
+    setVisibility(emptyDiagramVisibility());
+  }, [initialGroup]);
+
+  useEffect(() => {
+    if (previousResetVersion.current === visibilityResetVersion) return;
+    previousResetVersion.current = visibilityResetVersion;
+    if (search.trim()) return;
+    setFocus(null);
+    setVisibility(emptyDiagramVisibility());
+  }, [visibilityResetVersion, search]);
 
   useEffect(() => {
     if (!scrollElement) return undefined;
@@ -769,11 +903,31 @@ export default function DiagramView({
     : groups[0];
   const committedGroupRef = useRef<typeof activeGroup>(undefined);
   if (!loading && activeGroup) committedGroupRef.current = activeGroup;
-  const renderedGroup = loading ? committedGroupRef.current || activeGroup : activeGroup;
+  const fullGroup = loading ? committedGroupRef.current || activeGroup : activeGroup;
+  const focusKey = focusable && focus && focus.group === initialGroup
+    && fullGroup?.tables.some((table) => cardKey(table) === focus.key) ? focus.key : null;
+  const sourceRelationships = suppliedRelationships || schema.relationships;
+  const neighbors = useMemo(() => {
+    const tables = fullGroup?.tables || [];
+    const keysByTable = new Map(tables.map((table) => [tableKey(table.schema, table.name), cardKey(table)]));
+    const result = new Map<string, Set<string>>(tables.map((table) => [cardKey(table), new Set<string>()]));
+    for (const relation of sourceRelationships) {
+      const from = keysByTable.get(tableKey(relation.sourceSchema, relation.sourceTable));
+      const to = keysByTable.get(tableKey(relation.targetSchema, relation.targetTable));
+      if (!from || !to || from === to) continue;
+      result.get(from)?.add(to);
+      result.get(to)?.add(from);
+    }
+    return result;
+  }, [fullGroup, sourceRelationships]);
+  const renderedGroup = useMemo(() => {
+    if (!focusable || !visibility.hidden.size || !fullGroup) return fullGroup;
+    return { ...fullGroup, tables: fullGroup.tables.filter((table) => !visibility.hidden.has(cardKey(table))) };
+  }, [focusable, visibility.hidden, fullGroup]);
 
   const relationships = useMemo(
-    () => getDiagramRelationships(renderedGroup, suppliedRelationships || schema.relationships),
-    [renderedGroup, schema.relationships, suppliedRelationships],
+    () => getDiagramRelationships(renderedGroup, sourceRelationships, Boolean(focusKey || (focusable && visibility.hidden.size))),
+    [renderedGroup, sourceRelationships, focusKey, focusable, visibility.hidden],
   );
 
   const layoutSource = layoutSize;
@@ -882,7 +1036,7 @@ export default function DiagramView({
 
   // Handlers are stable across renders so memoized cards don't re-render on drag; they read the latest layout from this ref.
   const latest = useRef(null);
-  latest.current = { basePositions, boardSize, layout, onOpenTable };
+  latest.current = { basePositions, boardSize, layout, onOpenTable, zoom, focusKey, neighbors, fullGroup };
 
   const startDrag = useCallback((event, key) => {
     event.preventDefault();
@@ -903,8 +1057,8 @@ export default function DiagramView({
     setPositions((current) => ({
       ...current,
       [currentDrag.key]: {
-        x: Math.max(0, Math.min(currentBoard.width - currentLayout.cardWidth, currentDrag.origin.x + event.clientX - currentDrag.startX)),
-        y: Math.max(0, Math.min(currentBoard.height - currentLayout.cardHeight, currentDrag.origin.y + event.clientY - currentDrag.startY)),
+        x: Math.max(0, Math.min(currentBoard.width - currentLayout.cardWidth, currentDrag.origin.x + (event.clientX - currentDrag.startX) / latest.current.zoom)),
+        y: Math.max(0, Math.min(currentBoard.height - currentLayout.cardHeight, currentDrag.origin.y + (event.clientY - currentDrag.startY) / latest.current.zoom)),
       },
     }));
   }, []);
@@ -923,6 +1077,7 @@ export default function DiagramView({
       startX: event.clientX,
       startY: event.clientY,
       basePan: graphPan,
+      zoom: latest.current.zoom,
     };
   }
 
@@ -930,8 +1085,8 @@ export default function DiagramView({
     if (!graphDrag.current || graphDrag.current.pointerId !== event.pointerId) return;
     const currentDrag = graphDrag.current;
     setGraphPan({
-      x: currentDrag.basePan.x + event.clientX - currentDrag.startX,
-      y: currentDrag.basePan.y + event.clientY - currentDrag.startY,
+      x: currentDrag.basePan.x + (event.clientX - currentDrag.startX) / currentDrag.zoom,
+      y: currentDrag.basePan.y + (event.clientY - currentDrag.startY) / currentDrag.zoom,
     });
   }
 
@@ -956,6 +1111,65 @@ export default function DiagramView({
     latest.current.onOpenTable?.(table);
   }, [dispatch]);
 
+  const focusTable = useCallback((table: DiagramTable) => {
+    const key = cardKey(table);
+    const { neighbors, fullGroup } = latest.current;
+    setFocus({ key, group: initialGroup });
+    setSearch(table.name);
+    const visible = new Set([key, ...(neighbors.get(key) || [])]);
+    setVisibility({
+      hidden: new Set((fullGroup?.tables || []).map(cardKey).filter((otherKey) => !visible.has(otherKey))),
+      collapsed: new Set(),
+      expansions: new Map(),
+    });
+    setPositions({});
+    setGraphPan({ x: 0, y: 0 });
+    zoomRef.current = 1;
+    setZoom(1);
+    selectTable(table);
+  }, [initialGroup, selectTable]);
+
+  const toggleRelations = useCallback((table: DiagramTable) => {
+    const key = cardKey(table);
+    const neighbors: Map<string, Set<string>> = latest.current.neighbors;
+    setVisibility((current) => {
+      const related = neighbors.get(key) || new Set<string>();
+      const hidden = new Set(current.hidden);
+      const collapsed = new Set(current.collapsed);
+      const expansions = new Map(current.expansions);
+      if (!expansions.has(key) && (collapsed.has(key) || [...related].some((other) => hidden.has(other)))) {
+        expansions.set(key, new Set([...related].filter((other) => hidden.has(other))));
+        related.forEach((other) => hidden.delete(other));
+        collapsed.delete(key);
+      } else {
+        collapsed.add(key);
+        const toHide = expansions.get(key) ?? related;
+        toHide.forEach((other) => hidden.add(other));
+        expansions.delete(key);
+        for (const [owner, revealed] of expansions) {
+          if ([...toHide].some((other) => revealed.has(other))) {
+            expansions.delete(owner);
+          }
+        }
+      }
+      return { hidden, collapsed, expansions };
+    });
+  }, []);
+
+  const hideTable = useCallback((table: DiagramTable) => {
+    const key = cardKey(table);
+    setVisibility((current) => {
+      const expansions = new Map(current.expansions);
+      for (const [owner, revealed] of expansions) {
+        if (revealed.has(key)) expansions.delete(owner);
+      }
+      return { ...current, hidden: new Set([...current.hidden, key]), expansions };
+    });
+    if (latest.current.focusKey === key) {
+      setFocus(null);
+    }
+  }, []);
+
   // Pans the diagram so the best-matching card sits at the center of the visible board, and selects it the same
   // way a card click does. Card positions are stored without the pan offset, so the pan is solved from the card's center.
   function commitSearch(query: string) {
@@ -965,11 +1179,34 @@ export default function DiagramView({
     if (!base) return;
     const { width, height } = cardSizeFor(match);
     setGraphPan({
-      x: boardSize.width / 2 - (base.x + width / 2),
-      y: boardSize.height / 2 - (base.y + height / 2),
+      x: boardSize.width / (2 * zoom) - (base.x + width / 2),
+      y: boardSize.height / (2 * zoom) - (base.y + height / 2),
     });
     selectTable(match);
   }
+
+  const zoomDiagram = useCallback((event: WheelEvent) => {
+    if (!event.ctrlKey || event.deltaY === 0) return;
+    event.preventDefault();
+    const previousZoom = zoomRef.current;
+    const nextZoom = Math.max(MIN_DIAGRAM_ZOOM, Math.min(MAX_DIAGRAM_ZOOM, previousZoom * Math.exp(-event.deltaY * 0.002)));
+    if (nextZoom === previousZoom) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const anchorX = event.clientX - bounds.left;
+    const anchorY = event.clientY - bounds.top;
+    zoomRef.current = nextZoom;
+    setZoom(nextZoom);
+    setGraphPan((current) => ({
+      x: current.x + anchorX * (1 / nextZoom - 1 / previousZoom),
+      y: current.y + anchorY * (1 / nextZoom - 1 / previousZoom),
+    }));
+  }, []);
+
+  useEffect(() => {
+    if (!scrollElement || !ctrlWheelZoom) return undefined;
+    scrollElement.addEventListener("wheel", zoomDiagram, { passive: false });
+    return () => scrollElement.removeEventListener("wheel", zoomDiagram);
+  }, [scrollElement, ctrlWheelZoom, zoomDiagram]);
 
   if (!suppliedTables && (schemaStatus === "loading" || schemaStatus === "idle")) {
     return <div className="diagram-state"><Icon name="schema" size={20} /><span>Loading database relationships…</span></div>;
@@ -1008,15 +1245,21 @@ export default function DiagramView({
               setLayoutSize(boardSize);
               setPositions({});
               setGraphPan({ x: 0, y: 0 });
+              zoomRef.current = 1;
+              setZoom(1);
             }}
           >
             <Icon name="reset" size={14} />
           </button>
         </div>
-        <div className="diagram-scroll" ref={setScrollElement} style={layoutPending ? { visibility: "hidden" } : undefined}>
+        <div
+          className="diagram-scroll"
+          ref={setScrollElement}
+          style={layoutPending ? { visibility: "hidden" } : undefined}
+        >
         <div
           className="diagram-board"
-          style={renderedBoardSize}
+          style={ctrlWheelZoom ? { ...renderedBoardSize, transform: `scale(${zoom})`, transformOrigin: "0 0" } : renderedBoardSize}
           onPointerDown={startGraphDrag}
           onPointerMove={moveGraphDrag}
           onPointerUp={endGraphDrag}
@@ -1041,8 +1284,14 @@ export default function DiagramView({
                 selected={selectedTableName === table.name}
                 status={cardStatus(table.name)}
                 badge={badges?.[table.name]}
+                focusable={focusable}
+                hasRelations={Boolean(neighbors.get(key)?.size)}
+                relationsExpanded={visibility.expansions.has(key) || (!visibility.collapsed.has(key) && ![...(neighbors.get(key) || [])].some((other) => visibility.hidden.has(other)))}
                 onSelect={readOnly ? noopSelect : selectTable}
                 onPreview={readOnly ? noopSelect : previewTable}
+                onFocus={focusTable}
+                onToggleRelations={toggleRelations}
+                onHide={hideTable}
                 onHeaderPointerDown={startDrag}
                 onHeaderPointerMove={moveDrag}
                 onHeaderPointerUp={endDrag}

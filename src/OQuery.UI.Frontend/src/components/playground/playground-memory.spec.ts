@@ -15,7 +15,7 @@ describe("playground memory", () => {
 
   it("restores only the project when no domain was selected", () => {
     rememberPlaygroundSelection("proj-1", "");
-    expect(rememberedPlaygroundPath()).toBe("/playground/proj-1");
+    expect(rememberedPlaygroundPath()).toBe("/playground/proj-1/oquery");
   });
 
   it("ignores an empty project id so the last real selection is kept", () => {

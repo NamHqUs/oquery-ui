@@ -32,7 +32,7 @@ export function pathForTopNavView(view: WorkspaceView): string {
   if (view === "explorer") return databaseExplorerPath(rememberedPlaygroundSelection()?.projectId ?? "");
   if (view === "diagram") {
     const selection = rememberedPlaygroundSelection();
-    return selection ? domainDiagramPath(selection.projectId, selection.domainId) : WORKSPACE_PATH;
+    return selection ? domainDiagramPath(selection.projectId, getWorkspaceMode(), selection.domainId) : WORKSPACE_PATH;
   }
   return rememberedPlaygroundPath() ?? WORKSPACE_PATH;
 }

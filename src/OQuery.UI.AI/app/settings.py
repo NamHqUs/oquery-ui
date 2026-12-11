@@ -16,7 +16,7 @@ class Settings:
     api_key: str
     temperature: float
     cors_origins: tuple[str, ...]
-    repair_attempts: int = 2
+    repair_attempts: int = 4
     narrow_top_k: int = 6
     example_count: int = 3
     mcp_enabled: bool = False
@@ -52,7 +52,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         api_key=api_key,
         temperature=float(source.get("AI_LLM_TEMPERATURE", "0.1")),
         cors_origins=tuple(origin.strip() for origin in origins.split(",") if origin.strip()),
-        repair_attempts=int(source.get("AI_REPAIR_ATTEMPTS", "2")),
+        repair_attempts=int(source.get("AI_REPAIR_ATTEMPTS", "4")),
         narrow_top_k=int(source.get("AI_NARROW_TOP_K", "6")),
         example_count=int(source.get("AI_EXAMPLE_COUNT", "3")),
         mcp_enabled=_flag(source.get("AI_MCP_ENABLED", "false")),

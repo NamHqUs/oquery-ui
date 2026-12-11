@@ -65,7 +65,7 @@ Metadata is narrowed per question so that a 7B model gets a small, relevant cont
   - `get_fields` is not needed (covered by `list_entities`). `get_sample_rows` is deferred: it needs database execution, which the validator does not have.
 - **Orchestration is deterministic:** the graph calls the tools in code. The LLM does not choose tool calls, because tool calling is unreliable on a 7B model.
 - **Backends:** `DirectToolbox` (in-process, default) and `McpToolbox` (stdio client, enabled by `AI_MCP_ENABLED=true`). Both use the same functions in `app/oquery_tools.py`. Removing MCP means deleting `app/mcp_server.py`, the MCP client, and the flag.
-- **Graph:** `prepare` (narrow and retrieve examples) -> `generate` -> `validate` -> `generate` (repair, up to `AI_REPAIR_ATTEMPTS`, default 2) -> end. The reply is returned in one piece, not streamed, because a repair can replace the first answer.
+- **Graph:** `prepare` (narrow and retrieve examples) -> `generate` -> `validate` -> `generate` (repair, up to `AI_REPAIR_ATTEMPTS`, default 4) -> end. The reply is returned in one piece, not streamed, because a repair can replace the first answer.
 - **Validation needs the domain:** the chat request carries an optional `domain` object (the domain JSON). Without it, validation is skipped and the reply is returned unchecked. The current frontend does not yet send it.
 - **Examples:** only valid rows from the dataset, same domain. Retrieved by question similarity, and the query itself is excluded during evaluation (leave-one-out).
 

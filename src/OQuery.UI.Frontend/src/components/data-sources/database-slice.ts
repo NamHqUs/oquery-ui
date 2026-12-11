@@ -117,6 +117,7 @@ const databaseSlice = createSlice({
     connectionOptionsStatus: "idle",
     connectionOptionsError: "",
     providerCheckStatus: "idle",
+    providerCheckRequestId: "",
     connectionStatus: "idle",
     connectionError: "",
     connectingProvider: "",
@@ -132,6 +133,14 @@ const databaseSlice = createSlice({
     debugUiEnabled: true,
   },
   reducers: {
+    projectConnectionActivated(state, action: PayloadAction<string>) {
+      state.connectedProvider = action.payload;
+      state.connectionStatus = "succeeded";
+      state.providerCheckStatus = "succeeded";
+      state.providerCheckRequestId = "";
+      state.connectionError = "";
+      state.connectingProvider = "";
+    },
     setDatabaseDebugUiEnabled(state, action: PayloadAction<boolean>) {
       state.debugUiEnabled = action.payload;
     },
@@ -183,11 +192,14 @@ const databaseSlice = createSlice({
         state.connectionOptionsStatus = "failed";
         state.connectionOptionsError = action.payload || action.error.message || "Unable to load connection options.";
       })
-      .addCase(fetchDbProvider.pending, (state) => {
+      .addCase(fetchDbProvider.pending, (state, action) => {
         state.providerCheckStatus = "loading";
+        state.providerCheckRequestId = action.meta.requestId;
       })
       .addCase(fetchDbProvider.fulfilled, (state, action) => {
+        if (state.providerCheckRequestId !== action.meta.requestId) return;
         state.providerCheckStatus = "succeeded";
+        state.providerCheckRequestId = "";
         state.connectedProvider = action.payload ?? "";
         state.connectionStatus = action.payload === null ? "idle" : "succeeded";
         state.connectionError = "";
@@ -202,11 +214,14 @@ const databaseSlice = createSlice({
         }
       })
       .addCase(fetchDbProvider.rejected, (state, action) => {
+        if (state.providerCheckRequestId !== action.meta.requestId) return;
         state.providerCheckStatus = "failed";
+        state.providerCheckRequestId = "";
         state.connectionError = action.payload || action.error.message || "Unable to check database connection status.";
       })
       .addCase(connectDatabase.pending, (state, action) => {
         state.providerCheckStatus = "idle";
+        state.providerCheckRequestId = "";
         state.connectionStatus = "loading";
         state.connectionError = "";
         state.connectingProvider = "provider" in action.meta.arg ? action.meta.arg.provider : "";
@@ -231,6 +246,8 @@ const databaseSlice = createSlice({
         state.connectingProvider = "";
       })
       .addCase(disconnectDatabase.fulfilled, (state) => {
+        state.providerCheckRequestId = "";
+        state.providerCheckStatus = "idle";
         state.connectedProvider = "";
         state.connectionStatus = "idle";
         state.connectingProvider = "";
@@ -298,6 +315,7 @@ const databaseSlice = createSlice({
 });
 
 export const {
+  projectConnectionActivated,
   setDatabaseDebugUiEnabled,
   selectDbTable,
   setPreviewDbTable,

@@ -23,6 +23,8 @@ const paths = {
   unlink: <><path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="m5.17 11.75-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71" /><path d="M8 2v3M2 8h3M16 19v3M19 16h3" /></>,
   "relation-many-to-one": <><path d="M3 12h14M3 12l7-6M3 12l7 6M17 6v12" /></>,
   "relation-one-to-many": <><path d="M7 6v12M7 12h14M21 12l-7-6M21 12l-7 6" /></>,
+  "relation-expand": <><circle cx="4" cy="12" r="2" /><circle cx="13" cy="6" r="2" /><circle cx="13" cy="18" r="2" /><path d="m6 11 5-4M6 13l5 4M17 12h6m-3-3v6" /></>,
+  "relation-collapse": <><circle cx="4" cy="12" r="2" /><circle cx="13" cy="6" r="2" /><circle cx="13" cy="18" r="2" /><path d="m6 11 5-4M6 13l5 4M17 12h6" /></>,
   database: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7" /></>,
   firebird: <><path d="M12 3c1 4-3 5-2 8 1-1 2-2 2-4 4 3 6 6 4 10-1 2-3 3-5 3-4 0-7-3-6-7 0-2 2-4 4-6 0 2 0 3 1 4 1-2 2-4 2-8Z" /></>,
   mysql: <><path d="M4 14c3 2 7 2 10 0 2-1 3-3 3-5l3 2-2 3c-1 2-3 4-6 5-3 1-7 0-9-2" /><path d="M7 11c2-3 4-4 7-4m-2 0 2-2m-2 2 2 2" /></>,

@@ -9,9 +9,9 @@ type PlaygroundSelection = { projectId: string; domainId: string };
 // The side panel of the playground: its entities, or its queries and saved playgrounds.
 export type PlaygroundPanel = "entities" | "queries";
 
-// /playground/{projectId}/{mode}/{domainId}/{panel}; ?file={queryId} selects a saved query. A project alone has no domain segments.
+// /playground/{projectId}/{mode}/{domainId}/{panel}; ?file={queryId} selects a saved query. Without a domain the path ends at the mode.
 export function playgroundPath(projectId: string, mode: WorkspaceMode, domainId = "", panel: PlaygroundPanel = "entities") {
-  const segments = domainId ? [projectId, mode, domainId, panel] : [projectId];
+  const segments = domainId ? [projectId, mode, domainId, panel] : [projectId, mode];
   return `/playground/${segments.filter(Boolean).map(encodeURIComponent).join("/")}`;
 }
 

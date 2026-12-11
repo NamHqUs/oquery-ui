@@ -7,6 +7,8 @@ import { deleteProject, listProjects, updateProject, type ProjectSummary } from 
 import { getConnectionProfiles, type ConnectionProfile } from "../../services/database-connection-service";
 import { isFolderPickerSupported } from "./project-folder-reader";
 import { openProjectFromDisk, projectPlaygroundPath, recentProjectIds, rememberProject } from "./project-open";
+import { playgroundPath } from "../playground/playground-memory";
+import { getWorkspaceMode } from "../main-layout/workspace-mode";
 import CreateProjectDialog from "./create-project-dialog";
 import "./projects.css";
 
@@ -250,7 +252,7 @@ export default function ProjectListPage() {
                 <div className="projects-card">
                   <Link
                     className="projects-card-body"
-                    to={`/playground/${encodeURIComponent(project.id)}`}
+                    to={playgroundPath(project.id, getWorkspaceMode())}
                     onClick={() => {
                       rememberProject(project.id);
                       setRecentIds(recentProjectIds());

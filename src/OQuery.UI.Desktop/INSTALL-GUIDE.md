@@ -6,6 +6,41 @@ Design rationale is in [desktop-shell.md](../../docs/design/desktop-shell.md). W
 
 ---
 
+## Windows quick start
+
+Start in the repository root in PowerShell. Install the prerequisites in section 3, including
+Node.js/npm, the .NET 10 SDK, Rust with the MSVC toolchain, C++ build tools, and WebView2.
+Make sure the repository's `oquery` engine folder is present.
+
+```powershell
+cd src\OQuery.UI.Frontend
+npm ci
+cd ..\OQuery.UI.Desktop
+npm ci
+
+# Publish the API with the UI embedded, then build and open the desktop window.
+npm run dev:full
+```
+
+The full app starts its own local API; no separately running API or Vite server is needed.
+Leave the command running while using the app, and close the window to stop the sidecar.
+If `OQUERY_DESKTOP_DEV_URL` is set in this terminal, the full app opens that URL instead of
+starting its sidecar; remove it from the current terminal before running the command above:
+
+```powershell
+Remove-Item Env:\OQUERY_DESKTOP_DEV_URL -ErrorAction SilentlyContinue
+```
+
+To build the release app and installers instead, run `npm run build:full` from
+`src\OQuery.UI.Desktop`. The executable is `src-tauri\target\release\OQuery.exe` and
+installers are under `src-tauri\target\release\bundle\`. Keep the sidecar and bundled
+resources with the full app; use an installer when distributing it.
+
+For a UI-only app backed by a separately running API, see sections 6.3 and 7.5. The
+`npm run dev` command starts that UI-only variant, not the full sidecar app.
+
+---
+
 ## 1. Big picture
 
 ```mermaid
@@ -199,7 +234,7 @@ Generated folders (ignored by git): `src/OQuery.UI.Desktop/node_modules/`, `publ
 
 ## 6. Build
 
-### 6.1 Build the sidecar (required before any desktop build)
+### 6.1 Build the sidecar (full desktop build)
 
 ```powershell
 cd src\OQuery.UI.Desktop
@@ -240,18 +275,19 @@ Use `cargo check` for quick validation, or run `npm run build` for the full inst
 
 ### 6.3 Desktop builds: two variants
 
-Choose the variant at build time:
+Run these commands from `src\OQuery.UI.Desktop`. Choose the variant at build time:
 
-| Variant | Command | What it contains | Output folder (`src-tauri/target/variants/...`) |
-|---|---|---|---|
-| **Full** (`embed-api`) | `npm run build:full` | Tauri shell + API sidecar with embedded UI + `appsettings.json` resource | `full/` |
-| **UI-only** | `npm run build:ui` | Tauri shell + embedded frontend. Calls an API at `OQUERY_DESKTOP_API_URL` | `ui/` |
+| Variant | Command | What it contains |
+|---|---|---|
+| **Full** (`embed-api`) | `npm run build:full` | Tauri shell + API sidecar with embedded UI + `appsettings.json` resource |
+| **UI-only** | `npm run build:ui` | Tauri shell + embedded frontend. Calls an API at `OQUERY_DESKTOP_API_URL` |
 
 `npm run build` is the same as `build:full`.
 
-For a quick test executable without installers, add `--no-bundle` to the Tauri command. Copy the outputs into a folder per variant, because both builds write `src-tauri/target/release/OQuery.exe`:
-- Full: `OQuery.exe`, `oquery-api.exe`, and `resources/appsettings.json` from `src-tauri/target/release/`.
-- UI-only: `OQuery.exe` from `src-tauri/target/release/`.
+For a quick test executable without installers, use `npm run build:full -- --no-bundle` or
+`npm run build:ui -- --no-bundle`. Both variants write `src-tauri\target\release\OQuery.exe`,
+so building one replaces the other. The scripts do not create separate variant folders.
+Keep the full executable together with its sidecar and resources when moving it.
 
 The UI-only build must be able to reach the API. The backend allows the Tauri webview origin only when `Cors:AllowedOrigins` is set (section 7.5).
 
@@ -288,22 +324,21 @@ Use `OQUERY_API_PROXY_TARGET` only if the API runs somewhere else.
 
 ### 7.2 Desktop window with the Vite dev server
 
-Set `OQUERY_DESKTOP_DEV_URL` to a running frontend (for example `http://127.0.0.1:4173`) and the full build opens that URL instead of starting the sidecar. Run the API with `dotnet run --launch-profile Local` as in 7.1.
+Set `OQUERY_DESKTOP_DEV_URL` to a running frontend (for example `http://127.0.0.1:4173`) and the full build opens that URL instead of starting the sidecar. Run the API with `dotnet run --launch-profile Local` as in 7.1. From `src\OQuery.UI.Desktop`:
 
 ```powershell
 $env:OQUERY_DESKTOP_DEV_URL = "http://127.0.0.1:4173"
-src-tauri\target\variants\full\OQuery.exe
+npm run dev:full
 ```
 
 ### 7.3 Desktop app, packaged sidecar
 
 ```powershell
 cd src\OQuery.UI.Desktop
-npm run build:api
-npm run dev            # tauri dev: compiles the shell, copies the sidecar, opens the window
+npm run dev:full       # publishes the sidecar, compiles the full shell, opens the window
 ```
 
-`tauri dev` should copy `src-tauri/binaries/oquery-api-<triple>.exe` into `src-tauri/target/debug/` as `oquery-api.exe`, where the shell looks for it. This copy is expected from `tauri-build` but has not yet been confirmed with a running window.
+`npm run dev` without `:full` launches the UI-only variant and does not start the sidecar.
 
 ### 7.4 What happens at launch
 
@@ -334,7 +369,8 @@ sequenceDiagram
     S->>A: kill, then wait
 ```
 
-On failure the loading page shows the error. Details are in `oquery-api.log` in the temp folder, which is `%TEMP%` on Windows.
+On failure the loading page shows the error. On Windows, sidecar details are in
+`%LOCALAPPDATA%\com.oquery.desktop\logs\oquery-api.log`.
 
 ---
 
@@ -352,8 +388,10 @@ dotnet run --no-launch-profile
 Then point the UI-only app at that backend:
 
 ```powershell
+cd src\OQuery.UI.Desktop
+npm run build:ui
 $env:OQUERY_DESKTOP_API_URL = "http://localhost:21211"
-src-tauri\target\variants\ui\OQuery.exe
+.\src-tauri\target\release\OQuery.exe
 ```
 
 Without `OQUERY_DESKTOP_API_URL` the app uses `http://localhost:21210`. Only backends started with the allowed origins accept its requests. Any backend started without them returns 405 to the browser's preflight request.
@@ -420,9 +458,9 @@ cargo check
 | Installer warning "Cannot find package ... VCTools" | Wrong workload ID for VS 18 | Use `Microsoft.VisualStudio.Component.VC.Tools.x86.x64` |
 | `Could not copy ... OQuery.UI.dll ... locked by OQuery.UI.Api` | Running API holds `bin` DLLs | Stop the API, or use `-p:BaseOutputPath` |
 | `tauri-build` reports missing `binaries/oquery-api-...exe` | Sidecar not built | Run `npm run build:api` first |
-| Loading page says the API stopped during startup | Sidecar crashed | Read `%TEMP%\oquery-api.log` |
+| Loading page says the API stopped during startup | Sidecar crashed | Read `%LOCALAPPDATA%\com.oquery.desktop\logs\oquery-api.log` |
 | Loading page says the API did not start within 60 s | Sidecar not serving `/oquery/` | Check the UI is embedded: build with `BuildOQueryUI=true` |
-| Sidecar exits immediately when run from `binaries/` | `appsettings.json` missing beside the executable | Known gap (section 10) |
+| Sidecar exits immediately when run from `binaries/` | It needs a configuration directory | Run the full desktop app, or run the published executable from its publish folder |
 | API returns 401 in the desktop window | Token header missing or stale page | Restart the app; the token is per launch |
 | Vite page gets 401 | `OQUERY_DESKTOP_TOKEN` is set in the API terminal | Unset it for web development |
 

@@ -43,6 +43,9 @@ The top menu **Files** entry holds the file commands:
 When an opened domain Id or query name already exists, a prompt asks whether to overwrite it or skip the file.
 Opening domains or queries needs a project open in the Playground; queries also need a domain selected. The Diagram page owns its own **Reload domain** and
 
+Opening or updating a project with a saved database connection switches the server connection; the top-bar database
+button updates to that connection's provider. Projects without a saved connection leave the current connection unchanged.
+
 The Playground URL names its whole state: `/playground/{projectId}/{mode}/{domainId}/{entities|queries}?file={queryId}`.
 `mode` is `oquery` or `sql`; changing it opens the first domain of that mode and reloads its metadata. Changing the domain
 reloads the entities list. The Queries panel lists the saved playgrounds and saved queries of every domain in the project,
@@ -52,7 +55,7 @@ URL. `?file={queryId}` opens that saved query in a tab, reusing the tab if it is
 sub-domain actions. Neither page shares action state with the other.
 
 On the Diagram page, the section header has **Delete**, **Save**, **Reload**, **Edit**, and **Create**
-(the diagram has no separate toolbar). **Edit** opens `/domains/diagrams/edit/:projectId/main`, the domain wizard for the Main
+(the diagram has no separate toolbar). **Edit** opens `/domains/edit/:projectId/:mode/main`, the domain wizard for the Main
 domain. The wizard and the diagram share one in-memory draft of the domain, so unsaved
 diagram edits are visible in the wizard and wizard changes are visible in the diagram.
 
@@ -63,6 +66,12 @@ and pans the diagram so that card is centered in the visible area. The matched e
 click selects it, so the entity definition editor shows it. If no entity matches, the diagram does not move and the
 selection stays. The entity editor opens on the first entity, and falls back to it whenever no entity is selected
 (on load, or after the selected entity is removed).
+Hold **Ctrl** while scrolling over the diagram to zoom around the pointer; the reset button restores the default zoom.
+Use a card's actions menu to focus on that entity and its directly related entities; the entity name fills the search
+box. Focus any visible card, including the currently focused card, to show only it and its direct relations. **Expand/Collapse
+relations** shows hidden direct relations and then hides the cards that expansion revealed, regardless of their other
+connections. If no expansion was performed, collapse hides the visible direct relations. **Hide** hides just that card.
+Clear the search and use the Metadata page's **Reload** action to restore all cards.
 Step 1 connects to the database when no connection is active (the existing connection form
 is shown inline) and then lists its tables. Deselecting a mapped table removes its entity
 and relations on apply; new tables become entities with their foreign keys as relations.
@@ -76,7 +85,7 @@ Choices take effect only when **Apply changes** runs. Step 3, named **Summary**,
 and the relations removed or added before you apply.
 See [domain-wizard-update.md](../design/domain-wizard-update.md).
 **Apply changes** only updates the draft. Nothing is written to the server until **Save** on
-the diagram. **Create** opens `/domains/diagrams/create/:projectId`, which builds a new sub-domain
+the diagram. **Create** opens `/domains/create/:projectId/:mode`, which builds a new sub-domain
 from the selected tables and does not use the draft. Step 3 **Create domain** saves it to disk with `POST /metadata/projects/{project-id}/domains`
 and opens the diagram of the new domain, which becomes the active domain. **Reload** refetches the domain from
 the server and asks before discarding unsaved changes. Sub-domain editing is not part of this wizard.
@@ -125,7 +134,8 @@ The two modes differ only in Metadata and Playground:
     inside the zone. Results are shown only in the tab that ran them.
   - The result is a plain grid (`sql-result-panel.tsx`) with no lookups, offline filter, offline sort, or paging.
     It shows at most the first 100 rows (`SqlRowLimit`) and notes when more rows exist. Statements without result
-    columns show the rows affected. Database errors show in an alert.
+    columns show the rows affected. SQL Server `hierarchyid`, `geometry`, and `geography` values are displayed as text;
+    null values remain null. Database errors show in an alert.
   - The endpoint is `POST /dynamic-query/query/sql/run` (text body). It returns `SqlQueryResultDto`, which is not an
     `OQueryResult`. The statement runs unguarded, so UPDATE and DELETE statements also execute.
 
@@ -198,16 +208,17 @@ queries and the diagram use. The frontend may render names in bars, selectors an
 headings, but it must resolve them back to IDs before loading metadata or
 navigating.
 
-Diagram uses the project and sub-domain selected in the workspace header, which is
+Diagram uses the project, mode and sub-domain selected in the workspace header, which is
 the global selection shared with the Playground. It is served at
-`/domains/diagrams/:projectId/:domainId`; the legacy `/metadata/diagrams` URL
+`/domains/:projectId/:mode/:domainId`, where `mode` is the current workspace mode (`oquery` or `sql`); the legacy `/metadata/diagrams` URL
 redirects there. If no sub-domain is selected, or the current ID no longer
 exists, it selects the first returned sub-domain before loading its graph.
-The wizard routes are `/domains/diagrams/create/:projectId` and
-`/domains/diagrams/edit/:projectId/:domainId`; the old `/domains/diagram` paths are removed.
+The wizard routes are `/domains/create/:projectId/:mode` and
+`/domains/edit/:projectId/:mode/:domainId`.
 The wizard header has a **Cancel** button (disabled while saving) that closes the wizard and returns to
-the domain diagram: `/domains/diagrams/:projectId/main` for create, or `/domains/diagrams/:projectId/:domainId` for edit.
-Successful create opens `/domains/diagrams/:projectId/:newDomainId`, so the new domain is selected.
+the domain diagram: `/domains/:projectId/:mode/main` for create, or `/domains/:projectId/:mode/:domainId` for edit.
+Successful create opens `/domains/:projectId/:mode/:newDomainId`, so the new domain is selected.
+Changing the project on the Diagram page keeps the Diagram page (`/domains/:newProjectId/:mode`); changing the project in the Playground keeps the Playground.
 The project page shows the FullDomain read-only and owns the generate action.
 Sub-domain editing never changes physical columns, raw SQL or reference columns.
 

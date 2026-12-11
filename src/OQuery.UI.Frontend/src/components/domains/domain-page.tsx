@@ -19,7 +19,7 @@ import { useMessageBox } from "../shared/message-box/message-box";
 import { useResizablePanel } from "../../utils/use-resizable-panel";
 import "./entity-diagram/entity-diagram.css";
 import EntityDefinition, { type DatabaseTableOption } from "./entity-definition/entity-definition";
-import { useWorkspaceMode } from "../main-layout/workspace-mode";
+import { useWorkspaceMode, setWorkspaceMode } from "../main-layout/workspace-mode";
 import { removeEntityFromRelations, renameEntityInRelations, toEditable, toEntityPayload, toRelationPayload, type EditableEntity } from "./entity-definition/types";
 import { domainCreatePath, domainDiagramPath, domainEditPath, type DomainDiagramRoute } from "./domain-routes";
 import DomainWizardPage from "./domain-wizard/domain-wizard-page";
@@ -69,15 +69,15 @@ function toDatabaseTableOptions(schema: unknown): DatabaseTableOption[] {
   ];
 }
 
-const encode = (segment: string) => encodeURIComponent(segment);
-
 export default function DomainPage({ route, projects, onNavigate }: DomainPageProps) {
-  const { projectId } = route;
+  const { projectId, mode } = route;
+  // The URL's mode is the source of truth, as in the Playground; the stored mode follows it.
+  useEffect(() => setWorkspaceMode(mode), [mode]);
   if (route.kind !== "view") {
     // Cancel closes the wizard and returns to the diagram of the domain it was opened from (Main for create).
     // Edit shares the diagram's in-memory draft, so applying the wizard only changes that draft until Save.
     const returnDomainId = route.kind === "edit" ? route.domainId : MAIN_DOMAIN_ID;
-    const returnToDiagram = () => onNavigate(domainDiagramPath(projectId, returnDomainId));
+    const returnToDiagram = () => onNavigate(domainDiagramPath(projectId, mode, returnDomainId));
     // The wizard is a full-page form, so it hides the project/domain selectors.
     return (
       <MainLayout
@@ -98,7 +98,7 @@ export default function DomainPage({ route, projects, onNavigate }: DomainPagePr
             onApplied={returnToDiagram}
             onCreated={(newDomainId) => {
               notifyWorkspaceDomainsChanged(projectId, newDomainId);
-              onNavigate(domainDiagramPath(projectId, newDomainId));
+              onNavigate(domainDiagramPath(projectId, mode, newDomainId));
             }}
           />
         )}
@@ -111,8 +111,10 @@ export default function DomainPage({ route, projects, onNavigate }: DomainPagePr
       projects={projects}
       projectId={projectId}
       domainId={route.domainId}
-      onSelectProject={(id) => { if (id) onNavigate(`/playground/${encode(id)}`); }}
-      onSelectDomain={(id) => { if (id) onNavigate(domainDiagramPath(projectId, id)); }}
+      // Changing the project keeps the user on the metadata page; the selected domain belongs to the old project, so the first domain opens.
+      onSelectProject={(id) => { if (id) onNavigate(domainDiagramPath(id, mode)); }}
+      onSelectDomain={(id) => { if (id) onNavigate(domainDiagramPath(projectId, mode, id)); }}
+      onSelectMode={(nextMode, nextDomainId) => onNavigate(domainDiagramPath(projectId, nextMode, nextDomainId))}
     >
       {({ domains, domainId }) => (
         <DomainDiagramContent projectId={projectId} domainId={domainId} domainOptions={domains} onNavigate={onNavigate} />
@@ -142,6 +144,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   const [databaseRelationships, setDatabaseRelationships] = useState<DatabaseRelationship[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedName, setSelectedName] = useState("");
+  const [diagramReloadVersion, setDiagramReloadVersion] = useState(0);
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
   // Diagram card identity per entity name. A rename moves the id to the new name, so the card keeps its layout slot.
   const entityIds = useRef(new Map<string, string>());
@@ -290,6 +293,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   // Reload replaces the in-memory draft with the saved domain, so it is the only action that discards unsaved edits.
   const reload = async () => {
     if (dirty && !(await confirmDiscard("Reload domain?", "Discard pending changes and reload the domain from the server?", "Reload"))) return;
+    setDiagramReloadVersion((version) => version + 1);
     void dispatch(loadDomainDraft({ projectId, domainId, mode: workspaceMode, force: true }));
   };
 
@@ -314,7 +318,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
         return;
       }
     }
-    onNavigate(domainCreatePath(projectId));
+    onNavigate(domainCreatePath(projectId, workspaceMode));
   };
 
   // The next domain in the selector is chosen; the last domain falls back to the previous one.
@@ -342,7 +346,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
       return;
     }
     notifyWorkspaceDomainsChanged(projectId);
-    onNavigate(domainDiagramPath(projectId, nextDomain.id));
+    onNavigate(domainDiagramPath(projectId, workspaceMode, nextDomain.id));
   };
 
   usePageSaveHandler({
@@ -356,7 +360,7 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
   const headerActions: HeaderAction[] = [
     { key: "delete", label: "Delete", icon: "trash", onSelect: () => void deleteCurrentDomain(), disabled: !nextDomain || loading || saving, title: nextDomain ? "Delete this domain" : "A project needs at least one other domain to delete this one", className: "domain-action-button danger", danger: true },
     { key: "reload", label: "Reload", icon: "reset", onSelect: () => void reload(), disabled: loading || saving, title: "Reload domain from the server", className: "domain-action-button" },
-    { key: "edit", label: "Edit", icon: "edit", onSelect: () => onNavigate(domainEditPath(projectId, domainId)), title: "Edit this domain in the wizard", className: "domain-action-button" },
+    { key: "edit", label: "Edit", icon: "edit", onSelect: () => onNavigate(domainEditPath(projectId, workspaceMode, domainId)), title: "Edit this domain in the wizard", className: "domain-action-button" },
     { key: "create", label: "Create", icon: "file-plus", onSelect: () => void openCreate(), disabled: saving, title: "Create a domain in the wizard", className: "domain-action-button create" },
   ];
 
@@ -431,6 +435,9 @@ function DomainDiagramContent({ projectId, domainId, domainOptions, onNavigate }
           relationships={relationships}
           onOpenTable={(table) => setSelectedName(table.name)}
           searchable
+          ctrlWheelZoom
+          focusable
+          visibilityResetVersion={diagramReloadVersion}
         />
       </div>
       <ToastNotice message={notice?.message} isError={notice?.isError} onDismiss={() => setNotice(null)} />

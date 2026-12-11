@@ -119,7 +119,7 @@ type PlaygroundRoute = { projectId: string; mode: WorkspaceMode; domainId: strin
 
 function playgroundRouteOf(pathname: string): PlaygroundRoute | null {
   const diagramRoute = domainDiagramRouteOf(pathname);
-  if (diagramRoute) return diagramRoute.kind === "view" ? { projectId: diagramRoute.projectId, mode: getWorkspaceMode(), domainId: diagramRoute.domainId, panel: "entities" } : null;
+  if (diagramRoute) return diagramRoute.kind === "view" ? { projectId: diagramRoute.projectId, mode: diagramRoute.mode, domainId: diagramRoute.domainId, panel: "entities" } : null;
   if (!pathname.startsWith(`${PLAYGROUND_PATH}/`)) return null;
   const [projectId = "", mode = "", domainId = "", panel = ""] = pathname
     .slice(PLAYGROUND_PATH.length + 1)
@@ -127,7 +127,8 @@ function playgroundRouteOf(pathname: string): PlaygroundRoute | null {
     .map((segment) => decodeURIComponent(segment));
   return {
     projectId,
-    mode: domainId ? normalizeWorkspaceMode(mode) : getWorkspaceMode(),
+    // Legacy /playground/{projectId} URLs carry no mode segment; they open the current mode.
+    mode: mode ? normalizeWorkspaceMode(mode) : getWorkspaceMode(),
     domainId,
     panel: panel === "queries" ? "queries" : "entities",
   };
@@ -171,9 +172,9 @@ function LegacyMetadataDiagramRedirect() {
     const resolveTarget = async () => {
       const projectId = project || (await listProjects())[0]?.id || "";
       if (!projectId) return WORKSPACE_PATH;
-      if (domain) return domainDiagramPath(projectId, domain);
+      if (domain) return domainDiagramPath(projectId, getWorkspaceMode(), domain);
       const details = await getProject(projectId);
-      return domainDiagramPath(projectId, details.domains[0]?.id ?? "");
+      return domainDiagramPath(projectId, getWorkspaceMode(), details.domains[0]?.id ?? "");
     };
     resolveTarget()
       .catch(() => WORKSPACE_PATH)

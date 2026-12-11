@@ -413,6 +413,77 @@
   cursor: grabbing;
 }
 
+.diagram-table-card:has(.diagram-card-menu-trigger) .diagram-table-header {
+  padding-right: 32px !important;
+}
+
+.diagram-card-menu-trigger {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0 !important;
+  color: #aeb7c5;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.diagram-card-menu-trigger:hover,
+.diagram-card-menu-trigger:focus-visible,
+.diagram-card-menu-trigger[aria-expanded="true"] {
+  color: #f0ecff;
+  background: #39414d;
+}
+
+.diagram-card-menu {
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  width: 190px;
+  padding: 4px;
+  border: 1px solid #424958;
+  border-radius: 3px;
+  background: #171d28;
+  box-shadow: 0 8px 20px #0008;
+}
+
+.diagram-card-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px !important;
+  color: #c9ced9;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.diagram-card-menu button:hover:not(:disabled),
+.diagram-card-menu button:focus-visible {
+  color: #fff;
+  background: #303847;
+  outline: 0;
+}
+
+.diagram-card-menu button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.diagram-card-menu .icon--relation-expand,
+.diagram-card-menu .icon--relation-collapse {
+  width: 16px !important;
+  height: 16px !important;
+}
+
 .diagram-table-changed {
   flex: 0 0 15px;
   position: relative;

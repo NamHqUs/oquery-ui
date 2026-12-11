@@ -232,6 +232,84 @@ internal sealed class DynamicQueryServiceTests
         });
     }
 
+    [Test]
+    [Category("AdventureWorks2022")]
+    public async Task SqlRunReturnsSqlServerUserDefinedValuesAsText()
+    {
+        var connectionString = AdventureWorksTestSupport.ConnectionString;
+        if (string.IsNullOrWhiteSpace(connectionString))
+            Assert.Ignore($"Set {AdventureWorksTestSupport.ConnectionStringVariable} to run SQL Server tests.");
+
+        var service = CreateService(new SqlServerDbConnectionService(connectionString));
+        var result = await service.ExecuteSqlAsync("""
+            SELECT hierarchyid::Parse('/1/2/') AS OrganizationNode,
+                   CAST(NULL AS hierarchyid) AS MissingNode,
+                   geometry::STGeomFromText('POINT (1 2)', 0) AS Location,
+                   geography::STGeomFromText('POINT (1 2)', 4326) AS Coordinates
+            """);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Columns, Is.EqualTo(new[] { "OrganizationNode", "MissingNode", "Location", "Coordinates" }));
+            Assert.That(result.Rows, Has.Length.EqualTo(1));
+            Assert.That(result.Rows[0], Is.EqualTo(new string?[] { "/1/2/", null, "POINT (1 2)", "POINT (1 2)" }));
+        });
+    }
+
+    [Test]
+    [Category("AdventureWorks2022")]
+    public async Task SqlRunReadsAdventureWorksOrganizationNodes()
+    {
+        var connectionString = AdventureWorksTestSupport.ConnectionString;
+        if (string.IsNullOrWhiteSpace(connectionString))
+            Assert.Ignore($"Set {AdventureWorksTestSupport.ConnectionStringVariable} to run AdventureWorks tests.");
+
+        var service = CreateService(new SqlServerDbConnectionService(connectionString));
+        var result = await service.ExecuteSqlAsync("SELECT OrganizationNode FROM HumanResources.Employee;");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Columns, Is.EqualTo(new[] { "OrganizationNode" }));
+            Assert.That(result.Rows, Is.Not.Empty);
+            Assert.That(result.Rows.Any(row => row[0]?.StartsWith('/') == true), Is.True);
+        });
+    }
+
+    [Test]
+    [Category("AdventureWorks2022")]
+    public async Task OQueryReadsUserDefinedFieldsAsTextWithoutCastingSql()
+    {
+        var connectionString = AdventureWorksTestSupport.ConnectionString;
+        if (string.IsNullOrWhiteSpace(connectionString))
+            Assert.Ignore($"Set {AdventureWorksTestSupport.ConnectionStringVariable} to run AdventureWorks tests.");
+
+        using var connection = new SqlConnection(connectionString);
+        using var engine = new OQueryEngine(connection,
+        [
+            new Entity("Employee", [new Field("BusinessEntityID"), new Field("OrganizationNode") { IsUserDefinedType = true }],
+                DbSchema: "HumanResources", DbTable: "Employee"),
+        ], new SqlServerDialect());
+        var query = engine.Query("Employee").Select("OrganizationNode").OrderBy("BusinessEntityID").TakeQuery(1000);
+        var sql = query.ToSql().CommandText;
+        var synchronous = query.ToList();
+        var asynchronous = await query.ToListAsync();
+        var result = query.ToResult();
+        var asyncResult = await query.ToResultAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sql, Does.Not.Contain("CAST(").IgnoreCase);
+            Assert.That(synchronous, Is.Not.Empty);
+            Assert.That(synchronous.Select(row => row["OrganizationNode"]), Has.Some.InstanceOf<string>());
+            Assert.That(synchronous.Select(row => row["OrganizationNode"]), Has.Some.Null);
+            Assert.That(asynchronous.Select(row => row["OrganizationNode"]), Is.EqualTo(synchronous.Select(row => row["OrganizationNode"])));
+            Assert.That(result.Fields[0].Type, Is.EqualTo(typeof(string)));
+            Assert.That(result.Data.Select(row => row[0]), Is.EqualTo(synchronous.Select(row => row["OrganizationNode"])));
+            Assert.That(asyncResult.Fields[0].Type, Is.EqualTo(typeof(string)));
+            Assert.That(asyncResult.Data.Select(row => row[0]), Is.EqualTo(result.Data.Select(row => row[0])));
+        });
+    }
+
     [TestCase(100, false)]
     [TestCase(101, true)]
     public async Task SqlRunReturnsAtMostTheFirstHundredRowsAndFlagsMoreRows(int rowCount, bool expectTruncated)
@@ -339,6 +417,15 @@ internal sealed class DynamicQueryServiceTests
     {
         public IDbConnection CreateConnection() => new SqliteConnection(connectionString);
         public string? GetCurrentProvider() => "Sqlite";
+        public DatabaseConnectionOptionsDto GetConnectionOptions() => throw new NotSupportedException();
+        public void UpdateDbConnection(string provider, string connectionString) => throw new NotSupportedException();
+        public void Disconnect() => throw new NotSupportedException();
+    }
+
+    private sealed class SqlServerDbConnectionService(string connectionString) : IDbConnectionService
+    {
+        public IDbConnection CreateConnection() => new SqlConnection(connectionString);
+        public string? GetCurrentProvider() => "SqlServer";
         public DatabaseConnectionOptionsDto GetConnectionOptions() => throw new NotSupportedException();
         public void UpdateDbConnection(string provider, string connectionString) => throw new NotSupportedException();
         public void Disconnect() => throw new NotSupportedException();

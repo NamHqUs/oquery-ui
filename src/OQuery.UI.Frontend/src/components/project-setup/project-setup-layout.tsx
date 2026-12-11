@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import MainLayout from "../main-layout/main-layout";
+import { getWorkspaceMode } from "../main-layout/workspace-mode";
+import { playgroundPath } from "../playground/playground-memory";
 import type { ProjectSummary } from "../../services/project-service";
 
 type ProjectSetupLayoutProps = {
@@ -19,7 +21,7 @@ export default function ProjectSetupLayout({ projects, onNavigate, children }: P
       domainId=""
       hideDomainSelect
       showWorkspaceContext={false}
-      onSelectProject={(projectId) => onNavigate(`/playground/${encodeURIComponent(projectId)}`)}
+      onSelectProject={(projectId) => onNavigate(playgroundPath(projectId, getWorkspaceMode()))}
       onSelectDomain={() => undefined}
     >
       {() => children}
